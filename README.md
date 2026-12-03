@@ -12,6 +12,10 @@ An unofficial desktop companion for PokeMMO — Pokémon reference data, regiona
 
 ![Companion home dashboard](showcase/after-home.png)
 
+**Explore Companion:** [Screenshots and GIFs](showcase/) · [Floating tools and features](#showcase) · [Windows and Linux downloads](https://github.com/haqzo/PokeMMO-Companion/releases/tag/v0.8.2)
+
+<!-- showcase-refresh-2026-12-03 -->
+
 ## Features
 
 - **Pokédex & Location Explorer** — Normal and shiny sprites, Pokémon summaries, advanced filters, over 33,000 encounter records across five regions, and a searchable Item Library.
