@@ -35,3 +35,6 @@ Owner installed PokeMMO Companion Dev. Linux retry 48414545116 passed; Windows r
 
 ## Owner feedback received
 Exact Linux candidate preparation and actual desktop launch succeeded; initial owner review positive. Real ShinyBoard identity connected and UI reported wallet save. Restart restoration remains unverified. Exact candidate launcher CI passed; Windows retry remains one Quick Access ordering test (308 pass, 8 skip); adjust expectation to actual drop position and persistence. Owner requests Settings consolidation and accessible side workspace; see blueprint for proposed combined Batch 02 scope, awaiting explicit agreement. Candidate unchanged. No runtime edits or public release.
+
+## Workspace live-strip refinement
+Owner likes proposed workspace and requests Alphapedia-style actual game clock and live Alpha/Swarm sprite ticker in marked launcher space, also relevant to main Companion. Recorded refined W06 and optional U07 Home/Live overview in blueprint; no implementation or new candidate. Existing live data source and release boundaries preserved. Await agreed Batch 02 contract.
