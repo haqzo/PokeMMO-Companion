@@ -448,7 +448,7 @@ def test_quick_access_pin_reorder_unpin_and_persist(app, page):
     # drag a tool card from the hub into the sidebar
     go(page, app, "#/tools")
     page.locator(".tool-card", has_text="Team builder").drag_to(page.locator(".quick"), timeout=8000)
-    page.wait_for_function("Array.from(document.querySelectorAll('.quick .qa-item .label')).some(e=>e.textContent==='Team builder')")
+    page.locator(".quick .qa-item .label", has_text="Team builder").wait_for(state="visible")
     assert "Team builder" in page.locator(".quick").inner_text()
     go(page, app, "#/pokedex/25")
     page.wait_for_selector(".detail-head h2")

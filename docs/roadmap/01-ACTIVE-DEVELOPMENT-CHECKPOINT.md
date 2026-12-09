@@ -29,3 +29,6 @@ Authorization revision a03e267 passed full native CI 48402638954, 74 backend tes
 
 ## Owner test readiness gate
 Latest integrated Linux CI passed (85 backend tests, native UI and wallet); Windows wallet/clean install passed but regression failed (301 passed, 8 failed, 8 skipped). Targeted follow-up to preserve layout/drop-zone and correct test assumptions is underway; candidate remains original Alpha pin. See Batch 01 record. Owner approved guided hands-on test after verification. No public changes.
+
+## Current Linux-only owner review
+Owner installed PokeMMO Companion Dev. Linux retry 48414545116 passed; Windows retry 48414545200 reached 308 passed, 8 skipped, 1 CSP-incompatible test-harness failure. Corrected the polling assertion without weakening CSP. Pinned exact Linux-tested runtime 952627d9c7fecb20394aee1fd0b333c8e7db2d2c for isolated owner review only; not cross-platform readiness or Batch 01 completion. New pointer launch smoke, Windows regression retry, actual KDE/Wayland and authorized ShinyBoard review remain gates. No public release or Batch 02 implementation.
