@@ -39,5 +39,8 @@ This is the owner's review list, not authorization to implement everything. All 
 ## Evidence and limits
 Source: [prior recovery inventory](https://github.com/haqzo/PokeMMO-Companion/blob/f8fe8a5d88977605388fff0d4ecb0394e157bafe/docs/roadmap/09-BETA-RECOVERY-INVENTORY.md), [prior gameplay research](https://github.com/haqzo/PokeMMO-Companion/blob/f8fe8a5d88977605388fff0d4ecb0394e157bafe/docs/roadmap/10-GAMEPLAY-FIRST-DIRECTION.md), and owner-stated requirements in the project conversation. These are historical references, not authority to restore their rejected UI. The exact final unpublished Beta tree (base 7667145ebc9ec7c68474a99316065b8f5b4dacc7 plus native V2/refinement) has not been recovered in this environment; the list is a documented inventory, not an exhaustive source diff or proof of working features. Any omitted feature can be added during owner review. Previous prototype tests are not release evidence.
 
+## Owner direction — 9 December 2026
+ShinyBoard profile setup and connectivity should be a strong, prominent part of Companion, utilizing existing ShinyBoard identities and supported data so existing users gain meaningful value. The owner responded positively to the proposed cohesive main application and accessible floating workspace direction. Exact onboarding, navigation, workspace behavior, API permissions, feature scope and implementation order remain for joint review. No implementation batch is approved by this note.
+
 ## Owner selection
 No implementation batch is currently approved. The owner will review, remove, modify, reorder and select features. Keep this list simple and update agreed requirements here. Do not mark an item completed without real verification and owner acceptance.
