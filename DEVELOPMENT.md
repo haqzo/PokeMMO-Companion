@@ -13,3 +13,6 @@ Canonical checkout: /mnt/development/Projects/PokeMMO-Companion. Test workspace:
 
 ## Release boundary
 main and v0.8.2 stay unchanged until a future owner-approved release. Do not delete branch history, packages, signed releases or personal profiles. Use existing release procedure and synchronize GitHub, forum and PokeMMO Manager only on approval.
+
+## Batch 00 owner-test launcher (validation pending)
+Read docs/roadmap/13-BATCH-00-RECORD.md. New infrastructure script scripts/owner-test.sh uses an independent source cache and exact pinned candidate from docs/roadmap/owner-test-candidate.txt. Initial pin is the published-equivalent Alpha source, not a new tested build. One-time install with bash owner-test.sh --install, then PokeMMO Companion Dev in the Linux application menu. Uses /mnt/development/Workspace/PokeMMO-Companion/clean-alpha-dev by default; refuses unknown nonempty workspace; retains previous worktrees and test profile. --prepare performs source/dependency preflight only; --status reports local candidate; --offline uses the last prepared commit without fetching. Source launch and local owner PC remain unverified; do not ask owner to install until infrastructure review and CI status are reported. Promote future candidate only after recorded verification and agreed batch scope. Never update main, public package or personal profile.

@@ -1,0 +1,38 @@
+name: Native develop audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[native-audit]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      COMPANION_NO_SPAWN: '1'
+      QT_QPA_PLATFORM: xcb
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu --disable-dev-shm-usage
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+      - name: Native test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth openbox libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1
+          python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography
+      - name: Backend regression
+        run: python -m pytest -q -rs tests/test_core.py tests/test_calcs.py tests/test_bundled.py tests/test_cli.py
+      - name: Genuine native Qt workload
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-openbox.log 2>&1 & python tools/native_performance_check.py --repo "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/native-audit.json" --seconds 2 --settle 1'
+      - name: Record sanitized native report
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/native-audit.json" ]; then cat "$RUNNER_TEMP/native-audit.json"; fi
