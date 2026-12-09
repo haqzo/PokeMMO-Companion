@@ -1,0 +1,86 @@
+// Single slim native toolbar. No separate provider or game process access.
+import {h,mount,icon,get,post,on,setting,sizedSprite} from './core.js';
+import {t,uiLabel} from './i18n.js';
+import {POPOUT_TOOLS} from './shell.js';
+import {gameClock,pad,hms,activeReports,timeLeft} from './workspace-time.js';
+
+const pinned=[['pokedex','dex'],['typechart','shield'],['storyline','guides'],['notes','note'],['timers','clock'],['calculator','calc']];
+const command=(action,extra={})=>post('/api/shell/command',{action,...extra}).catch(()=>{});
+export function startWorkspace(root){
+  document.body.classList.add('workspace-launcher-body');
+  let snapshot=null,offset=0,selected=null,lastRotation=0,hover=false,activeTools=[],collapsed=true,failed=false,refreshing=false;
+  const controls=h('div',{class:'ws-tools'});
+  const ticker=h('button',{class:'ws-callout',type:'button',onclick:()=>{
+    if(selected)command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+selected});
+    else command('workspace_active');
+  }});
+  const art=h('span',{class:'ws-art'}),name=h('span',{class:'ws-name ellipsis'}),ring=h('span',{class:'ws-ring'},h('span'));
+  mount(ticker,art,name,ring);
+  const counts=h('button',{class:'ws-counts',type:'button',onclick:()=>command('workspace_active')});
+  const status=h('div',{class:'ws-live',onmouseenter:()=>hover=true,onmouseleave:()=>hover=false},ticker,counts);
+  const phase=h('span',{class:'ws-phase'}),clock=h('strong',{class:'ws-time'}),season=h('span',{class:'ws-season'}),next=h('span',{class:'ws-next'});
+  const clockBox=h('div',{class:'ws-clock'},h('div',{class:'ws-clock-line'},phase,clock,season),next);
+  const btn=(ico,label,action,extra={})=>h('button',{class:'ws-btn',type:'button',title:label,'aria-label':label,onclick:()=>command(action,extra)},icon(ico));
+  const collapse=btn('down',t('workspace.collapse'),'workspace_collapse');
+  function drawTools(){
+    mount(controls,pinned.map(([tool,ico])=>{
+      const b=btn(ico,uiLabel(POPOUT_TOOLS[tool].title),'open_popout',{tool});
+      b.dataset.tool=tool;b.classList.toggle('on',activeTools.includes(tool));return b;
+    }),btn('dots',t('workspace.all_tools'),'workspace_menu'));
+    collapse.setAttribute('aria-label',t(collapsed?'workspace.expand':'workspace.collapse'));
+    collapse.title=collapse.getAttribute('aria-label');
+    collapse.classList.toggle('expanded',!collapsed);
+  }
+  mount(root,h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse));
+  drawTools();
+  on('workspace.changed',d=>{activeTools=d?.tools||[];collapsed=d?.collapsed!==false;drawTools();});
+  async function refresh(){
+    if(refreshing)return;
+    refreshing=true;
+    try{const data=await get('/api/live/current');snapshot=data;offset=Date.parse(data.now)-Date.now();failed=false;}
+    catch(_){failed=true;}finally{refreshing=false;tick();}
+  }
+  let shown=null;
+  function tick(){
+    const now=Date.now(),g=gameClock(now),rows=activeReports(snapshot,now+offset);
+    clock.textContent=pad(g.hour)+':'+pad(g.minute);
+    phase.textContent=g.phase==='night'?'☾':'☀';
+    phase.dataset.phase=g.phase;
+    season.textContent=({winter:'❄',spring:'✿',summer:'☀',autumn:'🍂'})[g.season];
+    season.title=t('workspace.season_estimate',{season:t('workspace.'+g.season)});
+    next.textContent=t('workspace.next_phase',{phase:t('workspace.'+g.next),time:hms(g.left)});
+    clockBox.title=t('workspace.clock_basis');
+    if(!rows.some(r=>r.id===selected)){selected=rows[0]?.id||null;lastRotation=now;}
+    if(!hover&&!status.contains(document.activeElement)&&!setting('appearance.reduced_motion')&&rows.length>1&&now-lastRotation>=5000){
+      selected=rows[(rows.findIndex(r=>r.id===selected)+1)%rows.length].id;lastRotation=now;
+    }
+    const r=rows.find(x=>x.id===selected);
+    const alpha=rows.filter(x=>x.kind==='alpha').length,swarm=rows.length-alpha;
+    const healthy=snapshot?.source?.enabled&&snapshot?.source?.status==='connected'&&!failed;
+    const info=failed?t('workspace.feed_unavailable'):!snapshot?.source?.enabled?t('workspace.feed_off'):healthy?t('workspace.no_reports'):t('workspace.feed_unavailable');
+    const countText='A'+alpha+' · S'+swarm;
+    counts.textContent=countText;
+    counts.title=t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
+    counts.setAttribute('aria-label',counts.title);
+    status.classList.toggle('stale',!healthy);
+    if(!r){
+      if(shown!==null){mount(art);shown=null;}
+      name.textContent=info;ring.hidden=true;ticker.title=info;return;
+    }
+    if(shown!==r.id){
+      shown=r.id;
+      mount(art,r.species_icon?h('img',{src:r.species_still||r.species_icon,class:'pixel',alt:''}):icon('live'));
+    }
+    name.textContent=(r.kind==='alpha'?'A · ':'S · ')+(r.species_name||r.title||'?');
+    const left=timeLeft(r,now+offset);
+    ring.hidden=false;
+    ring.style.setProperty('--remaining',String(left.fraction*360)+'deg');
+    ring.dataset.urgency=left.urgency;
+    ring.firstElementChild.textContent=left.seconds>=60?Math.ceil(left.seconds/60)+'m':'<1m';
+    ticker.title=(r.kind==='alpha'?t('ui.live_alpha'):t('ui.live_swarm'))+' · '+(r.species_name||r.title)+' · '+[r.region,r.location].filter(Boolean).join(' · ')+' · ~'+hms(left.seconds)+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
+  }
+  for(const event of ['live.report','live.source','live.community'])on(event,refresh);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+  document.addEventListener('settings-changed',()=>{drawTools();tick();});
+  setInterval(tick,1000);setInterval(refresh,30000);refresh();tick();
+}

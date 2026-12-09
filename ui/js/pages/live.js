@@ -451,7 +451,7 @@ export function reportRow(r, selected, compact) {
   h('div', { class: 'small muted nowrap' }, translateUI('ui.live_reported_prefix'), relTime(r.source_time || r.received_at)));
 }
 
-function renderReportDetail(el, r, onSaved) {
+export function renderReportDetail(el, r, onSaved, open=go) {
   const kind = r.is_test ? 'test' : r.kind;
   const d = r.delivery || {};
   mount(el, h('div', { class: 'card stack' },
@@ -469,7 +469,7 @@ function renderReportDetail(el, r, onSaved) {
     ['alpha', 'swarm'].includes(kind) && r.location_match?.status !== 'verified'
       ? h('p', { class: 'small muted', style: { margin: 0 } }, r.location ? locationStatus(r.location_match) : translateUI('ui.live_no_location')) : null,
     r.species_id ? h('div', { class: 'row' }, h('span', { class: 'small muted' }, translateUI('ui.live_mentioned')),
-      h('button', { class: 'btn small', onclick: () => go('#/pokedex/' + r.species_id) }, speciesLabel(r.species_id, r.species_name), icon('chev'))) : null,
+      h('button', { class: 'btn small', onclick: () => open('#/pokedex/' + r.species_id) }, speciesLabel(r.species_id, r.species_name), icon('chev'))) : null,
     h('dl', { class: 'kv small' },
       h('dt', null, translateUI(r.community ? 'community.observed' : 'ui.reported')), h('dd', null, r.source_time ? fmtDate(r.source_time, true) + ` (${relTime(r.source_time)})` : translateUI('ui.live_no_source_time')),
       h('dt', null, translateUI('ui.received')), h('dd', null, fmtDate(r.received_at, true) + (r.is_replay ? translateUI('ui.live_replayed_history') : '')),

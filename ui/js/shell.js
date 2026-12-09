@@ -189,13 +189,14 @@ export function renderChrome() {
             h('button', { class: 'icon-btn sm', title: translateUI('ui.shell_add_pin_hint'), 'aria-label': translateUI('ui.shell_add_pin'), onclick: () => go('#/tools') }, icon('plus'))),
           quickEl),
         h('div', { class: 'sidebar-footer' }, navButton(toolsNav, activeId === 'tools'),
+          SHELL === 'qt' ? h('button', {class:'nav-item',dataset:{nav:'workspace'},title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),h('span',{class:'label'},t('workspace.title'))) : null,
           h('button', { class: 'nav-item' + (r.page === 'settings' ? ' active' : ''), dataset: { nav: 'settings' }, onclick: () => go('#/settings'), title: translateUI('ui.shell_settings_shortcut'), 'aria-label': t('nav.settings') },
             icon('gear'), h('span', { class: 'label' }, t('nav.settings'))))),
       mainEl);
   } else {
     shell = h('div', { class: 'app nav-horizontal' },
       h('header', { class: 'topbar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, [profileButton(activeId === 'profile'), ...primaryNav.map(n => navButton(n, n.id === activeId)), navButton(toolsNav, activeId === 'tools')]),
-        h('span', { class: 'grow' }), quickEl, toolbarExtras(false), gear),
+        h('span', { class: 'grow' }), quickEl, toolbarExtras(false), SHELL==='qt'?h('button',{class:'icon-btn',title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout')):null, gear),
       mainEl);
   }
   shell.dataset.nav = vertical ? 'vertical' : 'horizontal';
@@ -277,7 +278,7 @@ export async function openPopout(tool, extraHash = '') {
 }
 export function popoutButton(tool, extraHash = '') {
   return h('button', { class: 'btn ghost small', title: translateUI('ui.shell_open_window'), onclick: () => openPopout(tool, extraHash) },
-    icon('popout'), translateUI('ui.popout'));
+    icon('popout'), SHELL==='qt'?t('workspace.open_tool'):translateUI('ui.popout'));
 }
 
 // ---------------------------------------------------------- Quick access

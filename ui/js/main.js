@@ -23,6 +23,10 @@ async function boot() {
     applyAppearance();
     document.dispatchEvent(new CustomEvent('settings-changed', { detail: data || {} }));
   });
+  if (location.hash === '#/workspace-launcher' && !POPOUT) {
+    const { startWorkspace } = await import('./workspace-launcher.js');
+    startWorkspace(root); return;
+  }
   installShortcuts();
   wrapTables(root);
   if (POPOUT) { const { startPopout } = await import('./popouts.js'); startPopout(root); }

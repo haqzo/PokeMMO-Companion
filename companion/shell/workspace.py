@@ -1,0 +1,342 @@
+"""One native workspace. Existing local tool views are docked, never floated."""
+from __future__ import annotations
+
+import base64
+import json
+from datetime import datetime, timezone
+
+from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl
+from PySide6.QtGui import QCursor, QGuiApplication
+from PySide6.QtWidgets import QDockWidget, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget
+
+from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
+from .geometry import fit_window
+
+
+class DragHandle(QLabel):
+    def __init__(self, workspace):
+        super().__init__("⠿", workspace)
+        self.workspace = workspace
+        self.offset = None
+        self.setAlignment(Qt.AlignCenter)
+        self.setFixedWidth(13)
+        self.setCursor(Qt.SizeAllCursor)
+        self.setToolTip(workspace.shell.tr_ui("Move workspace"))
+        self.setStyleSheet("color:#aeb6c5;background:transparent;")
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.LeftButton and not self.workspace.pref("locked"):
+            handle = self.workspace.windowHandle()
+            if handle is not None and handle.startSystemMove():
+                self.offset = None
+            elif self.workspace.shell.caps["position"]:
+                self.offset = e.globalPosition().toPoint() - self.workspace.pos()
+            e.accept()
+        else:
+            super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        if self.offset is not None and e.buttons() & Qt.LeftButton:
+            self.workspace.move(e.globalPosition().toPoint() - self.offset)
+            e.accept()
+        else:
+            super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        self.offset = None
+        super().mouseReleaseEvent(e)
+
+
+class ToolPane(QDockWidget):
+    def __init__(self, workspace, tool, mode, route):
+        super().__init__(workspace.shell.tr_ui(TOOL_TITLES[tool]), workspace)
+        self.workspace, self.tool = workspace, tool
+        self.mode = mode if mode in ("compact", "standard", "expanded") else "standard"
+        self.setObjectName("workspace-tool-" + tool)
+        self.setAttribute(Qt.WA_DeleteOnClose)
+        self.setAllowedAreas(Qt.AllDockWidgetAreas)
+        self.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable)
+        url = workspace.shell.server.url(route or "#/", popout=tool, mode=self.mode)
+        url = url.replace("&popout=", "&workspace_panel=1&popout=", 1)
+        self.view = _make_view(workspace.shell, url, transparent=True)
+        self.view.setMinimumSize(140, 100)
+        self.setWidget(self.view)
+        self.view.titleChanged.connect(self.update_title)
+        self.dockLocationChanged.connect(lambda *_: workspace.schedule_save())
+        self.view.urlChanged.connect(lambda *_: workspace.schedule_save())
+
+    def update_title(self, title):
+        if title.endswith(" — PokeMMO Companion"):
+            self.setWindowTitle(title.removesuffix(" — PokeMMO Companion"))
+
+    def closeEvent(self, e):
+        self.workspace.shell.popouts.pop(self.tool, None)
+        super().closeEvent(e)
+        if not self.workspace.shell.quitting:
+            QTimer.singleShot(0, self.workspace.after_close)
+
+
+class Workspace(QMainWindow):
+    """Qt docks supply real splitters, tab groups and movable panel headers."""
+    def __init__(self, shell):
+        super().__init__(None, Qt.Window | Qt.FramelessWindowHint)
+        self.shell = shell
+        self.setObjectName("companion-workspace")
+        self.setWindowTitle("PokeMMO Companion — Workspace")
+        self.setDockOptions(QMainWindow.AllowNestedDocks | QMainWindow.AllowTabbedDocks |
+                            QMainWindow.AnimatedDocks)
+        self.setTabPosition(Qt.AllDockWidgetAreas, __import__("PySide6.QtWidgets", fromlist=["QTabWidget"]).QTabWidget.North)
+        self.setMinimumWidth(310)
+        self.collapsed = True
+        self.expanded_size = (720, 520)
+        self.saved_docks = QByteArray()
+        self._restoring = True
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.timeout.connect(self.save_layout)
+        header = QWidget(self)
+        header.setObjectName("workspace-header")
+        row = QHBoxLayout(header)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(0)
+        self.handle = DragHandle(self)
+        row.addWidget(self.handle)
+        self.toolbar = _make_view(shell, shell.server.url("#/workspace-launcher"), transparent=False)
+        self.toolbar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        row.addWidget(self.toolbar, 1)
+        self.setMenuWidget(header)
+        self.toolbar.loadFinished.connect(lambda _: self.publish())
+        self.statusBar().hide()
+        self.setStyleSheet("""QMainWindow { background:#202530; }
+          QWidget#workspace-header { background:#202530; }
+          QDockWidget { color:#dce1ea; font-size:11px; }
+          QDockWidget::title { background:#292f3b; padding:3px 6px; }
+          QMainWindow::separator { background:#414858; width:4px; height:4px; }
+          QTabBar::tab { background:#292f3b; color:#c2cbd8; padding:4px 8px; }
+          QTabBar::tab:selected { background:#40495f; color:#fff; }""")
+        g = self.pref("geometry") or {}
+        self.expanded_size = (max(310, int(g.get("w",720))), max(180,int(g.get("h",520))))
+        self.resize(430,32)
+        if shell.caps["position"] and "x" in g and "y" in g:
+            screens = [(s.availableGeometry().x(),s.availableGeometry().y(),s.availableGeometry().width(),s.availableGeometry().height()) for s in QGuiApplication.screens()]
+            x,y,_,_=fit_window((int(g["x"]),int(g["y"]),430,32),screens)
+            self.move(x,y)
+        self.apply_prefs()
+        self._restoring = False
+
+    def pref(self, key):
+        return self.shell.ctx.settings.get("window.workspace."+key)
+
+    def publish(self):
+        if not self.shell.quitting:
+            self.shell.ctx.bus.publish("workspace.changed", {
+                "tools":list(self.shell.popouts), "collapsed":self.collapsed})
+
+    def apply_prefs(self):
+        # Compact at ordinary scale, grows only for accessibility.
+        scale = max(1, (self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
+        zoom = _ui_zoom(self.shell.ctx.settings)
+        self.toolbar.setZoomFactor(zoom)
+        height = round(32 * zoom * scale)
+        self.toolbar.setFixedHeight(height)
+        self.menuWidget().setFixedHeight(height)
+        self.handle.setCursor(Qt.ArrowCursor if self.pref("locked") else Qt.SizeAllCursor)
+        desired = bool(self.pref("pinned")) and self.shell.caps["pin"]
+        if desired != bool(self.windowFlags() & Qt.WindowStaysOnTopHint):
+            visible = self.isVisible()
+            geo = self.geometry()
+            self.setWindowFlag(Qt.WindowStaysOnTopHint,desired)
+            self.setGeometry(geo)
+            if visible:
+                self.show()
+        if self.shell.caps["window_opacity"]:
+            self.setWindowOpacity((self.pref("window_opacity") or 100)/100)
+        for pane in self.shell.popouts.values():
+            pane.setFeatures(QDockWidget.DockWidgetClosable |
+                (QDockWidget.NoDockWidgetFeatures if self.pref("locked") else QDockWidget.DockWidgetMovable))
+        if self.collapsed:
+            self.setFixedHeight(height)
+
+    def open_tool(self, tool, mode, route=""):
+        pane = self.shell.popouts.get(tool)
+        if self.collapsed:
+            self.expand()
+        if pane is None:
+            previous = next(iter(self.shell.popouts.values()), None)
+            pane = ToolPane(self,tool,mode,route)
+            self.shell.popouts[tool] = pane
+            self.addDockWidget(Qt.LeftDockWidgetArea,pane)
+            if previous is not None:
+                if len(self.shell.popouts)==2 and self.width()>=600:
+                    self.splitDockWidget(previous,pane,Qt.Horizontal)
+                else:
+                    self.tabifyDockWidget(previous,pane)
+            self.apply_prefs()
+        elif route:
+            pane.view.page().runJavaScript("location.hash = "+json.dumps(route)+";")
+        pane.show()
+        pane.raise_()
+        self.show()
+        self.raise_()
+        self.publish()
+        self.schedule_save()
+        return pane
+
+    def expand(self):
+        if not self.collapsed:
+            return
+        self.collapsed=False
+        self.setMinimumHeight(180)
+        self.setMaximumHeight(16777215)
+        self.statusBar().show()
+        self.resize(*self.expanded_size)
+        for pane in self.shell.popouts.values():
+            pane.show()
+        if not self.saved_docks.isEmpty():
+            self.restoreState(self.saved_docks,1)
+        self.publish()
+
+    def collapse(self):
+        if self.collapsed:
+            return
+        self.expanded_size=(self.width(),self.height())
+        self.saved_docks=self.saveState(1)
+        self.collapsed=True
+        for pane in self.shell.popouts.values():
+            pane.hide()
+        self.statusBar().hide()
+        self.setFixedHeight(self.toolbar.height())
+        self.resize(min(self.width(),430),self.toolbar.height())
+        self.publish()
+        self.schedule_save()
+
+    def toggle(self):
+        if self.collapsed:
+            if self.shell.popouts:
+                self.expand()
+            else:
+                self.menu()
+        else:
+            self.collapse()
+
+    def after_close(self):
+        if not self.shell.popouts:
+            self.collapse()
+        self.publish()
+        self.schedule_save()
+
+    def menu(self, controls=False):
+        menu=QMenu(self)
+        if controls:
+            menu.addAction(self.shell.tr_ui("Show Companion"),lambda:self.shell.navigate_main(None))
+            menu.addAction(self.shell.tr_ui("Settings"),lambda:self.shell.navigate_main("#/settings/windows"))
+            pin=menu.addAction(self.shell.tr_ui("Always on top"))
+            pin.setCheckable(True)
+            pin.setChecked(bool(self.pref("pinned")))
+            pin.setEnabled(self.shell.caps["pin"])
+            pin.toggled.connect(lambda v:_settings_set(self.shell.ctx,{"window.workspace.pinned":v}))
+            lock=menu.addAction(self.shell.tr_ui("Lock workspace"))
+            lock.setCheckable(True)
+            lock.setChecked(bool(self.pref("locked")))
+            lock.toggled.connect(lambda v:_settings_set(self.shell.ctx,{"window.workspace.locked":v}))
+            if len(self.shell.popouts)>1:
+                menu.addAction(self.shell.tr_ui("Tile tools horizontally"),lambda:self.tile(Qt.Horizontal))
+                menu.addAction(self.shell.tr_ui("Tile tools vertically"),lambda:self.tile(Qt.Vertical))
+            menu.addAction(self.shell.tr_ui("Close workspace"),self.close)
+            menu.addAction(self.shell.tr_ui("Quit (stops alerts)"),self.shell.quit)
+        else:
+            for tool,label in TOOL_TITLES.items():
+                action=menu.addAction(self.shell.tr_ui(label))
+                action.setCheckable(True)
+                action.setChecked(tool in self.shell.popouts)
+                action.triggered.connect(lambda _=False,t=tool:self.shell.open_popout(t,self.shell.ctx.settings.get(f"window.{t}.mode"),""))
+        menu.exec(QCursor.pos())
+        menu.deleteLater()
+
+    def tile(self, orientation):
+        if self.pref("locked"):
+            return
+        self.expand()
+        panes=list(self.shell.popouts.values())
+        for p in panes:
+            self.removeDockWidget(p)
+        if panes:
+            self.addDockWidget(Qt.LeftDockWidgetArea,panes[0])
+            panes[0].show()
+            for a,p in zip(panes,panes[1:]):
+                self.addDockWidget(Qt.LeftDockWidgetArea,p)
+                self.splitDockWidget(a,p,orientation)
+                p.show()
+            self.resizeDocks(panes,[1]*len(panes),orientation)
+        self.schedule_save()
+
+    def active_menu(self):
+        menu=QMenu(self)
+        now=datetime.now(timezone.utc)
+        try:
+            snapshot=self.shell.ctx.live.current(now)
+            rows=[r for r in snapshot["current"] if r["kind"] in ("alpha","swarm") and
+                  r["status"]["state"]=="recent" and not r.get("is_test")]
+        except Exception:
+            rows=[]
+        for r in rows:
+            name=r.get("species_name") or r.get("title") or "?"
+            label=f'{r["kind"].title()} · {name} · {r.get("location") or "—"}'
+            menu.addAction(label,lambda _=False,rid=r["id"]:self.shell.open_popout("reports","standard","#/report/"+rid))
+        menu.addAction(self.shell.tr_ui("Alpha & Swarm reports"),lambda:self.shell.open_popout("reports","standard","#/"))
+        menu.exec(QCursor.pos())
+        menu.deleteLater()
+
+    def schedule_save(self):
+        if not self._restoring and not self.shell.quitting:
+            self._save_timer.start(500)
+
+    def save_layout(self):
+        if self._restoring:
+            return
+        if not self.collapsed:
+            self.expanded_size=(self.width(),self.height())
+            self.saved_docks=self.saveState(1)
+        g={"w":self.expanded_size[0],"h":self.expanded_size[1]}
+        if self.shell.caps["position"]:
+            g.update(x=self.x(),y=self.y())
+        tools=[{"tool":t,"mode":p.mode,"route":"#"+p.view.url().fragment() if p.view.url().fragment() else "#/"} for t,p in self.shell.popouts.items()]
+        _settings_set(self.shell.ctx,{
+            "window.workspace.geometry":g,
+            "window.workspace.layout":{"tools":tools,"dock":base64.b64encode(bytes(self.saved_docks)).decode("ascii"),
+                                       "collapsed":self.collapsed}})
+
+    def restore_tools(self):
+        layout=self.pref("layout") or {}
+        self._restoring=True
+        try:
+            for row in layout.get("tools",[]):
+                if row.get("tool") in TOOL_TITLES:
+                    self.open_tool(row["tool"],row.get("mode","standard"),row.get("route","#/"))
+            if self.shell.popouts and layout.get("dock"):
+                try:
+                    self.saved_docks=QByteArray(base64.b64decode(layout["dock"],validate=True))
+                    self.restoreState(self.saved_docks,1)
+                except (ValueError,TypeError):
+                    pass
+            if layout.get("collapsed",True):
+                self.collapse()
+        finally:
+            self._restoring=False
+        self.publish()
+
+    def resizeEvent(self,e):
+        super().resizeEvent(e)
+        if hasattr(self,"_save_timer"):
+            self.schedule_save()
+
+    def moveEvent(self,e):
+        super().moveEvent(e)
+        if hasattr(self,"_save_timer"):
+            self.schedule_save()
+
+    def closeEvent(self,e):
+        self.save_layout()
+        e.accept()
+        if not self.shell.quitting and not self.shell.main.isVisible() and self.shell.tray is None:
+            self.shell.quit()

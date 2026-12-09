@@ -38,3 +38,6 @@ Exact Linux candidate preparation and actual desktop launch succeeded; initial o
 
 ## Workspace live-strip refinement
 Owner likes proposed workspace and requests Alphapedia-style actual game clock and live Alpha/Swarm sprite ticker in marked launcher space, also relevant to main Companion. Recorded refined W06 and optional U07 Home/Live overview in blueprint; no implementation or new candidate. Existing live data source and release boundaries preserved. Await agreed Batch 02 contract.
+
+## Batch 02 implementation started
+Owner approved slim compact toolbar and workspace/settings direction, with shorter live strip. First native slice changes actual Qt floating entry points into one dockable workspace; reuses existing tool renderers. See 15-BATCH-02-WORKSPACE.md for scope, tests, limitations and remaining work. Batch 01 owner candidate remains pinned and published Alpha untouched. No new candidate yet.

@@ -38,6 +38,7 @@ export function popoutSettingsImpact(tool, keys, detail = false) {
 export function startPopout(el) {
   root = el;
   document.body.classList.add('popout', 'shell-' + SHELL);
+  if(new URLSearchParams(location.search).has('workspace_panel')) document.body.classList.add('workspace-panel');
   mode = new URLSearchParams(location.search).get('mode') || setting(`window.${POPOUT}.mode`) || 'standard';
   savedMode = setting(`window.${POPOUT}.mode`);
   let lastLanguage = lang();
@@ -374,7 +375,14 @@ async function pokedex(el) {
 // ---------------------------------------------------------------- reports
 let releaseSeasonal;
 async function reports(el) {
-  const { sourceBar, reportRow } = await import('./pages/live.js');
+  const { sourceBar, reportRow, renderReportDetail } = await import('./pages/live.js');
+  const detail = /^#\/report\/([A-Za-z0-9_-]+)$/.exec(location.hash);
+  if(detail){
+    const r=await get('/api/live/reports/'+encodeURIComponent(detail[1]));
+    const host=h('div');
+    mount(el,h('button',{class:'btn ghost small',onclick:()=>{location.hash='#/';}},icon('back'),translateUI('ui.history')),host);
+    renderReportDetail(host,r,()=>reports(el),openInMain);return;
+  }
   const r = await get('/api/live/reports?tests=1');
   const list = mode === 'compact' ? r.reports.slice(0, 1) : r.reports;  // compact = latest only; others show full history
   const link = (x) => {

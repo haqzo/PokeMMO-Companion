@@ -38,6 +38,12 @@ DEFAULTS: dict[str, Any] = {
     "app.close_behavior": "quit",            # quit | tray  (tray must be explicitly chosen)
     "app.onboarded": False,
     "app.start_minimized": False,            # start hidden in the tray (needs a tray)
+    "app.workspace_mode": "main",
+    "window.workspace.pinned": True,
+    "window.workspace.locked": False,
+    "window.workspace.window_opacity": 100,
+    "window.workspace.geometry": None,
+    "window.workspace.layout": {},
     "app.restore_popouts": False,            # reopen the floating tools that were open when Companion quit
     "window.open_popouts": [],               # remembered for app.restore_popouts
     "game.launcher_path": "",                # a PokeMMO launcher you chose (empty = use the detected one)
@@ -137,6 +143,7 @@ for _tool in TOOLS:
     DEFAULTS[f"window.{_tool}.sprite_motion"] = "inherit"  # inherit (Pokémon & sprites settings) / static / animated
 
 _ENUMS = {
+    "app.workspace_mode": ("main","workspace","both"),
     "locations.style": ("game", "companion"),
     "locations.region": ("kanto", "johto", "hoenn", "sinnoh", "unova"),
     "appearance.nav": ("vertical", "horizontal"),
@@ -162,6 +169,7 @@ _ENUMS = {
     "box.view": ("grid", "list"),
 }
 _RANGES = {
+    "window.workspace.window_opacity": (40,100),
     "live.swarm_estimate_minutes": (5, 120),
     "appearance.text_scale": (60, 200),
     "appearance.ui_scale": (75, 150),
@@ -210,6 +218,23 @@ def validate(key: str, value: Any) -> Any:
     if key.endswith(".geometry") and value is not None:
         if not (isinstance(value, dict) and all(k in value for k in ("w", "h"))):
             raise SettingsError("geometry must be {x?, y?, w, h}")
+    if key == "window.workspace.layout":
+        if not isinstance(value,dict):
+            raise SettingsError("invalid workspace layout")
+        tools=value.get("tools",[])
+        dock=value.get("dock","")
+        if not isinstance(tools,list) or len(tools)>len(TOOLS) or not isinstance(dock,str) or len(dock)>65536 or not re.fullmatch(r"[A-Za-z0-9+/=]*",dock):
+            raise SettingsError("invalid workspace layout")
+        clean=[]
+        seen=set()
+        for item in tools:
+            if not isinstance(item,dict) or item.get("tool") not in TOOLS or item.get("mode") not in MODES or not isinstance(item.get("route"),str) or not item["route"].startswith("#/") or len(item["route"])>300:
+                raise SettingsError("invalid workspace tool")
+            if item["tool"] in seen:
+                raise SettingsError("duplicate workspace tool")
+            seen.add(item["tool"])
+            clean.append({k:item[k] for k in ("tool","mode","route")})
+        return {"tools":clean,"dock":dock,"collapsed":value.get("collapsed") is not False}
     if key == "nav.quick_access":
         if not isinstance(value, list) or len(value) > 24:
             raise SettingsError("quick access must be a list of up to 24 items")

@@ -1,0 +1,93 @@
+"""Real native workspace smoke with synthetic reports; no owner credentials."""
+import json,sys,tempfile,time,runpy
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from PySide6.QtCore import QCoreApplication,QTimer,Qt
+from PySide6.QtWidgets import QApplication
+from companion.app import AppContext
+from companion.server import CompanionServer
+from companion.shell.qt_shell import QtShell,QSS
+
+def main():
+    out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+    QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
+    app=QApplication([]);app.setQuitOnLastWindowClosed(False);app.setStyleSheet(QSS)
+    result={"status":"incomplete","checks":[]}
+    with tempfile.TemporaryDirectory(prefix="workspace-qa-") as tmp:
+        ctx=AppContext(tmp)
+        ctx.settings.update({"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
+        fixture=runpy.run_path(str(ROOT/"tests/test_live_provider.py"))["_msg"]
+        ctx.live.ingest(fixture("alpha","qa-alpha",ago_s=60))
+        ctx.live.ingest(fixture("swarm","qa-swarm",ago_s=720))
+        ctx.live.ingest(fixture("swarm","qa-swarm-2",ago_s=1080,message="Hoenn\nRoute 119"))
+        server=CompanionServer(ctx,0).start();shell=QtShell(ctx,server,app)
+        shell.main.show()
+        w=shell.ensure_workspace();w.show()
+        def js(view,expr):
+            r=[];view.page().runJavaScript(expr,r.append)
+            deadline=time.monotonic()+5
+            while not r:
+                if time.monotonic()>deadline:raise RuntimeError("JS probe timeout")
+                yield 25
+            return r[0]
+        def ready(view,expr):
+            deadline=time.monotonic()+25
+            while time.monotonic()<deadline:
+                if (yield from js(view,"Boolean("+expr+")")):return
+                yield 100
+            raise RuntimeError("not ready: "+expr)
+        def capture(name):
+            yield 400
+            w.screen().grabWindow(w.winId()).save(str(out/(name+".png")))
+        def workload():
+            yield from ready(w.toolbar,"document.querySelector('.ws-counts')?.textContent==='A1 · S2'")
+            assert w.height()<=36,(w.width(),w.height())
+            assert w.width()<=450
+            yield from capture("01-slim-launcher")
+            yield from js(w.toolbar,"document.querySelector('[data-tool=pokedex]').click();true")
+            yield from ready(w.toolbar,"document.querySelector('[data-tool=pokedex]').classList.contains('on')")
+            dex=shell.popouts["pokedex"]
+            yield from ready(dex.view,"document.querySelector('.dex-card')")
+            yield from js(w.toolbar,"document.querySelector('[data-tool=typechart]').click();true")
+            chart=shell.popouts.get("typechart")
+            deadline=time.monotonic()+10
+            while chart is None:
+                if time.monotonic()>deadline:raise RuntimeError("typechart not opened")
+                yield 100
+                chart=shell.popouts.get("typechart")
+            yield from ready(chart.view,"document.querySelector('.typechart')")
+            assert dex.window()==w and chart.window()==w
+            assert not dex.isFloating() and not chart.isFloating()
+            yield from capture("02-two-docked-tools")
+            shell.main.close()
+            assert w.isVisible() and not shell.main.isVisible() and not shell.quitting
+            w.collapse()
+            yield 500
+            assert w.height()<=36 and len(shell.popouts)==2
+            yield from capture("03-launcher-only")
+            w.expand()
+            w.save_layout()
+            saved=ctx.settings.get("window.workspace.layout")
+            assert len(saved["tools"])==2 and saved["dock"]
+            chart.close()
+            yield 250
+            assert "typechart" not in shell.popouts
+            w.resize(360,440)
+            yield from capture("04-narrow-panel")
+            result["checks"]=["32px collapsed launcher","three synthetic concurrent reports","two real docked tool views","close main preserves workspace","collapse retains tools","layout stored","close individual tool"]
+            result["status"]="passed"
+        steps=workload()
+        def advance():
+            try: delay=next(steps)
+            except StopIteration:pass
+            except Exception as exc:
+                result["status"]="failed";result["error"]=str(exc);print("Workspace native test failed:",exc,flush=True)
+            else:
+                QTimer.singleShot(delay,advance);return
+            (out/"report.json").write_text(json.dumps(result,indent=2))
+            shell.quit()
+        QTimer.singleShot(0,advance)
+        app.exec();server.stop();ctx.shutdown()
+    if result["status"]!="passed":raise SystemExit(1)
+if __name__=="__main__":main()
