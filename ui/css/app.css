@@ -1497,3 +1497,30 @@ body { font-weight: var(--weight); }
   .community-form.stack { gap: 8px; }
   .community-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Batch 01 connected shell. Existing theme tokens and native sizing. */
+.connected-sidebar { overflow:hidden; }
+.connected-sidebar .sidebar-middle { flex:1 1 auto; min-height:0; overflow:auto; scrollbar-width:thin; }
+.connected-sidebar .sidebar-footer { flex:none; border-top:var(--bw) solid var(--border-subtle); padding-top:var(--sp-2); }
+.connected-sidebar .quick { min-height:0; }
+.connected-sidebar .profile-nav { background:var(--bg-selected); margin-bottom:var(--sp-2); }
+.profile-nav-copy { display:flex; flex-direction:column; min-width:0; gap:2px; }
+.profile-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:var(--sp-2); }
+.profile-metric { background:var(--bg-app); color:var(--text-primary); border:var(--bw) solid var(--border-subtle); border-radius:var(--radius); padding:var(--sp-3); text-align:left; display:flex; flex-direction:column; gap:4px; min-width:0; }
+.profile-metric strong { font-size:1.4rem; }
+.profile-metric:hover { background:var(--bg-hover); }
+.profile-avatar { width:52px; height:52px; display:grid; place-items:center; border-radius:50%; background:var(--bg-selected); }
+.profile-avatar svg { width:28px; height:28px; }
+.connected-profile .profile-hero { margin-bottom:var(--sp-3); }
+.profile-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:var(--sp-3); align-items:start; }
+.profile-connection p { margin:0; }
+.profile-connection .input { width:100%; }
+.board-catches { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:var(--sp-3); align-items:start; margin-top:var(--sp-3); }
+.board-filters { margin:var(--sp-3) 0; }
+.board-filters .input { flex:1 1 160px; }
+.board-catch { overflow-wrap:anywhere; }
+.home-personal { display:flex; flex-direction:column; gap:var(--sp-2); }
+.home-v3 > .home-roamers .roamer-row { flex:0 0 auto; align-items:start; }
+.home-v3 > .home-roamers .roamer-foot { margin-top:0; }
+.home-v3 > .home-roamers { align-self:start; }
+@media (max-height:360px) { .connected-sidebar { overflow-y:auto; } .connected-sidebar .sidebar-middle { flex:none; overflow:visible; } }

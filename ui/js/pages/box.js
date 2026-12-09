@@ -39,7 +39,7 @@ function collectionHead(active, actions, style) {
       h('div', { class: 'sub' }, active === 'pokemon' ? translateUI('ui.b272_collection_001')
         : translateUI('ui.b272_collection_002')),
       h('div', { class: 'tabs collection-tabs', role: 'tablist', 'aria-label': t('collection.title') },
-        tab('pokemon', t('collection.mine'), '#/collection'), tab('showcases', t('collection.showcases'), '#/collection/showcases'))),
+        tab('pokemon', t('collection.mine'), '#/collection'), tab('shinies', t('profile.shinies'), '#/collection/shinies'), tab('hunts', t('profile.hunts_goals'), '#/collection/hunts'), tab('showcases', t('collection.showcases'), '#/collection/showcases'))),
     h('div', { class: 'actions' }, actions));
 }
 

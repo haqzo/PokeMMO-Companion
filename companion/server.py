@@ -122,6 +122,19 @@ def build_router(ctx: AppContext) -> Router:
         if any(k.startswith("live.community.") for k in clean):
             ctx.live.community.sync.apply_settings()
         return {"ok": True, "applied": clean}
+    from .services.shinyboard import BoardError
+    def board_action(action):
+        try:
+            result = action()
+        except BoardError as exc:
+            raise ApiError(400, str(exc)) from None
+        ctx.bus.publish("shinyboard", {"changed": True})
+        return result
+
+    r.add("GET", "/api/shinyboard", lambda req: ctx.shinyboard.snapshot())
+    r.add("POST", "/api/shinyboard/connect", lambda req: board_action(lambda: ctx.shinyboard.connect(req.json("key"))))
+    r.add("POST", "/api/shinyboard/refresh", lambda req: board_action(ctx.shinyboard.refresh))
+    r.add("POST", "/api/shinyboard/disconnect", lambda req: board_action(ctx.shinyboard.disconnect))
     r.add("GET", "/api/settings", settings_get)
     r.add("PATCH", "/api/settings", settings_patch)
 

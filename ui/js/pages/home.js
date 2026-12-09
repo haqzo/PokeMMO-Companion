@@ -10,6 +10,7 @@ import { walkthroughReader } from '../walkthrough-loader.js';
 import { scaled } from '../sprites.js';
 import { currentEncounters, reportViaAlphapedia, roamerArt } from './live.js';
 import { homePhenomena } from './phenomena.js';
+import { personalCard } from './profile.js';
 
 // The snapshot summaries are authored by Companion. Exact source matching prevents stale translations when a news item is revised.
 const SNAPSHOT_KEYS = new Map([
@@ -450,9 +451,9 @@ function provenanceLine(item) {
 // Home sections. Default: roamers, live, update, news, events, quick. The storyline run and favourites cards are
 // opt-in (Settings › Appearance › Home sections). Lists saved by earlier builds are translated, never discarded:
 // update → update + news, live → live + roamers, shortcuts → quick + run (Altering Cave is no longer on Home).
-export const HOME_SECTIONS = [['roamers', 'Roaming Legendaries'], ['live', 'Alpha & Swarm'], ['update', 'Latest official update'], ['news', 'More official updates'],
+export const HOME_SECTIONS = [['personal', 'Personal overview'], ['roamers', 'Roaming Legendaries'], ['live', 'Alpha & Swarm'], ['update', 'Latest official update'], ['news', 'More official updates'],
   ['events', 'Official events'], ['quick', 'Quick access'], ['run', 'Storyline run'], ['favourites', 'Favourite Pokémon']];
-export const HOME_DEFAULT = ['roamers', 'live', 'update', 'news', 'events', 'quick'];
+export const HOME_DEFAULT = ['personal', 'live', 'roamers', 'update', 'news', 'events', 'quick'];
 export function homeSections(saved = setting('home.sections')) {
   if (!Array.isArray(saved)) return [...HOME_DEFAULT];
   const known = new Set(HOME_SECTIONS.map(([k]) => k));
@@ -474,7 +475,7 @@ async function renderHome(el) {
   const sections = homeSections();
   const on_ = (k) => sections.includes(k);
   // Named runs are only needed for onboarding or the optional Storyline card.
-  const needsRuns = !setting('app.onboarded') || on_('run');
+  const needsRuns = !setting('app.onboarded') || on_('run') || on_('personal');
   const [n, cur, leg, runs, data, species] = await Promise.all([news(), get('/api/live/current'), get('/api/live/legendaries'),
     needsRuns ? get('/api/guides/runs') : Promise.resolve({ runs: [], active: null }),
     get('/api/data/status'),
@@ -499,6 +500,7 @@ async function renderHome(el) {
   // first of them sits. Wide windows pack sections into 12-column rows; the last card of a row takes up whatever
   // is left, so no row ends in an empty gap. Cards in one row are the same height.
   const build = {
+    personal: () => personalCard(runs),
     roamers: () => roamersCard(leg), live: () => liveCard(cur),
     update: async () => n.latest ? updateCard(n, () => { newsCache = null; rerender(); }) : null,
     side: () => h('div', { class: 'home-side stack' }, on_('events') ? eventsCard(n) : null, on_('quick') ? quickCard() : null),
@@ -514,10 +516,10 @@ async function renderHome(el) {
   }
   packRows(cards).forEach(([c, span]) => { c.style.setProperty('--span', span); grid.append(c); });
 
-  unsub.push(on('news', () => { if (location.hash.startsWith('#/home')) { newsCache = null; rerender(); } }));
+  unsub.push(on('news', () => { if (location.hash.startsWith('#/home')) { newsCache = null; rerender(); } }), on('shinyboard', rerender), on('guides', rerender));
 }
 
-const HOME_SPAN = { roamers: 5, live: 7, update: 8, side: 4, news: 8, run: 6, favourites: 6 };
+const HOME_SPAN = { personal: 12, roamers: 5, live: 7, update: 8, side: 4, news: 8, run: 6, favourites: 6 };
 /** [[key, card]] → [[card, columns]]: rows of 12 columns in the chosen order. When the next card does not fit,
  *  a later card that does (e.g. the narrow Events/Quick column) moves up to fill the row; the last card of each
  *  row stretches to fill it, so a row never ends in an empty gap. */
@@ -723,6 +725,7 @@ function getStarted(data, runs, rerender) {
   const live = { enabled: !!setting('live.ntfy.enabled') };
   const draw = (game) => mount(steps,
     step(true, translateUI('ui.b272_ready'), translateUI('ui.b272_ready_desc')),
+    step(false, 'ShinyBoard', translateUI('profile.optional'), h('button', { class: 'btn small', onclick: () => go('#/profile') }, translateUI('profile.connect'))),
     step(false, translateUI('ui.language'), translateUI('ui.b272_language_desc'),
       h('select', { class: 'input', style: { width: 'auto', minHeight: '28px' }, 'aria-label': translateUI('ui.language'), onchange: async (e) => { await saveSettings({ 'app.language': e.target.value }); location.reload(); } },
         LANGS.map((l) => h('option', { value: l.id, selected: setting('app.language') === l.id ? 'selected' : null }, l.native)))),

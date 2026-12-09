@@ -4,11 +4,13 @@
 //   #/collection/showcases[/<id>]      Showcases
 // Former routes #/tools/box/… and #/tools/showcase/… redirect here (pages/tools.js).
 import * as box from './box.js';
+import { renderBoardCollection } from './profile.js';
 
 let current = null;
 export function dispose() { if (current && current.dispose) current.dispose(); box.dispose && box.dispose(); current = null; }
 
 export async function render(el, route) {
+  if (['shinies','hunts'].includes(route.parts[0])) { box.dispose?.(); return renderBoardCollection(el, route); }
   const view = route.parts[0] === 'showcases' ? 'showcases' : 'pokemon';
   // box.js reads the entry / showcase id from parts[1]
   const r = { ...route, parts: [view, ...(route.parts[0] === 'pokemon' || route.parts[0] === 'showcases' ? route.parts.slice(1) : [])] };

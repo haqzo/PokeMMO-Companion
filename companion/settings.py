@@ -22,7 +22,7 @@ ROUTES = ("off", "toast", "os", "both")
 DEFAULTS: dict[str, Any] = {
     # Appearance
     "appearance.nav": "vertical",            # vertical | horizontal
-    "appearance.sidebar": "auto",            # auto | icons | full — sidebar labels (auto: icons in narrow windows)
+    "appearance.sidebar": "icons",            # auto | icons | full — sidebar labels (auto: icons in narrow windows)
     "appearance.text_scale": 100,            # percent, 60..200 (text only)
     "appearance.ui_scale": 100,              # percent, 75..150 (whole interface: zoom; separate from text size and OS scaling)
     "home.community_link": True,             # show the optional community Discord link on Home
@@ -45,7 +45,7 @@ DEFAULTS: dict[str, Any] = {
     "game.watch": False,                     # notice PokeMMO starting/closing while Companion runs
     "app.window_backend": "auto",            # auto | wayland | xwayland (applies at next launch)
     # Home (2026-11-23): storyline run and favourites are opt-in; lists saved by older builds are translated in the UI.
-    "home.sections": ["roamers", "live", "update", "news", "events", "quick"],
+    "home.sections": ["personal", "live", "roamers", "update", "news", "events", "quick"],
     "home.shortcuts": ["guide", "pokedex_last", "breeding"],
     "typechart.header_orientation": "vertical",
     # Pokédex
@@ -89,7 +89,7 @@ DEFAULTS: dict[str, Any] = {
     "app_updates.channel": "stable" if release_channel(__version__) == "stable" else "prerelease",
     # Sidebar Quick Access (ordered list of {kind, id}); horizontal nav shows the same items as a strip
     # (Type matchups, Notes and Collection are in the main navigation since 2026-11-23, so not repeated here.)
-    "nav.quick_access": [{"kind": "tool", "id": "breeding"}, {"kind": "guide", "id": "current"}],
+    "nav.quick_access": [{"kind": "tool", "id": "typechart"}, {"kind": "tool", "id": "notes"}, {"kind": "tool", "id": "breeding"}, {"kind": "guide", "id": "current"}],
     # Pokédex
     "pokedex.scope": "reference",            # reference (all 649, default) | pokemmo (hide species YOU marked "Not listed")
     "pokedex.density": "standard",           # compact | standard | large

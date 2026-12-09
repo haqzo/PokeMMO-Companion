@@ -80,6 +80,8 @@ class AppContext:
         self.sprite_library.reload()
         self.dex.library = self.sprite_library
         self.guides = GuideService(self.storage, self.paths)
+        from .services.shinyboard import ShinyBoard
+        self.shinyboard = ShinyBoard(self.paths.root)
         from .services.refdata import ReferenceUpdater
         from .services.appupdate import AppUpdateChecker
         self.refdata = ReferenceUpdater(self.paths.root / "reference", self.settings, self.bus)

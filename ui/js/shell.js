@@ -10,6 +10,7 @@ import { t, LANGS, lang } from './i18n.js';
 const home = () => import('./pages/home.js');
 const PAGES = {
   home, news: home, events: home,
+  profile: () => import('./pages/profile.js'),
   pokedex: () => import('./pages/pokedex.js'),
   tools: () => import('./pages/tools.js'),
   live: () => import('./pages/live.js'),
@@ -30,10 +31,31 @@ export const NAV = [
   { id: 'guides', label: 'Guides', icon: 'guides', page: PAGES.guides },
 ];
 const navRoute = (n) => n.route || '#/' + n.id;
+// Preserve existing shortcut order. Display order is independent.
+const primaryNav = ['home','pokedex','collection','live','guides'].map(id => NAV.find(n => n.id === id));
+const toolsNav = NAV.find(n => n.id === 'tools');
+function profileButton(active) {
+  const name = h('span', { class: 'ellipsis' }, t('nav.profile'));
+  const detail = h('span', { class: 'tiny muted ellipsis' }, t('profile.local'));
+  const btn = h('button', { class: 'nav-item profile-nav' + (active ? ' active' : ''), dataset: { nav:'profile' },
+    'aria-label': t('nav.profile'), title: t('nav.profile'), onclick: () => go('#/profile') },
+    icon('profile'), h('span', { class:'label profile-nav-copy' }, name, detail));
+  btn.refreshProfile = async () => {
+    try {
+      const [board, runs] = await Promise.all([get('/api/shinyboard'),get('/api/guides/runs')]);
+      if (!btn.isConnected) return;
+      const run = runs.runs.find(x => x.id === runs.active);
+      name.textContent = board.identity?.name || run?.character_name || t('nav.profile');
+      detail.textContent = board.identity ? (board.authorized ? 'ShinyBoard' : t('profile.cached')) : t('profile.local');
+    } catch (_) {}
+  };
+  return btn;
+}
+function refreshProfileButtons() { document.querySelectorAll('.profile-nav').forEach(b => b.refreshProfile?.()); }
 /** Which main-nav entry a route belongs to (tool pages that have their own entry light that entry). */
 export function navIdFor(r) {
   if (r.page === 'news' || r.page === 'events') return 'home';
-  if (r.page === 'tools' && ['typechart', 'notes'].includes(r.parts[0])) return r.parts[0];
+  if (r.page === 'tools' && ['typechart', 'notes'].includes(r.parts[0])) return 'tools';
   if (r.page === 'tools' && ['box', 'showcase'].includes(r.parts[0])) return 'collection';
   return r.page;
 }
@@ -73,6 +95,9 @@ export function startApp(el) {
   window.addEventListener('resize', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(applyNavCollapse); });
   on('toast', (p) => reportToast(p, (id, pl) => go(pl && pl.route ? pl.route : `#/live/reports/${id}`)));
   installTimerSound();
+  on('shinyboard', refreshProfileButtons);
+  on('guides', refreshProfileButtons);
+  on('settings', d => { if (d && Object.hasOwn(d, 'guides.active_run')) refreshProfileButtons(); });
   on('navigate', (d) => d && d.route && go(d.route));
   on('settings', (d) => { if (d && Object.keys(d).includes('nav.quick_access')) setTimeout(renderQuick, 50); });
   document.addEventListener('keydown', globalKeys);
@@ -152,17 +177,19 @@ export function renderChrome() {
   quickEl = h('div', { class: vertical ? 'quick' : 'quick-strip', role: 'list', 'aria-label': translateUI('ui.quick_access') });
   if (vertical) {
     shell = h('div', { class: 'app nav-vertical' },
-      h('aside', { class: 'sidebar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, NAV.map((n) => navButton(n, n.id === activeId))),
-        h('div', { class: 'quick-head' }, h('span', { class: 'label-text' }, t('nav.quick')),
-          h('button', { class: 'icon-btn sm', title: translateUI('ui.shell_add_pin_hint'),
-            'aria-label': translateUI('ui.shell_add_pin'), onclick: () => go('#/tools') }, icon('plus'))),
-        quickEl,
-        h('button', { class: 'nav-item' + (r.page === 'settings' ? ' active' : ''), dataset: { nav: 'settings' }, onclick: () => go('#/settings'), title: translateUI('ui.shell_settings_shortcut') },
-          icon('gear'), h('span', { class: 'label' }, t('nav.settings')))),
+      h('aside', { class: 'sidebar connected-sidebar' }, brand, profileButton(activeId === 'profile'),
+        h('div', { class: 'sidebar-middle' },
+          h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, primaryNav.map(n => navButton(n, n.id === activeId))),
+          h('div', { class: 'quick-head' }, h('span', { class: 'label-text' }, t('nav.quick')),
+            h('button', { class: 'icon-btn sm', title: translateUI('ui.shell_add_pin_hint'), 'aria-label': translateUI('ui.shell_add_pin'), onclick: () => go('#/tools') }, icon('plus'))),
+          quickEl),
+        h('div', { class: 'sidebar-footer' }, navButton(toolsNav, activeId === 'tools'),
+          h('button', { class: 'nav-item' + (r.page === 'settings' ? ' active' : ''), dataset: { nav: 'settings' }, onclick: () => go('#/settings'), title: translateUI('ui.shell_settings_shortcut'), 'aria-label': t('nav.settings') },
+            icon('gear'), h('span', { class: 'label' }, t('nav.settings'))))),
       mainEl);
   } else {
     shell = h('div', { class: 'app nav-horizontal' },
-      h('header', { class: 'topbar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, NAV.map((n) => navButton(n, n.id === activeId))),
+      h('header', { class: 'topbar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, [profileButton(activeId === 'profile'), ...primaryNav.map(n => navButton(n, n.id === activeId)), navButton(toolsNav, activeId === 'tools')]),
         h('span', { class: 'grow' }), quickEl, toolbarExtras(false), gear),
       mainEl);
   }
@@ -171,6 +198,7 @@ export function renderChrome() {
   applyNavCollapse();
   current = { page: null, mod: null };
   renderQuick();
+  refreshProfileButtons();
   renderRoute();
 }
 
@@ -206,7 +234,7 @@ async function renderRoute() {
     console.error(e);
     mount(host, h('div', { class: 'page' }, h('div', { class: 'notice bad' }, translateUI('ui.ui_error', { message: e.message }))));
   }
-  const title = NAV.find((n) => n.id === activeId) ? t('nav.' + activeId) : r.page === 'settings' ? t('nav.settings') : '';
+  const title = NAV.find((n) => n.id === activeId) ? t('nav.' + activeId) : r.page === 'settings' ? t('nav.settings') : r.page === 'profile' ? t('nav.profile') : '';
   document.title = `${title} — PokeMMO Companion`;
   saveRoute(r.hash);
 }

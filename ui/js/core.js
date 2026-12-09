@@ -309,6 +309,7 @@ export const mount = (el, ...children) => { clear(el); append(el, children); ret
 
 // ---------------------------------------------------------------- icons
 const P = {
+  profile: 'M12 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8M4 21v-2a8 8 0 0 1 16 0v2',
   home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   dex: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   tools: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
