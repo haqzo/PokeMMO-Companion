@@ -1,5 +1,5 @@
 // Read-only connected profile and existing character runs.
-import { h, mount, icon, get, post, saveSettings, extLink, fmtDate, toast, notice } from '../core.js';
+import { h, mount, icon, get, post, saveSettings, extLink, fmtDate, toast, notice, sizedSprite } from '../core.js';
 import { t, number } from '../i18n.js';
 import { go } from '../shell.js';
 const link = (label,route,cls='btn small') => h('button',{class:cls,onclick:()=>go(route)},label,icon('chev'));
@@ -74,8 +74,16 @@ function tabs(active) {
     [['pokemon',t('collection.mine'),'#/collection'],['shinies',t('profile.shinies'),'#/collection/shinies'],['hunts',t('profile.hunts_goals'),'#/collection/hunts'],['showcases',t('collection.showcases'),'#/collection/showcases']].map(([id,label,route])=>h('button',{role:'tab',class:'tab'+(active===id?' active':''),'aria-selected':String(active===id),onclick:()=>go(route)},label)));
 }
 function sectionState(s) {return s?.error?notice('info',error(s.error)+(s.data?' · '+t('profile.cached'):'')):null;}
-function catchCard(r) {
-  return h('article',{class:'card stack tight board-catch'},h('div',{class:'row wrap'},icon('sparkle'),h('strong',null,r.pokemon||'—'),h('span',{class:'small muted'},r.variant||'')),
+function catchCard(r, species) {
+  // Provider IDs are not assumed to be National Dex IDs. Use an exact unique
+  // name match; never substitute base artwork for a named alternate form.
+  const sp = species.get(String(r.pokemon || '').trim().toLowerCase());
+  const base = !r.variant || ['normal','default','base'].includes(String(r.variant).toLowerCase());
+  const art = sp && base && sp.still_shiny ? sizedSprite(sp,80,{still:sp.still_shiny,tier:sp.size||'m'}) : null;
+  return h('article',{class:'card stack tight board-catch'},h('div',{class:'board-catch-art'},art||icon('sparkle')),
+    h('div',{class:'row wrap'},h('strong',null,r.pokemon||'—'),h('span',{class:'small muted'},r.variant||'')),
+    r.secret_shiny===true||r.is_alpha===true?h('div',{class:'row wrap'},r.secret_shiny===true?h('span',{class:'chip'},t('profile.secret')):null,r.is_alpha===true?h('span',{class:'chip'},'Alpha'):null):null,
+    sp&&base?link(t('nav.pokedex'),'#/pokedex/'+sp.id,'btn ghost small'):null,
     r.nickname?h('div',{class:'small'},r.nickname):null,h('div',{class:'small muted'},[r.location,r.date_caught,r.status].filter(Boolean).join(' · ')),
     h('details',null,h('summary',null,t('profile.details')),h('dl',{class:'kv'},[
       ['profile.encounters',r.encounter_count],['profile.method',r.encounter_method],['profile.nature',r.nature],['profile.ivs',r.ivs],['profile.ball',r.pokeball],['profile.character_id',r.character_id]
@@ -89,18 +97,28 @@ export async function renderBoardCollection(el,route) {
   if(!b.identity){page.append(h('section',{class:'card stack'},h('h2',null,'ShinyBoard'),h('p',{class:'muted'},t('profile.optional')),link(t('profile.connect'),'#/profile','btn primary')));return;}
   if(active==='shinies'){
     const s=section(b,'shinies'),rows=s?.data||[],output=h('div',{class:'board-catches'}),pager=h('div',{class:'row wrap'});
+    const species=new Map();
+    if(rows.length){
+      const catalog=await get('/api/dex/species?run=none').catch(()=>({species:[]}));
+      for(const sp of catalog.species||[]){
+        const name=String(sp.name||'').trim().toLowerCase();
+        if(name)species.set(name,species.has(name)?null:sp);
+      }
+    }
+    if(!page.isConnected)return;
     let index=0;
     const query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),value:route.query.get('q')||'',oninput:()=>{index=0;draw();}});
     const status=h('select',{class:'input','aria-label':t('profile.status'),onchange:()=>{index=0;draw();}},['all','owned','sold','fled','died','bred'].map(v=>h('option',{value:v},v==='all'?t('common.all'):t('profile.status.'+v))));
     function draw(){
       const q=query.value.trim().toLowerCase(), list=rows.filter(r=>(!q||[r.pokemon,r.nickname,r.location,r.variant].some(v=>String(v||'').toLowerCase().includes(q)))&&(status.value==='all'||status.value===r.status));
       const size=48,max=Math.max(0,Math.ceil(list.length/size)-1);index=Math.min(max,index);
-      mount(output,list.length?list.slice(index*size,(index+1)*size).map(catchCard):h('div',{class:'small muted'},s?.data?t('common.empty'):t('profile.error.unavailable')));
+      mount(output,list.length?list.slice(index*size,(index+1)*size).map(r=>catchCard(r,species)):h('div',{class:'small muted'},s?.data?t('common.empty'):t('profile.error.unavailable')));
       mount(pager,h('span',{class:'grow small muted'},count(list.length)+' · '+count(index+1)+' / '+count(max+1)),
         h('button',{class:'btn small',disabled:index===0,onclick:()=>{index--;draw();}},icon('back')),
         h('button',{class:'btn small',disabled:index===max,onclick:()=>{index++;draw();}},icon('chev')));
     }
-    page.append(sectionState(s),h('div',{class:'row wrap board-filters'},query,status),pager,output);draw();
+    const warning=sectionState(s);if(warning)page.append(warning);
+    page.append(h('div',{class:'row wrap board-filters'},query,status),pager,output);draw();
   } else {
     const hunts=section(b,'hunts'),goals=section(b,'goals');
     page.append(h('section',{class:'card stack'},h('h2',null,t('profile.hunts')),sectionState(hunts),

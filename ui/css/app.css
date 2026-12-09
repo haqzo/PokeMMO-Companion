@@ -1524,3 +1524,11 @@ body { font-weight: var(--weight); }
 .home-v3 > .home-roamers .roamer-foot { margin-top:0; }
 .home-v3 > .home-roamers { align-self:start; }
 @media (max-height:360px) { .connected-sidebar { overflow-y:auto; } .connected-sidebar .sidebar-middle { flex:none; overflow:visible; } }
+
+.profile-nav-copy > span:first-child { font-weight:650; color:var(--text-primary); }
+.connected-profile h2,.connected-profile h3 { margin:0; }
+.board-catches { grid-template-columns:repeat(auto-fill,minmax(min(218px,100%),1fr)); }
+.board-catch-art { min-height:94px; display:grid; place-items:center; background:var(--bg-app); border-radius:var(--radius); }
+.board-catch-art > svg { width:32px; height:32px; color:var(--text-muted); }
+.home-personal .profile-metric { padding:var(--sp-2) var(--sp-3); }
+.home-v3 > .home-live .home-cur[data-count="0"] { flex:0 0 auto; }

@@ -89,10 +89,11 @@ def main():
             yield from capture("04-home-connected-fixture")
             yield from route("#/collection/shinies",".board-catch")
             assert (yield from js("document.querySelectorAll('.board-catch').length"))==2
+            assert (yield from js("!Array.from(document.querySelector('.main .page').childNodes).some(n=>n.nodeType===3 && n.textContent.trim()==='null')"))
             yield from capture("05-collection-shinies-fixture")
-            yield from js("const f=document.querySelector('.board-filters input');f.value='no match';f.dispatchEvent(new Event('input',{bubbles:true}));true")
+            yield from js("(()=>{const f=document.querySelector('.board-filters input');f.value='no match';f.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
             yield from ready("document.querySelectorAll('.board-catch').length===0")
-            yield from js("const f=document.querySelector('.board-filters input');f.value='Pikachu';f.dispatchEvent(new Event('input',{bubbles:true}));true")
+            yield from js("(()=>{const f=document.querySelector('.board-filters input');f.value='Pikachu';f.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
             yield from ready("document.querySelectorAll('.board-catch').length===2")
             yield from route("#/collection/hunts","progress")
             assert (yield from js("document.body.innerText.includes('Eevee') && document.querySelector('progress').value===50"))

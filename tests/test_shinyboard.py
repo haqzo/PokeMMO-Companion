@@ -8,7 +8,7 @@ def provider(key,suffix):
         return {"data":{"id":8,"name":"QA Trainer","shinies":2,"ignored_secret":key}}
     if suffix.startswith("/shinies?"):
         page=1 if "page=1&" in suffix else 2
-        return {"data":[{"id":page,"pokemon":"Pikachu","pokemon_id":25,"status":"owned"}],"pagination":{"page":page,"last_page":2,"total":2}}
+        return {"data":[{"id":page,"pokemon":"Pikachu","pokemon_id":25,"status":"owned","variant":null,"date_caught":"2026-11-18","location":"Power Plant","encounter_method":"single","encounter_count":1200+page,"secret_shiny":page==2}],"pagination":{"page":page,"last_page":2,"total":2}}
     if suffix=="/hunts":
         return {"data":[{"id":3,"pokemon":"Eevee","encounters":42,"status":"active"}]}
     if suffix=="/goals":

@@ -3207,4 +3207,5 @@ export const UI_STRINGS = {
   "profile.error.cache_invalid": ["Cached records could not be read.","No se pudo leer la caché.","无法读取缓存。"],
   "profile.error.cache_unavailable": ["Cannot update local cache.","No se pudo actualizar la caché.","无法更新本地缓存。"],
   "profile.error.cache_too_large": ["Cache is larger than supported.","La caché es demasiado grande.","缓存超过大小限制。"],
+  'profile.secret': ['Secret Shiny','Variocolor secreto','秘密闪光'],
 };
