@@ -26,3 +26,6 @@ Summary polish native CI 48401497403 passed. Owner requested continuation. Imple
 
 ## Current integrated verification
 Authorization revision a03e267 passed full native CI 48402638954, 74 backend tests and actual isolated Linux wallet smoke. Owner requested continuation. Follow-up credential failure handling and broader Windows/backend regression pending. See Batch 01 record. Owner candidate remains unpromoted; actual authorized provider and desktop/package verification outstanding.
+
+## Owner test readiness gate
+Latest integrated Linux CI passed (85 backend tests, native UI and wallet); Windows wallet/clean install passed but regression failed (301 passed, 8 failed, 8 skipped). Targeted follow-up to preserve layout/drop-zone and correct test assumptions is underway; candidate remains original Alpha pin. See Batch 01 record. Owner approved guided hands-on test after verification. No public changes.

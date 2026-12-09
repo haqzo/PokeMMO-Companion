@@ -432,7 +432,7 @@ def test_live_and_home_show_partial_coverage_and_keep_cached_reports(app, page):
 
 
 def test_quick_access_pin_reorder_unpin_and_persist(app, page):
-    app.ctx.settings.update({"nav.quick_access": [], "appearance.nav": "vertical"})
+    app.ctx.settings.update({"nav.quick_access": [], "appearance.nav": "vertical", "appearance.sidebar": "full"})
     go(page, app, "#/tools/natures")
     page.get_by_role("button", name="Pin to sidebar").click()
     page.wait_for_selector(".quick .qa-item")
@@ -448,7 +448,7 @@ def test_quick_access_pin_reorder_unpin_and_persist(app, page):
     # drag a tool card from the hub into the sidebar
     go(page, app, "#/tools")
     page.locator(".tool-card", has_text="Team builder").drag_to(page.locator(".quick"), timeout=8000)
-    page.wait_for_timeout(600)
+    page.wait_for_function("Array.from(document.querySelectorAll('.quick .qa-item .label')).some(e=>e.textContent==='Team builder')")
     assert "Team builder" in page.locator(".quick").inner_text()
     go(page, app, "#/pokedex/25")
     page.wait_for_selector(".detail-head h2")

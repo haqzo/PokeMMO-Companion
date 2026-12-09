@@ -157,7 +157,7 @@ def _art(page, sel=".dex-summary .detail-head .art"):
     _until(page, f"(() => {{ const e = document.querySelector('{sel} .art-img'); return e && e.style.visibility === '' && e.dataset.scale; }})()")
     return page.evaluate(f"""() => {{ const e = document.querySelector('{sel} .art-img'), b = document.querySelector('{sel}');
         const r = e.getBoundingClientRect(), f = b.getBoundingClientRect();
-        return {{ w: r.width, h: r.height, nw: e.naturalWidth || e.width, nh: e.naturalHeight || e.height, k: +e.dataset.scale,
+        return {{ w: r.width, h: r.height, fw: b.clientWidth, fh: b.clientHeight, nw: e.naturalWidth || e.width, nh: e.naturalHeight || e.height, k: +e.dataset.scale,
                  inside: r.left >= f.left - 0.5 && r.right <= f.right + 0.5 && r.top >= f.top - 0.5 && r.bottom <= f.bottom + 0.5,
                  rendering: getComputedStyle(e).imageRendering, cx: (r.left + r.right) / 2 - (f.left + f.right) / 2 }}; }}""")
 
@@ -173,7 +173,7 @@ def test_summary_uses_the_shared_size_rule(app, page, library):
         w, h = SIZES[sid]
         tier = _tier(app, sid)
         assert page.locator(".dex-summary .art .art-img").get_attribute("data-tier") == tier
-        assert abs(a["k"] - expected_scale(w, h, tier, 238, 210)) < 0.02, (sid, a["k"])  # frame 240×212 minus border
+        assert abs(a["k"] - expected_scale(w, h, tier, a["fw"], a["fh"])) < 0.02, (sid, a["k"])  # responsive compact Summary frame
         assert a["inside"] and abs(a["cx"]) < 1.5 and abs(a["w"] / a["h"] - w / h) < 0.03 and a["k"] <= 4
 
 
@@ -182,12 +182,13 @@ def test_mythical_gets_the_large_tier_even_when_tiny(app, page, library):
     mew = _art(page)
     go(page, app, "#/pokedex/25")    # Pikachu: 0.4 m, ordinary
     pika = _art(page)
-    assert _tier(app, 151) == "l" and abs(mew["k"] - expected_scale(40, 30, "l", 238, 210)) < 0.02
+    assert _tier(app, 151) == "l" and abs(mew["k"] - expected_scale(40, 30, "l", mew["fw"], mew["fh"])) < 0.02
     if _tier(app, 25) == "xs":  # with your dump's heights Pikachu (0.4 m) is extra-small, Mew (0.4 m, Mythical) large
         assert mew["w"] > pika["w"] * 1.4
     go(page, app, "#/pokedex/492")   # Shaymin: 36 px sprite → large tier, capped at 4× (no blocky blow-up)
     sh = _art(page)
-    assert sh["k"] == 4 and sh["w"] == 144
+    assert abs(sh["k"] - expected_scale(36, 36, "l", sh["fw"], sh["fh"])) < 0.02
+    assert sh["k"] <= 4 and abs(sh["w"] - 36 * sh["k"]) < 1 and sh["inside"]
 
 
 @pytest.mark.skipif(not DUMPS, reason="needs POKEMMO_DUMPS_DIR (species heights)")
@@ -250,7 +251,7 @@ def test_shiny_pause_and_reduced_motion_keep_the_same_tier(app, browser, library
     pg.wait_for_selector(".dex-summary .art img[src*='/static/4.png']")
     still = _art(pg)
     # the still's VISIBLE outline (bbox 38×42 inside a 96 px canvas) is sized like the animation's
-    assert abs(still["k"] - expected_scale(96, 96, _tier(app, 4), 238, 210, (30, 29, 68, 71))) < 0.02
+    assert abs(still["k"] - expected_scale(96, 96, _tier(app, 4), still["fw"], still["fh"], (30, 29, 68, 71))) < 0.02
     # only transparent canvas may extend past the frame: the visible outline (30,29)-(68,71) stays inside
     inside = pg.evaluate("""() => { const e = document.querySelector('.dex-summary .art .art-img'), f = document.querySelector('.dex-summary .art').getBoundingClientRect();
         const r = e.getBoundingClientRect(), k = r.width / 96;

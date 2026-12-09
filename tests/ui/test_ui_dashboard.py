@@ -127,7 +127,8 @@ def test_main_navigation_entries_and_active_state(app, page):
     assert page.locator('aside.sidebar .profile-nav').count() == 1
     assert page.locator('aside.sidebar .sidebar-footer .nav-item[data-nav="tools"]').count() == 1
     page.keyboard.press("Alt+3")
-    page.wait_for_url("**/#/tools/typechart")
+    page.wait_for_function("location.hash === '#/tools/typechart'")
+    page.wait_for_selector(".typechart")
     assert page.locator('.nav-item[data-nav="tools"]').get_attribute("aria-current") == "page"
     assert page.locator(".typechart").count() == 1
     page.keyboard.press("Alt+5")
