@@ -57,12 +57,14 @@ def main():
         def record(entry):
             report["cases"].append(entry)
             (out/"report.json").write_text(json.dumps(report,indent=2))
-            print(entry["name"],entry["status"],flush=True)
+            print(entry["name"],entry["status"],entry.get("error",""),flush=True)
         def inventory(view,selector):
             # Bound each Qt IPC response; avoid innerText forcing repeated layout
             # over hundreds of Pokédex entries.
             query=", ".join(selector+" "+x for x in ("button","input","select","textarea","[role=tab]","summary"))
-            n=yield from js(view,"document.querySelectorAll("+json.dumps(query)+").length")
+            n=int((yield from js(view,"String(document.querySelectorAll("+json.dumps(query)+").length)")))
+            # QWebEngine transports JavaScript numbers as QVariant doubles; never
+            # feed the raw numeric result into Python range().
             controls=[]
             for start in range(0,n,100):
                 expr="JSON.stringify(Array.from(document.querySelectorAll("+json.dumps(query)+")).slice("+str(start)+","+str(start+100)+").filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,label:(e.getAttribute('aria-label')||e.title||e.textContent||e.name||e.type||'').trim().slice(0,160),disabled:!!e.disabled})))"
@@ -105,7 +107,7 @@ def main():
                         entry["actions"].append("search Pikachu")
                         yield from js(view,"(()=>{const e=document.querySelector('#dex-search');e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
                     entry["status"]="passed"
-                except Exception as exc:entry["error"]=str(exc)
+                except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                 yield from capture(shell.main,name)
                 record(entry)
             w=shell.ensure_workspace();w.show()
@@ -134,7 +136,7 @@ def main():
                         yield from ready(pane.view,"document.querySelector('.detail-head')")
                         entry["actions"].append("search and open Pikachu")
                     entry["status"]="passed"
-                except Exception as exc:entry["error"]=str(exc)
+                except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                 yield from capture(w,name)
                 record(entry)
                 if pane is not None:pane.close()

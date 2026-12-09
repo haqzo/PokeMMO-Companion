@@ -45,6 +45,12 @@ def main():
             yield from ready(w.toolbar,"document.querySelector('.ws-art img')?.naturalWidth>0 || document.querySelector('.ws-art svg')")
             assert w.height()<=36,(w.width(),w.height())
             assert w.width()<=450
+            # Verify actual rendered bounds, not only the native window size.
+            for selector in (".ws-live", ".ws-counts", ".ws-ring", ".ws-clock", ".ws-next", ".ws-bar > .ws-btn:last-child"):
+                expr="(()=>{const e=document.querySelector("+json.dumps(selector)+");if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;})()"
+                assert (yield from js(w.toolbar,expr)),selector+" clipped"
+            assert (yield from js(w.toolbar,"document.querySelector('.ws-name').getBoundingClientRect().width>=35"))
+            assert (yield from js(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().left>=document.querySelector('.ws-live').getBoundingClientRect().right"))
             yield from capture("01-slim-launcher")
             yield from js(w.toolbar,"document.querySelector('.ws-callout').click();true")
             yield from ready(w.toolbar,"document.querySelector('.ws-bar')")

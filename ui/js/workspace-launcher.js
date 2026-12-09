@@ -1,5 +1,5 @@
 // Single slim native toolbar. No separate provider or game process access.
-import {h,mount,icon,get,post,on,setting,sizedSprite} from './core.js';
+import {h,mount,icon,get,post,on,setting} from './core.js';
 import {t,uiLabel} from './i18n.js';
 import {POPOUT_TOOLS} from './shell.js';
 import {gameClock,pad,hms,activeReports,timeLeft} from './workspace-time.js';
@@ -15,7 +15,9 @@ export function startWorkspace(root){
     else command('workspace_active');
   }});
   const art=h('span',{class:'ws-art'}),name=h('span',{class:'ws-name ellipsis'}),ring=h('span',{class:'ws-ring'},h('span'));
-  mount(ticker,art,name,ring);
+  const location=h('span',{class:'ws-location ellipsis'});
+  const copy=h('span',{class:'ws-report-copy'},name,location);
+  mount(ticker,art,copy,ring);
   const alphaCount=h('span',{class:'ws-alpha-count'}),swarmCount=h('span',{class:'ws-swarm-count'});
   const counts=h('button',{class:'ws-counts',type:'button',onclick:()=>command('workspace_active')},alphaCount,swarmCount);
   const status=h('div',{class:'ws-live',onmouseenter:()=>hover=true,onmouseleave:()=>hover=false},ticker,counts);
@@ -67,7 +69,7 @@ export function startWorkspace(root){
     status.classList.toggle('stale',!healthy);
     if(!r){
       if(shown!==null){mount(art);shown=null;}
-      name.textContent=info;ring.hidden=true;ticker.title=info;return;
+      name.textContent=info;name.removeAttribute('data-kind');location.textContent='';location.hidden=true;ring.hidden=true;ticker.title=info;return;
     }
     if(shown!==r.id){
       shown=r.id;
@@ -81,6 +83,9 @@ export function startWorkspace(root){
     }
     name.textContent=r.species_name||r.title||'?';
     name.dataset.kind=r.kind;
+    // Keep the species first; the secondary line is a compact location hint.
+    location.textContent=r.location||r.region||'';
+    location.hidden=!location.textContent;
     const left=timeLeft(r,now+offset);
     ring.hidden=false;
     ring.style.setProperty('--remaining',String(left.fraction*360)+'deg');
