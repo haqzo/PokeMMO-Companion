@@ -49,6 +49,32 @@ function connection(b,redraw) {
     h('label',{class:'stack tight'},h('span',{class:'small'},t('profile.key')),field),actions,result,
     h('p',{class:'small muted'},t('profile.session_key')),freshness(b));
 }
+function characterLinks(b,runs,redraw) {
+  const chars=section(b,'characters');
+  if(!Array.isArray(chars?.data))return null;
+  const saved=b.links||{};
+  return h('div',{class:'stack tight board-character-links'},h('h3',null,t('profile.board_characters')),
+    h('p',{class:'small muted'},t('profile.link_explain')),
+    chars.data.map(c=>{
+      const matched=runs.runs.find(r=>r.id===saved[String(c.id)]);
+      const select=h('select',{class:'input','aria-label':t('profile.link_character')+' '+c.name},
+        h('option',{value:'',selected:!matched},t('profile.unlinked')),
+        runs.runs.map(r=>h('option',{value:r.id,selected:r.id===matched?.id},r.display)));
+      const save=h('button',{class:'btn small',onclick:async()=>{
+        save.disabled=true;
+        try{await post('/api/shinyboard/character-link',{account_id:b.identity.id,character_id:c.id,run_id:select.value||null});await redraw();}
+        catch(e){toast(error(e.message),{kind:'warn'});}
+        finally{save.disabled=false;}
+      }},t('common.save'));
+      return h('div',{class:'board-character-row'},h('div',{class:'row'},icon('profile'),h('strong',{class:'grow'},c.name),
+        matched?h('span',{class:'chip'},t('profile.linked')):null),
+        h('div',{class:'row wrap'},select,save),
+        matched?h('button',{class:'btn ghost small',onclick:async()=>{
+          try{await saveSettings({'guides.active_run':matched.id});go('#/guides/storyline');}
+          catch(e){toast(e.message,{kind:'warn'});}
+        }},t('profile.open_progress'),icon('chev')):null);
+    }));
+}
 export async function render(el) {
   const page=h('div',{class:'page connected-profile'});mount(el,page);
   const redraw=()=>page.isConnected?render(el):undefined;
@@ -65,7 +91,7 @@ export async function render(el) {
     h('div',{class:'profile-columns'},h('div',{class:'stack'},
       h('section',{class:'card stack'},h('h2',null,t('profile.characters')),h('div',{class:'small muted'},t('profile.local_character')),select,
         h('div',{class:'row wrap'},link(t('nav.guides'),'#/guides/storyline'),link(t('collection.mine'),'#/collection')),
-        chars?.data?h('div',{class:'stack tight'},h('h3',null,t('profile.board_characters')),chars.data.map(c=>h('div',{class:'row'},icon('profile'),c.name)),h('div',{class:'small muted'},t('profile.no_mapping'))):null,
+        characterLinks(b,runs,redraw),
         chars?.error?notice('info',error(chars.error)):null),
       h('section',{class:'card stack'},h('h2',null,t('nav.collection')),link(t('profile.shinies'),'#/collection/shinies'),link(t('profile.hunts_goals'),'#/collection/hunts'),link(t('collection.showcases'),'#/collection/showcases'))),connection(b,redraw)));
 }
@@ -107,10 +133,11 @@ export async function renderBoardCollection(el,route) {
     }
     if(!page.isConnected)return;
     let index=0;
-    const query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),value:route.query.get('q')||'',oninput:()=>{index=0;draw();}});
+    const query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),value:route.query.get('species')||route.query.get('q')||'',oninput:()=>{index=0;draw();}});
     const status=h('select',{class:'input','aria-label':t('profile.status'),onchange:()=>{index=0;draw();}},['all','owned','sold','fled','died','bred'].map(v=>h('option',{value:v},v==='all'?t('common.all'):t('profile.status.'+v))));
     function draw(){
-      const q=query.value.trim().toLowerCase(), list=rows.filter(r=>(!q||[r.pokemon,r.nickname,r.location,r.variant].some(v=>String(v||'').toLowerCase().includes(q)))&&(status.value==='all'||status.value===r.status));
+      const q=query.value.trim().toLowerCase(), exact=route.query.get('species');
+      const list=rows.filter(r=>(exact && query.value===exact ? String(r.pokemon||'').trim().toLowerCase()===q : !q||[r.pokemon,r.nickname,r.location,r.variant].some(v=>String(v||'').toLowerCase().includes(q)))&&(status.value==='all'||status.value===r.status));
       const size=48,max=Math.max(0,Math.ceil(list.length/size)-1);index=Math.min(max,index);
       mount(output,list.length?list.slice(index*size,(index+1)*size).map(r=>catchCard(r,species)):h('div',{class:'small muted'},s?.data?t('common.empty'):t('profile.error.unavailable')));
       mount(pager,h('span',{class:'grow small muted'},count(list.length)+' · '+count(index+1)+' / '+count(max+1)),

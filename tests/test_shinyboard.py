@@ -8,7 +8,7 @@ def provider(key,suffix):
         return {"data":{"id":8,"name":"QA Trainer","shinies":2,"ignored_secret":key}}
     if suffix.startswith("/shinies?"):
         page=1 if "page=1&" in suffix else 2
-        return {"data":[{"id":page,"pokemon":"Pikachu","pokemon_id":25,"status":"owned","variant":null,"date_caught":"2026-11-18","location":"Power Plant","encounter_method":"single","encounter_count":1200+page,"secret_shiny":page==2}],"pagination":{"page":page,"last_page":2,"total":2}}
+        return {"data":[{"id":page,"pokemon":"Pikachu","pokemon_id":25,"status":"owned","variant":None,"character_id":5,"date_caught":"2026-11-18","location":"Power Plant","encounter_method":"single","encounter_count":1200+page,"secret_shiny":page==2}],"pagination":{"page":page,"last_page":2,"total":2}}
     if suffix=="/hunts":
         return {"data":[{"id":3,"pokemon":"Eevee","encounters":42,"status":"active"}]}
     if suffix=="/goals":
@@ -56,3 +56,37 @@ def test_loopback_token_and_settings(client,monkeypatch):
     assert code==200 and state["identity"]["id"]==8
     assert "test-key-not-real" not in json.dumps(client.call("GET","/api/settings"))
     assert client.call("POST","/api/shinyboard/disconnect")[0]==200
+
+
+def test_context_excludes_sold_and_forms(tmp_path,monkeypatch):
+    def fixture(key,suffix):
+        data=provider(key,suffix)
+        if suffix.startswith("/shinies?") and "page=2&" in suffix:
+            data["data"][0]["status"]="sold"
+        if suffix=="/hunts":
+            data["data"].append({"id":33,"pokemon":"Eevee","status":"active","variant":"unknown-form"})
+        return data
+    monkeypatch.setattr(sb,"request_json",fixture)
+    service=sb.ShinyBoard(tmp_path)
+    service.connect("test-key-not-real")
+    assert service.context()["species"]=={"pikachu":{"owned":1,"hunts":0},"eevee":{"owned":0,"hunts":1}}
+
+def test_explicit_character_link_and_account_switch(tmp_path,monkeypatch):
+    monkeypatch.setattr(sb,"request_json",provider)
+    service=sb.ShinyBoard(tmp_path)
+    service.connect("test-key-not-real")
+    with pytest.raises(sb.BoardError,match="invalid_character_link"):
+        service.link_character(9,5,"run1",{"run1"})
+    with pytest.raises(sb.BoardError,match="invalid_character_link"):
+        service.link_character(8,5,"other",{"run1"})
+    assert service.link_character(8,5,"run1",{"run1"})["links"]=={"5":"run1"}
+    assert sb.ShinyBoard(tmp_path).snapshot()["links"]=={"5":"run1"}
+    assert service.refresh()["links"]=={"5":"run1"}
+    assert service.link_character(8,5,None,{"run1"})["links"]=={}
+    service.link_character(8,5,"run1",{"run1"})
+    def other(key,suffix):
+        data=provider(key,suffix)
+        if suffix=="":data["data"]["id"]=99
+        return data
+    monkeypatch.setattr(sb,"request_json",other)
+    assert service.refresh()["links"]=={}

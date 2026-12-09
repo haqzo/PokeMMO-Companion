@@ -65,6 +65,22 @@ def clean(kind, row):
         result["targets"] = rows("targets", row.get("targets"))
     return result
 
+def base_name(row):
+    """Only explicit base-name records; provider IDs are not Dex IDs."""
+    variant = row.get("variant")
+    name = row.get("pokemon")
+    if variant is not None and (not isinstance(variant, str) or variant.strip().casefold() not in ("", "normal", "default", "base")):
+        return None
+    return name.strip().casefold() if isinstance(name, str) and name.strip() else None
+
+
+def clean_links(value):
+    if not isinstance(value, dict):
+        return {}
+    return {k:v for k,v in value.items() if isinstance(k,str) and k.isdigit()
+            and isinstance(v,str) and 0 < len(v) <= 80}
+
+
 def rows(kind, data):
     if not isinstance(data,list) or len(data)>10000:
         raise BoardError("invalid_response")
@@ -82,6 +98,7 @@ class ShinyBoard:
             if self.path.is_file() and self.path.stat().st_size <= LIMIT:
                 old = json.loads(self.path.read_text(encoding="utf-8"))
                 self.cache = {"identity":clean("identity",old["identity"]), "updated_at":str(old["updated_at"]), "sections":{}}
+                self.cache["links"] = clean_links(old.get("links"))
                 for kind in ("shinies","hunts","goals","characters"):
                     section = old.get("sections",{}).get(kind)
                     if isinstance(section,dict):
@@ -128,7 +145,7 @@ class ShinyBoard:
             with self.lock:
                 prior=copy.deepcopy(self.cache) if self.cache.get("identity",{}).get("id")==identity["id"] else {}
             now=datetime.now(timezone.utc).isoformat()
-            data={"identity":identity,"updated_at":now,"sections":{}}
+            data={"identity":identity,"updated_at":now,"sections":{},"links":clean_links(prior.get("links"))}
             deadline=time.monotonic()+45
             for kind in ("shinies","hunts","goals","characters"):
                 try:
@@ -169,6 +186,12 @@ class ShinyBoard:
                     code=str(exc)
                     previous=prior.get("sections",{}).get(kind,{}) if code not in ("permission","invalid_key") else {}
                     data["sections"][kind]={"data":previous.get("data"),"updated_at":previous.get("updated_at"),"error":code}
+            chars = data["sections"].get("characters", {})
+            if chars.get("data") is not None and chars.get("error") is None:
+                known = {str(c["id"]) for c in chars["data"]}
+                data["links"] = {k:v for k,v in data["links"].items() if k in known}
+            elif chars.get("error") in ("permission", "invalid_key"):
+                data["links"] = {}
             with self.lock:
                 self.save(data)
                 self.cache,self.key,self.error=data,key,None
@@ -183,6 +206,56 @@ class ShinyBoard:
             raise BoardError("cache_unavailable") from None
         finally:
             self.operation.release()
+
+    def link_character(self, account_id, character_id, run_id, valid_runs):
+        """Explicit local association only; never edits a guide or provider."""
+        if type(account_id) is not int or type(character_id) is not int:
+            raise BoardError("invalid_character_link")
+        if run_id is not None and (not isinstance(run_id,str) or run_id not in valid_runs):
+            raise BoardError("invalid_character_link")
+        if not self.operation.acquire(blocking=False):
+            raise BoardError("busy")
+        try:
+            with self.lock:
+                if self.cache.get("identity",{}).get("id") != account_id:
+                    raise BoardError("invalid_character_link")
+                chars = self.cache.get("sections",{}).get("characters",{}).get("data") or []
+                if not any(c["id"] == character_id for c in chars):
+                    raise BoardError("invalid_character_link")
+                data=copy.deepcopy(self.cache)
+                links=clean_links(data.get("links"))
+                if run_id is None:
+                    links.pop(str(character_id),None)
+                else:
+                    links={k:v for k,v in links.items() if v != run_id}
+                    links[str(character_id)]=run_id
+                data["links"]=links
+                self.save(data)
+                self.cache=data
+                return self.snapshot()
+        except OSError:
+            raise BoardError("cache_unavailable") from None
+        finally:
+            self.operation.release()
+
+    def context(self):
+        """Small account-wide index; only explicit owned and active records."""
+        with self.lock:
+            data=self.cache
+            sections=data.get("sections",{})
+            result={}
+            for kind,status,field in (("shinies","owned","owned"),("hunts","active","hunts")):
+                for row in sections.get(kind,{}).get("data") or []:
+                    name=base_name(row)
+                    if not name or row.get("status")!=status:
+                        continue
+                    entry=result.setdefault(name,{"owned":0,"hunts":0})
+                    entry[field]+=1
+            return {"species":result,"authorized":self.key is not None,
+                    "account":data.get("identity",{}).get("name"),
+                    "sections":{k:{"updated_at":sections.get(k,{}).get("updated_at"),
+                                   "error":sections.get(k,{}).get("error")} for k in ("shinies","hunts")},
+                    "error":self.error}
 
     def disconnect(self):
         if not self.operation.acquire(blocking=False):

@@ -1532,3 +1532,12 @@ body { font-weight: var(--weight); }
 .board-catch-art > svg { width:32px; height:32px; color:var(--text-muted); }
 .home-personal .profile-metric { padding:var(--sp-2) var(--sp-3); }
 .home-v3 > .home-live .home-cur[data-count="0"] { flex:0 0 auto; }
+
+.board-character-links { border-top:var(--bw) solid var(--border-subtle); padding-top:var(--sp-3); }
+.board-character-links p { margin:0; }
+.board-character-row { border:var(--bw) solid var(--border-subtle); border-radius:var(--radius); padding:var(--sp-2); display:flex; flex-direction:column; gap:var(--sp-2); }
+.board-character-row select { flex:1 1 160px; min-width:0; }
+.board-context-mark { display:inline-flex; align-items:center; gap:3px; border-radius:var(--radius); background:var(--bg-selected); color:var(--text-primary); padding:2px 5px; font-size:.72rem; white-space:nowrap; }
+.board-context-mark svg { width:13px; height:13px; }
+.dex-card > .board-context-mark { position:absolute; bottom:4px; right:4px; z-index:1; }
+.loc-enc .board-context-mark { margin-left:5px; }

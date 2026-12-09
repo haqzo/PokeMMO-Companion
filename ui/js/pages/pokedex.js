@@ -10,6 +10,8 @@ import { h, mount, clear, icon, get, api, post, state, setting, saveSettings, on
 import { go, popoutButton, openPopout, pinButton, makePinDraggable } from '../shell.js';
 import { downloadJson } from '../components.js';
 import { linkedNotes, openRoute } from '../links.js';
+import { loadBoardContext, boardMark, boardSummary } from '../board-context.js';
+let boardContext = {species:{}};
 
 export const TYPES = ['normal', 'fire', 'water', 'electric', 'grass', 'ice', 'fighting', 'poison', 'ground', 'flying', 'psychic', 'bug', 'rock', 'ghost', 'dragon', 'dark', 'steel'];
 const REGIONS = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
@@ -172,8 +174,10 @@ export async function render(el, route) {
   staleGrid = false;
   dispose({ keepCards: true });
   currentFilters();
-  const all = await loadList();
+  const [all, connected] = await Promise.all([loadList(), loadBoardContext()]);
   if (seq !== renderSeq) return;
+  boardContext = connected;
+  cardCache.cards.clear();
   pageKey = routeKey(route);
   const page = h('div', { class: 'page flush dex-page' });
   mount(el, page);
@@ -198,7 +202,10 @@ export async function render(el, route) {
     if (seq !== renderSeq) return;
   }
   const refresh = async () => { await loadList(true); if (gridEl && gridEl.isConnected) rerender(); };
-  unsub.push(on('favourites', refresh));
+  unsub.push(on('favourites', refresh), on('shinyboard', async () => {
+    boardContext = await loadBoardContext(); cardCache.cards.clear();
+    if(gridEl?.isConnected) drawGrid(all);
+  }));
   unsub.push(on('dex.roster', refresh));
   unsub.push(on('dex.progress', (d, ev) => { if (ev.origin !== WINDOW_ID) refresh(); }));
   unsub.push(on('import', async (d) => { if (d.state === 'done' && d.kind === 'dumps') refresh(); }));
@@ -492,6 +499,7 @@ export function dexCard(s, { selected, density, tracking, onOpen, onKey }) {
     dataset: { id: s.id, entry: s.form_key ? `${s.id}:${s.form_key}` : String(s.id) },
     'aria-label': label, title: density === 'compact' ? label : null, onclick: () => onOpen(s), onkeydown: onKey || null },
   h('span', { class: 'num' }, '#' + pad3(s.id)),
+  !s.form_key && !location.search.includes('popout=') ? boardMark(boardContext,s.name) : null,
   s.form_key ? h('span', { class: 'form-badge', title: s.own_sprite ? translateUI('dex.alternate_form') : translateUI('dex.alternate_base_sprite') }, s.own_sprite ? translateUI('dex.form_short') : translateUI('dex.form_base_short')) : null,
   unverified && density !== 'compact' ? h('span', { class: 'qmark', title: translateUI('dex.acquisition_unverified') }, '?') : null,
   density !== 'compact' ? favButton(s) : null, marks, sprite,
@@ -663,7 +671,10 @@ export async function renderDetail(pane, id, { back, popout = false, mode = 'exp
   const run = setting('pokedex.progress_run');
   try { d = await get(`/api/dex/species/${id}?run=${encodeURIComponent(run || 'none')}${form ? '&form=' + encodeURIComponent(form) : ''}`); }
   catch (e) { mount(pane, h('div', { class: 'detail-body' }, notice('bad', e.message))); return; }
-  if (!popout) saveSettings({ 'pokedex.last_species': id }).catch(() => {});
+  if (!popout) {
+    saveSettings({ 'pokedex.last_species': id }).catch(() => {});
+    d.boardContext = await loadBoardContext();
+  }
   const fm = d.form;
   if (fm) { d = { ...d, base_name: d.name, base_types: d.types, name: fm.name, types: fm.types, type_matchups: d.form_matchups,
     stats: fm.stats && Object.keys(fm.stats).length ? fm.stats : d.stats, abilities: fm.abilities_source === 'same as base species' ? d.abilities : fm.abilities.map((n, i) => ({ name: n, slot: 'ability' + (i + 1) })) };
@@ -832,6 +843,7 @@ function summary(d) {
         h('dt', null, translateUI('ui.forms')), h('dd', null, d.forms.filter((f) => f.name && f.name !== 'Egg').map((f) => formLabel(d.id, f.name) + (f.costume ? translateUI('dex.costume_suffix') : '')).join(', ') || '—'),
         overlay ? [h('dt', null, translateUI('ui.patch_note')), h('dd', null, uiLabel(overlay.note))] : null)),
     availabilityBlock(d),
+    !d.form && d.boardContext ? boardSummary(d.boardContext,d.name,go) : null,
     h('div', { class: 'tiny muted' }, translateUI('dex.summary_data', { flag: d.obtainable_flag }), d.types_raw_duplicated ? translateUI('dex.duplicate_type') : ''));
 }
 

@@ -9,6 +9,7 @@ import { animatedIn, scaled } from '../sprites.js';
 import { go, popoutButton, pinButton } from '../shell.js';
 import { t } from '../i18n.js';
 import { linkedNotes, openRoute } from '../links.js';
+import { loadBoardContext, boardMark } from '../board-context.js';
 
 export const REGIONS = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
 const TIMES = [['morning', 'ui.morning', 1], ['day', 'ui.day', 2], ['night', 'ui.night', 4]];
@@ -330,7 +331,7 @@ export async function renderLocation(pane, id, { back, popout, nav, onMap, embed
   let d;
   try { d = await get('/api/locations/' + encodeURIComponent(id)); } catch (e) { mount(pane, h('div', { class: 'detail-body' }, notice('bad', translateUI('ui.loc_not_found')))); return; }
   const go_ = nav || (popout ? openRoute : go);
-  const species = await loadSpecies().catch(() => ({}));
+  const [species, board] = await Promise.all([loadSpecies().catch(() => ({})),popout?Promise.resolve({species:{}}):loadBoardContext()]);
   let all = false;
   const body = h('div', { class: 'detail-body stack' });
   const draw = () => {
@@ -347,6 +348,7 @@ export async function renderLocation(pane, id, { back, popout, nav, onMap, embed
     }
     const seasonText = (ss) => (!ss.length || ss.includes('Any') || ss.length === 4 ? translateUI('ui.loc_all_year') : ss.map(uiLabel).join(', '));
     mount(body,
+      Object.keys(board.species||{}).length ? h('div',{class:'tiny muted'},t('profile.location_context')) : null,
       filtersActive() ? h('div', { class: 'row tight small' }, h('span', { class: 'muted' }, translateUI('ui.loc_matching_rows', { matches: number(rows.length), total: number(d.rows.length) })),
         h('button', { class: 'btn small ghost', onclick: () => { all = !all; draw(); } }, all ? translateUI('ui.loc_only_matching') : translateUI('ui.loc_show_all'))) : null,
       [...byMethod.entries()].map(([method, m]) => h('section', { class: 'loc-method', dataset: { method } },
@@ -357,7 +359,7 @@ export async function renderLocation(pane, id, { back, popout, nav, onMap, embed
             return h('tr', { dataset: { sid: r.species_id } },
               h('td', { class: 'loc-sprite' }, sizedSprite(sp, scaled('locations', 36), { still: sp.still, url: sp.icon || r.icon, tier: sp.size || 'm', ani: animatedIn('locations') ? sp.ani : null })),
               h('td', null, h('a', { href: '#/pokedex/' + r.species_id, onclick: (e) => { e.preventDefault(); go_('#/pokedex/' + r.species_id + '?tab=locations'); } }, speciesLabel(r.species_id, r.name)),
-                h('span', { class: 'tiny muted' }, ' #' + pad3(r.species_id)), r.horde5 || r.horde3 ? h('span', { class: 'chip tiny' }, translateUI('ui.loc_horde_count', { count: r.horde5 ? 5 : 3 })) : null,
+                h('span', { class: 'tiny muted' }, ' #' + pad3(r.species_id)), boardMark(board,sp.name), r.horde5 || r.horde3 ? h('span', { class: 'chip tiny' }, translateUI('ui.loc_horde_count', { count: r.horde5 ? 5 : 3 })) : null,
                 h('div', null, typeChips(r.types || sp.types || [], true))),
               h('td', { class: 'nowrap' }, r.min === r.max ? r.min : `${r.min}–${r.max}`),
               h('td', { class: 'small' }, seasonText(r.seasons)), rate(r.morning), rate(r.day), rate(r.night));

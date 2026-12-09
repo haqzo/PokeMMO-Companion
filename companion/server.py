@@ -132,6 +132,10 @@ def build_router(ctx: AppContext) -> Router:
         return result
 
     r.add("GET", "/api/shinyboard", lambda req: ctx.shinyboard.snapshot())
+    r.add("GET", "/api/shinyboard/context", lambda req: ctx.shinyboard.context())
+    r.add("POST", "/api/shinyboard/character-link", lambda req: board_action(
+        lambda: ctx.shinyboard.link_character(req.json("account_id"), req.json("character_id"),
+            req.json("run_id"), {x["id"] for x in ctx.guides.list_runs()})))
     r.add("POST", "/api/shinyboard/connect", lambda req: board_action(lambda: ctx.shinyboard.connect(req.json("key"))))
     r.add("POST", "/api/shinyboard/refresh", lambda req: board_action(ctx.shinyboard.refresh))
     r.add("POST", "/api/shinyboard/disconnect", lambda req: board_action(ctx.shinyboard.disconnect))

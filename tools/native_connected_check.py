@@ -40,6 +40,7 @@ def main():
             "appearance.sidebar":"full","live.ntfy.enabled":False,"live.phenomena.enabled":False,
             "updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,
             "backup.auto_hours":0,"game.watch":False})
+        run=ctx.guides.create_run("QA Local", "", "kanto")
         server=CompanionServer(ctx,0).start()
         shell=QtShell(ctx,server,app)
         shell.main.resize(1440,940)
@@ -84,6 +85,9 @@ def main():
             yield from js("document.querySelector('.profile-connection input').value='test-key-not-real';document.querySelector('.profile-connection .btn.primary').click();true")
             yield from ready("document.querySelector('.profile-hero')?.innerText.includes('QA Trainer') && document.querySelector('.profile-connection')?.innerText.includes('Disconnect')")
             assert ctx.shinyboard.snapshot()["authorized"]
+            yield from js("(()=>{const s=document.querySelector('.board-character-row select');s.selectedIndex=1;document.querySelector('.board-character-row button').click();return true;})()")
+            yield from ready("document.querySelector('.board-character-row .chip')?.innerText==='Linked'")
+            assert ctx.shinyboard.snapshot()["links"]=={"5":run["id"]}
             yield from capture("03-profile-connected-fixture")
             yield from route("#/home",".home-personal .profile-metrics")
             yield from capture("04-home-connected-fixture")
@@ -98,6 +102,10 @@ def main():
             yield from route("#/collection/hunts","progress")
             assert (yield from js("document.body.innerText.includes('Eevee') && document.querySelector('progress').value===50"))
             yield from capture("06-hunts-goals-fixture")
+            yield from route("#/pokedex",".dex-card .board-context-mark")
+            yield from capture("10-dex-context")
+            yield from route("#/pokedex/25?tab=summary",".board-summary")
+            yield from capture("11-summary-context")
             yield from route("#/collection",".collection-tabs")
             yield from ready("document.querySelectorAll('.collection-tabs [role=tab]').length===4")
             yield from capture("07-local-collection")
