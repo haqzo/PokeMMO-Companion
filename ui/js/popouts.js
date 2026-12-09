@@ -191,6 +191,7 @@ function mainRoute() {
 
 async function renderBody() {
   const keep = bodyEl.scrollTop;
+  bodyEl.dataset.renderStatus='loading';
   try {
     const fn = { storyline, pokedex, reports, phenomena: (el) => import('./pages/phenomena.js').then(m => m.renderPhenomena(el, { variant: mode, open: openInMain })), typechart, breeding, legendaries, cave, natures,
       notes: (el) => import('./pages/notes.js').then(m => m.renderNotesPopout(el, mode)), items: (el) => import('./pages/items.js').then(m => m.renderItemsPopout(el, mode)), showcase: (el) => import('./pages/box.js').then(m => m.renderShowcasePopout(el, mode)),
@@ -199,7 +200,8 @@ async function renderBody() {
       timers: (el) => import('./pages/timers.js').then((m) => m.renderTimers(el, { variant: mode })) }[POPOUT];
     if (!fn) { mount(bodyEl, notice('bad', translateUI('ui.floating_unknown', { tool: POPOUT }))); return; }
     await fn(bodyEl);
-  } catch (e) { mount(bodyEl, notice('bad', e.message)); }
+    bodyEl.dataset.renderStatus='ready';
+  } catch (e) { mount(bodyEl, notice('bad', e.message)); bodyEl.dataset.renderStatus='error'; }
   bodyEl.scrollTop = keep;
 }
 

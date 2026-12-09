@@ -48,12 +48,32 @@ jobs:
           '
       - name: JavaScript syntax
         run: |
-          for f in ui/js/workspace-launcher.js ui/js/workspace-time.js ui/js/main.js ui/js/popouts.js ui/js/board-context.js ui/js/pages/pokedex.js ui/js/pages/locations.js ui/js/shell.js ui/js/pages/profile.js ui/js/pages/home.js ui/js/pages/collection.js ui/js/pages/box.js ui/js/ui-strings.js; do node --input-type=module --check < "$f"; done
+          for f in ui/js/pages/settings.js ui/js/workspace-launcher.js ui/js/workspace-time.js ui/js/main.js ui/js/popouts.js ui/js/board-context.js ui/js/pages/pokedex.js ui/js/pages/locations.js ui/js/shell.js ui/js/pages/profile.js ui/js/pages/home.js ui/js/pages/collection.js ui/js/pages/box.js ui/js/ui-strings.js; do node --input-type=module --check < "$f"; done
       - name: Workspace clock and countdown fixtures
         run: node --experimental-default-type=module tools/workspace_time_check.mjs
       - name: Workspace native interaction
         run: |
           xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-workspace-openbox.log 2>&1 & python tools/native_workspace_check.py "$RUNNER_TEMP/workspace-preview"'
+      - name: Main page and all tool surface audit
+        if: always() && !cancelled()
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-surface-openbox.log 2>&1 & python tools/native_surface_audit.py "$RUNNER_TEMP/surface-preview"'
+      - name: Upload workspace previews (including failed tests)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: workspace-native-preview
+          path: ${{ runner.temp }}/workspace-preview
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload surface audit previews
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: surface-native-preview
+          path: ${{ runner.temp }}/surface-preview
+          if-no-files-found: warn
+          retention-days: 7
       - name: Genuine native Qt workload
         run: |
           xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-openbox.log 2>&1 & python tools/native_performance_check.py --repo "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/native-audit.json" --seconds 2 --settle 1'

@@ -1,0 +1,125 @@
+"""Broad native render/interaction inventory. Synthetic profile only.
+
+Visits each documented main route and every floating tool independently.
+Records actual completion, not just nonempty shell chrome. Captures failure
+states and continues. Never blindly click destructive/external actions.
+"""
+import json,sys,tempfile,time
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from PySide6.QtCore import QCoreApplication,QTimer,Qt
+from PySide6.QtWidgets import QApplication
+from companion.app import AppContext
+from companion.server import CompanionServer
+from companion.shell.qt_shell import QtShell,QSS,TOOL_TITLES
+
+MAIN_ROUTES=[
+"#/home","#/news","#/events","#/profile","#/pokedex","#/pokedex/25",
+"#/collection","#/collection/showcases","#/collection/shinies","#/collection/hunts",
+"#/tools","#/tools/typechart","#/tools/natures","#/tools/stats","#/tools/damage",
+"#/tools/breeding","#/tools/team","#/tools/ev","#/tools/catch","#/tools/calculator",
+"#/tools/timers","#/tools/items","#/tools/locations","#/tools/notes","#/tools/links",
+"#/live/reports","#/live/phenomena","#/live/legendaries","#/live/cave",
+"#/guides","#/guides/storyline","#/guides/mine",
+*["#/settings/"+s for s in ("appearance","layout","sprites","performance","home","language","startup","windows","shortcuts","notifications","sources","guides","updates","backup","data","about")]
+]
+
+def main():
+    out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+    QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
+    app=QApplication([]);app.setQuitOnLastWindowClosed(False);app.setStyleSheet(QSS)
+    report={"status":"incomplete","fixture":"isolated synthetic profile; no game or external accounts","cases":[]}
+    with tempfile.TemporaryDirectory(prefix="surface-audit-") as tmp:
+        ctx=AppContext(tmp)
+        ctx.settings.update({"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
+            "live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,
+            "app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False})
+        ctx.guides.create_run("QA Local","Audit","kanto")
+        server=CompanionServer(ctx,0).start();shell=QtShell(ctx,server,app)
+        shell.main.resize(1280,820);shell.main.show()
+        def js(view,expr):
+            r=[];view.page().runJavaScript(expr,r.append)
+            deadline=time.monotonic()+5
+            while not r:
+                if time.monotonic()>deadline:raise RuntimeError("JS probe timeout")
+                yield 25
+            return r[0]
+        def ready(view,expr,seconds=15):
+            deadline=time.monotonic()+seconds
+            while time.monotonic()<deadline:
+                if (yield from js(view,"Boolean("+expr+")")):return
+                yield 100
+            raise RuntimeError("render did not complete")
+        def capture(win,name):
+            yield 250
+            win.screen().grabWindow(win.winId()).save(str(out/(name+".png")))
+        def record(entry):
+            report["cases"].append(entry)
+            (out/"report.json").write_text(json.dumps(report,indent=2))
+            print(entry["name"],entry["status"],flush=True)
+        def inventory(view,selector):
+            # Record controls, not activation claims. Only safe targeted
+            # interactions below are counted as exercised.
+            return json.loads((yield from js(view,"JSON.stringify(Array.from(document.querySelectorAll("+json.dumps(selector+" button, "+selector+" input, "+selector+" select, "+selector+" textarea, "+selector+" [role=tab], "+selector+" summary")+")).filter(e=>e.getBoundingClientRect().width>0).map(e=>({tag:e.tagName,label:e.getAttribute('aria-label')||e.title||e.innerText||e.name||e.type||'',disabled:!!e.disabled})))")))
+        def workload():
+            view=shell.main.view
+            yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
+            for i,route in enumerate(MAIN_ROUTES,1):
+                name=f"main-{i:02d}-"+route[2:].replace("/","-")
+                entry={"name":name,"route":route,"status":"failed","actions":[]}
+                try:
+                    yield from js(view,"location.hash="+json.dumps(route)+";true")
+                    yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==="+json.dumps(route))
+                    entry["controls"]=yield from inventory(view,"#main")
+                    if route.startswith("#/settings"):
+                        assert (yield from js(view,"document.querySelectorAll('.settings-nav [data-settings-group]').length"))==6
+                    if route=="#/pokedex":
+                        yield from js(view,"(()=>{const e=document.querySelector('#dex-search');e.value='Pikachu';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+                        yield from ready(view,"document.querySelectorAll('.dex-card').length===1")
+                        entry["actions"].append("search Pikachu")
+                        yield from js(view,"(()=>{const e=document.querySelector('#dex-search');e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+                    entry["status"]="passed"
+                except Exception as exc:entry["error"]=str(exc)
+                yield from capture(shell.main,name)
+                record(entry)
+            w=shell.ensure_workspace();w.show()
+            for i,tool in enumerate(TOOL_TITLES,1):
+                name=f"tool-{i:02d}-{tool}"
+                entry={"name":name,"tool":tool,"status":"failed","actions":[]}
+                pane=None
+                try:
+                    pane=shell.open_popout(tool,"standard","")
+                    w.resize(470,600)
+                    yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && document.querySelector('.popout-body').innerText.trim().length>0",25)
+                    assert pane.window()==w and not pane.isFloating()
+                    entry["controls"]=yield from inventory(pane.view,".popout-root")
+                    if tool=="typechart":
+                        yield from js(pane.view,"document.querySelector('.tc-controls [role=radio]').click();true")
+                        yield from ready(pane.view,"document.querySelector('.typechart')")
+                        entry["actions"].append("switch focused view to matrix")
+                    if tool=="pokedex":
+                        yield from js(pane.view,"(()=>{const e=document.querySelector('.popout-body input[type=search]');e.value='Pikachu';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+                        yield from ready(pane.view,"document.querySelectorAll('.dex-card').length===1")
+                        yield from js(pane.view,"document.querySelector('.dex-card').click();true")
+                        yield from ready(pane.view,"document.querySelector('.detail-head')")
+                        entry["actions"].append("search and open Pikachu")
+                    entry["status"]="passed"
+                except Exception as exc:entry["error"]=str(exc)
+                yield from capture(w,name)
+                record(entry)
+                if pane is not None:pane.close()
+                yield 250
+            report["status"]="passed" if all(c["status"]=="passed" for c in report["cases"]) else "failed"
+        steps=workload()
+        def advance():
+            try:delay=next(steps)
+            except StopIteration:pass
+            except Exception as exc:report.update(status="failed",error=str(exc))
+            else:QTimer.singleShot(delay,advance);return
+            (out/"report.json").write_text(json.dumps(report,indent=2))
+            shell.quit()
+        QTimer.singleShot(0,advance)
+        app.exec();server.stop();ctx.shutdown()
+    if report["status"]!="passed":raise SystemExit(1)
+if __name__=="__main__":main()

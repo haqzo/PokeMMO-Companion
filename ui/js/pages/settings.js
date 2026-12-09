@@ -15,7 +15,15 @@ import { comboFromEvent, displayCombo, setRecording, loadShortcuts } from '../sh
 const SECTIONS = [['appearance', 'Appearance & themes'], ['layout', 'Layout & scaling'], ['sprites', 'Pokémon & sprites'], ['performance', 'Performance'], ['home', 'Home'], ['language', 'Language'],
   ['startup', 'Startup & game'], ['windows', 'Windows & popouts'], ['shortcuts', 'Shortcuts'], ['notifications', 'Notifications'], ['sources', 'Live sources & news'],
   ['guides', 'Guides & characters'], ['updates', 'Updates'], ['backup', 'Backup & recovery'], ['data', 'Advanced'], ['about', 'About & credits']];
-const ALIASES = { advanced: 'data', themes: 'appearance', scaling: 'layout' };
+const ALIASES = { advanced: 'data', themes: 'appearance', scaling: 'layout', general:'startup', personalization:'home', workspace:'windows', connections:'sources', system:'shortcuts' };
+const GROUPS = [
+  ['general','gear',['startup','language','performance']],
+  ['appearance','eye',['appearance','layout','sprites']],
+  ['personalization','star',['home','guides']],
+  ['workspace','layout',['windows']],
+  ['connections','live',['sources','notifications']],
+  ['system','tools',['shortcuts','updates','backup','data','about']],
+];
 let unsub = [];
 export function dispose() { unsub.forEach((u) => u()); unsub = []; }
 
@@ -26,12 +34,18 @@ export async function render(el, route) {
   dispose();
   const want = ALIASES[route.parts[0]] || route.parts[0];
   const sec = SECTIONS.some(([k]) => k === want) ? want : 'appearance';
+  const group = GROUPS.find(g=>g[2].includes(sec));
   const page = h('div', { class: 'page' });
   mount(el, page);
   page.append(h('div', { class: 'page-head' }, h('div', null, h('h1', null, translateUI('ui.settings')), h('div', { class: 'sub' }, translateUI('ui.saved_on_computer')))));
-  const body = h('div', { class: 'card' });
-  page.append(h('div', { class: 'settings-layout' }, h('nav', { class: 'settings-nav', 'aria-label': translateUI('ui.settings_sections') },
-    SECTIONS.map(([k, l]) => h('button', { class: 'chapter-btn' + (k === sec ? ' active' : ''), onclick: () => go('#/settings/' + k) }, uiLabel(l)))), body));
+  const body = h('div', { class: 'card settings-section-body',dataset:{section:sec} });
+  const subtabs = group[2].length>1 ? h('div',{class:'settings-subsections',role:'tablist','aria-label':t('settings.group_'+group[0])},
+    group[2].map(k=>h('button',{class:'chip btnlike'+(k===sec?' active':''),role:'tab','aria-selected':String(k===sec),dataset:{section:k},onclick:()=>go('#/settings/'+k)},uiLabel(SECTIONS.find(x=>x[0]===k)[1])))) : null;
+  page.append(h('div',{class:'settings-layout settings-grouped'},
+    h('nav',{class:'settings-nav','aria-label':translateUI('ui.settings_sections')},
+      GROUPS.map(([id,ico,sections])=>h('button',{class:'chapter-btn'+(group[0]===id?' active':''),dataset:{settingsGroup:id},'aria-current':group[0]===id?'page':null,onclick:()=>go('#/settings/'+sections[0])},icon(ico),t('settings.group_'+id)))),
+    h('div',{class:'stack tight settings-group-content'},subtabs,body)));
+  if(sec==='sources')body.append(h('div',{class:'row wrap settings-connection-link'},h('div',{class:'grow'},h('strong',null,'ShinyBoard'),h('div',{class:'small muted'},t('settings.profile_connection_hint'))),h('button',{class:'btn small',onclick:()=>go('#/profile')},icon('profile'),t('nav.profile'))));
   await ({ appearance: appearanceSec, layout: layoutSec, home: homeSec, language, windows, shortcuts: shortcutsSec, notifications, sources, guides: guidesSec, backup: backupSec, updates: updatesSec, startup: startupSec, sprites: spritesSec, performance: performanceSec, data, about })[sec](body);
 }
 
@@ -118,6 +132,33 @@ export function capabilityNote(note) {
 async function windows(b) {
   const caps = (await get('/api/shell/capabilities'));
   const s = state.settings;
+  if(caps.mode==='qt'){
+    const selected=h('select',{class:'input','aria-label':t('settings.tool_override'),onchange:()=>drawOverride()});
+    for(const [id,def] of Object.entries(POPOUT_TOOLS))selected.append(h('option',{value:id},def.i18n?t(def.i18n):uiLabel(def.title)));
+    const override=h('div',{class:'stack tight'});
+    function drawOverride(){
+      const id=selected.value, key='window.'+id+'.';
+      mount(override,
+        row(t('settings.mode'),null,seg([['compact',t('ui.compact')],['standard',t('ui.standard')],['expanded',t('ui.expanded')]],setting(key+'mode'),set(key+'mode'))),
+        row(t('ui.text_size'),null,rangeCell(key+'text_scale',60,200,false,t('ui.text_size'))),
+        row(t('ui.background'),null,rangeCell(key+'bg_opacity',20,100,false,t('ui.background'))),
+        row(t('ui.pop_sprite_size'),null,rangeCell(key+'sprite_scale',50,200,false,t('ui.pop_sprite_size'))),
+        h('button',{class:'btn small ghost',onclick:()=>openPopout(id)},icon('popout'),t('workspace.open_tool')));
+    }
+    b.append(h('h2',{style:{marginTop:0}},t('workspace.title')),
+      h('p',{class:'small muted'},t('settings.workspace_intro')),
+      h('button',{class:'btn primary',onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),t('workspace.title')),
+      row(t('settings.workspace_startup'),t('settings.workspace_startup_help'),seg([['main',t('settings.workspace_main')],['workspace',t('workspace.title')],['both',t('settings.both')]],s['app.workspace_mode'],set('app.workspace_mode'))),
+      row(t('settings.workspace_restore'),null,switchEl(!!s['app.restore_popouts'],set('app.restore_popouts'))),
+      row(t('settings.workspace_pin'),caps.pin?null:t('settings.not_available'),switchEl(!!s['window.workspace.pinned'],v=>caps.pin?set('window.workspace.pinned')(v):toast(t('settings.not_available'),{kind:'warn'}))),
+      row(t('settings.workspace_lock'),null,switchEl(!!s['window.workspace.locked'],set('window.workspace.locked'))),
+      row(t('settings.workspace_opacity'),null,rangeCell('window.workspace.window_opacity',40,100,!caps.window_opacity,t('settings.workspace_opacity'))),
+      row(t('ui.b272_settings_028'),t('ui.b272_settings_029'),seg([['auto',t('settings.auto')],['xwayland','XWayland'],['wayland',t('ui.b272_settings_030')]],s['app.window_backend'],set('app.window_backend'))),
+      row(t('ui.b272_settings_031'),t('ui.b272_settings_032'),seg([['quit',t('ui.b272_settings_033')],['tray',t('ui.b272_settings_034')]],s['app.close_behavior'],set('app.close_behavior'))),
+      h('details',{class:'card inset workspace-overrides'},h('summary',null,t('settings.tool_override')),h('div',{class:'stack tight'},selected,override)),
+      h('details',{class:'card inset'},h('summary',null,t('settings.platform',{name:caps.platform})),(caps.notes||[]).map(n=>h('p',{class:'small muted'},capabilityNote(n)))));
+    drawOverride();return;
+  }
   const capRow = (label, ok) => h('div', { class: 'row small' }, h('span', { class: 'dot ' + (ok ? 'connected' : '') }), label, h('span', { class: 'muted' }, ok ? translateUI('settings.supported') : translateUI('settings.not_available')));
   b.append(h('h2', { style: { marginTop: 0 } }, translateUI('ui.windows_popouts')),
     h('div', { class: 'card inset stack tight' }, h('div', null, h('strong', null, caps.mode === 'qt' ? translateUI('ui.b272_settings_020') : translateUI('ui.b272_settings_021')), h('span', { class: 'muted small' }, translateUI('settings.platform', { name: caps.platform }))),
@@ -480,7 +521,7 @@ async function startupSec(b) {
     row(translateUI('ui.b272_settings_084'), translateUI('system.autostart_help'), switchEl(g.integrations.login, integ('login', { minimized: !!s['app.start_minimized'] }))),
     row(translateUI('ui.b272_settings_085'), translateUI('system.tray_help'), switchEl(!!s['app.start_minimized'], async (v) => {
       await saveSettings({ 'app.start_minimized': v }); if (g.integrations.login) await post('/api/game/integration', { kind: 'login', enable: true, minimized: v }); })),
-    row(translateUI('ui.b272_settings_086'), translateUI('system.restore_popouts'), switchEl(!!s['app.restore_popouts'], (v) => saveSettings({ 'app.restore_popouts': v }))),
+    native ? null : row(translateUI('ui.b272_settings_086'), translateUI('system.restore_popouts'), switchEl(!!s['app.restore_popouts'], (v) => saveSettings({ 'app.restore_popouts': v }))),
     row(translateUI('system.game_shortcut'), translateUI('system.game_shortcut_help'), switchEl(g.integrations.shortcut, integ('shortcut'))),
     h('div', { class: 'tiny muted' }, translateUI('system.auto_first')),
     h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn ghost small', onclick: async () => {

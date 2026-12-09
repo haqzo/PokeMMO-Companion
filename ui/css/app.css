@@ -1640,3 +1640,14 @@ body.workspace-panel .popout-root { border-radius:0;border:0; }
 @media(max-width:455px){.ws-tools [data-tool=calculator],.ws-tools [data-tool=timers]{display:none;}}
 @media(max-width:390px){.ws-tools [data-tool=notes],.ws-tools [data-tool=storyline]{display:none;}.ws-live{max-width:142px;}.ws-art{width:18px;}.ws-name{font-size:.7rem;}}
 @media(max-width:335px){.ws-tools [data-tool=typechart]{display:none;}.ws-clock{min-width:82px;}.ws-counts{font-size:.59rem;}}
+
+.settings-grouped { grid-template-columns: minmax(155px,190px) minmax(0,900px);gap:var(--sp-3); }
+.settings-grouped .settings-nav .chapter-btn { display:flex;gap:8px;align-items:center;text-align:left; }
+.settings-grouped .settings-nav svg { width:16px;height:16px;flex:none; }
+.settings-group-content { min-width:0; }
+.settings-subsections { display:flex;gap:5px;flex-wrap:wrap; }
+.settings-subsections .chip { font-size:.86rem; }
+.settings-connection-link { padding:8px 0 12px;border-bottom:1px solid var(--border-subtle);margin-bottom:12px; }
+.settings-section-body details > summary { cursor:pointer;font-weight:600; }
+.settings-section-body details[open] > summary { margin-bottom:8px; }
+@media(max-width:860px){.settings-grouped{grid-template-columns:1fr;}.settings-grouped .settings-nav{position:static;flex-direction:row;flex-wrap:wrap;}}

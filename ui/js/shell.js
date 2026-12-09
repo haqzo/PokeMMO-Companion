@@ -215,6 +215,8 @@ async function renderRoute() {
   const load = Object.hasOwn(PAGES, r.page) ? PAGES[r.page] : null;
   if (!load) { go('#/home'); return; }
   const seq = ++routeSequence, host = mainEl;
+  host.dataset.renderStatus='loading';
+  delete host.dataset.renderedRoute;
   // update active nav without rebuilding chrome
   const activeId = navIdFor(r);
   document.querySelectorAll('.nav-item').forEach((b) => {
@@ -230,13 +232,17 @@ async function renderRoute() {
     current = { page: r.page, mod };
     // Start the route render now; retain its existing same-page and async data behavior.
     const pending = mod.render(host, r, { samePage });
-    Promise.resolve(pending).catch(e => {
+    Promise.resolve(pending).then(()=>{
+      if(seq===routeSequence&&host===mainEl){host.dataset.renderStatus='ready';host.dataset.renderedRoute=r.hash;}
+    }).catch(e => {
       if (seq !== routeSequence || host !== mainEl) return;
+      host.dataset.renderStatus='error';
       console.error(e);
       mount(host, h('div', { class: 'page' }, h('div', { class: 'notice bad' }, translateUI('ui.ui_error', { message: e.message }))));
     });
   } catch (e) {
     if (seq !== routeSequence || host !== mainEl) return;
+    host.dataset.renderStatus='error';
     console.error(e);
     mount(host, h('div', { class: 'page' }, h('div', { class: 'notice bad' }, translateUI('ui.ui_error', { message: e.message }))));
   }

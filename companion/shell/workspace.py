@@ -62,8 +62,15 @@ class ToolPane(QDockWidget):
         self.view.setMinimumSize(140, 100)
         self.setWidget(self.view)
         self.view.titleChanged.connect(self.update_title)
+        self.topLevelChanged.connect(self.prevent_float)
         self.dockLocationChanged.connect(lambda *_: workspace.schedule_save())
         self.view.urlChanged.connect(lambda *_: workspace.schedule_save())
+
+    def prevent_float(self, floating):
+        if floating:
+            # Even a native drag outside the workspace must not create another
+            # independent tool window.
+            self.setFloating(False)
 
     def update_title(self, title):
         if title.endswith(" — PokeMMO Companion"):
@@ -154,6 +161,7 @@ class Workspace(QMainWindow):
         for pane in self.shell.popouts.values():
             pane.setFeatures(QDockWidget.DockWidgetClosable |
                 (QDockWidget.NoDockWidgetFeatures if self.pref("locked") else QDockWidget.DockWidgetMovable))
+        self.statusBar().setSizeGripEnabled(not self.pref("locked"))
         if self.collapsed:
             self.setFixedHeight(height)
 
@@ -189,6 +197,7 @@ class Workspace(QMainWindow):
         self.setMinimumHeight(180)
         self.setMaximumHeight(16777215)
         self.statusBar().show()
+        self.statusBar().setSizeGripEnabled(not self.pref("locked"))
         self.resize(*self.expanded_size)
         for pane in self.shell.popouts.values():
             pane.show()

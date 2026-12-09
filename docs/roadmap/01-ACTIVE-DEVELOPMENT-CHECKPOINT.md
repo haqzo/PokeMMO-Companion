@@ -41,3 +41,6 @@ Owner likes proposed workspace and requests Alphapedia-style actual game clock a
 
 ## Batch 02 implementation started
 Owner approved slim compact toolbar and workspace/settings direction, with shorter live strip. First native slice changes actual Qt floating entry points into one dockable workspace; reuses existing tool renderers. See 15-BATCH-02-WORKSPACE.md for scope, tests, limitations and remaining work. Batch 01 owner candidate remains pinned and published Alpha untouched. No new candidate yet.
+
+## Batch 02 verification and Settings slice
+First backend/clock tests passed; native failed waiting for the focused Type Matchups matrix. Follow-up tests actual focus switch, captures and audits all 17 tools and 48 main routes; six Settings groups with old deep links and compact workspace configuration. See Batch 02 record. Retry pending, no previews verified yet, no candidate promotion.

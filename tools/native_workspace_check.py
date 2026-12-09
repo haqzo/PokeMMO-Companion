@@ -56,7 +56,12 @@ def main():
                 if time.monotonic()>deadline:raise RuntimeError("typechart not opened")
                 yield 100
                 chart=shell.popouts.get("typechart")
+            yield from ready(chart.view,"document.querySelector('.tc-popout .tc-controls [role=radio]')")
+            yield from capture("02a-focused-type-matchups")
+            yield from js(chart.view,"document.querySelector('.tc-controls [role=radio]').click();true")
             yield from ready(chart.view,"document.querySelector('.typechart')")
+            yield from js(chart.view,"document.querySelector('.typechart td[data-r]').click();true")
+            yield from ready(chart.view,"document.querySelector('.typechart .hl-x')")
             assert dex.window()==w and chart.window()==w
             assert not dex.isFloating() and not chart.isFloating()
             yield from capture("02-two-docked-tools")
@@ -75,7 +80,7 @@ def main():
             assert "typechart" not in shell.popouts
             w.resize(360,440)
             yield from capture("04-narrow-panel")
-            result["checks"]=["32px collapsed launcher","three synthetic concurrent reports","two real docked tool views","close main preserves workspace","collapse retains tools","layout stored","close individual tool"]
+            result["checks"]=["32px collapsed launcher","three synthetic concurrent reports","focused and matrix Type Matchups with cell selection","two real docked tool views","close main preserves workspace","collapse retains tools","layout stored","close individual tool"]
             result["status"]="passed"
         steps=workload()
         def advance():
