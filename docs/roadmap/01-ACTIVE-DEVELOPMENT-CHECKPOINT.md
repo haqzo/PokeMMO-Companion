@@ -14,3 +14,6 @@ Batch 00 (native audit and development infrastructure only) approved and in prog
 
 ## Outstanding limitations
 Exact final old Beta source unavailable remotely; earlier materialization failed. Backlog is based on documented feature inventory and owner requests, not a complete source comparison. No access to owner PC: old local build/test folders and archives were not deleted; preserve them outside active work until owner can inspect. Only main and develop are active; obsolete showcase, hotfix and research branch refs remain visible because GitHub connector cannot delete refs. Their history is retained (showcase ancestor of main; hotfix and research ancestors of develop via 340ff88b9971e34cb6cf44bf1b8afeffae78b14b). Do not remove branches without verifying unchanged tips. No native test performed for this docs-only reset. No public release or announcement.
+
+## Batch 00 follow-up (9 December 2026)
+Native CI and isolated Linux owner-launcher smoke passed in run 48342118949; small GitHub artifact transfer into ChatGPT verified. Completed 47-route 1280×720 sampled-control sweep (1,485 checks). See Batch 00 record for remaining limitations. Owner desktop verification still pending. No new product feature batch approved.
