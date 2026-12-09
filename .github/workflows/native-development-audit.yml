@@ -25,8 +25,15 @@ jobs:
       - name: Native test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth openbox libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1
+          sudo apt-get install -y xvfb xauth openbox libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1 libpulse0 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libxcb-xfixes0 libxcb-sync1 libxcb-render0 libxcb-shm0 libxcb-xkb1 libxcb-util1 libx11-xcb1 libxcb-glx0 libxkbcommon0 libfontconfig1
           python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography
+      - name: Verify native Qt library resolution
+        run: |
+          plugin=$(python -c 'from PySide6.QtCore import QLibraryInfo; print(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))')/platforms/libqxcb.so
+          test -f "$plugin"
+          ldd "$plugin" | tee "$RUNNER_TEMP/qt-xcb-ldd.txt"
+          if grep -q 'not found' "$RUNNER_TEMP/qt-xcb-ldd.txt"; then exit 1; fi
+          xvfb-run -a env QT_DEBUG_PLUGINS=1 python -c 'from PySide6.QtWidgets import QApplication; a=QApplication([]); print("Native platform:", a.platformName()); assert a.platformName()=="xcb"'
       - name: Backend regression
         run: python -m pytest -q -rs tests/test_core.py tests/test_calcs.py tests/test_bundled.py tests/test_cli.py
       - name: Genuine native Qt workload
