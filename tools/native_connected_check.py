@@ -106,6 +106,10 @@ def main():
             yield from capture("10-dex-context")
             yield from route("#/pokedex/25?tab=summary",".board-summary")
             yield from capture("11-summary-context")
+            from urllib.parse import quote
+            location = next(x for x in ctx.dex.locations() if 25 in x["species"])
+            yield from route("#/tools/locations/"+quote(location["id"],safe=""),".loc-enc .board-context-mark")
+            yield from capture("12-location-context")
             yield from route("#/collection",".collection-tabs")
             yield from ready("document.querySelectorAll('.collection-tabs [role=tab]').length===4")
             yield from capture("07-local-collection")
@@ -117,8 +121,11 @@ def main():
             yield from ready("document.querySelector('.profile-hero')?.innerText.includes('Local profile')")
             assert not ctx.shinyboard.snapshot().get("identity")
             assert not ctx.shinyboard.path.exists()
-            yield from js("import('./js/core.js').then(m=>m.saveSettings({'appearance.sidebar':'icons'}));true")
+            yield from route("#/settings/layout","[role=radiogroup]")
+            yield from ready("Array.from(document.querySelectorAll('button[role=radio]')).some(b=>b.innerText.trim()==='Icons only')")
+            yield from js("Array.from(document.querySelectorAll('button[role=radio]')).find(b=>b.innerText.trim()==='Icons only').click();true")
             yield from ready("document.querySelector('.nav-collapsed')")
+            assert ctx.settings.get("appearance.sidebar")=="icons"
             shell.main.resize(1050,760)
             yield from route("#/home",".home-personal")
             yield from capture("09-home-icons")

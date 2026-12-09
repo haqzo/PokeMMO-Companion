@@ -38,7 +38,7 @@ jobs:
         run: python -m pytest -q -rs tests/test_core.py tests/test_calcs.py tests/test_bundled.py tests/test_cli.py tests/test_shinyboard.py
       - name: JavaScript syntax
         run: |
-          for f in ui/js/shell.js ui/js/pages/profile.js ui/js/pages/home.js ui/js/pages/collection.js ui/js/pages/box.js ui/js/ui-strings.js; do node --input-type=module --check < "$f"; done
+          for f in ui/js/board-context.js ui/js/pages/pokedex.js ui/js/pages/locations.js ui/js/shell.js ui/js/pages/profile.js ui/js/pages/home.js ui/js/pages/collection.js ui/js/pages/box.js ui/js/ui-strings.js; do node --input-type=module --check < "$f"; done
       - name: Genuine native Qt workload
         run: |
           xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-openbox.log 2>&1 & python tools/native_performance_check.py --repo "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/native-audit.json" --seconds 2 --settle 1'
