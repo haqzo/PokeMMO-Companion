@@ -889,6 +889,7 @@ function renderSummaryViews(body,d) {
       count:k==='locations'?d.locations.length:undefined})),active,k=>{
       if(k===active)return;
       active=k;ui.tab=k;ui.side=null;focusKey=null;draw();
+      const pane=body.closest('.dex-summary');if(pane)pane.scrollTop=0;
     },translateUI('dex.detail_pages')));
     if(active==='summary')mount(host,summaryOverview(d,focusKey));
     else if(active==='moves')mount(host,moves(d));
@@ -914,7 +915,14 @@ function summaryOverview(d,focusKey) {
     mount(full,summaryCard('full-moves',translateUI('dex.detail_moves'),
       h('div',{class:'stack tight'},h('div',{class:'row'},h('span',{class:'grow'}),
         h('button',{class:'btn ghost small',onclick:collapse},translateUI('dex.collapse_learnset'))),moves(d))));
-    full.scrollIntoView({block:'nearest'});
+    // The full-width table is below the overview. Move it into view after
+    // layout, not merely into the DOM behind the current viewport.
+    requestAnimationFrame(()=>{
+      if(!full.isConnected||!full.firstElementChild)return;
+      full.scrollIntoView({block:'start',behavior:'instant'});
+      const heading=full.querySelector('h3');
+      if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+    });
   }
   function collapse(){mount(full);showPreview();preview.querySelector('button.summary-expand-moves')?.focus();}
   showPreview();
@@ -924,11 +932,11 @@ function summaryOverview(d,focusKey) {
       h('div',{class:'stack summary-column'},
         summaryCard('stats',translateUI('dex.detail_stats'),statsSection(d)),
         summaryCard('abilities',translateUI('ui.abilities'),summaryAbilities(d)),
-        summaryCard('matchups',translateUI('dex.detail_matchups'),typeMatchups(d))),
+        summaryCard('matchups',translateUI('dex.detail_matchups'),typeMatchups(d)),
+        personal),
       h('div',{class:'stack summary-column'},
-        summaryCard('evolution',translateUI('dex.detail_evolution'),evolution(d)),
-        summaryCard('moves-preview',translateUI('dex.detail_moves'),preview),
-        personal)),
+        summaryCard('evolution',translateUI('dex.detail_evolution'),overviewEvolution(d)),
+        summaryCard('moves-preview',translateUI('dex.detail_moves'),preview))),
     full,
     summaryDisclosure('info',translateUI('dex.pokemon_information'),()=>h('div',{class:'stack'},summaryFacts(d),summaryInfo(d),availabilityBlock(d),
       h('div',{class:'tiny muted'},translateUI('dex.summary_data',{flag:d.obtainable_flag}),d.types_raw_duplicated?translateUI('dex.duplicate_type'):''))),
@@ -1084,6 +1092,36 @@ function moves(d, { preview = false } = {}) {
   return wrap;
 }
 
+// The service returns a depth-first traversal. For branching families,
+ // retain each parent and its own transition method, rather than a detached
+ // list of arrows and a long column of unrelated target cards.
+function overviewEvolution(d) {
+  const chain=d.evolution_chain||[];
+  const counts=new Map();
+  for(const n of chain)counts.set(n.depth,(counts.get(n.depth)||0)+1);
+  if(![...counts.values()].some(n=>n>1))return evolution(d);
+  const stack=[],groups=new Map();
+  for(const n of chain){
+    if(n.depth>0){
+      const parent=stack[n.depth-1];
+      if(!parent)return evolution(d);
+      if(!groups.has(parent.id))groups.set(parent.id,{parent,children:[]});
+      groups.get(parent.id).children.push(n);
+    }
+    stack.length=n.depth;
+    stack.push(n);
+  }
+  const node=(n,method)=>h('button',{class:'evo-branch-node'+(n.id===d.id?' selected':''),type:'button',
+    dataset:{evolutionId:n.id},'aria-current':n.id===d.id?'true':null,onclick:()=>go('#/pokedex/'+n.id)},
+    spriteOrFallback(n.icon,{id:n.id,name:n.name,types:[]},40),
+    h('span',{class:'evo-branch-copy'},h('strong',{class:'small'},speciesLabel(n.id,n.name)),
+      method?h('span',{class:'tiny muted evo-branch-method'},evoText(n.via)):null));
+  return h('div',{class:'stack tight evo evo-branching'},
+    [...groups.values()].map(({parent,children})=>h('section',{class:'evo-branch-group',dataset:{parentId:parent.id}},
+      h('div',{class:'evo-branch-parent'},node(parent,false),icon('chev')),
+      h('div',{class:'evo-branch-grid'},children.map(n=>node(n,true))))),
+    h('p',{class:'tiny muted',style:{margin:0}},translateUI('dex.evolution_help')));
+}
 function evolution(d) {
   const chain = d.evolution_chain;
   if (!chain.length || chain.length === 1) return h('div', { class: 'empty' }, translateUI('dex.no_evolution'));

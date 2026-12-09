@@ -1579,3 +1579,28 @@ body { font-weight: var(--weight); }
   .dex-summary .summary-compact-head { position:relative; }
   .dex-summary { scroll-padding-top:8px; }
 }
+
+/* Native visual review: reduce learnset whitespace; keep each branch's method
+   attached to its target. The parent chain remains the original reference. */
+.summary-move-preview .summary-preview-list > .stack { gap:0; }
+.summary-move-row { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; padding:6px 0; }
+.summary-move-row strong { flex:1 1 92px; }
+.summary-move-methods { grid-column:auto; flex:1 1 90px; justify-content:flex-start; }
+.summary-move-row > .type { flex:none; }
+.summary-card .evo.evo-branching { display:flex; flex-direction:column; align-items:stretch; gap:var(--sp-2); }
+.evo-branch-group { display:flex; flex-direction:column; gap:var(--sp-2); min-width:0; }
+.evo-branch-parent { display:flex; gap:8px; align-items:center; }
+.evo-branch-parent .evo-branch-node { flex:0 1 auto; }
+.evo-branch-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:6px; }
+.evo-branch-node { display:flex; align-items:center; gap:6px; text-align:left; min-width:0; padding:6px; border:var(--bw) solid var(--border-subtle); border-radius:var(--radius); background:var(--bg-inset); color:var(--text-primary); cursor:pointer; }
+.evo-branch-node:hover,.evo-branch-node:focus-visible { border-color:var(--accent); }
+.evo-branch-node.selected { border-color:var(--accent); }
+.evo-branch-copy { display:flex; flex-direction:column; min-width:0; gap:3px; overflow-wrap:anywhere; }
+.evo-branch-method { line-height:1.2; }
+.dex-summary { container-type:inline-size; }
+@container (max-width:680px) {
+  .dex-summary .summary-compact-head { position:relative; }
+  .dex-summary .summary-compact-head .art { width:calc(100px * var(--art-scale,1)); height:calc(96px * var(--art-scale,1)); }
+  .summary-view-nav .tabs { gap:2px; }
+  .summary-overview { scroll-margin-top:8px; }
+}
