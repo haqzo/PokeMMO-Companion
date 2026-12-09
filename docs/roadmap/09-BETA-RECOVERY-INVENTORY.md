@@ -48,3 +48,8 @@ This is the initial evidence-based inventory, not a new feature batch or a claim
 ## Acceptance record template (update this file and the active checkpoint for every increment)
 
 Record owner-approved scope and unchanged Alpha behavior; exact starting and resulting commits; changed files and reasons; actual native main/popup views tested at default/minimum/expanded sizes; navigation, resizing, tiling, theming, settings persistence, offline/online/error cases and regression checks as relevant; actual test commands and counts, real native screenshots when available, limitations and rollback instructions. Label evidence as implemented, automated-tested, native-tested, or owner-accepted. Unverified is never marked verified. Use develop as the only active development branch. Before reintroducing features, review full final Beta source and reconcile this table; no arbitrary port order imposed.
+
+
+## Owner clarification — 9 December 2026
+
+Gameplay activities are not UI categories or modes. Prior Beta interest-based dashboard/setup/preset ideas are not automatically approved. Personalization means optional user control of existing useful views and contextual integration, not requiring a player to select a playstyle. [Current gameplay-first direction](10-GAMEPLAY-FIRST-DIRECTION.md) supersedes conflicting proposals.

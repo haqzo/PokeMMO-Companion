@@ -19,6 +19,10 @@ Haqzo has chosen to restart active feature development from the **working 0.8.2 
 
 The only active branches are intended to be main and develop. The old showcase head `1a4a1dd26a7beb663c13f3155df848d73145ad13` is already an ancestor of main. The old Windows hotfix head `929011f9fc1a5e7ac1f09f4db354d2a54705cc41` and research head `6f160ef7cc4400cb55b1d00d35d92119b02384fc` have unique history. Preserve their tips through history-only merge ancestry, without importing their old code or reverting the released TLS fix. Verify each tip is reachable before deleting its remote branch. The current connector cannot delete branch refs; deletion remains pending until safely performed in GitHub or Git. Do not create additional archival branches.
 
+## Gameplay-first product direction — owner clarification
+
+Read [gameplay-first direction and research](10-GAMEPLAY-FIRST-DIRECTION.md). Companion is for during play, complementing PokeManager; native optional side-panel above game or on another monitor; ShinyBoard main connected profile source, optional local profile, Firebase exploratory. Gameplay activities are examples/test scenarios, **not categories, modes, menus, required onboarding choices or prescribed presets**. Preserve Alpha navigation and useful tools, connect them via shared context. Proposed starting increment is native side-panel foundation reusing Alpha popouts, after source recovery; no implementation approved in this research-only checkpoint.
+
 ## Next action
 
 Finish the exact Alpha-versus-final-Beta feature and file inventory once the complete local source is available. The next implementation scope is to be chosen with Haqzo, incrementally, based on the inventory. Preserve the Alpha design. In particular, keep the desired upgraded floating workspace capabilities, but require a native, responsive, theme-consistent integration when reintroducing them. Do not select or implement an unapproved feature batch. Use the existing canonical HDD checkout and develop; deliver actual native test builds, not web prototypes. No owner PC action is required for this documentation/branch-history checkpoint.
