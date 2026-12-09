@@ -32,3 +32,6 @@ Latest integrated Linux CI passed (85 backend tests, native UI and wallet); Wind
 
 ## Current Linux-only owner review
 Owner installed PokeMMO Companion Dev. Linux retry 48414545116 passed; Windows retry 48414545200 reached 308 passed, 8 skipped, 1 CSP-incompatible test-harness failure. Corrected the polling assertion without weakening CSP. Pinned exact Linux-tested runtime 952627d9c7fecb20394aee1fd0b333c8e7db2d2c for isolated owner review only; not cross-platform readiness or Batch 01 completion. New pointer launch smoke, Windows regression retry, actual KDE/Wayland and authorized ShinyBoard review remain gates. No public release or Batch 02 implementation.
+
+## Owner feedback received
+Exact Linux candidate preparation and actual desktop launch succeeded; initial owner review positive. Real ShinyBoard identity connected and UI reported wallet save. Restart restoration remains unverified. Exact candidate launcher CI passed; Windows retry remains one Quick Access ordering test (308 pass, 8 skip); adjust expectation to actual drop position and persistence. Owner requests Settings consolidation and accessible side workspace; see blueprint for proposed combined Batch 02 scope, awaiting explicit agreement. Candidate unchanged. No runtime edits or public release.

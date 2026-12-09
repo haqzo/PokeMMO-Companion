@@ -450,6 +450,11 @@ def test_quick_access_pin_reorder_unpin_and_persist(app, page):
     page.locator(".tool-card", has_text="Team builder").drag_to(page.locator(".quick"), timeout=8000)
     page.locator(".quick .qa-item .label", has_text="Team builder").wait_for(state="visible")
     assert "Team builder" in page.locator(".quick").inner_text()
+    # Dropping over an existing row inserts there; the original two keep
+    # their relative order. Record the actual resulting order for persistence.
+    dropped = page.locator(".quick .qa-item .label").all_inner_texts()
+    assert sorted(dropped) == sorted(["Type matchups", "Natures", "Team builder"])
+    assert dropped.index("Type matchups") < dropped.index("Natures")
     go(page, app, "#/pokedex/25")
     page.wait_for_selector(".detail-head h2")
     page.locator(".detail-head").get_by_role("button", name="Pin to sidebar").click()  # dragging a card is covered by the manual tour
@@ -459,8 +464,8 @@ def test_quick_access_pin_reorder_unpin_and_persist(app, page):
     page.wait_for_selector(".dex-summary .detail-head h2")  # the reloaded route reopens the Summary (it takes focus)
     page.keyboard.press("Escape")
     page.wait_for_selector(".quick .qa-item")
-    assert page.locator(".quick .qa-item .label").all_inner_texts()[:2] == ["Type matchups", "Natures"]
-    page.locator(".quick .qa-item").first.focus()
+    assert page.locator(".quick .qa-item .label").all_inner_texts() == dropped + ["Pikachu"]
+    page.locator(".quick .qa-item", has_text="Type matchups").focus()
     page.keyboard.press("Delete")
     page.wait_for_timeout(500)
     assert "Type matchups" not in page.locator(".quick").inner_text()
