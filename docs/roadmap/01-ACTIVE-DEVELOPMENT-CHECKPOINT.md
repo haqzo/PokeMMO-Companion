@@ -44,3 +44,6 @@ Owner approved slim compact toolbar and workspace/settings direction, with short
 
 ## Batch 02 verification and Settings slice
 First backend/clock tests passed; native failed waiting for the focused Type Matchups matrix. Follow-up tests actual focus switch, captures and audits all 17 tools and 48 main routes; six Settings groups with old deep links and compact workspace configuration. See Batch 02 record. Retry pending, no previews verified yet, no candidate promotion.
+
+## Native review and corrective pass
+Workspace native interaction passed, 17/17 tool render checks and 45/48 main checks. Actual captures retrieved; two Dex inventory timeouts and intentional damage route redirect handled in retry. Compact ticker counts/sprite/footer and closing explanation refined. Expanded safe action checks added. No promoted candidate; remaining workspace features and full verification pending.

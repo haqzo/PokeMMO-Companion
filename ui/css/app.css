@@ -1651,3 +1651,21 @@ body.workspace-panel .popout-root { border-radius:0;border:0; }
 .settings-section-body details > summary { cursor:pointer;font-weight:600; }
 .settings-section-body details[open] > summary { margin-bottom:8px; }
 @media(max-width:860px){.settings-grouped{grid-template-columns:1fr;}.settings-grouped .settings-nav{position:static;flex-direction:row;flex-wrap:wrap;}}
+
+/* Native visual review: use the existing tool settings popover rather than a
+   full-width legacy footer of controls in each dock. Keep the 32px launcher. */
+.ws-live { gap:3px; }
+.ws-counts { display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;line-height:1;font-size:.67rem;font-variant-numeric:tabular-nums; }
+.ws-alpha-count { color:var(--text-secondary); }
+.ws-swarm-count { color:var(--text-secondary); }
+.ws-counts[data-alpha]:not([data-alpha="0"]) .ws-alpha-count { color:#e7a3a8; }
+.ws-counts[data-swarm]:not([data-swarm="0"]) .ws-swarm-count { color:#92d2c5; }
+.ws-name[data-kind=alpha] { border-left:2px solid #d48e95;padding-left:3px; }
+.ws-name[data-kind=swarm] { border-left:2px solid #78b9ad;padding-left:3px; }
+.ws-art img { display:block;width:22px;height:22px;object-fit:contain; }
+.ws-counts:focus-visible { outline-offset:0; }
+body.workspace-panel .popout-foot { padding:1px 5px;min-height:24px;flex-wrap:nowrap;gap:3px; }
+body.workspace-panel .popout-foot .btn { min-height:22px;padding:2px 5px; }
+body.workspace-panel .popout-foot .btn svg { width:14px;height:14px; }
+body.workspace-panel .popout-foot .ts-btn .tiny { display:none; }
+body.workspace-panel .popout-foot .ts-btn { gap:0; }

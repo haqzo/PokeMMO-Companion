@@ -41,10 +41,22 @@ def main():
             yield 400
             w.screen().grabWindow(w.winId()).save(str(out/(name+".png")))
         def workload():
-            yield from ready(w.toolbar,"document.querySelector('.ws-counts')?.textContent==='A1 · S2'")
+            yield from ready(w.toolbar,"document.querySelector('.ws-counts[data-alpha=\\'1\\'][data-swarm=\\'2\\']')")
+            yield from ready(w.toolbar,"document.querySelector('.ws-art img')?.naturalWidth>0 || document.querySelector('.ws-art svg')")
             assert w.height()<=36,(w.width(),w.height())
             assert w.width()<=450
             yield from capture("01-slim-launcher")
+            yield from js(w.toolbar,"document.querySelector('.ws-callout').click();true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-bar')")
+            deadline=time.monotonic()+10
+            while "reports" not in shell.popouts:
+                if time.monotonic()>deadline:raise RuntimeError("ticker did not open report")
+                yield 100
+            reports=shell.popouts["reports"]
+            yield from ready(reports.view,"document.querySelector('.rep-detail-head')")
+            yield from capture("05-ticker-report-detail")
+            reports.close()
+            yield 400
             yield from js(w.toolbar,"document.querySelector('[data-tool=pokedex]').click();true")
             yield from ready(w.toolbar,"document.querySelector('[data-tool=pokedex]').classList.contains('on')")
             dex=shell.popouts["pokedex"]

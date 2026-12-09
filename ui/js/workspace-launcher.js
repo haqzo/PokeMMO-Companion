@@ -16,7 +16,8 @@ export function startWorkspace(root){
   }});
   const art=h('span',{class:'ws-art'}),name=h('span',{class:'ws-name ellipsis'}),ring=h('span',{class:'ws-ring'},h('span'));
   mount(ticker,art,name,ring);
-  const counts=h('button',{class:'ws-counts',type:'button',onclick:()=>command('workspace_active')});
+  const alphaCount=h('span',{class:'ws-alpha-count'}),swarmCount=h('span',{class:'ws-swarm-count'});
+  const counts=h('button',{class:'ws-counts',type:'button',onclick:()=>command('workspace_active')},alphaCount,swarmCount);
   const status=h('div',{class:'ws-live',onmouseenter:()=>hover=true,onmouseleave:()=>hover=false},ticker,counts);
   const phase=h('span',{class:'ws-phase'}),clock=h('strong',{class:'ws-time'}),season=h('span',{class:'ws-season'}),next=h('span',{class:'ws-next'});
   const clockBox=h('div',{class:'ws-clock'},h('div',{class:'ws-clock-line'},phase,clock,season),next);
@@ -58,8 +59,9 @@ export function startWorkspace(root){
     const alpha=rows.filter(x=>x.kind==='alpha').length,swarm=rows.length-alpha;
     const healthy=snapshot?.source?.enabled&&snapshot?.source?.status==='connected'&&!failed;
     const info=failed?t('workspace.feed_unavailable'):!snapshot?.source?.enabled?t('workspace.feed_off'):healthy?t('workspace.no_reports'):t('workspace.feed_unavailable');
-    const countText='A'+alpha+' · S'+swarm;
-    counts.textContent=countText;
+    alphaCount.textContent=t('workspace.alpha_count',{count:alpha});
+    swarmCount.textContent=t('workspace.swarm_count',{count:swarm});
+    counts.dataset.alpha=String(alpha);counts.dataset.swarm=String(swarm);
     counts.title=t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
     counts.setAttribute('aria-label',counts.title);
     status.classList.toggle('stale',!healthy);
@@ -69,14 +71,22 @@ export function startWorkspace(root){
     }
     if(shown!==r.id){
       shown=r.id;
-      mount(art,r.species_icon?h('img',{src:r.species_still||r.species_icon,class:'pixel',alt:''}):icon('live'));
+      // Menu-sized icons have less transparent padding than battle artwork.
+      const url=r.species_icon||r.species_still;
+      if(url){
+        const img=h('img',{src:url,class:'pixel',alt:'',width:22,height:22,decoding:'async'});
+        img.addEventListener('error',()=>{if(img.isConnected)mount(art,icon('live'));},{once:true});
+        mount(art,img);
+      }else mount(art,icon('live'));
     }
-    name.textContent=(r.kind==='alpha'?'A · ':'S · ')+(r.species_name||r.title||'?');
+    name.textContent=r.species_name||r.title||'?';
+    name.dataset.kind=r.kind;
     const left=timeLeft(r,now+offset);
     ring.hidden=false;
     ring.style.setProperty('--remaining',String(left.fraction*360)+'deg');
     ring.dataset.urgency=left.urgency;
     ring.firstElementChild.textContent=left.seconds>=60?Math.ceil(left.seconds/60)+'m':'<1m';
+    ring.title='~'+hms(left.seconds);
     ticker.title=(r.kind==='alpha'?t('ui.live_alpha'):t('ui.live_swarm'))+' · '+(r.species_name||r.title)+' · '+[r.region,r.location].filter(Boolean).join(' · ')+' · ~'+hms(left.seconds)+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
   }
   for(const event of ['live.report','live.source','live.community'])on(event,refresh);

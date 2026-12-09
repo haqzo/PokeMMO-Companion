@@ -40,7 +40,7 @@ def main():
         shell.main.resize(1280,820);shell.main.show()
         def js(view,expr):
             r=[];view.page().runJavaScript(expr,r.append)
-            deadline=time.monotonic()+5
+            deadline=time.monotonic()+15
             while not r:
                 if time.monotonic()>deadline:raise RuntimeError("JS probe timeout")
                 yield 25
@@ -59,9 +59,16 @@ def main():
             (out/"report.json").write_text(json.dumps(report,indent=2))
             print(entry["name"],entry["status"],flush=True)
         def inventory(view,selector):
-            # Record controls, not activation claims. Only safe targeted
-            # interactions below are counted as exercised.
-            return json.loads((yield from js(view,"JSON.stringify(Array.from(document.querySelectorAll("+json.dumps(selector+" button, "+selector+" input, "+selector+" select, "+selector+" textarea, "+selector+" [role=tab], "+selector+" summary")+")).filter(e=>e.getBoundingClientRect().width>0).map(e=>({tag:e.tagName,label:e.getAttribute('aria-label')||e.title||e.innerText||e.name||e.type||'',disabled:!!e.disabled})))")))
+            # Bound each Qt IPC response; avoid innerText forcing repeated layout
+            # over hundreds of Pokédex entries.
+            query=", ".join(selector+" "+x for x in ("button","input","select","textarea","[role=tab]","summary"))
+            n=yield from js(view,"document.querySelectorAll("+json.dumps(query)+").length")
+            controls=[]
+            for start in range(0,n,100):
+                expr="JSON.stringify(Array.from(document.querySelectorAll("+json.dumps(query)+")).slice("+str(start)+","+str(start+100)+").filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,label:(e.getAttribute('aria-label')||e.title||e.textContent||e.name||e.type||'').trim().slice(0,160),disabled:!!e.disabled})))"
+                controls.extend(json.loads((yield from js(view,expr))))
+                yield 25
+            return controls
         def workload():
             view=shell.main.view
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
@@ -70,10 +77,28 @@ def main():
                 entry={"name":name,"route":route,"status":"failed","actions":[]}
                 try:
                     yield from js(view,"location.hash="+json.dumps(route)+";true")
-                    yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==="+json.dumps(route))
+                    expected="#/tools" if route=="#/tools/damage" else route
+                    yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==="+json.dumps(expected),30)
+                    if expected!=route:entry["actions"].append("obsolete damage route redirects to Tools")
                     entry["controls"]=yield from inventory(view,"#main")
                     if route.startswith("#/settings"):
                         assert (yield from js(view,"document.querySelectorAll('.settings-nav [data-settings-group]').length"))==6
+                    if route=="#/tools/calculator":
+                        yield from js(view,"(()=>{const buttons=[...document.querySelectorAll('.calc-key')];for(const k of ['2','+','3','='])buttons.find(b=>b.textContent.trim()===k).click();return true;})()")
+                        yield from ready(view,"document.querySelector('.calc-out')?.textContent==='5'")
+                        entry["actions"].append("calculator button sequence 2 + 3 = 5")
+                    if route=="#/settings/windows":
+                        yield from js(view,"document.querySelector('.workspace-overrides > summary').click();true")
+                        yield from ready(view,"document.querySelector('.workspace-overrides[open] select')")
+                        entry["actions"].append("expand individual tool settings")
+                    if route=="#/settings/about":
+                        yield from js(view,"document.querySelector('[data-settings-group=appearance]').click();true")
+                        yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==='#/settings/appearance'")
+                        yield from js(view,"document.querySelector('.settings-subsections [data-section=layout]').click();true")
+                        yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==='#/settings/layout'")
+                        yield from js(view,"location.hash='#/settings/about';true")
+                        yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==='#/settings/about'")
+                        entry["actions"].append("navigate group and subsection then return to About")
                     if route=="#/pokedex":
                         yield from js(view,"(()=>{const e=document.querySelector('#dex-search');e.value='Pikachu';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
                         yield from ready(view,"document.querySelectorAll('.dex-card').length===1")
@@ -94,6 +119,10 @@ def main():
                     yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && document.querySelector('.popout-body').innerText.trim().length>0",25)
                     assert pane.window()==w and not pane.isFloating()
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
+                    if tool=="calculator":
+                        yield from js(pane.view,"(()=>{const buttons=[...document.querySelectorAll('.calc-key')];for(const k of ['2','+','3','='])buttons.find(b=>b.textContent.trim()===k).click();return true;})()")
+                        yield from ready(pane.view,"document.querySelector('.calc-out')?.textContent==='5'")
+                        entry["actions"].append("calculator button sequence 2 + 3 = 5")
                     if tool=="typechart":
                         yield from js(pane.view,"document.querySelector('.tc-controls [role=radio]').click();true")
                         yield from ready(pane.view,"document.querySelector('.typechart')")

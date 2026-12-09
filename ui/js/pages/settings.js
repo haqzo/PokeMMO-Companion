@@ -154,7 +154,7 @@ async function windows(b) {
       row(t('settings.workspace_lock'),null,switchEl(!!s['window.workspace.locked'],set('window.workspace.locked'))),
       row(t('settings.workspace_opacity'),null,rangeCell('window.workspace.window_opacity',40,100,!caps.window_opacity,t('settings.workspace_opacity'))),
       row(t('ui.b272_settings_028'),t('ui.b272_settings_029'),seg([['auto',t('settings.auto')],['xwayland','XWayland'],['wayland',t('ui.b272_settings_030')]],s['app.window_backend'],set('app.window_backend'))),
-      row(t('ui.b272_settings_031'),t('ui.b272_settings_032'),seg([['quit',t('ui.b272_settings_033')],['tray',t('ui.b272_settings_034')]],s['app.close_behavior'],set('app.close_behavior'))),
+      row(t('ui.b272_settings_031'),t('settings.workspace_close_help'),seg([['quit',t('ui.b272_settings_033')],['tray',t('ui.b272_settings_034')]],s['app.close_behavior'],set('app.close_behavior'))),
       h('details',{class:'card inset workspace-overrides'},h('summary',null,t('settings.tool_override')),h('div',{class:'stack tight'},selected,override)),
       h('details',{class:'card inset'},h('summary',null,t('settings.platform',{name:caps.platform})),(caps.notes||[]).map(n=>h('p',{class:'small muted'},capabilityNote(n)))));
     drawOverride();return;
