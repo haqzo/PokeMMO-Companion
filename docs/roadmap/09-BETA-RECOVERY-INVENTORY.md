@@ -15,7 +15,7 @@ This is the owner's review list, not authorization to implement everything. All 
 - [ ] U04 Type Matchups: optional horizontal badges/headers and useful comparison when sufficient space; maintain readability and existing chart functionality.
 - [ ] U05 Location Explorer: clearer responsive layout, relevant species/collection/report links.
 - [ ] U06 Guides: checkpoint usability, timer/team continuity, import preview/review/pagination, custom guide and creation package QoL.
-- [ ] U07 Events and Live: event discovery, reward/prize art and filters, alert history and links; improve existing views rather than duplicate pages.
+- [ ] U07 Event Hub and Live: event discovery, filters, source links and alert history; upgrade existing event views. Owner-confirmed rewards: animated Pokémon with correct stated normal/shiny variant, multiple prizes per placement (including 2nd/3rd/4th), item icons and quantities, RP/currency and grouped/conditional rewards. See 12-PRODUCT-BLUEPRINT.md for details; preserve source wording for unknown rewards and respect motion/performance preferences.
 - [ ] U08 Consistent theme, text/sprite scaling, layout, navigation and settings across the native application and unified workspace.
 - [ ] P01 Optional first-run setup: main/workspace/both, existing service connection choices and optional tutorial; skippable; no compulsory playstyle selection.
 - [ ] P02 Personal profile: ShinyBoard as main connected source, optional local profile/characters, avatar/banner presentation, manual playtime/progression/badges and league completion; verify actual provider data before designing.
