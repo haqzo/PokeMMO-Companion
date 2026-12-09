@@ -36,9 +36,15 @@ jobs:
           xvfb-run -a env QT_DEBUG_PLUGINS=1 python -c 'from PySide6.QtWidgets import QApplication; a=QApplication([]); print("Native platform:", a.platformName()); assert a.platformName()=="xcb"'
       - name: Backend regression
         run: python -m pytest -q -rs tests/test_core.py tests/test_calcs.py tests/test_bundled.py tests/test_cli.py tests/test_shinyboard.py
+      - name: JavaScript syntax
+        run: |
+          for f in ui/js/shell.js ui/js/pages/profile.js ui/js/pages/home.js ui/js/pages/collection.js ui/js/pages/box.js ui/js/ui-strings.js; do node --input-type=module --check < "$f"; done
       - name: Genuine native Qt workload
         run: |
           xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-openbox.log 2>&1 & python tools/native_performance_check.py --repo "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/native-audit.json" --seconds 2 --settle 1'
+      - name: Connected profile native interaction and visual evidence
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-connected-openbox.log 2>&1 & python tools/native_connected_check.py "$RUNNER_TEMP/connected-preview"'
       - name: Owner launcher end-to-end smoke
         run: |
           xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-owner-openbox.log 2>&1 & python tools/owner_launcher_check.py'
@@ -52,5 +58,13 @@ jobs:
         with:
           name: native-audit-report
           path: ${{ runner.temp }}/native-audit.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload connected native previews (synthetic data only)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: connected-native-preview
+          path: ${{ runner.temp }}/connected-preview
           if-no-files-found: warn
           retention-days: 7

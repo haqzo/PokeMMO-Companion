@@ -1,0 +1,137 @@
+"""Native Qt interaction and screenshots with synthetic provider data only.
+
+No actual account, credentials, game or external service. No app fixture mode.
+The test substitutes the network boundary inside this isolated test process.
+"""
+from __future__ import annotations
+import json
+import runpy
+import sys
+import tempfile
+import time
+from pathlib import Path
+from PySide6.QtCore import QCoreApplication, QTimer, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QApplication
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from companion import APP_NAME,__version__
+from companion.app import AppContext
+from companion.server import CompanionServer
+from companion.shell.qt_shell import QtShell,QSS
+from companion.services import shinyboard
+
+def main():
+    out=Path(sys.argv[1]).resolve()
+    out.mkdir(parents=True,exist_ok=True)
+    shinyboard.request_json=runpy.run_path(str(ROOT/"tests/test_shinyboard.py"))["provider"]
+    QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
+    QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+    app=QApplication([sys.argv[0]])
+    app.setApplicationName(APP_NAME)
+    app.setApplicationVersion(__version__)
+    app.setStyleSheet(QSS)
+    app.setQuitOnLastWindowClosed(False)
+    result={"fixture":"Synthetic QA Trainer, mocked provider, no real account","checks":[],"status":"incomplete","qt_platform":app.platformName()}
+    with tempfile.TemporaryDirectory(prefix="connected-qa-") as tmp:
+        ctx=AppContext(tmp)
+        ctx.settings.update({"app.onboarded":True,"app.last_route":"#/home","app.language":"en",
+            "appearance.sidebar":"full","live.ntfy.enabled":False,"live.phenomena.enabled":False,
+            "updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,
+            "backup.auto_hours":0,"game.watch":False})
+        server=CompanionServer(ctx,0).start()
+        shell=QtShell(ctx,server,app)
+        shell.main.resize(1440,940)
+        shell.main.show()
+        view=shell.main.view
+
+        def js(expr):
+            answers=[]
+            view.page().runJavaScript(expr,answers.append)
+            deadline=time.monotonic()+5
+            while not answers:
+                if time.monotonic()>deadline: raise RuntimeError("Qt JS probe timed out")
+                yield 25
+            return answers[0]
+
+        def ready(expr):
+            deadline=time.monotonic()+25
+            while time.monotonic()<deadline:
+                if (yield from js("Boolean("+expr+")")) is True:return
+                yield 150
+            raise RuntimeError("Content not ready: "+expr)
+
+        def capture(name):
+            yield 400
+            pix=shell.main.screen().grabWindow(int(shell.main.winId()))
+            if pix.isNull() or not pix.save(str(out/(name+".png"))):
+                raise RuntimeError("Native capture failed: "+name)
+            result["checks"].append(name)
+            print("Native capture:",name,flush=True)
+
+        def route(path,selector):
+            yield from js("location.hash="+json.dumps(path)+";true")
+            yield from ready("location.hash==="+json.dumps(path)+" && document.querySelector("+json.dumps(selector)+")")
+
+        def workload():
+            yield from ready("document.querySelector('.home-personal') && document.querySelector('.home-roamers img')")
+            yield from capture("01-home-local")
+            yield from js("document.querySelector('.profile-nav').click();true")
+            yield from ready("location.hash==='#/profile' && document.querySelector('.profile-connection input')")
+            yield from capture("02-profile-local")
+            # Exercise the actual connection UI; only the network boundary is mocked.
+            yield from js("document.querySelector('.profile-connection input').value='test-key-not-real';document.querySelector('.profile-connection .btn.primary').click();true")
+            yield from ready("document.querySelector('.profile-hero')?.innerText.includes('QA Trainer') && document.querySelector('.profile-connection')?.innerText.includes('Disconnect')")
+            assert ctx.shinyboard.snapshot()["authorized"]
+            yield from capture("03-profile-connected-fixture")
+            yield from route("#/home",".home-personal .profile-metrics")
+            yield from capture("04-home-connected-fixture")
+            yield from route("#/collection/shinies",".board-catch")
+            assert (yield from js("document.querySelectorAll('.board-catch').length"))==2
+            yield from capture("05-collection-shinies-fixture")
+            yield from js("const f=document.querySelector('.board-filters input');f.value='no match';f.dispatchEvent(new Event('input',{bubbles:true}));true")
+            yield from ready("document.querySelectorAll('.board-catch').length===0")
+            yield from js("const f=document.querySelector('.board-filters input');f.value='Pikachu';f.dispatchEvent(new Event('input',{bubbles:true}));true")
+            yield from ready("document.querySelectorAll('.board-catch').length===2")
+            yield from route("#/collection/hunts","progress")
+            assert (yield from js("document.body.innerText.includes('Eevee') && document.querySelector('progress').value===50"))
+            yield from capture("06-hunts-goals-fixture")
+            yield from route("#/collection",".collection-tabs")
+            yield from ready("document.querySelectorAll('.collection-tabs [role=tab]').length===4")
+            yield from capture("07-local-collection")
+            yield from route("#/tools",".tools-layout")
+            yield from capture("08-tools")
+            yield from js("document.querySelector('.profile-nav').click();true")
+            yield from ready("document.querySelector('.profile-connection')?.innerText.includes('Disconnect')")
+            yield from js("Array.from(document.querySelectorAll('.profile-connection button')).find(b=>b.innerText.includes('Disconnect')).click();true")
+            yield from ready("document.querySelector('.profile-hero')?.innerText.includes('Local profile')")
+            assert not ctx.shinyboard.snapshot().get("identity")
+            assert not ctx.shinyboard.path.exists()
+            yield from js("import('./js/core.js').then(m=>m.saveSettings({'appearance.sidebar':'icons'}));true")
+            yield from ready("document.querySelector('.nav-collapsed')")
+            shell.main.resize(1050,760)
+            yield from route("#/home",".home-personal")
+            yield from capture("09-home-icons")
+            result["checks"].append("disconnect, local collection preserved, filter, footer, icons preference")
+            result["status"]="passed"
+
+        steps=workload()
+        def advance():
+            try: delay=next(steps)
+            except StopIteration: pass
+            except Exception as exc:
+                result["status"]="failed"; result["error"]=str(exc)
+                print("Connected native test failed:",exc,flush=True)
+            else:
+                QTimer.singleShot(delay,advance)
+                return
+            (out/"report.json").write_text(json.dumps(result,indent=2)+"\n")
+            shell.quit()
+        QTimer.singleShot(0,advance)
+        app.exec()
+        server.stop()
+        ctx.shutdown()
+    if result["status"]!="passed":raise SystemExit(1)
+
+if __name__=="__main__":main()

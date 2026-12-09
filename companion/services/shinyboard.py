@@ -113,16 +113,17 @@ class ShinyBoard:
         return self._refresh(key.strip())
 
     def refresh(self):
-        with self.lock:
-            key=self.key
-        if key is None:
-            raise BoardError("key_required")
-        return self._refresh(key)
+        return self._refresh(None)
 
     def _refresh(self,key):
         if not self.operation.acquire(blocking=False):
             raise BoardError("busy")
         try:
+            if key is None:
+                with self.lock:
+                    key=self.key
+                if key is None:
+                    raise BoardError("key_required")
             identity=clean("identity",request_json(key,"")["data"])
             with self.lock:
                 prior=copy.deepcopy(self.cache) if self.cache.get("identity",{}).get("id")==identity["id"] else {}
@@ -175,7 +176,7 @@ class ShinyBoard:
         except BoardError as exc:
             with self.lock:
                 self.error=str(exc)
-                if self.key==key and self.error=="invalid_key":
+                if self.key==key and self.error in ("invalid_key","permission"):
                     self.key=None
             raise
         except OSError:
