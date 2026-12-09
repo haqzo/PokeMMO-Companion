@@ -181,3 +181,77 @@ def test_vault_namespace_isolates_profiles(tmp_path):
     assert a.service!=b.service
     assert a.service==sb.CredentialStore(tmp_path/"one"/".."/"one").service
     assert str(tmp_path) not in a.service
+
+
+def test_revoked_during_collection_is_not_connected(tmp_path,monkeypatch):
+    monkeypatch.setattr(sb,"request_json",provider)
+    vault=MemoryVault()
+    service=sb.ShinyBoard(tmp_path,vault=vault)
+    service.connect("test-key-not-real",True)
+    def revoked(key,suffix):
+        if suffix.startswith("/shinies?"):
+            raise sb.BoardError("invalid_key")
+        return provider(key,suffix)
+    monkeypatch.setattr(sb,"request_json",revoked)
+    with pytest.raises(sb.BoardError,match="invalid_key"):
+        service.refresh()
+    assert not service.snapshot()["authorized"]
+    assert service.snapshot()["error"]=="invalid_key"
+    assert service.snapshot()["remembered"]
+    assert service.context()["error"]=="invalid_key"
+    service.disconnect()
+    assert vault.value is None
+
+def test_missing_cache_can_clear_wallet_without_restoring(tmp_path,monkeypatch):
+    monkeypatch.setattr(sb,"request_json",provider)
+    vault=MemoryVault()
+    service=sb.ShinyBoard(tmp_path,vault=vault)
+    service.connect("test-key-not-real",True)
+    assert service.vault_marker.is_file()
+    service.path.unlink()
+    reopened=sb.ShinyBoard(tmp_path,vault=vault)
+    before=list(vault.calls)
+    assert reopened.restore()["wallet_cleanup"]
+    assert not reopened.snapshot()["authorized"]
+    assert vault.calls==before
+    reopened.disconnect()
+    assert vault.value is None and not reopened.vault_marker.exists()
+
+def test_failed_wallet_write_has_explicit_cleanup(tmp_path,monkeypatch):
+    monkeypatch.setattr(sb,"request_json",provider)
+    vault=MemoryVault()
+    service=sb.ShinyBoard(tmp_path,vault=vault)
+    vault.fail="write"
+    with pytest.raises(sb.BoardError,match="credential_save_failed"):
+        service.connect("test-key-not-real",True)
+    assert service.snapshot()["wallet_cleanup"]
+    assert not service.snapshot()["authorized"]
+    vault.fail=None
+    service.disconnect()
+    assert not service.vault_marker.exists()
+
+def test_corrupt_cache_is_safe_and_can_disconnect(tmp_path,monkeypatch):
+    vault=MemoryVault()
+    service=sb.ShinyBoard(tmp_path,vault=vault)
+    service.path.write_text("[]")
+    reopened=sb.ShinyBoard(tmp_path,vault=vault)
+    assert reopened.snapshot()["error"]=="cache_invalid"
+    assert not reopened.restore()["authorized"]
+    assert not vault.calls
+    reopened.disconnect()
+    assert not reopened.path.exists()
+
+def test_normal_backup_has_no_wallet_key_or_connected_records(tmp_path,monkeypatch):
+    from companion.app import AppContext
+    from companion.services.backup import export_all
+    monkeypatch.setattr(sb,"request_json",provider)
+    ctx=AppContext(str(tmp_path/"data"))
+    try:
+        ctx.shinyboard.vault=MemoryVault()
+        ctx.shinyboard.connect("test-key-not-real",True)
+        payload=json.dumps(export_all(ctx.storage))
+        assert "test-key-not-real" not in payload
+        assert "QA Trainer" not in payload
+        assert "shinyboard-vault" not in payload
+    finally:
+        ctx.shutdown()

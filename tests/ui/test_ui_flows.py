@@ -502,7 +502,7 @@ def test_manual_registration_tracking_shows_silhouettes_and_counts(app, page):
     assert page.locator(".dex-grid .sprite.unseen").count() > 600
     page.locator('.dex-grid .dex-card[data-id="25"]').click()
     page.wait_for_selector(".detail-head h2")
-    page.get_by_role("button", name="My registration").click()
+    page.locator("[data-summary-section=registration] > summary").click()
     page.get_by_role("radio", name="Caught OT").click()
     page.wait_for_timeout(500)
     go(page, app, "#/pokedex")

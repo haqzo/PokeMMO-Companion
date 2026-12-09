@@ -127,6 +127,7 @@ def build_router(ctx: AppContext) -> Router:
         try:
             result = action()
         except BoardError as exc:
+            ctx.bus.publish("shinyboard", {"changed": True, "failed": True})
             raise ApiError(400, str(exc)) from None
         ctx.bus.publish("shinyboard", {"changed": True})
         return result

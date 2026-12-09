@@ -90,6 +90,9 @@ def rows(kind, data):
 class ShinyBoard:
     def __init__(self, root: Path, *, vault=None):
         self.path = Path(root) / "shinyboard-cache.json"
+        # Nonsecret ownership marker survives a lost/corrupt cache and interrupted
+        # wallet operations. Never sufficient on its own to authorize restore.
+        self.vault_marker = Path(root) / ".shinyboard-vault-owned"
         self.vault = vault if vault is not None else CredentialStore(root)
         self.credential_error = None
         self.key = None
@@ -108,7 +111,7 @@ class ShinyBoard:
                     if isinstance(section,dict):
                         self.cache["sections"][kind] = {"data":rows(kind,section["data"]) if section.get("data") is not None else None,
                             "updated_at":section.get("updated_at"),"error":section.get("error")}
-        except (OSError,ValueError,KeyError,TypeError,BoardError):
+        except (OSError,ValueError,KeyError,TypeError,AttributeError,BoardError):
             self.cache = {}
             self.error = "cache_invalid"
 
@@ -116,7 +119,8 @@ class ShinyBoard:
         with self.lock:
             return {**copy.deepcopy(self.cache),"authorized":self.key is not None,"error":self.error,
                     "remembered":self.cache.get("remembered") is True,
-                    "credential_error":self.credential_error}
+                    "credential_error":self.credential_error,
+                    "wallet_cleanup":self.vault_marker.exists() and not self.cache.get("remembered") }
 
     def save(self,data):
         payload=json.dumps(data,ensure_ascii=False).encode("utf-8")
@@ -153,6 +157,7 @@ class ShinyBoard:
         try:
             with self.lock:
                 previously_saved=self.cache.get("remembered") is True
+                possibly_saved=previously_saved or self.vault_marker.exists() or self.error=="cache_invalid"
                 expected_account=self.cache.get("identity",{}).get("id")
                 if key is None:
                     key=self.key
@@ -212,6 +217,10 @@ class ShinyBoard:
                     data["sections"][kind]={"data":result,"updated_at":now,"error":None}
                 except BoardError as exc:
                     code=str(exc)
+                    # A token rejected after the identity request is not a
+                    # successful partial connection. Keep cache clearly stale.
+                    if code=="invalid_key":
+                        raise
                     previous=prior.get("sections",{}).get(kind,{}) if code not in ("permission","invalid_key") else {}
                     data["sections"][kind]={"data":previous.get("data"),"updated_at":previous.get("updated_at"),"error":code}
             chars = data["sections"].get("characters", {})
@@ -225,10 +234,14 @@ class ShinyBoard:
             wrote=False
             if explicit:
                 if remember:
+                    # Marker first: a process crash or failed cache write must
+                    # not make an OS credential impossible to remove in the UI.
+                    self.vault_marker.touch(mode=0o600,exist_ok=True)
                     self.vault.write(identity["id"],key)
                     wrote=True
-                elif previously_saved:
+                elif possibly_saved:
                     self.vault.delete()
+                    self.vault_marker.unlink(missing_ok=True)
                     with self.lock:
                         self.key=None
             try:
@@ -243,6 +256,7 @@ class ShinyBoard:
                     # after a failed cache/consent-marker write.
                     try:
                         self.vault.delete()
+                        self.vault_marker.unlink(missing_ok=True)
                     except CredentialError:
                         with self.lock:
                             self.credential_error="credential_remove_failed"
@@ -320,9 +334,10 @@ class ShinyBoard:
             raise BoardError("busy")
         try:
             with self.lock:
-                saved=self.cache.get("remembered") is True
+                saved=self.cache.get("remembered") is True or self.vault_marker.exists() or self.error=="cache_invalid"
             if saved:
                 self.vault.delete()
+                self.vault_marker.unlink(missing_ok=True)
             with self.lock:
                 self.key=None
                 self.path.unlink(missing_ok=True)

@@ -112,8 +112,7 @@ def test_badges_coloured_in_summary_tiles_moves_and_popout(app, page, browser): 
     assert head == [["dragon", "rgb(111, 53, 252)"], ["flying", "rgb(168, 178, 244)"]]
     tile = page.locator('.dex-card[data-id="6"] .type-chip').first.evaluate("e => getComputedStyle(e).backgroundColor")
     assert tile == "rgb(238, 129, 48)"  # Fire
-    page.locator(".dex-summary .detail-tabs").get_by_role("tab", name="Type Matchups").click()
-    page.wait_for_timeout(300)
+    page.locator(".dex-summary [data-summary-section=matchups]").wait_for()
     assert all(c != "rgb(85, 85, 85)" for c in page.locator(".dex-summary .type-chip").evaluate_all("els => els.map(e => getComputedStyle(e).backgroundColor)"))
     pop = browser.new_context(viewport={"width": 460, "height": 640}).new_page()
     pop.goto(app.srv.base_url + f"?token={app.ctx.token}&popout=pokedex&mode=standard&shell=browser#/species/479/frost")

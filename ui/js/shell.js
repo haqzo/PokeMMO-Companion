@@ -46,7 +46,7 @@ function profileButton(active) {
       if (!btn.isConnected) return;
       const run = runs.runs.find(x => x.id === runs.active);
       name.textContent = board.identity?.name || run?.character_name || t('nav.profile');
-      detail.textContent = board.identity ? (board.authorized ? 'ShinyBoard' : t('profile.cached')) : t('profile.local');
+      detail.textContent = board.identity ? (board.authorized&&!board.error ? 'ShinyBoard' : t(board.remembered?'profile.saved_cached':'profile.cached')) : t('profile.local');
     } catch (_) {}
   };
   return btn;

@@ -3234,4 +3234,5 @@ export const UI_STRINGS = {
   "profile.error.credential_missing": ["Saved authorization is missing from the system wallet. Connect again.","Falta la autorización guardada. Conecta de nuevo.","系统凭据库中缺少已保存授权。请重新连接。"],
   "profile.error.credential_invalid": ["Saved authorization could not be read. Connect again.","No se pudo leer la autorización guardada. Conecta de nuevo.","无法读取已保存授权。请重新连接。"],
   "profile.error.credential_mismatch": ["Saved authorization does not match this local account. Connect explicitly again.","La autorización guardada no coincide con esta cuenta local. Conecta de nuevo.","已保存授权与本地账号不匹配。请明确重新连接。"],
+  "profile.wallet_cleanup": ["An earlier wallet operation may need cleanup. Disconnect to remove saved authorization, or reconnect explicitly.","Una operación anterior puede requerir limpieza. Desconecta para borrar la autorización guardada o vuelve a conectar.","之前的凭据操作可能需要清理。断开以删除已保存的授权，或明确重新连接。"],
 };

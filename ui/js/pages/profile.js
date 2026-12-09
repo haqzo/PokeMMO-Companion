@@ -44,11 +44,12 @@ function connection(b,redraw) {
   }
   mount(actions,h('button',{class:'btn primary',onclick:()=>{const key=field.value;field.value='';perform('connect',{key,remember:remember.checked});}},t('profile.connect')),
     (b.authorized||b.remembered)?h('button',{class:'btn',onclick:()=>perform('refresh',{})},icon('refresh'),t('profile.refresh')):null,
-    b.identity?h('button',{class:'btn ghost',onclick:()=>perform('disconnect',{})},t('profile.disconnect')):null);
+    (b.identity||b.wallet_cleanup||b.error==='cache_invalid')?h('button',{class:'btn ghost',onclick:()=>perform('disconnect',{})},t('profile.disconnect')):null);
   return h('section',{class:'card stack profile-connection'},h('h2',null,'ShinyBoard'),
     h('p',{class:'small muted'},t('profile.read_only')),extLink('https://shinyboard.net/profile/api-keys',t('profile.get_key')),
     h('label',{class:'stack tight'},h('span',{class:'small'},t('profile.key')),field),
     h('label',{class:'row wrap small'},remember,t('profile.remember')),h('p',{class:'small muted'},t('profile.vault_help')),actions,result,
+    b.wallet_cleanup?notice('warn',t('profile.wallet_cleanup')):null,
     h('p',{class:'small muted'},t(b.remembered?'profile.vault_saved':'profile.session_key')),freshness(b));
 }
 function characterLinks(b,runs,redraw) {

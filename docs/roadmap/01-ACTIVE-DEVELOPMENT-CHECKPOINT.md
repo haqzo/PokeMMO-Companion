@@ -23,3 +23,6 @@ Prior connected foundation passed complete native CI run 48396277640. Owner appr
 
 ## Current P03 implementation
 Summary polish native CI 48401497403 passed. Owner requested continuation. Implemented optional OS-vault authorization and startup restoration as part of Batch 01; native and actual isolated Linux wallet tests pending. No main/release changes or candidate promotion. See Batch 01 record.
+
+## Current integrated verification
+Authorization revision a03e267 passed full native CI 48402638954, 74 backend tests and actual isolated Linux wallet smoke. Owner requested continuation. Follow-up credential failure handling and broader Windows/backend regression pending. See Batch 01 record. Owner candidate remains unpromoted; actual authorized provider and desktop/package verification outstanding.

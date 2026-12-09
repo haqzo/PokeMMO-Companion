@@ -1,5 +1,5 @@
-"""Real isolated Secret Service smoke. Only synthetic keys; no provider traffic.
-Run in a disposable D-Bus session and temporary HOME from the CI workflow.
+"""Real isolated OS credential store smoke. Only synthetic keys; no provider traffic.
+Linux: disposable D-Bus session. Windows: unique temporary profile namespace.
 """
 from __future__ import annotations
 import subprocess
@@ -32,5 +32,5 @@ def main():
             subprocess.run([sys.executable,__file__,"absent",str(Path(tmp)/"profile")],check=True,timeout=20)
         finally:
             store.delete()
-        print("Real Secret Service: cross-process write/read/delete and profile isolation passed.",flush=True)
+        print("Real OS credential store: cross-process write/read/delete and profile isolation passed.",flush=True)
 if __name__=="__main__":main()
