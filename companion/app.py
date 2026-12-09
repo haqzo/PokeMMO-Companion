@@ -168,10 +168,22 @@ class AppContext:
         except Exception:  # cosmetic only: the grid simply shows untrimmed stills
             log.warning("Could not measure sprite bounds", exc_info=True)
 
+    def _restore_shinyboard(self) -> None:
+        from .services.shinyboard import BoardError
+        if not self.shinyboard.snapshot().get("remembered"):
+            return
+        try:
+            self.shinyboard.restore()
+        except BoardError:
+            # Expected offline/locked/expired states are represented in snapshot.
+            pass
+        self.bus.publish("shinyboard", {"restored": True})
+
     def start_background(self) -> None:
         # one-off start-up jobs are tracked too, so shutdown can wait for them before closing the database
         self._oneoff = [threading.Thread(target=self._backfill_sprite_bounds, name="sprite-bounds", daemon=True),
-                        threading.Thread(target=self.sync_local_data, name="data-sync", daemon=True)]
+                        threading.Thread(target=self.sync_local_data, name="data-sync", daemon=True),
+                        threading.Thread(target=self._restore_shinyboard, name="shinyboard-restore", daemon=True)]
         for t in self._oneoff:
             t.start()
         self.live.apply_settings()

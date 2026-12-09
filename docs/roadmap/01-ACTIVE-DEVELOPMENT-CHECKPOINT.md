@@ -20,3 +20,6 @@ Native CI and isolated Linux owner-launcher smoke passed in run 48342118949; sma
 
 ## Current Batch 01 refinement
 Prior connected foundation passed complete native CI run 48396277640. Owner approved U03 three-view main-window Summary consolidation; see Batch 01 record. Current revision is in development; no promoted candidate or public release.
+
+## Current P03 implementation
+Summary polish native CI 48401497403 passed. Owner requested continuation. Implemented optional OS-vault authorization and startup restoration as part of Batch 01; native and actual isolated Linux wallet tests pending. No main/release changes or candidate promotion. See Batch 01 record.

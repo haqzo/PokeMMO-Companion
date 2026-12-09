@@ -1,4 +1,4 @@
-"""Opt-in read-only ShinyBoard integration. No key persistence or provider writes.
+"""Opt-in read-only ShinyBoard integration. Optional OS-vault persistence; no provider writes.
 API contract: https://shinyboard.net/developers/openapi.json (2026-12-09).
 """
 from __future__ import annotations
@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
+from .credential_store import CredentialStore, CredentialError, valid_key
 
 BASE = "https://shinyboard.net/api/v1/me"
 LIMIT = 8 * 1024 * 1024
@@ -87,8 +88,10 @@ def rows(kind, data):
     return [clean(kind,x) for x in data]
 
 class ShinyBoard:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, *, vault=None):
         self.path = Path(root) / "shinyboard-cache.json"
+        self.vault = vault if vault is not None else CredentialStore(root)
+        self.credential_error = None
         self.key = None
         self.lock = threading.RLock()
         self.operation = threading.Lock()
@@ -99,6 +102,7 @@ class ShinyBoard:
                 old = json.loads(self.path.read_text(encoding="utf-8"))
                 self.cache = {"identity":clean("identity",old["identity"]), "updated_at":str(old["updated_at"]), "sections":{}}
                 self.cache["links"] = clean_links(old.get("links"))
+                self.cache["remembered"] = old.get("remembered") is True
                 for kind in ("shinies","hunts","goals","characters"):
                     section = old.get("sections",{}).get(kind)
                     if isinstance(section,dict):
@@ -110,7 +114,9 @@ class ShinyBoard:
 
     def snapshot(self):
         with self.lock:
-            return {**copy.deepcopy(self.cache),"authorized":self.key is not None,"error":self.error}
+            return {**copy.deepcopy(self.cache),"authorized":self.key is not None,"error":self.error,
+                    "remembered":self.cache.get("remembered") is True,
+                    "credential_error":self.credential_error}
 
     def save(self,data):
         payload=json.dumps(data,ensure_ascii=False).encode("utf-8")
@@ -124,28 +130,50 @@ class ShinyBoard:
         finally:
             Path(name).unlink(missing_ok=True)
 
-    def connect(self,key):
-        if not isinstance(key,str) or not 8<=len(key.strip())<=1024 or any(ord(c)<33 or ord(c)>126 for c in key.strip()):
+    def connect(self,key,remember=False):
+        if not isinstance(key,str) or not valid_key(key.strip()):
             raise BoardError("invalid_key")
-        return self._refresh(key.strip())
+        if type(remember) is not bool:
+            raise BoardError("invalid_response")
+        return self._refresh(key.strip(),remember)
 
     def refresh(self):
         return self._refresh(None)
 
-    def _refresh(self,key):
+    def restore(self):
+        # No wallet access or network request for unconnected/session-only users.
+        with self.lock:
+            if self.cache.get("remembered") is not True:
+                return self.snapshot()
+        return self.refresh()
+
+    def _refresh(self,key,remember=None):
         if not self.operation.acquire(blocking=False):
             raise BoardError("busy")
         try:
-            if key is None:
-                with self.lock:
-                    key=self.key
+            with self.lock:
+                previously_saved=self.cache.get("remembered") is True
+                expected_account=self.cache.get("identity",{}).get("id")
                 if key is None:
+                    key=self.key
+            explicit=remember is not None
+            if key is None:
+                if not previously_saved:
                     raise BoardError("key_required")
+                saved=self.vault.read()
+                if saved is None:
+                    raise CredentialError("credential_missing")
+                account,key=saved
+                if account!=expected_account:
+                    raise CredentialError("credential_mismatch")
             identity=clean("identity",request_json(key,"")["data"])
+            if not explicit and previously_saved and identity["id"]!=expected_account:
+                raise CredentialError("credential_mismatch")
             with self.lock:
                 prior=copy.deepcopy(self.cache) if self.cache.get("identity",{}).get("id")==identity["id"] else {}
             now=datetime.now(timezone.utc).isoformat()
-            data={"identity":identity,"updated_at":now,"sections":{},"links":clean_links(prior.get("links"))}
+            data={"identity":identity,"updated_at":now,"sections":{},"links":clean_links(prior.get("links")),
+                  "remembered":previously_saved if not explicit else remember}
             deadline=time.monotonic()+45
             for kind in ("shinies","hunts","goals","characters"):
                 try:
@@ -192,10 +220,40 @@ class ShinyBoard:
                 data["links"] = {k:v for k,v in data["links"].items() if k in known}
             elif chars.get("error") in ("permission", "invalid_key"):
                 data["links"] = {}
+            # Keep the existing connection if the requested secure-store operation
+            # fails. No silent plaintext or session-only downgrade.
+            wrote=False
+            if explicit:
+                if remember:
+                    self.vault.write(identity["id"],key)
+                    wrote=True
+                elif previously_saved:
+                    self.vault.delete()
+                    with self.lock:
+                        self.key=None
+            try:
+                with self.lock:
+                    self.save(data)
+                    self.cache,self.key,self.error=data,key,None
+                    self.credential_error=None
+                    return self.snapshot()
+            except (OSError,BoardError):
+                if wrote:
+                    # Do not leave a newly saved credential silently enabled
+                    # after a failed cache/consent-marker write.
+                    try:
+                        self.vault.delete()
+                    except CredentialError:
+                        with self.lock:
+                            self.credential_error="credential_remove_failed"
+                        raise
+                raise
+        except CredentialError as exc:
             with self.lock:
-                self.save(data)
-                self.cache,self.key,self.error=data,key,None
-                return self.snapshot()
+                self.credential_error=str(exc)
+                if not explicit:
+                    self.key=None
+            raise BoardError(str(exc)) from None
         except BoardError as exc:
             with self.lock:
                 self.error=str(exc)
@@ -262,9 +320,19 @@ class ShinyBoard:
             raise BoardError("busy")
         try:
             with self.lock:
+                saved=self.cache.get("remembered") is True
+            if saved:
+                self.vault.delete()
+            with self.lock:
+                self.key=None
                 self.path.unlink(missing_ok=True)
-                self.cache,self.key,self.error={},None,None
+                self.cache,self.error={},None
+                self.credential_error=None
                 return self.snapshot()
+        except CredentialError as exc:
+            with self.lock:
+                self.credential_error=str(exc)
+            raise BoardError(str(exc)) from None
         except OSError:
             raise BoardError("cache_unavailable") from None
         finally:

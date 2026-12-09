@@ -7,11 +7,16 @@ root = Path(SPECPATH).resolve().parent
 bundle_assets = run_path(str(root / "packaging" / "bundle_assets.py"))["bundle_assets"]
 datas = [(str(root / file), file.parent.as_posix()) for file in bundle_assets(root)]
 
+from PyInstaller.utils.hooks import copy_metadata
+
 hidden = ["companion.shell.qt_shell", "cryptography.hazmat.primitives.asymmetric.ed25519"]
+datas += copy_metadata("keyring")
+if sys.platform.startswith("linux"):
+    hidden.append("keyring.backends.SecretService")
 if sys.platform == "win32":
     from PyInstaller.utils.hooks import copy_metadata
 
-    hidden.append("truststore._windows")
+    hidden += ["truststore._windows", "keyring.backends.Windows"]
     # The wheel's dist-info includes the upstream MIT license notice.
     datas += copy_metadata("truststore")
 excludes = ["tkinter", "pytest", "playwright"]

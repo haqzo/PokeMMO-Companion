@@ -95,7 +95,12 @@ export function startApp(el) {
   window.addEventListener('resize', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(applyNavCollapse); });
   on('toast', (p) => reportToast(p, (id, pl) => go(pl && pl.route ? pl.route : `#/live/reports/${id}`)));
   installTimerSound();
-  on('shinyboard', refreshProfileButtons);
+  on('shinyboard', d => {
+    refreshProfileButtons();
+    // Refresh a cached view after the startup restore, but never interrupt
+    // someone typing or submitting a personal key.
+    if(d?.restored && ((current.page==='profile' && !document.querySelector('.profile-connection input[type=password]')?.value && !document.querySelector('.profile-connection input[type=password]:disabled')) || (current.page==='collection' && /^#\/collection\/(shinies|hunts)/.test(location.hash)))) renderRoute();
+  });
   on('guides', refreshProfileButtons);
   on('settings', d => { if (d && Object.hasOwn(d, 'guides.active_run')) refreshProfileButtons(); });
   on('navigate', (d) => d && d.route && go(d.route));

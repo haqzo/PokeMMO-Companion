@@ -90,3 +90,94 @@ def test_explicit_character_link_and_account_switch(tmp_path,monkeypatch):
         return data
     monkeypatch.setattr(sb,"request_json",other)
     assert service.refresh()["links"]=={}
+
+
+class MemoryVault:
+    """Test double; not an OS store and never used by the application."""
+    def __init__(self):
+        self.value=None
+        self.fail=None
+        self.calls=[]
+    def read(self):
+        self.calls.append("read")
+        if self.fail=="read":raise sb.CredentialError("credential_unavailable")
+        return self.value
+    def write(self,account,key):
+        self.calls.append("write")
+        if self.fail=="write":raise sb.CredentialError("credential_save_failed")
+        self.value=(account,key)
+    def delete(self):
+        self.calls.append("delete")
+        if self.fail=="delete":raise sb.CredentialError("credential_remove_failed")
+        self.value=None
+
+def test_remember_restore_and_disconnect(tmp_path,monkeypatch):
+    monkeypatch.setattr(sb,"request_json",provider)
+    vault=MemoryVault()
+    service=sb.ShinyBoard(tmp_path,vault=vault)
+    assert not service.restore()["remembered"] and not vault.calls
+    data=service.connect("test-key-not-real",True)
+    assert data["remembered"] and data["authorized"]
+    assert vault.value==(8,"test-key-not-real")
+    assert "test-key-not-real" not in service.path.read_text()
+    assert "test-key-not-real" not in json.dumps(data)
+    reopened=sb.ShinyBoard(tmp_path,vault=vault)
+    assert reopened.snapshot()["remembered"] and not reopened.snapshot()["authorized"]
+    assert reopened.restore()["authorized"]
+    assert reopened.disconnect()["remembered"] is False
+    assert vault.value is None and not service.path.exists()
+    assert not sb.ShinyBoard(tmp_path,vault=vault).restore()["authorized"]
+
+def test_vault_failure_and_session_choice(tmp_path,monkeypatch):
+    monkeypatch.setattr(sb,"request_json",provider)
+    vault=MemoryVault()
+    service=sb.ShinyBoard(tmp_path,vault=vault)
+    vault.fail="write"
+    with pytest.raises(sb.BoardError,match="credential_save_failed"):
+        service.connect("test-key-not-real",True)
+    assert not service.snapshot()["authorized"] and not service.path.exists()
+    data=service.connect("test-key-not-real",False)
+    assert data["authorized"] and not data["remembered"]
+    assert vault.value is None
+    vault.fail=None
+    service.connect("test-key-not-real",True)
+    vault.fail="delete"
+    with pytest.raises(sb.BoardError,match="credential_remove_failed"):
+        service.disconnect()
+    assert service.snapshot()["remembered"] and service.path.exists()
+    assert vault.value is not None
+    vault.fail=None
+    assert service.connect("test-key-not-real",False)["remembered"] is False
+    assert vault.value is None
+
+def test_saved_offline_locked_and_account_mismatch(tmp_path,monkeypatch):
+    monkeypatch.setattr(sb,"request_json",provider)
+    vault=MemoryVault()
+    sb.ShinyBoard(tmp_path,vault=vault).connect("test-key-not-real",True)
+    service=sb.ShinyBoard(tmp_path,vault=vault)
+    def offline(*args):raise sb.BoardError("offline")
+    monkeypatch.setattr(sb,"request_json",offline)
+    with pytest.raises(sb.BoardError,match="offline"):
+        service.restore()
+    assert service.snapshot()["identity"]["name"]=="QA Trainer"
+    assert service.snapshot()["remembered"] and not service.snapshot()["authorized"]
+    vault.fail="read"
+    with pytest.raises(sb.BoardError,match="credential_unavailable"):
+        service.refresh()
+    assert service.snapshot()["credential_error"]=="credential_unavailable"
+    vault.fail=None
+    vault.value=(99,"test-key-not-real")
+    with pytest.raises(sb.BoardError,match="credential_mismatch"):
+        service.refresh()
+    assert not service.snapshot()["authorized"]
+    assert service.snapshot()["identity"]["id"]==8
+    vault.value=(8,"test-key-not-real")
+    monkeypatch.setattr(sb,"request_json",provider)
+    assert service.refresh()["authorized"]
+
+def test_vault_namespace_isolates_profiles(tmp_path):
+    a=sb.CredentialStore(tmp_path/"one")
+    b=sb.CredentialStore(tmp_path/"two")
+    assert a.service!=b.service
+    assert a.service==sb.CredentialStore(tmp_path/"one"/".."/"one").service
+    assert str(tmp_path) not in a.service

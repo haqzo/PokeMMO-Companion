@@ -6,7 +6,7 @@ const link = (label,route,cls='btn small') => h('button',{class:cls,onclick:()=>
 const source=()=>extLink('https://shinyboard.net/','ShinyBoard');
 const section=(board,k)=>board.sections?.[k];
 const count=n=>typeof n==='number'?number(n):'—';
-const stateText=b=>b.identity?(b.authorized?t('profile.connected'):t('profile.cached')):t('profile.local');
+const stateText=b=>b.identity?(b.authorized&&!b.error?t('profile.connected'):b.remembered?t('profile.saved_cached'):t('profile.cached')):t('profile.local');
 const error=code=>t('profile.error.'+(code||'unavailable'));
 function metrics(b) {
   const hunts=section(b,'hunts')?.data, goals=section(b,'goals')?.data;
@@ -18,7 +18,7 @@ function metrics(b) {
 }
 function freshness(b) {
   return h('div',{class:'small muted'},source(),' · ',stateText(b),b.updated_at?' · '+fmtDate(b.updated_at):'',
-    Object.values(b.sections||{}).some(s=>s.error)?' · '+t('profile.partial'):'',b.error?' · '+error(b.error):'');
+    Object.values(b.sections||{}).some(s=>s.error)?' · '+t('profile.partial'):'',b.error?' · '+error(b.error):'',b.credential_error?' · '+error(b.credential_error):'');
 }
 export async function personalCard(runs) {
   const b=await get('/api/shinyboard').catch(()=>({}));
@@ -31,23 +31,25 @@ export async function personalCard(runs) {
 }
 function connection(b,redraw) {
   const field=h('input',{class:'input',type:'password',autocomplete:'off',spellcheck:'false',maxlength:1024,'aria-label':t('profile.key')});
+  const remember=h('input',{type:'checkbox',class:'check',checked:b.remembered||!b.identity,'aria-label':t('profile.remember')});
   const result=h('div',{class:'small muted',role:'status'});
   const actions=h('div',{class:'row wrap'});
   async function perform(action,body) {
     for(const x of actions.querySelectorAll('button'))x.disabled=true;
-    field.disabled=true;
+    field.disabled=true;remember.disabled=true;
     result.textContent=t('common.loading');
     try { await post('/api/shinyboard/'+action,body); await redraw(); }
     catch(e){result.textContent=error(e.message);}
-    finally{field.value='';field.disabled=false;for(const x of actions.querySelectorAll('button'))x.disabled=false;}
+    finally{field.value='';field.disabled=false;remember.disabled=false;for(const x of actions.querySelectorAll('button'))x.disabled=false;}
   }
-  mount(actions,h('button',{class:'btn primary',onclick:()=>{const key=field.value;field.value='';perform('connect',{key});}},t('profile.connect')),
-    b.authorized?h('button',{class:'btn',onclick:()=>perform('refresh',{})},icon('refresh'),t('profile.refresh')):null,
+  mount(actions,h('button',{class:'btn primary',onclick:()=>{const key=field.value;field.value='';perform('connect',{key,remember:remember.checked});}},t('profile.connect')),
+    (b.authorized||b.remembered)?h('button',{class:'btn',onclick:()=>perform('refresh',{})},icon('refresh'),t('profile.refresh')):null,
     b.identity?h('button',{class:'btn ghost',onclick:()=>perform('disconnect',{})},t('profile.disconnect')):null);
   return h('section',{class:'card stack profile-connection'},h('h2',null,'ShinyBoard'),
     h('p',{class:'small muted'},t('profile.read_only')),extLink('https://shinyboard.net/profile/api-keys',t('profile.get_key')),
-    h('label',{class:'stack tight'},h('span',{class:'small'},t('profile.key')),field),actions,result,
-    h('p',{class:'small muted'},t('profile.session_key')),freshness(b));
+    h('label',{class:'stack tight'},h('span',{class:'small'},t('profile.key')),field),
+    h('label',{class:'row wrap small'},remember,t('profile.remember')),h('p',{class:'small muted'},t('profile.vault_help')),actions,result,
+    h('p',{class:'small muted'},t(b.remembered?'profile.vault_saved':'profile.session_key')),freshness(b));
 }
 function characterLinks(b,runs,redraw) {
   const chars=section(b,'characters');

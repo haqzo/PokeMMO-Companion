@@ -25,7 +25,8 @@ from companion.services import shinyboard
 def main():
     out=Path(sys.argv[1]).resolve()
     out.mkdir(parents=True,exist_ok=True)
-    shinyboard.request_json=runpy.run_path(str(ROOT/"tests/test_shinyboard.py"))["provider"]
+    fixture=runpy.run_path(str(ROOT/"tests/test_shinyboard.py"))
+    shinyboard.request_json=fixture["provider"]
     QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app=QApplication([sys.argv[0]])
@@ -36,6 +37,8 @@ def main():
     result={"fixture":"Synthetic QA Trainer, mocked provider, no real account","checks":[],"status":"incomplete","qt_platform":app.platformName()}
     with tempfile.TemporaryDirectory(prefix="connected-qa-") as tmp:
         ctx=AppContext(tmp)
+        # Synthetic wallet boundary; real OS store is separately tested in CI.
+        ctx.shinyboard.vault=fixture["MemoryVault"]()
         ctx.settings.update({"app.onboarded":True,"app.last_route":"#/home","app.language":"en",
             "appearance.sidebar":"full","live.ntfy.enabled":False,"live.phenomena.enabled":False,
             "updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,
@@ -85,10 +88,16 @@ def main():
             yield from js("document.querySelector('.profile-connection input').value='test-key-not-real';document.querySelector('.profile-connection .btn.primary').click();true")
             yield from ready("document.querySelector('.profile-hero')?.innerText.includes('QA Trainer') && document.querySelector('.profile-connection')?.innerText.includes('Disconnect')")
             assert ctx.shinyboard.snapshot()["authorized"]
+            assert ctx.shinyboard.snapshot()["remembered"]
+            assert ctx.shinyboard.vault.value==(8,"test-key-not-real")
             yield from js("(()=>{const s=document.querySelector('.board-character-row select');s.selectedIndex=1;document.querySelector('.board-character-row button').click();return true;})()")
             yield from ready("document.querySelector('.board-character-row .chip')?.innerText==='Linked'")
             assert ctx.shinyboard.snapshot()["links"]=={"5":run["id"]}
             yield from capture("03-profile-connected-fixture")
+            reopened=shinyboard.ShinyBoard(ctx.paths.root,vault=ctx.shinyboard.vault)
+            assert not reopened.snapshot()["authorized"]
+            assert reopened.restore()["authorized"]
+            ctx.shinyboard=reopened
             yield from route("#/home",".home-personal .profile-metrics")
             yield from capture("04-home-connected-fixture")
             yield from route("#/collection/shinies",".board-catch")
@@ -158,6 +167,7 @@ def main():
             yield from ready("document.querySelector('.profile-hero')?.innerText.includes('Local profile')")
             assert not ctx.shinyboard.snapshot().get("identity")
             assert not ctx.shinyboard.path.exists()
+            assert ctx.shinyboard.vault.value is None
             yield from route("#/settings/layout","[role=radiogroup]")
             yield from ready("Array.from(document.querySelectorAll('button[role=radio]')).some(b=>b.innerText.trim()==='Icons only')")
             yield from js("Array.from(document.querySelectorAll('button[role=radio]')).find(b=>b.innerText.trim()==='Icons only').click();true")

@@ -7,7 +7,7 @@ requires-python = ">=3.10"
 dependencies = ["truststore==0.10.5; sys_platform == 'win32'"]
 
 [project.optional-dependencies]
-native = ["PySide6>=6.6"]
+native = ["PySide6>=6.6", "keyring==25.7.0"]
 dev = ["pytest>=7"]
 
 [project.scripts]
