@@ -17,3 +17,6 @@ Exact final old Beta source unavailable remotely; earlier materialization failed
 
 ## Batch 00 follow-up (9 December 2026)
 Native CI and isolated Linux owner-launcher smoke passed in run 48342118949; small GitHub artifact transfer into ChatGPT verified. Completed 47-route 1280×720 sampled-control sweep (1,485 checks). See Batch 00 record for remaining limitations. Owner desktop verification still pending. No new product feature batch approved.
+
+## Current Batch 01 refinement
+Prior connected foundation passed complete native CI run 48396277640. Owner approved U03 three-view main-window Summary consolidation; see Batch 01 record. Current revision is in development; no promoted candidate or public release.

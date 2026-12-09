@@ -1541,3 +1541,41 @@ body { font-weight: var(--weight); }
 .board-context-mark svg { width:13px; height:13px; }
 .dex-card > .board-context-mark { position:absolute; bottom:4px; right:4px; z-index:1; }
 .loc-enc .board-context-mark { margin-left:5px; }
+
+/* U03 main Summary consolidation. Theme tokens and sprite scale are retained.
+   These selectors do not change legacy native popout layouts. */
+.dex-summary { scroll-padding-top: 180px; }
+.dex-summary .summary-compact-head { gap:var(--sp-3); padding:var(--sp-3) var(--sp-4); align-items:center; }
+.dex-summary .summary-compact-head .art-col { max-width:32%; }
+.dex-summary .summary-compact-head .art { width:calc(144px * var(--art-scale,1)); height:calc(120px * var(--art-scale,1)); max-width:100%; }
+.dex-summary .summary-identity .art-controls { justify-content:flex-start; flex-direction:row; align-items:center; margin-top:var(--sp-2); }
+.dex-summary .summary-identity .art-controls .seg { flex:none; }
+.dex-summary .summary-identity > .row { flex-wrap:wrap; }
+.summary-view-nav .tabs { flex-wrap:wrap; }
+.summary-view,.summary-column,.summary-card,.summary-disclosure,.summary-expanded-moves { min-width:0; }
+.summary-overview { gap:var(--sp-3); }
+.summary-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:var(--sp-3); align-items:start; }
+.summary-column { gap:var(--sp-3); }
+.summary-card h3 { margin:0 0 var(--sp-1); font-size:1.04rem; }
+.summary-card .stats-big .stat-row { grid-template-columns:minmax(65px,auto) 34px minmax(0,1fr); gap:var(--sp-2); }
+.summary-card .evo { gap:4px; justify-content:center; }
+.summary-card .evo > .stack { min-width:0; }
+.summary-card .evo .node { min-width:58px; padding:4px; overflow-wrap:anywhere; text-align:center; }
+.summary-card .evo .arrow { max-width:90px; overflow-wrap:anywhere; }
+.summary-move-preview .moves-tools .chips { flex-wrap:wrap; }
+.summary-move-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; padding:var(--sp-2) 0; border-bottom:var(--bw) solid var(--border-subtle); }
+.summary-move-row strong { overflow-wrap:anywhere; font-size:.9rem; }
+.summary-move-methods { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:4px; }
+.summary-expanded-moves:empty { display:none; }
+.summary-expanded-moves .moves-scroll { max-height: min(52vh,520px); }
+.summary-disclosure > summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+.summary-disclosure[open] > summary { margin-bottom:var(--sp-3); }
+.summary-disclosure-body { min-width:0; }
+.summary-personal-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:var(--sp-2); align-items:start; }
+.summary-personal-actions > details[open] { grid-column:1/-1; }
+.summary-view .loc-group { overflow-x:auto; }
+@media (max-width:720px) {
+  .dex-summary .summary-compact-head .art { width:calc(100px * var(--art-scale,1)); height:calc(96px * var(--art-scale,1)); }
+  .dex-summary .summary-compact-head { position:relative; }
+  .dex-summary { scroll-padding-top:8px; }
+}

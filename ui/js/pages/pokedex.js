@@ -164,7 +164,7 @@ export async function render(el, route) {
   const seq = ++renderSeq;
   const sel = route.parts[0] ? Number(route.parts[0]) : null;
   const selForm = route.parts[1] || null;
-  if (route.query.get('tab')) { ui.tab = route.query.get('tab'); }
+  if (route.query.get('tab')) { ui.tab = route.query.get('tab'); ui.side = null; }
   // Same grid state, only the selection changed → update the popup, keep the grid exactly as it is.
   if (gridEl && gridEl.isConnected && el.contains(gridEl) && pageKey === routeKey(route)) {
     if (sel) { await openSummary(el, sel, selForm); if (seq !== renderSeq) closeIfStale(); return; }
@@ -698,11 +698,11 @@ export async function renderDetail(pane, id, { back, popout = false, mode = 'exp
   const formNav = (k) => (popout ? (location.hash = '#/species/' + id + (k ? '/' + k : '')) : go('#/pokedex/' + id + (k ? '/' + k : '')));
   const av = d.availability;
   const avClass = av.permanent ? 'good' : av.permanent === false ? 'warn' : 'unknown';
-  const head = h('div', { class: 'detail-head' },
+  const head = h('div', { class: 'detail-head' + (!popout ? ' summary-compact-head' : '') },
     h('div', { class: 'art-col' },
       h('div', { class: 'art' + (art.kind === 'ani' ? ' animated' : ''), style: { '--art-scale': spriteScale('summary') } }, artImage(art, d)),
-      artControls),
-    h('div', { class: 'grow', style: { minWidth: 0 } },
+      popout ? artControls : null),
+    h('div', { class: 'grow summary-identity', style: { minWidth: 0 } },
       h('div', { class: 'row' }, h('span', { class: 'muted nowrap' }, translateUI('dex.number', { number: pad3(d.id) })), h('span', { class: 'grow' }), favToggle(d),
         !popout ? pinButton({ kind: 'pokemon', id: d.id }) : null,
         !popout ? h('button', { class: 'icon-btn', title: translateUI('dex.popout_detail'), 'aria-label': translateUI('ui.popout'), onclick: () => openPopout('pokedex', `#/species/${id}`) }, icon('popout')) : null,
@@ -710,7 +710,8 @@ export async function renderDetail(pane, id, { back, popout = false, mode = 'exp
       h('h2', null, detailName(d)),
       h('div', { class: 'row wrap', style: { marginTop: '4px' } }, typeChips(d.types),
         fm && fm.kind !== 'cosmetic' && fm.kind !== 'season' ? h('span', { class: 'badge unknown', title: translateUI('dex.form_availability') }, translateUI('dex.form_unverified')) :
-          h('span', { class: 'badge ' + avClass, title: uiLabel(av.evidence) }, availabilityLabel(av)))));
+          h('span', { class: 'badge ' + avClass, title: uiLabel(av.evidence) }, availabilityLabel(av))),
+      !popout ? artControls : null));
   pane.replaceChildren(head);
   if (d.catalog_forms && d.catalog_forms.length) {
     pane.append(h('div', { class: 'form-strip', role: 'group', 'aria-label': translateUI('dex.species_forms', { pokemon: speciesLabel(d.id, d.base_name || d.name) }) }, h('span', { class: 'label' }, translateUI('ui.form')),
@@ -726,12 +727,7 @@ export async function renderDetail(pane, id, { back, popout = false, mode = 'exp
     translateUI('dex.form_base_data'))));
   const body = h('div', { class: 'detail-body' });
   pane.append(body);
-  if (d.imported) {
-    body.append(h('div', { class: 'facts' },
-      fact(translateUI('ui.catch_rate'), d.catch_rate), fact(translateUI('ui.gender'), genderText(d.gender)), fact(translateUI('ui.egg_groups'), d.egg_groups.map((group) => gameTerm('egg', group)).join(', ')),
-      fact(translateUI('dex.ev_yield'), Object.entries(d.ev_yield).map(([k, v]) => `${v} ${statLabel(k)}`).join(', ') || '—'),
-      fact(translateUI('dex.exp_group'), gameTerm('growth', d.growth) || '—')));
-  }
+  if (d.imported && popout) body.append(summaryFacts(d));
   if (!d.imported) {
     body.append(notice('info', h('strong', null, translateUI('dex.bundled_summary')), translateUI('dex.install_summary')),
       h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => go('#/settings/data') }, translateUI('dex.install_data'))),
@@ -739,6 +735,9 @@ export async function renderDetail(pane, id, { back, popout = false, mode = 'exp
     return;
   }
   if (popout && mode === 'compact') { body.append(statsSection(d, true), availabilityBlock(d, true)); return; }
+  // The main Summary consolidates the old views. Leave the established native
+  // floating modes intact until the workspace replacement batch.
+  if (!popout) { renderSummaryViews(body,d); return; }
   const setTab = (t, side) => { ui.tab = t; ui.side = side ? t : null; renderDetail(pane, id, { back, popout, mode, form }); };
   const active = ui.side || ui.tab;
   body.append(h('div', { class: 'detail-tabs' },
@@ -828,23 +827,113 @@ function availabilityBlock(d, compact) {
   return h('div', { class: 'card inset stack tight avail-block' }, lines);
 }
 
-function summary(d) {
-  const abil = h('div', { class: 'stack tight' }, d.abilities.map((a) => h('div', { class: 'row' }, h('span', { style: { fontWeight: 600 } }, gameTerm('ability', a.name)),
+function summaryAbilities(d) {
+  return h('div', { class: 'stack tight' }, d.abilities.map((a) => h('div', { class: 'row wrap' }, h('span', { style: { fontWeight: 600 } }, gameTerm('ability', a.name)),
     a.slot === 'hidden' ? h('span', { class: 'chip' }, translateUI('ui.hidden_ability')) : null)));
+}
+function summaryInfo(d) {
   const category = speciesCategory(d.id);
   const overlay = d.overlays && d.overlays[0];
-  return h('div', { class: 'stack' },
-    h('div', { class: 'grid-2', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' } },
-      h('div', null, h('div', { class: 'label', style: { marginBottom: '6px' } }, translateUI('ui.abilities')), abil),
-      h('dl', { class: 'kv' },
+  return h('dl', { class: 'kv' },
         category ? [h('dt', null, translateUI('ui.category')), h('dd', null, category)] : null,
         h('dt', null, translateUI('ui.height_weight')), h('dd', null, `${d.height_m} m · ${d.weight_kg} kg`),
         h('dt', null, translateUI('ui.held_items')), h('dd', null, d.held_items.length ? d.held_items.map((item) => gameTerm('item', item)).join(', ') : '—'),
         h('dt', null, translateUI('ui.forms')), h('dd', null, d.forms.filter((f) => f.name && f.name !== 'Egg').map((f) => formLabel(d.id, f.name) + (f.costume ? translateUI('dex.costume_suffix') : '')).join(', ') || '—'),
-        overlay ? [h('dt', null, translateUI('ui.patch_note')), h('dd', null, uiLabel(overlay.note))] : null)),
+        overlay ? [h('dt', null, translateUI('ui.patch_note')), h('dd', null, uiLabel(overlay.note))] : null);
+}
+function summary(d) {
+  return h('div', { class: 'stack' },
+    h('div', { class: 'grid-2', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' } },
+      h('div', null, h('div', { class: 'label', style: { marginBottom: '6px' } }, translateUI('ui.abilities')), summaryAbilities(d)),
+      summaryInfo(d)),
     availabilityBlock(d),
     !d.form && d.boardContext ? boardSummary(d.boardContext,d.name,go) : null,
     h('div', { class: 'tiny muted' }, translateUI('dex.summary_data', { flag: d.obtainable_flag }), d.types_raw_duplicated ? translateUI('dex.duplicate_type') : ''));
+}
+
+// Main-window Summary: three destinations, shared existing sections and
+// one expandable learnset. Legacy ?tab= values resolve to their content.
+function summaryFacts(d) {
+  return h('div', { class: 'facts' },
+    fact(translateUI('ui.catch_rate'), d.catch_rate), fact(translateUI('ui.gender'), genderText(d.gender)),
+    fact(translateUI('ui.egg_groups'), d.egg_groups.map(group=>gameTerm('egg',group)).join(', ')),
+    fact(translateUI('dex.ev_yield'), Object.entries(d.ev_yield).map(([k,v])=>v+' '+statLabel(k)).join(', ')||'—'),
+    fact(translateUI('dex.exp_group'), gameTerm('growth',d.growth)||'—'));
+}
+const OVERVIEW_VIEWS = ['summary','moves','locations'];
+function summaryCard(key, label, content) {
+  return h('section',{class:'card stack tight summary-card',dataset:{summarySection:key}},
+    h('h3',null,label),content);
+}
+function summaryDisclosure(key,label,content,expanded=false) {
+  // Build once on opening; do not destroy notes/forms when collapsing.
+  const panel=h('div',{class:'stack tight summary-disclosure-body'});
+  let built=false;
+  const draw=()=>{if(!built){mount(panel,content());built=true;}};
+  const details=h('details',{class:'card summary-disclosure',dataset:{summarySection:key},open:expanded,
+    ontoggle:()=>{if(details.open)draw();}},
+    h('summary',null,label),panel);
+  if(expanded)draw();
+  return details;
+}
+function renderSummaryViews(body,d) {
+  const request=ui.side||ui.tab;
+  let active=OVERVIEW_VIEWS.includes(request)?request:'summary';
+  let focusKey=MAIN_TABS.includes(request)||SIDE_TABS.includes(request)?request:null;
+  if(OVERVIEW_VIEWS.includes(request))focusKey=null;
+  ui.tab=active;ui.side=null;
+  const host=h('div',{class:'summary-view'});
+  const nav=h('div',{class:'summary-view-nav'});
+  const draw=()=>{
+    mount(nav,tabs(OVERVIEW_VIEWS.map(k=>({id:k,label:translateUI(k==='summary'?'dex.overview':'dex.detail_'+k),
+      count:k==='locations'?d.locations.length:undefined})),active,k=>{
+      if(k===active)return;
+      active=k;ui.tab=k;ui.side=null;focusKey=null;draw();
+    },translateUI('dex.detail_pages')));
+    if(active==='summary')mount(host,summaryOverview(d,focusKey));
+    else if(active==='moves')mount(host,moves(d));
+    else mount(host,h('div',{class:'stack'},availabilityBlock(d),locations(d)));
+    if(focusKey){
+      const section=host.querySelector('[data-summary-section="'+focusKey+'"]');
+      if(section){if(section.tagName==='DETAILS')section.open=true;
+        requestAnimationFrame(()=>{if(section.isConnected)section.scrollIntoView({block:'nearest'});});}
+      focusKey=null;
+    }
+  };
+  mount(body,nav,host);draw();
+}
+function summaryOverview(d,focusKey) {
+  const full=h('div',{class:'summary-expanded-moves'});
+  const preview=h('div',{class:'stack tight summary-move-preview'});
+  function showPreview(){
+    mount(preview,moves(d,{preview:true}),
+      h('button',{class:'btn ghost small summary-expand-moves','aria-expanded':'false',onclick:expand},translateUI('dex.expand_learnset'),icon('chev')));
+  }
+  function expand(){
+    mount(preview,h('button',{class:'btn ghost small summary-expand-moves','aria-expanded':'true',onclick:collapse},translateUI('dex.collapse_learnset')));
+    mount(full,summaryCard('full-moves',translateUI('dex.detail_moves'),
+      h('div',{class:'stack tight'},h('div',{class:'row'},h('span',{class:'grow'}),
+        h('button',{class:'btn ghost small',onclick:collapse},translateUI('dex.collapse_learnset'))),moves(d))));
+    full.scrollIntoView({block:'nearest'});
+  }
+  function collapse(){mount(full);showPreview();preview.querySelector('button.summary-expand-moves')?.focus();}
+  showPreview();
+  const personal=!d.form&&d.boardContext?boardSummary(d.boardContext,d.name,go):null;
+  return h('div',{class:'stack summary-overview'},
+    h('div',{class:'summary-columns'},
+      h('div',{class:'stack summary-column'},
+        summaryCard('stats',translateUI('dex.detail_stats'),statsSection(d)),
+        summaryCard('abilities',translateUI('ui.abilities'),summaryAbilities(d)),
+        summaryCard('matchups',translateUI('dex.detail_matchups'),typeMatchups(d))),
+      h('div',{class:'stack summary-column'},
+        summaryCard('evolution',translateUI('dex.detail_evolution'),evolution(d)),
+        summaryCard('moves-preview',translateUI('dex.detail_moves'),preview),
+        personal)),
+    full,
+    summaryDisclosure('info',translateUI('dex.pokemon_information'),()=>h('div',{class:'stack'},summaryFacts(d),summaryInfo(d),availabilityBlock(d),
+      h('div',{class:'tiny muted'},translateUI('dex.summary_data',{flag:d.obtainable_flag}),d.types_raw_duplicated?translateUI('dex.duplicate_type'):''))),
+    h('div',{class:'summary-personal-actions'},SIDE_TABS.map(k=>summaryDisclosure(k,translateUI('dex.detail_'+k),
+      ()=>({registration,breeding,notes:notesSection})[k](d),focusKey===k))));
 }
 
 // Bars are drawn against 255 (the highest possible base stat) and 720 for the total, so proportions are exact.
@@ -935,11 +1024,11 @@ function methodBadge(m) {
   if (m.code === 'machine') badge.append(h('sup', { class: 'mv-q', 'aria-hidden': 'true' }, '?'));
   return badge;
 }
-function moves(d) {
+function moves(d, { preview = false } = {}) {
   const rows = d.move_rows || [];
   ui.moveFilter = ui.moveFilter || 'all';
   ui.moveSort = ui.moveSort || 'method';
-  const holder = h('div', { class: 'moves-scroll' });
+  const holder = h('div', { class: preview ? 'summary-preview-list' : 'moves-scroll' });
   const firstRank = (r) => Math.min(...r.methods.map((m) => (METHOD_RANK.indexOf(m.code) + 1 || 99)));
   const cmp = {
     method: (a, b) => firstRank(a) - firstRank(b) || (a.min_level ?? 999) - (b.min_level ?? 999) || a.name.localeCompare(b.name),
@@ -954,6 +1043,16 @@ function moves(d) {
     const list = rows.filter((r) => !f[2] || r.methods.some((m) => f[2].includes(m.code))).sort(cmp[ui.moveSort]);
     const th = (label, key) => h('th', key ? { 'aria-sort': ui.moveSort === key ? 'ascending' : 'none' } : null,
       key ? h('button', { class: 'th-sort' + (ui.moveSort === key ? ' on' : ''), onclick: () => { ui.moveSort = key; draw(); } }, label) : label);
+    if(preview){
+      mount(holder,list.length?h('div',{class:'stack tight'},list.slice(0,5).map(r=>
+        h('div',{class:'summary-move-row',dataset:{move:r.name}},
+          h('strong',null,gameTerm('move',r.name)),
+          r.type?typeChip(r.type,true):null,
+          h('div',{class:'summary-move-methods'},r.methods.map(methodBadge)))),
+        list.length>5?h('div',{class:'tiny muted'},translateUI('dex.moves_preview_count',{shown:number(5),total:number(list.length)})):null):
+        h('div',{class:'small muted'},translateUI('dex.move_no_method_matches')));
+      return;
+    }
     mount(holder, list.length ? h('table', { class: 'table compact moves-table' },
       h('thead', null, h('tr', null, th(translateUI('dex.move_method'), 'method'), th(translateUI('ui.level'), 'level'), th(translateUI('ui.move'), 'name'), th(translateUI('ui.type'), 'type'), th(translateUI('ui.category')), th(translateUI('ui.power')), th(translateUI('ui.accuracy')), th('PP'))),
       h('tbody', null, list.map((r) => {
@@ -979,7 +1078,7 @@ function moves(d) {
           uiLabel(label), h('span', { class: 'count' }, counts[k])))),
       h('span', { class: 'grow' }), h('span', { class: 'tiny muted' }, translateUI('dex.move_count', { count: number(rows.length) }))),
     holder,
-    counts.machine ? h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('ui.b272_cmp_method_tmhm'), h('sup', null, '?'),
+    !preview && counts.machine ? h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('ui.b272_cmp_method_tmhm'), h('sup', null, '?'),
       translateUI('dex.machine_help')) : null);
   draw();
   return wrap;
@@ -993,7 +1092,7 @@ function evolution(d) {
   const row = h('div', { class: 'evo' });
   Object.keys(byDepth).sort().forEach((depth, i) => {
     if (i > 0) row.append(h('div', { class: 'arrow' }, byDepth[depth].map((n) => h('div', null, '→ ', evoText(n.via)))));
-    row.append(h('div', { class: 'stack tight' }, byDepth[depth].map((n) => h('div', { class: 'node', role: 'button', tabindex: '0', onclick: () => go('#/pokedex/' + n.id),
+    row.append(h('div', { class: 'stack tight' }, byDepth[depth].map((n) => h('div', { class: 'node', role: 'button', tabindex: '0', onclick: () => go('#/pokedex/' + n.id), onkeydown: e => { if(e.key==='Enter'||e.key===' '){e.preventDefault();go('#/pokedex/'+n.id);} },
       style: n.id === d.id ? { borderColor: 'var(--accent)' } : null }, spriteOrFallback(n.icon, { id: n.id, name: n.name, types: [] }, 48), h('span', { class: 'small' }, speciesLabel(n.id, n.name))))));
   });
   return h('div', { class: 'stack' }, row, h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('dex.evolution_help')));

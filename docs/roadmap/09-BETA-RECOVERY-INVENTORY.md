@@ -11,7 +11,7 @@ This is the owner's review list, not authorization to implement everything. All 
 - [ ] W06 Live launcher: coherent clock/ticker, game time, rotating Alpha/Swarm reports, estimated countdowns and expiry, compact callouts; verify sources and freshness.
 - [ ] U01 Home layout improvements: better live/report and roamer cards, larger sprites, sensible space use, contextual widgets, no forced story or playstyle widgets.
 - [ ] U02 Pokédex: visible-art optimization, configurable columns/card scale, compact filters, sprite animation/transparency/size controls.
-- [ ] U03 Pokémon Summary: responsive two-column stats/ability and evolution/moves layout, suitable detail width and contextual links.
+- [ ] U03 Pokémon Summary (owner-approved refinement in Batch 01): compact header, three views (Overview/Moves/Locations), two-column stats/abilities/matchups and evolution/filtered moves, expandable full learnset, contextual personal actions, responsive stacking and preserved legacy deep links; native verification pending.
 - [ ] U04 Type Matchups: optional horizontal badges/headers and useful comparison when sufficient space; maintain readability and existing chart functionality.
 - [ ] U05 Location Explorer: clearer responsive layout, relevant species/collection/report links.
 - [ ] U06 Guides: checkpoint usability, timer/team continuity, import preview/review/pagination, custom guide and creation package QoL.

@@ -3219,4 +3219,9 @@ export const UI_STRINGS = {
   "profile.context_cached": ["Cached","Caché","已缓存"],
   "profile.account_wide": ["Account-wide · read-only","Toda la cuenta · solo lectura","整个账号 · 只读"],
   "profile.location_context": ["ShinyBoard markers show account-wide owned shinies and active hunts for encounter species, not catches at this location.","Los indicadores muestran variocolor en posesión y búsquedas activas de las especies, no capturas en este lugar.","ShinyBoard 标记显示遭遇物种的账号持有闪光及狩猎，并非此地捕获记录。"],
+  "dex.overview": ["Overview","Resumen","概览"],
+  "dex.expand_learnset": ["Expand full learnset","Ampliar todos los movimientos","展开完整招式表"],
+  "dex.collapse_learnset": ["Collapse learnset","Contraer movimientos","收起招式表"],
+  "dex.moves_preview_count": ["Showing {shown} of {total} moves","Mostrando {shown} de {total} movimientos","显示 {total} 个招式中的 {shown} 个"],
+  "dex.pokemon_information": ["Pokémon information & availability","Información y disponibilidad del Pokémon","宝可梦资料与可获得性"],
 };
