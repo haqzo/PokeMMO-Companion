@@ -1,5 +1,5 @@
 """Real native workspace smoke with synthetic reports; no owner credentials."""
-import json,sys,tempfile,time,runpy
+import json,sys,tempfile,time,runpy,os
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -13,6 +13,7 @@ def main():
     out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
     QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
     app=QApplication([]);app.setQuitOnLastWindowClosed(False);app.setStyleSheet(QSS)
+    video=os.environ.get('PMC_AUDIT_VIDEO')=='1'
     result={"status":"incomplete","checks":[]}
     with tempfile.TemporaryDirectory(prefix="workspace-qa-") as tmp:
         ctx=AppContext(tmp)
@@ -30,6 +31,7 @@ def main():
             while not r:
                 if time.monotonic()>deadline:raise RuntimeError("JS probe timeout")
                 yield 25
+            if video and '.click()' in expr:yield 400
             return r[0]
         def ready(view,expr):
             deadline=time.monotonic()+25
@@ -38,7 +40,7 @@ def main():
                 yield 100
             raise RuntimeError("not ready: "+expr)
         def capture(name):
-            yield 400
+            yield 1800 if video else 400
             w.screen().grabWindow(w.winId()).save(str(out/(name+".png")))
         def workload():
             yield from ready(w.toolbar,"document.querySelector('.ws-counts[data-alpha=\\'1\\'][data-swarm=\\'2\\']')")
@@ -106,6 +108,14 @@ def main():
             yield from capture("04-narrow-panel")
             assert (yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool=pokedex]').getBoundingClientRect().width>0"))
             assert (yield from js(w.toolbar,"document.querySelector('.ws-name').getBoundingClientRect().width>=35"))
+            # Ensure native chrome follows theme changes, then restore defaults.
+            _settings_set(ctx,{"appearance.theme":{"base":"arctic"}})
+            deadline=time.monotonic()+10
+            while '"arctic"' not in w._chrome_key[0]:
+                if time.monotonic()>deadline:raise RuntimeError("native theme did not update")
+                yield 100
+            yield from capture("07-arctic-workspace")
+            _settings_set(ctx,{"appearance.theme":None})
             result["checks"]=["32px collapsed launcher","three synthetic concurrent reports","focused and matrix Type Matchups with cell selection","two real docked tool views","close main preserves workspace","collapse retains tools","layout stored","close individual tool"]
             result["status"]="passed"
         steps=workload()

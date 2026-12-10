@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 from datetime import datetime, timezone
 
 from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import QDockWidget, QHBoxLayout, QLabel, QMainWindow, QMe
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
 from .geometry import fit_window
+from ..services.themes import catalog as theme_catalog
 
 
 class DragHandle(QLabel):
@@ -114,13 +116,8 @@ class Workspace(QMainWindow):
         self.setMenuWidget(header)
         self.toolbar.loadFinished.connect(lambda _: self.publish())
         self.statusBar().hide()
-        self.setStyleSheet("""QMainWindow { background:#202530; }
-          QWidget#workspace-header { background:#202530; }
-          QDockWidget { color:#dce1ea; font-size:11px; }
-          QDockWidget::title { background:#292f3b; padding:3px 6px; }
-          QMainWindow::separator { background:#414858; width:4px; height:4px; }
-          QTabBar::tab { background:#292f3b; color:#c2cbd8; padding:4px 8px; }
-          QTabBar::tab:selected { background:#40495f; color:#fff; }""")
+        self._chrome_key = None
+        self.apply_theme()
         g = self.pref("geometry") or {}
         self.expanded_size = (max(310, int(g.get("w",720))), max(180,int(g.get("h",520))))
         self.resize(430,32)
@@ -139,7 +136,39 @@ class Workspace(QMainWindow):
             self.shell.ctx.bus.publish("workspace.changed", {
                 "tools":list(self.shell.popouts), "collapsed":self.collapsed})
 
+    def apply_theme(self):
+        # Resolve the same validated palette used by the web UI. No arbitrary
+        # stylesheet text from settings; allow only opaque six-digit colors.
+        settings = self.shell.ctx.settings
+        theme = settings.get("appearance.theme") or {}
+        high = bool(settings.get("appearance.high_contrast"))
+        key = (json.dumps(theme, sort_keys=True), high)
+        if key == self._chrome_key:
+            return
+        cat = theme_catalog()
+        default = cat["presets"][cat["default"]]["colors"]
+        base = cat["presets"].get(theme.get("base"), cat["presets"][cat["default"]])
+        colors = {**default, **base["colors"], **(theme.get("colors") or {})}
+        if high:
+            colors = {**default, "card":"#12131a", "panel":"#05060a",
+                      "text":"#ffffff", "text2":"#e4e6ee", "border_strong":"#c9ccd6",
+                      "selected":"#171925"}
+        def color(name):
+            value = colors.get(name, default[name])
+            return value[:7] if isinstance(value,str) and re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?",value) else default[name]
+        panel, card, text, secondary, border, selected = map(color,("panel","card","text","text2","border_strong","selected"))
+        self.setStyleSheet(f"""QMainWindow {{ background:{panel}; }}
+          QWidget#workspace-header {{ background:{card}; }}
+          QDockWidget {{ color:{text}; font-size:11px; }}
+          QDockWidget::title {{ background:{card}; padding:3px 6px; }}
+          QMainWindow::separator {{ background:{border}; width:4px; height:4px; }}
+          QTabBar::tab {{ background:{card}; color:{secondary}; padding:4px 8px; }}
+          QTabBar::tab:selected {{ background:{selected}; color:{text}; }}""")
+        self.handle.setStyleSheet(f"color:{secondary};background:transparent;")
+        self._chrome_key = key
+
     def apply_prefs(self):
+        self.apply_theme()
         # Compact at ordinary scale, grows only for accessibility.
         scale = max(1, (self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
         zoom = _ui_zoom(self.shell.ctx.settings)

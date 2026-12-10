@@ -4,12 +4,12 @@ Visits each documented main route and every floating tool independently.
 Records actual completion, not just nonempty shell chrome. Captures failure
 states and continues. Never blindly click destructive/external actions.
 """
-import json,sys,tempfile,time
+import json,sys,tempfile,time,os
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from PySide6.QtCore import QCoreApplication,QTimer,Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication,QLabel
 from companion.app import AppContext
 from companion.server import CompanionServer
 from companion.shell.qt_shell import QtShell,QSS,TOOL_TITLES
@@ -29,21 +29,38 @@ def main():
     out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
     QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
     app=QApplication([]);app.setQuitOnLastWindowClosed(False);app.setStyleSheet(QSS)
+    video=os.environ.get('PMC_AUDIT_VIDEO')=='1'
+    started=time.monotonic()
     report={"status":"incomplete","fixture":"isolated synthetic profile; no game or external accounts","cases":[]}
     with tempfile.TemporaryDirectory(prefix="surface-audit-") as tmp:
         ctx=AppContext(tmp)
         ctx.settings.update({"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
             "live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,
             "app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False})
-        ctx.guides.create_run("QA Local","Audit","kanto")
+        run=ctx.guides.create_run("QA Local","Audit","kanto")
+        # Populate independent synthetic content, never owner data.
+        note=ctx.notes.create({"title":"QA hunt plan","body":"Route 119 • prepare supplies","tags":["audit","hunt"]})
+        owned=ctx.box.save({"species_id":25,"nickname":"QA Pikachu","level":50,"shiny":True,"run_id":run["id"]})
+        ctx.cguides.create({"title":"QA daily checklist","scope":"daily","description":"Synthetic QA guide"})
+        ctx.timers.create(name="QA preparation",seconds=300,sound=False,notify=False)
         server=CompanionServer(ctx,0).start();shell=QtShell(ctx,server,app)
         shell.main.resize(1280,820);shell.main.show()
+        if video: shell.main.move(12,40)
+        caption=None
+        if video:
+            caption=QLabel('Native QA tour • synthetic profile')
+            caption.setWindowFlags(Qt.Tool|Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint)
+            caption.setStyleSheet('background:#10141e;color:#eef1f7;padding:8px;font-size:15px;')
+            caption.setGeometry(12,950,1570,40);caption.show()
+        def stage(label):
+            if caption is not None:caption.setText('Native QA tour  |  '+label)
         def js(view,expr):
             r=[];view.page().runJavaScript(expr,r.append)
             deadline=time.monotonic()+15
             while not r:
                 if time.monotonic()>deadline:raise RuntimeError("JS probe timeout")
                 yield 25
+            if video and ('.click()' in expr or 'dispatchEvent' in expr):yield 350
             return r[0]
         def ready(view,expr,seconds=15):
             deadline=time.monotonic()+seconds
@@ -52,9 +69,15 @@ def main():
                 yield 100
             raise RuntimeError("render did not complete")
         def capture(win,name):
-            yield 250
-            win.screen().grabWindow(win.winId()).save(str(out/(name+".png")))
+            stage(name)
+            # Dismiss unrelated prior route toasts only after interaction
+            # assertions; do not remove app notifications in normal use.
+            if win is shell.main:
+                yield from js(shell.main.view,"document.querySelectorAll('.toast .icon-btn').forEach(b=>b.click());true")
+            yield 1800 if video else 250
+            assert win.screen().grabWindow(win.winId()).save(str(out/(name+".png"))),name
         def record(entry):
+            entry["elapsed_seconds"]=round(time.monotonic()-started,2)
             report["cases"].append(entry)
             (out/"report.json").write_text(json.dumps(report,indent=2))
             print(entry["name"],entry["status"],entry.get("error",""),flush=True)
@@ -109,6 +132,7 @@ def main():
                 name=f"main-{i:02d}-"+route[2:].replace("/","-")
                 entry={"name":name,"route":route,"status":"failed","actions":[]}
                 try:
+                    stage(name)
                     yield from js(view,"location.hash="+json.dumps(route)+";true")
                     expected="#/tools" if route=="#/tools/damage" else route
                     yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==="+json.dumps(expected),30)
@@ -118,6 +142,20 @@ def main():
                         assert (yield from js(view,"document.querySelectorAll('.settings-nav [data-settings-group]').length"))==6
                     if route=="#/tools/calculator":
                         yield from calculator_keys(view,entry)
+                    if route=="#/tools/notes":
+                        yield from js(view,"document.querySelector('.note-row').click();true")
+                        yield from ready(view,"document.querySelector('.note-editor')")
+                        yield from js(view,"(()=>{const e=document.querySelector('.note-body');e.value='QA edited hunt plan';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+                        deadline=time.monotonic()+10
+                        while ctx.notes.get(note["id"])["body"]!="QA edited hunt plan":
+                            if time.monotonic()>deadline:raise RuntimeError("note edit did not persist")
+                            yield 150
+                        entry["actions"].append("edit seeded note and verify backend persistence")
+                    if route=="#/collection":
+                        yield from ready(view,"document.querySelector('.box-card')")
+                        yield from js(view,"document.querySelector('.box-card').click();true")
+                        yield from ready(view,"document.querySelector('.detail-head')")
+                        entry["actions"].append("open populated collection entry")
                     if route=="#/settings/windows":
                         yield from js(view,"document.querySelector('.workspace-overrides > summary').click();true")
                         yield from ready(view,"document.querySelector('.workspace-overrides[open] select')")
@@ -157,8 +195,10 @@ def main():
                 entry={"name":name,"tool":tool,"status":"failed","actions":[]}
                 pane=None
                 try:
+                    stage(name)
                     pane=shell.open_popout(tool,"standard","")
                     w.resize(470,600)
+                    if video:w.move(1090,80)
                     yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && document.querySelector('.popout-body').innerText.trim().length>0",25)
                     assert pane.window()==w and not pane.isFloating()
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
@@ -173,8 +213,23 @@ def main():
                         yield from js(pane.view,"(()=>{const e=document.querySelector('.popout-body input[type=search]');e.value='Pikachu';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
                         yield from ready(pane.view,"document.querySelectorAll('.dex-card').length===1")
                         yield from js(pane.view,"document.querySelector('.dex-card').click();true")
-                        yield from ready(pane.view,"document.querySelector('.detail-head')")
-                        entry["actions"].append("search and open Pikachu")
+                        yield from ready(pane.view,"document.querySelector('.workspace-summary .summary-view-nav')")
+                        assert (yield from js(pane.view,"document.querySelectorAll('.summary-view-nav [role=tab]').length"))==3
+                        for idx in (1,2,0):
+                            yield from js(pane.view,"document.querySelectorAll('.summary-view-nav [role=tab]')["+str(idx)+"].click();true")
+                            yield from ready(pane.view,"document.querySelectorAll('.summary-view-nav [role=tab]')["+str(idx)+"].getAttribute('aria-selected')==='true'")
+                        entry["actions"].append("search and open Pikachu; verify shared Overview/Moves/Locations")
+                    if tool=="notes":
+                        yield from ready(pane.view,"document.querySelector('.note-editor .note-body')?.value==='QA edited hunt plan'")
+                        entry["actions"].append("main note edit visible in workspace")
+                    # All native tools must survive narrow and wide layouts.
+                    for width,height in ((360,440),(760,600)):
+                        w.resize(width,height)
+                        yield 350 if video else 150
+                        yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')")
+                        entry["actions"].append(f"render at {width}×{height}")
+                        if video:stage(name+f"  {width}×{height}");yield 900
+                    w.resize(470,600)
                     entry["status"]="passed"
                 except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                 yield from capture(w,name)

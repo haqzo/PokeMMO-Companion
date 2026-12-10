@@ -25,7 +25,7 @@ jobs:
       - name: Native test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y dbus-x11 gnome-keyring xvfb xauth openbox wmctrl libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1 libpulse0 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libxcb-xfixes0 libxcb-sync1 libxcb-render0 libxcb-shm0 libxcb-xkb1 libxcb-util1 libx11-xcb1 libxcb-glx0 libxkbcommon0 libfontconfig1
+          sudo apt-get install -y ffmpeg dbus-x11 gnome-keyring xvfb xauth openbox wmctrl libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1 libpulse0 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libxcb-xfixes0 libxcb-sync1 libxcb-render0 libxcb-shm0 libxcb-xkb1 libxcb-util1 libx11-xcb1 libxcb-glx0 libxkbcommon0 libfontconfig1
           python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography
       - name: Verify native Qt library resolution
         run: |
@@ -53,11 +53,27 @@ jobs:
         run: node --experimental-default-type=module tools/workspace_time_check.mjs
       - name: Workspace native interaction
         run: |
-          xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-workspace-openbox.log 2>&1 & python tools/native_workspace_check.py "$RUNNER_TEMP/workspace-preview"'
+          if [[ "${{ contains(github.event.head_commit.message, '[video-audit]') || github.event_name == 'workflow_dispatch' }}" == "true" ]]; then
+            bash tools/record_native_tour.sh tools/native_workspace_check.py "$RUNNER_TEMP/workspace-preview" "$RUNNER_TEMP/video/workspace.mp4"
+          else
+            xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-workspace-openbox.log 2>&1 & python tools/native_workspace_check.py "$RUNNER_TEMP/workspace-preview"'
+          fi
       - name: Main page and all tool surface audit
         if: always() && !cancelled()
         run: |
-          xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-surface-openbox.log 2>&1 & python tools/native_surface_audit.py "$RUNNER_TEMP/surface-preview"'
+          if [[ "${{ contains(github.event.head_commit.message, '[video-audit]') || github.event_name == 'workflow_dispatch' }}" == "true" ]]; then
+            bash tools/record_native_tour.sh tools/native_surface_audit.py "$RUNNER_TEMP/surface-preview" "$RUNNER_TEMP/video/all-pages-and-tools.mp4"
+          else
+            xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-surface-openbox.log 2>&1 & python tools/native_surface_audit.py "$RUNNER_TEMP/surface-preview"'
+          fi
+      - name: Upload actual native video recordings
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-video-showcase
+          path: ${{ runner.temp }}/video
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Upload workspace previews (including failed tests)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
