@@ -44,7 +44,7 @@ export async function templateDialog(initial = {}) {
       h('button', { class: 'btn small', type: 'button', onclick: () => apply(p) }, p.mine ? icon('star') : null, `${p.label} · ${fmt(p.seconds)}`)))) : null,
     h('div', { class: 'field' }, h('label', null, translateUI('ui.name')), name),
     h('div', { class: 'row tight' }, hh, h('span', null, translateUI('timerui.hour')), mm, h('span', null, translateUI('timerui.minute')), ss, h('span', null, translateUI('timerui.second'))),
-    h('div', { class: 'row wrap' }, h('label', { class: 'row tight small' }, rep, translateUI('ui.repeat')), h('label', { class: 'row tight small' }, snd, translateUI('ui.sound')),
+    h('div', { class: 'row wrap' }, h('label', { class: 'row tight small' }, rep, translateUI('ui.repeat')), document.body.classList.contains('workspace-panel') ? null : h('label', { class: 'row tight small' }, snd, translateUI('ui.sound')),
       h('label', { class: 'row tight small' }, ntf, translateUI('ui.guide_extra_notification'))),
     h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('ui.guide_extra_timer_help')));
   const ok = await modal({ title: initial.id ? translateUI('ui.guide_extra_edit_timer') : translateUI('ui.guide_extra_add_timer'), body, actions: [{ label: translateUI('ui.cancel'), value: false, kind: 'ghost' }, { label: translateUI('ui.save'), value: true, kind: 'primary' }] });

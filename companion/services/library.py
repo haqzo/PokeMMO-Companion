@@ -431,6 +431,7 @@ class ShowcaseService:
                 show = out["options"]["show"]
                 items.append({"id": e["id"], "species_id": e["species_id"], "species_name": e["species_name"], "icon": e["icon"],
                               "front": e["front"], "shiny": e.get("shiny"), "secret_shiny": e.get("secret_shiny"), "alpha": e.get("alpha"),
+                              "art": self.box.dex.art(e["species_id"], bounds=False),
                               "nickname": e.get("nickname") if show["nickname"] else None,
                               "level": e.get("level") if show["level"] else None, "nature": e.get("nature") if show["nature"] else None,
                               "ivs": e.get("ivs") if show["ivs"] else None, "iv_total": e.get("iv_total") if show["ivs"] else None,

@@ -152,6 +152,10 @@ class Workspace(QMainWindow):
     def __init__(self, shell):
         super().__init__(None, Qt.Window | Qt.FramelessWindowHint)
         self.shell = shell
+        # Enable an alpha backing surface before the first native show. Only the
+        # sole-Showcase presentation clears the normal opaque workspace backing.
+        if shell.caps["window_opacity"]:
+            self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setObjectName("companion-workspace")
         self.setWindowTitle("PokeMMO Companion — Workspace")
         self.setDockOptions(QMainWindow.AllowNestedDocks | QMainWindow.AllowTabbedDocks |
@@ -273,7 +277,9 @@ class Workspace(QMainWindow):
         settings = self.shell.ctx.settings
         theme = settings.get("appearance.theme") or {}
         high = bool(settings.get("appearance.high_contrast"))
-        key = (json.dumps(theme, sort_keys=True), high, bool(self.pref("rounded")), self.glass_enabled())
+        showcase_only = (not high and not self.collapsed and self.shell.caps["window_opacity"]
+                         and set(self.shell.popouts) == {"showcase"})
+        key = (json.dumps(theme, sort_keys=True), high, bool(self.pref("rounded")), self.glass_enabled(), showcase_only)
         if key == self._chrome_key:
             return
         cat = theme_catalog()
@@ -294,7 +300,10 @@ class Workspace(QMainWindow):
         c, p = QColor(panel), QColor(card)
         surface = QColor(*(round(a*.82+b*.18) for a,b in zip(c.getRgb()[:3],p.getRgb()[:3]))).name() if glass else card
         quiet_border = QColor(*(round(a*.8+b*.2) for a,b in zip(QColor(surface).getRgb()[:3],QColor(border).getRgb()[:3]))).name() if glass else border
-        self.setStyleSheet(f"""QMainWindow {{ background:{surface}; }}
+        backing = "transparent" if showcase_only else surface
+        self.setStyleSheet(f"""QMainWindow {{ background:{backing}; }}
+          QDockWidget#workspace-tool-showcase {{ background:transparent; }}
+          QStatusBar {{ background:{backing}; }}
           QWidget#workspace-header {{ background:{surface}; }}
           QFrame#workspace-live-activity {{ background:{surface}; border:0; border-top:1px solid {quiet_border}; border-radius:16px; margin:1px 10px 4px 10px; }}
           QLabel#workspace-alert-kind {{ color:{secondary}; font-size:10px; font-weight:700; }}
@@ -586,6 +595,7 @@ class Workspace(QMainWindow):
         self.statusBar().setSizeGripEnabled(not self.pref("locked"))
         self.resize(*self.expanded_size)
         self._apply_shape()
+        self.apply_theme()
         for pane in self.shell.popouts.values():
             pane.show()
         if not self.saved_docks.isEmpty():
@@ -612,6 +622,7 @@ class Workspace(QMainWindow):
         self.setFixedHeight(self.menuWidget().height())
         self.resize(int(self.pref("launcher_width") or 430),self.menuWidget().height())
         self._apply_shape()
+        self.apply_theme()
         self.publish()
         self.schedule_save()
 
@@ -629,6 +640,7 @@ class Workspace(QMainWindow):
     def after_close(self):
         if not self.shell.popouts:
             self.collapse()
+        self.apply_theme()
         self.publish()
         self.schedule_save()
 

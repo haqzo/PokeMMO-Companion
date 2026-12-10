@@ -1829,3 +1829,13 @@ html.workspace-glass .ws-ring > span {background:var(--island-surface)}
 html.workspace-glass .ws-timer-activity {background:color-mix(in srgb,var(--text-primary) 7%,transparent);border-radius:14px;box-shadow:none}
 html.workspace-glass body.workspace-panel .popout-foot {background:color-mix(in srgb,var(--bg-window) 82%,var(--bg-card))}
 html.workspace-glass body.workspace-panel .tm-card.tm-slim {box-shadow:none}
+
+/* Showcase is an ambient sprite strip, not a second collection editor. */
+body.showcase-display.workspace-panel .popout-root { background:rgba(var(--bg-popout-rgb), var(--panel-alpha)); border-radius:12px; }
+body.showcase-display.workspace-panel .popout-body { padding:2px 6px; display:flex; align-items:center; justify-content:center; }
+.sc-workspace-strip { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:3px; max-width:100%; max-height:100%; overflow:auto; }
+.sc-workspace-sprite { position:relative; flex:none; width:var(--sc-sprite-size,56px); height:var(--sc-sprite-size,56px); }
+.sc-workspace-sprite .art-img { position:absolute; }
+.sc-workspace-empty { display:grid;place-items:center;min-height:32px; }
+body.showcase-display.workspace-panel .popout-foot { background:transparent; border:0; min-height:22px; }
+html.high-contrast body.showcase-display.workspace-panel .popout-root { background:var(--bg-window); }

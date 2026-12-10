@@ -49,7 +49,7 @@ WORKSPACE_STANDARD = {
     "typechart": (600, 540), "breeding": (520, 610),
     "legendaries": (430, 330), "cave": (430, 220),
     "natures": (430, 460), "notes": (430, 440),
-    "items": (460, 530), "showcase": (430, 300),
+    "items": (460, 530), "showcase": (380, 180),
     "customguide": (430, 300), "locations": (480, 540),
     "timers": (430, 264), "box": (430, 340),
     "calculator": (390, 480),
@@ -65,6 +65,8 @@ def workspace_size(tool: str, mode: str, sizes: dict | None = None,
         w, h = target_size(tool, mode, sizes)
     elif tool == "timers" and mode != "expanded":
         w, h = 430, min(520, max(260, 200 + 64 * max(0, timer_count)))
+    elif tool == "showcase":
+        w, h = {"compact": (380, 180), "standard": (380, 180), "expanded": (500, 220)}[mode]
     elif mode == "standard":
         w, h = WORKSPACE_STANDARD.get(tool, (430, 500))
     else:

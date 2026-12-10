@@ -272,11 +272,20 @@ def main():
                     stage(name)
                     pane=shell.open_popout(tool,"standard","")
                     if video:w.move(1580-w.width(),80)
-                    yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && document.querySelector('.popout-body').innerText.trim().length>0",25)
+                    yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && (document.querySelector('.popout-body').innerText.trim().length>0 || document.querySelector('.sc-workspace-strip,.sc-workspace-empty'))",25)
                     assert pane.window()==w and not pane.isFloating()
                     natural=(w.width(),w.height())
                     entry["opening_size"]={"w":natural[0],"h":natural[1]}
                     entry["opening_viewport"]=yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return {width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth};})()")
+                    if tool=="showcase":
+                        yield from ready(pane.view,"document.querySelectorAll('.sc-workspace-sprite').length===2")
+                        assert (yield from js(pane.view,"!document.querySelector('.sc-name,.sc-line,.sc-title')"))
+                        assert (yield from js(pane.view,"getComputedStyle(document.documentElement).getPropertyValue('--panel-alpha').trim()==='0.5'"))
+                        if video:
+                            w.move(shell.main.geometry().center()-w.rect().center());w.raise_()
+                            yield 1800
+                            w.screen().grabWindow(0).save(str(out/"showcase-composited-50.png"))
+                        entry["actions"].append("sprite-only Showcase and independent 50% background")
                     yield from capture(w,name+"-opening")
                     entry["actions"].append(f"natural opening at {natural[0]}×{natural[1]}")
                     entry["controls"]=yield from inventory(pane.view,".popout-root")

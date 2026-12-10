@@ -127,6 +127,7 @@ DEFAULTS: dict[str, Any] = {
     "notes.popout_note": None,               # note shown by the Notes popout in Compact / Standard mode
     "notes.sort": "updated",                 # updated | created | title
     "items.filters": {},
+    "window.showcase.sprite_variant": "recorded",
     "showcase.active": None,                 # showcase id shown by the Showcase popout
     "customguide.active": None,              # custom guide shown by the Guide steps popout
     "box.view": "grid",                      # grid | list
@@ -142,7 +143,7 @@ DEFAULTS: dict[str, Any] = {
 for _tool in TOOLS:
     DEFAULTS[f"window.{_tool}.mode"] = "standard"
     DEFAULTS[f"window.{_tool}.pinned"] = False
-    DEFAULTS[f"window.{_tool}.bg_opacity"] = 92 if _tool != "storyline" else 78
+    DEFAULTS[f"window.{_tool}.bg_opacity"] = 50 if _tool == "showcase" else 78 if _tool == "storyline" else 92
     DEFAULTS[f"window.{_tool}.window_opacity"] = 100
     DEFAULTS[f"window.{_tool}.text_scale"] = 100
     DEFAULTS[f"window.{_tool}.locked"] = False
@@ -154,6 +155,7 @@ for _tool in TOOLS:
     DEFAULTS[f"window.{_tool}.sprite_motion"] = "inherit"  # inherit (Pokémon & sprites settings) / static / animated
 
 _ENUMS = {
+    "window.showcase.sprite_variant": ("recorded", "normal", "shiny"),
     "app.workspace_mode": ("main","workspace","both"),
     "locations.style": ("game", "companion"),
     "locations.region": ("kanto", "johto", "hoenn", "sinnoh", "unova"),

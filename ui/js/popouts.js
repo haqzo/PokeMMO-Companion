@@ -10,8 +10,7 @@ import { h, mount, clear, icon, get, post, api, state, setting, saveSettings, on
 import { POPOUT_TOOLS, popoutSize } from './shell.js';
 import { t } from './i18n.js';
 import { guideContext } from './shortcuts.js';
-import { installTimerSound } from './timer-sound.js';
-import { communityActions, communityBar, communitySavedRoute } from './pages/community.js';
+ import { communityActions, communityBar, communitySavedRoute } from './pages/community.js';
 import { REGIONS, storyChapters, visibleStorySteps, changeStory, refreshStoryWhenIdle,
   patchStory, checkStory, moveStory, revealStoryStep, storyExtrasDetails } from './storyline.js';
 
@@ -32,18 +31,20 @@ export function popoutSettingsImpact(tool, keys, detail = false) {
     k === `window.${tool}.sprite_scale` || k === `window.${tool}.sprite_motion`);
   const community = ['reports', 'phenomena'].includes(tool) && keys.some(k => k.startsWith('live.community.'));
   const story = tool === 'storyline' && keys.includes('guides.active_run');
-  return { body: !!(dexKeys || sprites || community || story), filters: !!(dexKeys && !detail && keys.includes('pokedex.filters')) };
+  const showcase = tool === 'showcase' && keys.some(k => k === 'showcase.active' || k === 'window.showcase.sprite_variant');
+  return { body: !!(dexKeys || sprites || community || story || showcase), filters: !!(dexKeys && !detail && keys.includes('pokedex.filters')) };
 }
 
 export function startPopout(el) {
   root = el;
   document.body.classList.add('popout', 'shell-' + SHELL);
+  if (POPOUT === 'showcase') document.body.classList.add('showcase-display');
   if(new URLSearchParams(location.search).has('workspace_panel')) document.body.classList.add('workspace-panel');
   mode = new URLSearchParams(location.search).get('mode') || setting(`window.${POPOUT}.mode`) || 'standard';
   savedMode = setting(`window.${POPOUT}.mode`);
   let lastLanguage = lang();
   bodyEl = h('div', { class: 'popout-body readable' });
-  installTimerSound();
+  // Timer sound is owned by the main application only.
   draw();
   document.addEventListener('settings-changed', (ev) => {
     const keys = Object.keys((ev && ev.detail) || {});
@@ -124,7 +125,7 @@ function drawBar() {
   if(document.body.classList.contains('workspace-panel')){
     const prefs=textSizeButton(ts);
     prefs.title=t('workspace.tool_appearance');prefs.setAttribute('aria-label',prefs.title);
-    mount(footEl,prefs,h('span',{class:'grow'}),h('button',{class:'btn ghost small',title:translateUI('ui.open_main'),'aria-label':translateUI('ui.open_main'),onclick:()=>openInMain(mainRoute())},icon('popout')));
+    mount(footEl,prefs,h('span',{class:'grow'}),h('button',{class:'btn ghost small',title:translateUI('ui.open_main'),'aria-label':translateUI('ui.open_main'),onclick:()=>openInMain(mainRoute())},icon(POPOUT === 'showcase' ? 'plus' : 'popout')));
     return;
   }
   const story = POPOUT === 'storyline';
@@ -180,6 +181,9 @@ function openTextPopover(btn) {
       h('select', { class: 'input', style: { width: 'auto', minHeight: '26px', padding: '2px 6px' }, 'aria-label': translateUI('ui.floating_sprite_animation_window'),
         onchange: (e) => saveSettings({ [`window.${POPOUT}.sprite_motion`]: e.target.value }).then(() => document.dispatchEvent(new CustomEvent('settings-changed', { detail: { [`window.${POPOUT}.sprite_motion`]: 1 } }))) },
         [['inherit', translateUI('ui.floating_inherit_animation')], ['static', translateUI('ui.static')], ['animated', translateUI('ui.animated')]].map(([v, l]) => h('option', { value: v, selected: (setting(`window.${POPOUT}.sprite_motion`) || 'inherit') === v ? 'selected' : null }, l)))));
+  if (POPOUT === 'showcase') pop.append(h('label', { class: 'row small' }, h('span', { class: 'grow' }, uiLabel('Sprite colour')),
+    h('select', { class: 'input', dataset: { showcaseVariant: 'true' }, 'aria-label': uiLabel('Sprite colour'), onchange: e => saveSettings({ 'window.showcase.sprite_variant': e.target.value }) },
+      [['recorded', 'As recorded'], ['normal', 'Normal'], ['shiny', 'Shiny']].map(([v,l]) => h('option', { value:v, selected:(setting('window.showcase.sprite_variant') || 'recorded') === v ? 'selected' : null }, uiLabel(l))))));
   document.body.append(pop);
   place();
   btn.setAttribute('aria-expanded', 'true');

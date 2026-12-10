@@ -6,6 +6,7 @@ import { findSpecies, gameTerm, speciesLabel, speciesMatches } from '../game-loc
 import { h, mount, icon, get, api, post, setting, saveSettings, on, notice, debounce, toast, pad3, cap, confirmDialog, WINDOW_ID, spriteOrFallback } from '../core.js';
 import { go, popoutButton, pinButton } from '../shell.js';
 import { speciesIndex } from '../components.js';
+import { animatedIn, spriteScale } from '../sprites.js';
 import { t, uiLabel, number } from '../i18n.js';
 import { linkedNotes, fileToBase64, pickFile, openRoute } from '../links.js';
 
@@ -267,17 +268,43 @@ export async function renderShowcasePage(el, route) {
   redraw();
 }
 
+let showcaseCycle = null;
 export async function renderShowcasePopout(el, mode) {
+  if (showcaseCycle !== null) { clearInterval(showcaseCycle); showcaseCycle = null; }
   const list = await get('/api/showcases');
-  const id = setting('showcase.active') || (list.showcases[0] && list.showcases[0].id);
-  if (!id) { mount(el, h('div', { class: 'empty' }, translateUI('ui.b272_collection_053'), h('button', { class: 'btn small', onclick: () => openRoute('#/collection/showcases') }, translateUI('ui.b272_collection_054')))); return; }
+  const id = setting('showcase.active') || list.showcases[0]?.id;
+  const openEditor = () => openRoute('#/collection/showcases');
+  if (!id || !list.showcases.length) {
+    mount(el, h('div', { class: 'sc-workspace-empty' },
+      h('button', { class: 'icon-btn', title: translateUI('ui.b272_collection_054'), 'aria-label': translateUI('ui.b272_collection_054'), onclick: openEditor }, icon('plus'))));
+    return;
+  }
   let sc;
   try { sc = await get('/api/showcases/' + id); } catch (_) { sc = await get('/api/showcases/' + list.showcases[0].id); }
+  const { pickArt, artImage } = await import('./pokedex.js');
+  const items = sc.items || [];
+  const variant = setting('window.showcase.sprite_variant') || 'recorded';
+  const size = Math.round((mode === 'expanded' ? 84 : 56) * spriteScale('showcase'));
   let idx = 0;
-  const draw = () => mount(el, showcaseView(sc, { mode, index: idx }));
+  const draw = () => {
+    const visible = sc.template === 'featured' && items.length ? [items[((idx % items.length) + items.length) % items.length]] : items;
+    mount(el, h('div', { class: 'sc-workspace-strip', style: { '--sc-sprite-size': size + 'px' }, role: 'group', 'aria-label': sc.name },
+      visible.map(it => {
+        const shiny = variant === 'shiny' || (variant === 'recorded' && (it.shiny || it.secret_shiny));
+        const art = pickArt(it.art || {}, { shiny: !!shiny, animated: animatedIn('showcase') });
+        const name = speciesLabel(it.species_id, it.species_name);
+        const box = h('div', { class: 'sc-workspace-sprite', title: name, dataset: { shiny: String(!!shiny && art.shinyAvail), artKind: art.kind } },
+          art.url ? artImage(art, { id: it.species_id, name: it.species_name }) : spriteOrFallback(it.front || it.icon, { id: it.species_id, name: it.species_name, types: [] }, size));
+        return box;
+      }),
+      !visible.length ? h('button', { class: 'icon-btn', title: translateUI('ui.b272_collection_054'), 'aria-label': translateUI('ui.b272_collection_054'), onclick: openEditor }, icon('plus')) : null));
+  };
   draw();
-  if (sc.template === 'featured' && sc.options.cycle_seconds && (sc.items || []).length > 1) {
-    const timer = setInterval(() => { if (!el.isConnected) { clearInterval(timer); return; } idx += 1; draw(); }, sc.options.cycle_seconds * 1000);
+  if (sc.template === 'featured' && sc.options.cycle_seconds && items.length > 1) {
+    showcaseCycle = setInterval(() => {
+      if (!el.isConnected) { clearInterval(showcaseCycle); showcaseCycle = null; return; }
+      idx += 1; draw();
+    }, sc.options.cycle_seconds * 1000);
   }
-  el.onkeydown = (e) => { if (e.key === 'ArrowRight') { idx += 1; draw(); } if (e.key === 'ArrowLeft') { idx -= 1; draw(); } };
+  el.onkeydown = e => { if (sc.template !== 'featured') return; if (e.key === 'ArrowRight') { idx += 1; draw(); } if (e.key === 'ArrowLeft') { idx -= 1; draw(); } };
 }

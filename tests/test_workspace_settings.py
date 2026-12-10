@@ -91,3 +91,14 @@ def test_workspace_glass_preference():
     from companion.settings import DEFAULTS
     assert DEFAULTS['window.workspace.glass'] is True
     assert validate('window.workspace.glass',False) is False
+
+
+def test_workspace_showcase_appearance():
+    from companion.settings import DEFAULTS
+    from companion.data.window_presets import workspace_size
+    assert DEFAULTS["window.showcase.bg_opacity"] == 50
+    assert DEFAULTS["window.showcase.sprite_variant"] == "recorded"
+    assert validate("window.showcase.sprite_variant","shiny") == "shiny"
+    with pytest.raises(SettingsError):
+        validate("window.showcase.sprite_variant","invalid")
+    assert workspace_size("showcase","standard") == (380,180)

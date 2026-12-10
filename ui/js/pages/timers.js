@@ -97,7 +97,7 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
         compact ? null : h('button', { class: 'icon-btn', 'aria-label': translateUI('ui.b272_timer_rename', { name: t.name }), title: translateUI('ui.rename'), onclick: rename }, icon('note')),
         compact ? null : h('button', { class: 'icon-btn', 'aria-pressed': String(t.repeat), 'aria-label': translateUI('ui.repeat'), title: t.repeat ? translateUI('ui.b272_timer_repeat_on') : translateUI('ui.b272_timer_repeat_off'),
           onclick: async () => { await api('PATCH', `/api/timers/${t.id}`, { repeat: !t.repeat }); refresh(); } }, icon('refresh')),
-        compact ? null : h('button', { class: 'icon-btn', 'aria-pressed': String(t.sound), 'aria-label': translateUI('ui.sound'), title: t.sound ? translateUI('ui.b272_timer_sound_on') : translateUI('ui.b272_timer_sound_off'),
+        compact || workspace ? null : h('button', { class: 'icon-btn', 'aria-pressed': String(t.sound), 'aria-label': translateUI('ui.sound'), title: t.sound ? translateUI('ui.b272_timer_sound_on') : translateUI('ui.b272_timer_sound_off'),
           onclick: async () => { await api('PATCH', `/api/timers/${t.id}`, { sound: !t.sound }); refresh(); } }, icon('bell')),
         compact ? null : h('button', { class: 'icon-btn', 'aria-label': translateUI('ui.b272_timer_delete_name', { name: t.name }), title: translateUI('ui.delete'),
           onclick: async () => { if (await confirmDialog(translateUI('ui.b272_timer_delete'), translateUI('ui.b272_timer_delete_confirm', { name: t.name }), translateUI('common.delete'), true)) { await api('DELETE', `/api/timers/${t.id}`); refresh(); } } }, icon('trash')))));
@@ -154,7 +154,7 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
   const form = h('form', { class: 'tm-form', onsubmit: (e) => { e.preventDefault(); add(true); } },
     variant === 'compact' && !workspace ? null : nameIn,
     h('div', { class: 'row tight' }, hh, h('span', null, translateUI('timerui.hour')), mm, h('span', null, translateUI('timerui.minute')), ss, h('span', null, translateUI('timerui.second')),
-      h('label', { class: 'row tight small' }, repeat, translateUI('ui.repeat')), h('label', { class: 'row tight small' }, sound, translateUI('ui.sound'))),
+      h('label', { class: 'row tight small' }, repeat, translateUI('ui.repeat')), workspace ? null : h('label', { class: 'row tight small' }, sound, translateUI('ui.sound'))),
     h('div', { class: 'row tight' }, h('button', { class: 'btn primary small', type: 'submit' }, icon('plus'), translateUI('ui.b272_timer_add_start')),
       h('button', { class: 'btn small', type: 'button', onclick: () => add(false) }, translateUI('ui.add')),
       h('button', { class: 'btn small ghost', type: 'button', title: translateUI('ui.b272_timer_preset_help'), onclick: async () => {
