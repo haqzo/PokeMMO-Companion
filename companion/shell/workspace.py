@@ -161,8 +161,8 @@ class Workspace(QMainWindow):
         self.alert_art = QLabel(self.alert_frame)
         self.alert_art.setFixedSize(38, 38)
         alert_row.addWidget(self.alert_art)
-        copy = QVBoxLayout()
-        copy.setSpacing(0)
+        alert_copy = QVBoxLayout()
+        alert_copy.setSpacing(0)
         self.alert_kind = ActivityLabel()
         self.alert_kind.setObjectName("workspace-alert-kind")
         self.alert_title = ActivityLabel()
@@ -173,8 +173,8 @@ class Workspace(QMainWindow):
             label.setTextFormat(Qt.PlainText)
             label.setMinimumWidth(0)
             label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-            copy.addWidget(label)
-        alert_row.addLayout(copy, 1)
+            alert_copy.addWidget(label)
+        alert_row.addLayout(alert_copy, 1)
         self.alert_open = QToolButton(self.alert_frame)
         self.alert_open.setText("↗")
         self.alert_open.setFocusPolicy(Qt.NoFocus)
@@ -626,6 +626,9 @@ class Workspace(QMainWindow):
             for pane in list(self.shell.popouts.values()):
                 pane.hide()
                 self.removeDockWidget(pane)
+                # restoreState identifies docks by objectName; retire the old
+                # identity immediately, before the next page creates its views.
+                pane.setObjectName('retired-workspace-tool-'+uuid.uuid4().hex)
                 pane.deleteLater()
             self.shell.popouts.clear()
             self.saved_docks=QByteArray()

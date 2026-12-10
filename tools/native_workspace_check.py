@@ -249,6 +249,7 @@ def main():
             second=w.pages["active"]
             assert first!=second and not shell.popouts and w.collapsed
             w.rename_page("Research")
+            assert len(ctx.settings.get("window.workspace.pages")["pages"])==2
             yield from ready(w.toolbar,"!document.querySelector('.ws-page-button').hidden && document.querySelector('.ws-page-button').textContent==='2'")
             newdex=shell.open_popout("pokedex","standard","#/species/25")
             yield from ready(newdex.view,"document.querySelector('.detail-head')")

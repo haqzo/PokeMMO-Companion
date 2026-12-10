@@ -354,9 +354,9 @@ def validate(key: str, value: Any) -> Any:
     if key == "appearance.theme":
         if value is None:
             return None
-        from .services.themes import ThemeError, validate
+        from .services.themes import ThemeError, validate as validate_theme
         try:
-            return validate(value)[0]
+            return validate_theme(value)[0]
         except ThemeError as exc:
             raise SettingsError(str(exc))
     if key == "appearance.theme_id":

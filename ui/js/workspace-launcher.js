@@ -49,19 +49,18 @@ export function startWorkspace(root){
   const collapse=btn('down',t('workspace.collapse'),'workspace_collapse');
   let pages=[],activePage=null;
   const pageButton=h('button',{class:'ws-btn ws-page-button',type:'button',hidden:true,onclick:()=>command('workspace_pages')});
-  const pageAdd=btn('plus',t('workspace.add_page'),'workspace_page_add');
-  pageAdd.classList.add('ws-page-add');pageAdd.hidden=true;
+
   function drawPages(){
     const index=pages.findIndex(p=>p.id===activePage);
     pageButton.hidden=pages.length<2;
     pageButton.textContent=String(Math.max(0,index)+1);
     pageButton.title=t('workspace.pages')+(pages[index]?.name?' · '+pages[index].name:'');
     pageButton.setAttribute('aria-label',pageButton.title);
-    pageAdd.hidden=pages.length>=6||root.clientWidth<480||collapsed;
+
   }
   function fitTools(){
     const width=root.clientWidth;
-    const count=Math.max(width>=335?1:0,Math.floor((width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:24)-(pageAdd.hidden?0:24))/24)-1);
+    const count=Math.max(width>=335&&pageButton.hidden?1:0,Math.floor((width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:27))/24)-1);
     controls.querySelectorAll('[data-tool]').forEach((b,i)=>{b.style.display=i<count?'grid':'none';});
   }
   function drawTools(){
@@ -76,7 +75,7 @@ export function startWorkspace(root){
     collapse.classList.toggle('expanded',!collapsed);
     fitTools();
   }
-  mount(root,h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,pageAdd,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse));
+  mount(root,h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse));
   drawTools();
   new ResizeObserver(()=>{drawPages();updateTimer();fitTools();}).observe(root);
   on('workspace.changed',d=>{activeTools=d?.tools||[];collapsed=d?.collapsed!==false;pages=d?.pages||[];activePage=d?.active_page;drawPages();drawTools();});
