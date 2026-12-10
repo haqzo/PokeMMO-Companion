@@ -427,6 +427,47 @@ class Workspace(QMainWindow):
         self.expand()
         self.resize(*self.natural_size(pane.tool, pane.mode, use_saved=False))
         self.schedule_save()
+        # Intrinsic-content tools can be fitted precisely without adding a
+        # permanent control or resizing on live data updates. Other tools use
+        # their natural presets, since their contents may intentionally scroll.
+        selector={"timers":".tm-wrap","calculator":".calc"}.get(pane.tool)
+        if selector:
+            target=(self.width(),self.height())
+            pid=self.pages["active"]
+            QTimer.singleShot(100,lambda:self.fit_content(pane,selector,target,pid))
+
+    def fit_content(self,pane,selector,target,pid):
+        def current():
+            return (self.shell.workspace is self and self.isVisible() and not self.collapsed
+                    and not self.pref("locked") and not self._alert_payload and not self._alert_extra
+                    and self.pages["active"]==pid and len(self.shell.popouts)==1
+                    and self.shell.popouts.get(pane.tool) is pane
+                    and (self.width(),self.height())==target)
+        if not current():
+            return
+        expr="""(()=>{const b=document.querySelector('.popout-body[data-render-status=ready]');
+        const c=b?.querySelector(%s);if(!c||!b.clientHeight)return null;
+        const s=getComputedStyle(b),r=c.getBoundingClientRect();
+        const needed=r.height+parseFloat(s.paddingTop||0)+parseFloat(s.paddingBottom||0);
+        return Math.ceil(needed-b.clientHeight);})()""" % json.dumps(selector)
+        def measured(delta):
+            if not isinstance(delta,(int,float)) or not current():
+                return
+            screen=self.screen()
+            limit=520 if pane.tool=="timers" else 640
+            if screen is not None:
+                area=screen.availableGeometry()
+                room=area.bottom()-self.y()+1 if self.shell.caps["position"] else area.height()
+                if room<180:
+                    return
+                limit=min(limit,room)
+            # Convert CSS pixels to native logical pixels; cap growth so the
+            # game remains visible and long content uses the normal scrollbar.
+            wanted=max(180,min(limit,round(self.height()+delta*pane.view.zoomFactor()+4)))
+            if abs(wanted-self.height())>4:
+                self.resize(self.width(),wanted)
+                self.schedule_save()
+        pane.view.page().runJavaScript(expr,measured)
 
     def remember_single_tool(self):
         if self.collapsed or self.pref("locked") or self._alert_payload or self._alert_extra or len(self.shell.popouts) != 1:

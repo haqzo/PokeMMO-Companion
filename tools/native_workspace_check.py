@@ -155,9 +155,22 @@ def main():
             assert ctx.settings.get("window.timers.sizes")["standard"]=={"w":510,"h":330}
             assert w.natural_size("timers","standard")== (510,330)
             w.fit_single_tool()
-            yield 200
-            assert w.width()==430 and w.height()<=300
+            yield 500
+            assert w.width()==430 and 180<=w.height()<=520
             result["checks"].append("remember and fit single-tool size")
+            # Deliberate content fitting, not continuous resizing on ticks.
+            base=w.height()
+            yield from js(timer.view,"document.querySelector('.tm-new > summary').click();true")
+            yield from ready(timer.view,"document.querySelector('.tm-new[open]')")
+            w.fit_single_tool()
+            yield 500
+            assert w.height()>base,(base,w.height())
+            yield from capture("16-fit-timer-creation")
+            yield from js(timer.view,"document.querySelector('.tm-new > summary').click();true")
+            w.fit_single_tool()
+            yield 500
+            assert abs(w.height()-base)<=12,(base,w.height())
+            result["checks"].append("fit intrinsic timer content on demand")
             w.resize(720,w.height())
             yield from ready(w.toolbar,"!document.querySelector('.ws-timer-activity').hidden && document.querySelector('.ws-timer-time').textContent.length>0")
             yield from capture("13-wide-live-timer")
