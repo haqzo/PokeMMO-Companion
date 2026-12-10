@@ -146,7 +146,7 @@ def test_guide_popouts_have_timers_and_team(app, browser):  # noqa: F811
 
 
 def test_import_preview_all_pages_and_cancel(app, page):
-    before = {g["id"] for g in app.ctx.cguides.list(True)["guides"]}
+    before = {g["id"] for g in app.ctx.cguides.list(True)}
     go(page, app, "#/guides/mine")
     content = "\n".join(f"- [ ] QA step {i:03d}" for i in range(1, 126)).encode()
     def choose():
@@ -154,6 +154,11 @@ def test_import_preview_all_pages_and_cancel(app, page):
             page.locator(".page-head").get_by_role("button", name="Import", exact=True).click()
         chooser.value.set_files({"name": "qa-long-guide.md", "mimeType": "text/markdown", "buffer": content})
         page.wait_for_selector(".modal .cg-preview")
+    # Qt/Chromium emits cancel on the transient file input; it must not remain in the DOM.
+    with page.expect_file_chooser() as canceled:
+        page.locator(".page-head").get_by_role("button", name="Import", exact=True).click()
+    canceled.value.element.dispatch_event("cancel")
+    assert page.locator("input[type=file]").count() == 0
     choose()
     dialog = page.locator(".modal")
     rows = dialog.locator(".cg-preview .cg-step")
@@ -170,12 +175,12 @@ def test_import_preview_all_pages_and_cancel(app, page):
     assert "QA step 061" in rows.first.inner_text()
     assert dialog.locator("input[aria-label='Title']").input_value() == "QA reviewed guide"
     dialog.get_by_role("button", name="Cancel", exact=True).click()
-    assert {g["id"] for g in app.ctx.cguides.list(True)["guides"]} == before
+    assert {g["id"] for g in app.ctx.cguides.list(True)} == before
     choose()
     dialog.locator("input[aria-label='Title']").fill("QA reviewed guide")
     dialog.get_by_role("button", name="Import", exact=True).click()
     page.wait_for_selector("h1:has-text('QA reviewed guide')")
-    created = [g for g in app.ctx.cguides.list(True)["guides"] if g["id"] not in before]
+    created = [g for g in app.ctx.cguides.list(True) if g["id"] not in before]
     assert len(created) == 1
     guide = app.ctx.cguides.get(created[0]["id"])
     assert len(guide["steps"]) == 125 and guide["steps"][-1]["text"] == "QA step 125"
