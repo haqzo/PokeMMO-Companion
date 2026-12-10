@@ -167,16 +167,8 @@ class AppUpdateChecker:
                 raise ValueError("Download is not from the approved release location")
         sums_body = self._get(sums["url"], 1_000_000, timeout)
         sig_body = self._get(sig["url"], 10_000, timeout)
-        from .refdata import _verify_signature
-        if not _verify_signature(sums_body, sig_body.decode().strip(), self.public_key):
-            raise ValueError("Checksum file signature is not valid")
-        expected = None
-        for line in sums_body.decode("utf-8", "replace").splitlines():
-            parts = line.split()
-            if len(parts) == 2 and parts[1].lstrip("*") == asset_name:
-                expected = parts[0].lower()
-        if not expected:
-            raise ValueError("The checksum file does not list this download")
+        from .update_stage import signed_digest
+        expected = signed_digest(sums_body, sig_body, self.public_key, asset_name)
         dest_dir = Path(dest_dir)
         dest_dir.mkdir(parents=True, exist_ok=True)
         part = dest_dir / (asset_name + ".part")
@@ -202,6 +194,16 @@ class AppUpdateChecker:
                 raise ValueError("Downloaded file does not match its checksum — deleted")
             final = dest_dir / asset_name
             part.replace(final)
+            # Keep the original signed proof beside each verified download. A
+            # later installer must verify it again, not trust cached status.
+            for suffix, content in ((".SHA256SUMS", sums_body), (".SHA256SUMS.sig", sig_body)):
+                proof = final.with_name(final.name + suffix)
+                temp = proof.with_name(proof.name + ".part")
+                try:
+                    temp.write_bytes(content)
+                    temp.replace(proof)
+                finally:
+                    temp.unlink(missing_ok=True)
         finally:
             part.unlink(missing_ok=True)
         self.progress.update(state="verified", path=str(final))
