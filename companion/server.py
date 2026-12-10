@@ -837,6 +837,7 @@ def build_router(ctx: AppContext) -> Router:
     r.add("GET", "/api/reference/status", lambda req: {**ctx.refdata.status(), "in_use": (ctx.dex.manifest or {}).get("source_kind"),
                                                      "dump_date": (ctx.dex.manifest or {}).get("dump_date"),
                                                      "private_superseded": getattr(ctx.dex, "private_superseded", None)})
+    r.add("GET", "/api/reference/review", lambda req: ctx.news.reference_review((ctx.dex.manifest or {}).get("dump_date")))
     r.add("POST", "/api/reference/check", ref_call(lambda req: ctx.refdata.check()))
 
     def ref_install(req):
@@ -930,6 +931,8 @@ def build_router(ctx: AppContext) -> Router:
             return ctx.app_updates.download(str(req.json("asset", "")), ctx.paths.root / "updates")
         except ValueError as exc:
             raise ApiError(400, str(exc))
+        except OSError:
+            raise ApiError(503, "Update download failed; check your connection and free space")
     r.add("POST", "/api/app-update/download", app_update_download)
 
     # ------------------------------------------------------------- shell
@@ -937,7 +940,7 @@ def build_router(ctx: AppContext) -> Router:
         cmd = req.body or {}
         allowed = {"open_popout", "close_popout", "pin", "window_opacity", "mode", "lock", "focus_main",
                    "navigate_main", "minimize", "quit", "pick_folder", "pick_file", "toast_preview", "raise_popout", "toggle_popout",
-                   "minimize_main", "pick_launcher", "open_workspace", "workspace_menu", "workspace_controls", "workspace_active", "workspace_collapse", "workspace_pages", "workspace_page_add", "workspace_content_size", "workspace_preview"}
+                   "minimize_main", "pick_launcher", "open_update_folder", "open_workspace", "workspace_menu", "workspace_controls", "workspace_active", "workspace_collapse", "workspace_pages", "workspace_page_add", "workspace_content_size", "workspace_preview"}
         if cmd.get("action") not in allowed:
             raise ApiError(400, "Unknown shell action")
         return ctx.shell.submit(cmd)

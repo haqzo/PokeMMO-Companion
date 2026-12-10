@@ -128,6 +128,26 @@ class NewsService:
             and r.get("topic_id") and r["topic_id"] not in known
         ]
 
+    def reference_review(self, dump_date: str | None) -> dict:
+        """Review queue, not automated changes to game facts or formulas."""
+        records = []
+        for record in self.records():
+            if record["kind"] not in ("changelog", "hotfix") or record["channel"] != "live":
+                continue
+            published = record.get("published") or ""
+            edited = bool(record.get("edited") or record.get("edited_upstream"))
+            if not edited and dump_date and published[:10] <= dump_date:
+                continue
+            article = self.article(record["id"])
+            impact = list((article or {}).get("companion_impact") or [])
+            records.append({"id": record["id"], "title": record["title"], "published": published,
+                            "source_url": record["source_url"], "edited": edited,
+                            "status": "needs_review" if edited or not impact else "documented",
+                            "impact": impact})
+        return {"dump_date": dump_date, "records": records[:50],
+                "needs_review": sum(r["status"] == "needs_review" for r in records),
+                "total": len(records)}
+
     def listing(self, now: datetime | None = None) -> dict:
         now = now or datetime.now(timezone.utc)
         # Order by publication date only. An edit (updated) or a late discovery (first_seen_at) is shown as such

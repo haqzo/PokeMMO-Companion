@@ -2,6 +2,11 @@
 from __future__ import annotations
 
 MESSAGES = {
+    "A new Companion update is available": ("Hay una nueva actualización de Companion", "Companion 有新版本可用"),
+    "Installed version": ("Versión instalada", "已安装版本"),
+    "Available version": ("Versión disponible", "可用版本"),
+    "Review update": ("Revisar actualización", "查看更新"),
+    "Later": ("Más tarde", "稍后"),
     "Still running in the tray (popouts and alerts stay active). Use the tray menu → Quit to exit.": ("Companion sigue activo en la bandeja del sistema (ventanas flotantes y avisos activos). Usa el menú de la bandeja → Salir para cerrarlo.", "Companion 仍在系统托盘中运行（浮动窗口和提醒保持启用）。请通过托盘菜单 → 退出关闭。"),
     "ALPHA": ("ALFA", "头目"),
     "SWARM": ("APARICIÓN MASIVA", "大量出现"),

@@ -25,7 +25,7 @@ from PySide6.QtCore import QCoreApplication, QPoint, QRect, QSize, Qt, QTimer, Q
 from PySide6.QtGui import QAction, QCursor, QDesktopServices, QGuiApplication, QIcon, QPixmap
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
+from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QMessageBox,
                                QPushButton, QSizeGrip, QSlider, QSystemTrayIcon, QToolButton, QVBoxLayout,
                                QWidget, QWidgetAction)
 
@@ -316,6 +316,7 @@ class QtShell:
         self.workspace = None
         self.toasts: list[Toast] = []
         self.quitting = False
+        self.update_dialog = None
         platform = QGuiApplication.platformName()
         wayland = platform.startswith("wayland")
         tray_ok = QSystemTrayIcon.isSystemTrayAvailable()
@@ -344,6 +345,40 @@ class QtShell:
         self.timer = QTimer()
         self.timer.timeout.connect(self._pump)
         self.timer.start(50)
+        QTimer.singleShot(1400, self.offer_app_update)
+
+    def offer_app_update(self):
+        # Never restore a hidden main window just to interrupt gameplay. A visible
+        # workspace can own the same one-per-session native notification.
+        if self.quitting or self.update_dialog is not None:
+            return
+        parent = self.main if self.main.isVisible() and not self.main.isMinimized() else self.workspace
+        if parent is None or not parent.isVisible() or parent.isMinimized():
+            return
+        status = self.ctx.app_updates.claim_prompt()
+        if status is None:
+            return
+        dialog = QMessageBox(parent)
+        dialog.setObjectName("app-update-prompt")
+        dialog.setWindowTitle(APP_NAME)
+        dialog.setIcon(QMessageBox.Icon.Information)
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(self.tr_ui("A new Companion update is available"))
+        dialog.setInformativeText(self.tr_ui("Installed version") + ": " + status["current"] + "\n" +
+                                  self.tr_ui("Available version") + ": " + status["latest"]["version"])
+        view = dialog.addButton(self.tr_ui("Review update"), QMessageBox.ButtonRole.AcceptRole)
+        later = dialog.addButton(self.tr_ui("Later"), QMessageBox.ButtonRole.RejectRole)
+        dialog.setDefaultButton(view)
+        dialog.setEscapeButton(later)
+        self.update_dialog = dialog
+        def closed(_result):
+            self.update_dialog = None
+            if dialog.clickedButton() is view and not self.quitting:
+                self.navigate_main("#/settings/updates")
+            dialog.deleteLater()
+        dialog.finished.connect(closed)
+        dialog.setWindowModality(Qt.WindowModality.NonModal)
+        dialog.show()
 
     # ---------------------------------------------------------- threading
     def _queue_toast(self, payload: dict) -> bool:
@@ -371,6 +406,8 @@ class QtShell:
             except queue.Empty:
                 break
             events.append(ev)
+            if ev.get("topic") == "app_update" and (ev.get("data") or {}).get("version"):
+                self.offer_app_update()
             if ev.get("topic") == "settings":
                 data = ev.get("data") or {}
                 keys = set(data)
@@ -468,6 +505,11 @@ class QtShell:
             path, _ = QFileDialog.getOpenFileName(self.main, self.tr_ui("Choose your ROM file (opened read-only)"), str(Path.home()),
                                                   self.tr_ui("Game Boy Advance / Nintendo DS ROMs") + " (*.gba *.nds);;" + self.tr_ui("All files") + " (*)")
             self.ctx.bus.publish("shell.file", {"purpose": cmd.get("purpose"), "path": path or None})
+        elif a == "open_update_folder":
+            # User-initiated local directory only; never execute downloaded code.
+            folder = self.ctx.paths.root / "updates"
+            if folder.is_dir():
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder.resolve())))
         elif a == "minimize_main":
             if self.tray is not None and self.ctx.settings.get("app.close_behavior") == "tray":
                 self.main.hide()
@@ -499,6 +541,7 @@ class QtShell:
         self.main.showNormal()
         self.main.raise_()
         self.main.activateWindow()
+        QTimer.singleShot(300, self.offer_app_update)
         if route and route.startswith("#/"):
             self.main.view.page().runJavaScript(f"location.hash = {json.dumps(route)};")
 
@@ -606,6 +649,8 @@ class QtShell:
         if self.quitting:
             return
         self.quitting = True
+        if self.update_dialog is not None:
+            self.update_dialog.close()
         try:
             self.main.save_geometry()
             if self.workspace is not None:

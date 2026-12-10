@@ -331,3 +331,24 @@ def test_signed_seasonal_data_install_reopen_and_reject_new_schema(tmp_path):
     with pytest.raises(RefDataError, match="Unsupported seasonal schema"):
         updater.install(updater.check()["available"])
     assert updater.seasonal_catalog() == document
+
+def test_startup_prompt_is_once_per_compatible_version_and_honors_opt_out(ctx, monkeypatch):
+    from companion.services import appupdate
+    monkeypatch.setattr(appupdate.sys, "platform", "linux")
+    ctx.settings.update({"app_updates.channel":"prerelease","app_updates.auto_check":False})
+    checker=AppUpdateChecker(ctx.storage,ctx.settings,current="0.8.2",opener=lambda *_:_Resp(_releases(("v0.9.0",True,False))))
+    checker.check()
+    assert checker.claim_prompt() is None
+    ctx.settings.update({"app_updates.auto_check":True})
+    assert checker.claim_prompt()["latest"]["version"]=="0.9.0"
+    assert checker.claim_prompt() is None
+    checker.opener=lambda *_:_Resp(_releases(("v0.9.1",True,False)))
+    checker.check()
+    assert checker.claim_prompt()["latest"]["version"]=="0.9.1"
+    assert checker.claim_prompt() is None
+
+def test_reference_review_distinguishes_documented_and_unreviewed(ctx):
+    review=ctx.news.reference_review("2026-11-16")
+    assert all(r["published"][:10]>"2026-11-16" or r["edited"] for r in review["records"])
+    assert all(r["status"]=="needs_review" for r in review["records"] if r["edited"] or not r["impact"])
+    assert review["needs_review"]<=review["total"]

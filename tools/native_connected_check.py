@@ -194,6 +194,22 @@ def main():
             yield from route("#/home",".home-personal")
             yield from capture("09-home-icons")
             result["checks"].append("disconnect, local collection preserved, filter, footer, icons preference")
+            # Native update prompt using cached synthetic published release only.
+            from companion.services.appupdate import platform_assets
+            version="99.0.0"
+            asset={"name":"PokeMMO-Companion-"+version+"-x86_64.AppImage","url":"https://github.com/haqzo/PokeMMO-Companion/releases/download/v"+version+"/PokeMMO-Companion-"+version+"-x86_64.AppImage","bytes":1024}
+            ctx.settings.update({"app_updates.auto_check":True,"app_updates.channel":"prerelease"})
+            ctx.storage.set_settings({"app_updates.cache":{"channel":"prerelease","ok":True,"latest":{"version":version,"name":"Synthetic QA release","prerelease":False,"url":"https://github.com/haqzo/PokeMMO-Companion/releases/tag/v"+version,"assets":[asset],"notes":"Synthetic test only"}}})
+            shell.offer_app_update()
+            assert shell.update_dialog is not None and shell.update_dialog.isVisible()
+            shell.update_dialog.reject()
+            yield 100
+            shell.offer_app_update()
+            assert shell.update_dialog is None
+            yield from route("#/settings/updates",".reference-review")
+            yield from ready("document.querySelector('.update-downloads')?.innerText.includes('No compatible signed package')")
+            result["checks"].append("Native once-per-session update prompt and unsigned-package fallback; reference review")
+            ctx.settings.update({"app_updates.auto_check":False})
             result["status"]="passed"
 
         steps=workload()

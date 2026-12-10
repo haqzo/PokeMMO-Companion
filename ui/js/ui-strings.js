@@ -1,5 +1,17 @@
 // Application UI messages, with English source and translated values kept together.
 export const UI_STRINGS = {
+  "update.download_progress": ["Downloading update","Descargando actualización","正在下载更新"],
+  "update.verifying": ["Checking signature and preparing download…","Comprobando la firma y preparando la descarga…","正在验证签名并准备下载…"],
+  "update.download_verified": ["Download verified package","Descargar paquete verificado","下载已验证的软件包"],
+  "update.verified_saved": ["Verified package saved:","Paquete verificado guardado:","已保存验证的软件包："],
+  "update.download_failed": ["Download failed. You can retry.","Error de descarga. Puedes volver a intentarlo.","下载失败。可以重试。"],
+  "update.open_folder": ["Open download folder","Abrir carpeta de descargas","打开下载文件夹"],
+  "update.manual_install": ["The package is verified, not installed. Close Companion and follow the release installation instructions. Your personal data is separate.","El paquete está verificado, no instalado. Cierra Companion y sigue las instrucciones de instalación. Tus datos personales están separados.","软件包已验证但尚未安装。请关闭 Companion 并遵循发布说明安装。个人数据独立保存。"],
+  "update.no_verified_package": ["No compatible signed package is currently available. Review the official release.","No hay un paquete firmado compatible disponible. Consulta la publicación oficial.","当前没有兼容的已签名软件包。请查看官方发布。"],
+  "update.reference_review": ["Game update review","Revisión de actualizaciones del juego","游戏更新审查"],
+  "update.review_help": ["Published live game changes since the reference snapshot, plus observed edits. This is a review list, not proof that every listed change affects Companion. No game facts are changed automatically.","Cambios publicados del juego desde la referencia y ediciones detectadas. La lista requiere revisión y no prueba que cada cambio afecte a Companion. No se modifican datos del juego automáticamente.","参考快照之后发布的正式游戏变更及发现的编辑。此列表用于审查，不代表每项变更都会影响 Companion。不会自动修改游戏数据。"],
+  "update.documented": ["Documented impact","Impacto documentado","已记录影响"],
+  "update.needs_review": ["Needs review","Pendiente de revisión","待审查"],
   "profile.art_avatar": ["Edit avatar","Editar avatar","编辑头像"],
   "profile.art_banner": ["Edit banner","Editar banner","编辑横幅"],
   "profile.art_choose": ["Choose image","Elegir imagen","选择图像"],

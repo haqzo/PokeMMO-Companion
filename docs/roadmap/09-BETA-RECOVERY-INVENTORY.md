@@ -60,3 +60,6 @@ Full Event Hub in main window; independent optional compact event dock available
 
 - [ ] U09 startup app-update prompt and easy signed platform-specific update flow: once per applicable version/session, shared main/workspace notification, notes, progress/retry, safe restart and rollback, preserve profiles; verify offline and Windows/Linux. Mandatory vs postpone policy awaits explicit decision.
 - [ ] R08 later release preparation: investigate optional sprite pack/lightweight installation, authorized user assets and accurate fallback; retain normal sprite experience by default. Not part of Event Hub batch.
+
+## 0.9.0 completion direction (10 December, owner)
+Current visuals acceptable for feature work; do not treat as final release acceptance. Complete remaining approved functionality in grouped batches, then owner-led page/widget/toolbar visual review. Retain all original checklist entries, including partially delivered U09 and D01–D04. Public Companion profile/search and future R items are feasibility work until authorization, architecture and privacy gates are settled; no invented provider API or public service. Final release requires exact verified candidate, owner visual approval, safe update/install evidence, provenance, migration/profile preservation and synchronized announcements. No version bump or publication until explicitly approved.

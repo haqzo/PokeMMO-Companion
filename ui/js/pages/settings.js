@@ -602,13 +602,59 @@ async function startupSec(b) {
 
 // --------------------------------------------------------------- updates (news, reference data, Companion)
 async function updatesSec(b) {
-  const [ref, app, n] = await Promise.all([get('/api/reference/status'), get('/api/app-update/status'), get('/api/news')]);
+  const [ref, app, n, review] = await Promise.all([get('/api/reference/status'), get('/api/app-update/status'), get('/api/news'), get('/api/reference/review')]);
+  if(!b.isConnected)return;
   const redraw = () => { b.innerHTML = ''; updatesSec(b); };
   const s = state.settings;
   const f = n.feed;
   const refUsing = ref.using === 'downloaded' ? translateUI('system.updated_data', { date: fmtDate(ref.downloaded.dump_date), revision: ref.downloaded.revision })
     : translateUI('system.builtin_data', { date: fmtDate(ref.built_in.dump_date) });
   const latest = app.latest;
+  const downloadBox=h('div',{class:'stack tight update-downloads'});
+  const progress=h('progress',{max:100,value:0,hidden:true,'aria-label':t('update.download_progress')});
+  const result=h('div',{class:'small muted',role:'status'});
+  const folder=h('button',{class:'btn ghost small',hidden:SHELL!=='qt',onclick:()=>post('/api/shell/command',{action:'open_update_folder'})},icon('download'),t('update.open_folder'));
+  folder.hidden=true;
+  const controls=h('div',{class:'row wrap'});
+  let active=app.download?.state==='downloading';
+  function drawProgress(d){
+    if(d?.state==='verified'){
+      progress.hidden=true;result.textContent=t('update.verified_saved')+' '+(d.path||'');folder.hidden=SHELL!=='qt';return;
+    }
+    if(d?.state==='failed'){progress.hidden=true;result.textContent=t('update.download_failed');return;}
+    if(d?.state==='downloading'){
+      progress.hidden=false;
+      if(d.total>0)progress.value=Math.min(100,d.bytes/d.total*100);else progress.removeAttribute('value');
+      result.textContent=t('update.download_progress')+' · '+(d.bytes/1048576).toFixed(1)+' MB';
+    }
+  }
+  async function downloadPackage(p){
+    if(active)return;active=true;folder.hidden=true;progress.hidden=false;progress.removeAttribute('value');result.textContent=t('update.verifying');
+    controls.querySelectorAll('button').forEach(e=>e.disabled=true);
+    try {
+      const out=await post('/api/app-update/download',{asset:p.name});
+      if(!out.verified)throw Error(t('update.download_failed'));
+      drawProgress({state:'verified',path:out.path});
+    }catch(e){progress.hidden=true;result.textContent=e.message;}
+    finally{active=false;controls.querySelectorAll('button').forEach(e=>e.disabled=false);}
+  }
+  if(app.available&&latest){
+    if(app.download_ready){
+      mount(controls,latest.packages.map(p=>h('button',{class:'btn primary small',disabled:active,dataset:{updateAsset:p.name},onclick:()=>downloadPackage(p)},icon('download'),t('update.download_verified')+(p.bytes?' · '+(p.bytes/1048576).toFixed(1)+' MB':''))));
+      downloadBox.append(controls,progress,result,folder,h('div',{class:'tiny muted'},t('update.manual_install')));
+      drawProgress(app.download);
+      unsub.push(on('app_update',d=>{
+        if(!b.isConnected)return;
+        if(typeof d?.progress==='number'){active=true;controls.querySelectorAll('button').forEach(e=>e.disabled=true);drawProgress({state:'downloading',bytes:d.progress,total:d.total});}
+        if(d?.download_state)get('/api/app-update/status').then(s=>{if(!b.isConnected)return;active=false;controls.querySelectorAll('button').forEach(e=>e.disabled=false);drawProgress(s.download);}).catch(()=>{});
+      }));
+    }else downloadBox.append(notice('info',t('update.no_verified_package')));
+  }
+  const reviewBox=h('details',{class:'card inset stack tight reference-review'},h('summary',null,t('update.reference_review')+' · '+review.needs_review+' / '+review.total),
+    h('p',{class:'small muted'},t('update.review_help')),
+    review.records.map(r=>h('div',{class:'stack tight'},h('div',{class:'row wrap'},h('strong',{class:'grow'},r.title),h('span',{class:'tiny muted'},fmtDate(r.published)),h('span',{class:'chip'},t(r.status==='documented'?'update.documented':'update.needs_review'))),
+      r.impact.length?h('ul',{class:'small'},r.impact.map(x=>h('li',null,x))):null,extLink(r.source_url,t('system.release_page')))),
+    !review.records.length?h('p',{class:'small muted'},t('common.empty')):null);
   b.append(h('div', null, h('h2', { style: { marginTop: 0 } }, translateUI('ui.updates')),
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('system.updates_intro')),
     h('h3', null, translateUI('system.official_news')),
@@ -626,6 +672,7 @@ async function updatesSec(b) {
         ref.previous_available ? h('button', { class: 'btn small ghost', onclick: async () => { await post('/api/reference/rollback'); toast(translateUI('system.previous_restored')); redraw(); } }, translateUI('system.previous_data')) : null,
         ref.downloaded ? h('button', { class: 'btn small ghost', onclick: async () => { await post('/api/reference/reset'); toast(translateUI('system.builtin_active')); redraw(); } }, translateUI('system.use_builtin')) : null)]
       : h('div', { class: 'small muted' }, translateUI('system.no_data_updates')),
+    reviewBox,
     h('h3', null, 'PokeMMO Companion'),
     row(translateUI('ui.b272_settings_089'), translateUI('system.app_version', { version: app.current, check: app.checked_at ? translateUI('system.last_check_suffix', { date: relTime(app.checked_at) }) : '' }),
       switchEl(!!s['app_updates.auto_check'], (v) => saveSettings({ 'app_updates.auto_check': v }))),
@@ -643,7 +690,8 @@ async function updatesSec(b) {
         h('span', { class: 'tiny muted' }, latest.published_at ? ` · ${fmtDate(latest.published_at)}` : '')),
       app.available && latest.notes ? h('details', null, h('summary', { class: 'small' }, translateUI('system.whats_new')), h('pre', { class: 'small', style: { whiteSpace: 'pre-wrap', margin: 0 } }, latest.notes)) : null,
       app.available ? h('div', { class: 'row wrap' }, extLink(latest.url, translateUI('system.release_page')),
-        app.verified_downloads ? h('span', { class: 'tiny muted' }, translateUI('system.verified_download')) : h('span', { class: 'tiny muted' }, translateUI('system.download'))) : null) : null));
+        app.download_ready ? h('span', { class: 'tiny muted' }, translateUI('system.verified_download')) : null) : null,
+      app.available?downloadBox:null) : null));
 }
 
 // --------------------------------------------------------------- backup & recovery
