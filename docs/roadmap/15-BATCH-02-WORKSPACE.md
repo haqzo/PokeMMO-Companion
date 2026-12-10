@@ -22,3 +22,6 @@ Revision f18092ce passed the full Linux native workflow 48434310288 (48/48 main 
 
 ## Configurable toolbar shortcuts
 Persist ordered shortcuts across all 17 registered tools, with add/remove/reorder/reset in a collapsed Settings section, responsive priority overflow, native reorder check and schema validation. Width-based overflow hides lower priority shortcuts first; all tools remain accessible. Verification pending. Pages, vertical orientation, theme-native alignment, restoration and actual Windows/KDE tests remain. No candidate promotion.
+
+## Expanded action audit
+Owner requests every page, button and workflow tested. The 90105bf native surface report passed 65/65 with 5,318 visible control entries but only eight recorded action scenarios; toolbar smoke failed on test-side relative import resolved against about:blank. Repair the test using production Qt settings setter and event path. Add deterministic calculator key scenarios and common footer appearance/open-in-main outcome tests across all 17 tools. These are additions to existing browser workflows and surface inventory, not exhaustive button coverage. Explicitly record the coverage gap and preserve synthetic isolated data; no real credentials, destructive uncontrolled actions or publication. Verification pending.

@@ -71,6 +71,37 @@ def main():
                 controls.extend(json.loads((yield from js(view,expr))))
                 yield 25
             return controls
+        def calculator_keys(view,entry):
+            # Every key is exercised in a deterministic arithmetic scenario.
+            cases=[(["C","7","8","9","⌫"],"78"),(["C","4","5","6"],"456"),
+                   (["C","1","2","3"],"123"),(["C","8","÷","2","="],"4"),
+                   (["C","6","×","7","="],"42"),(["C","9","−","3","="],"6"),
+                   (["C","2","+","3","="],"5"),(["C","5","±"],"-5"),
+                   (["C","0",".","5"],"0.5"),(["C","5","0","%"],"0.5"),
+                   (["C"],"0")]
+            for keys,expected in cases:
+                expr="(()=>{const buttons=[...document.querySelectorAll('.calc-key')];for(const k of "+json.dumps(keys)+"){const b=buttons.find(b=>b.textContent.trim()===k);if(!b)throw Error('Missing calculator key '+k);b.click();}return document.querySelector('.calc-out')?.textContent;})()"
+                actual=yield from js(view,expr)
+                # Renderer may use a Unicode minus.
+                assert str(actual).replace("−","-")==expected,(keys,actual,expected)
+                entry["actions"].append("calculator "+" ".join(keys)+" → "+expected)
+
+        def common_tool_controls(pane,tool,entry):
+            view=pane.view
+            yield from js(view,"document.querySelector('.popout-foot .ts-btn').click();true")
+            yield from ready(view,"document.querySelector('.ts-pop[role=dialog]')")
+            entry["actions"].append("open tool appearance dialog")
+            yield from js(view,"document.querySelector('.popout-foot .ts-btn').click();true")
+            yield from ready(view,"!document.querySelector('.ts-pop')")
+            entry["actions"].append("close tool appearance dialog")
+            routes={"storyline":"#/guides?jump=1","pokedex":"#/pokedex","reports":"#/live/reports","phenomena":"#/live/phenomena","typechart":"#/tools/typechart","natures":"#/tools/natures","breeding":"#/tools/breeding","legendaries":"#/live/legendaries","cave":"#/live/cave","notes":"#/tools/notes","items":"#/tools/items","showcase":"#/collection/showcases","customguide":"#/guides/mine","locations":"#/tools/locations","box":"#/collection","calculator":"#/tools/calculator","timers":"#/tools/timers"}
+            # Check the footer command actually navigates the main application.
+            yield from js(shell.main.view,"location.hash='#/home';true")
+            yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderedRoute==='#/home'")
+            yield from js(view,"document.querySelector('.popout-foot button[aria-label=\\"Open in main\\"]').click();true")
+            yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderStatus==='ready' && location.hash==="+json.dumps(routes[tool]),30)
+            entry["actions"].append("Open in main → "+routes[tool])
+
         def workload():
             view=shell.main.view
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
@@ -86,9 +117,7 @@ def main():
                     if route.startswith("#/settings"):
                         assert (yield from js(view,"document.querySelectorAll('.settings-nav [data-settings-group]').length"))==6
                     if route=="#/tools/calculator":
-                        yield from js(view,"(()=>{const buttons=[...document.querySelectorAll('.calc-key')];for(const k of ['2','+','3','='])buttons.find(b=>b.textContent.trim()===k).click();return true;})()")
-                        yield from ready(view,"document.querySelector('.calc-out')?.textContent==='5'")
-                        entry["actions"].append("calculator button sequence 2 + 3 = 5")
+                        yield from calculator_keys(view,entry)
                     if route=="#/settings/windows":
                         yield from js(view,"document.querySelector('.workspace-overrides > summary').click();true")
                         yield from ready(view,"document.querySelector('.workspace-overrides[open] select')")
@@ -133,10 +162,9 @@ def main():
                     yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && document.querySelector('.popout-body').innerText.trim().length>0",25)
                     assert pane.window()==w and not pane.isFloating()
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
+                    yield from common_tool_controls(pane,tool,entry)
                     if tool=="calculator":
-                        yield from js(pane.view,"(()=>{const buttons=[...document.querySelectorAll('.calc-key')];for(const k of ['2','+','3','='])buttons.find(b=>b.textContent.trim()===k).click();return true;})()")
-                        yield from ready(pane.view,"document.querySelector('.calc-out')?.textContent==='5'")
-                        entry["actions"].append("calculator button sequence 2 + 3 = 5")
+                        yield from calculator_keys(pane.view,entry)
                     if tool=="typechart":
                         yield from js(pane.view,"document.querySelector('.tc-controls [role=radio]').click();true")
                         yield from ready(pane.view,"document.querySelector('.typechart')")
@@ -154,6 +182,7 @@ def main():
                 if pane is not None:pane.close()
                 yield 250
             report["status"]="passed" if all(c["status"]=="passed" for c in report["cases"]) else "failed"
+            report["coverage"]={"surfaces":len(report["cases"]),"controls_inventoried":sum(len(c.get("controls",[])) for c in report["cases"]),"recorded_actions":sum(len(c.get("actions",[])) for c in report["cases"]),"note":"Inventory is not proof of action execution; conditional, destructive and external actions require separate fixtures."}
         steps=workload()
         def advance():
             try:delay=next(steps)
