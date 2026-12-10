@@ -34,3 +34,30 @@ def test_event_reward_item_icon_exact_match_and_unknown_fallback(app, page, monk
     assert rows.nth(1).locator("img").count() == 0
     assert rows.nth(2).locator("img").count() == 0
     assert "Source wording retained" in rows.nth(3).inner_text()
+
+
+def test_event_search_includes_displayed_reward_and_source_wording(app, page, monkeypatch):
+    from playwright.sync_api import expect
+    event = deepcopy(next(e for e in app.ctx.news.snapshot["events"] if e["id"] == "forum-event-202099"))
+    event.update({"id": "qa-search-event", "title": "Synthetic search event",
+                  "prizes": [{"placement": "2nd", "condition": "Choose one reward", "rewards": [
+                      {"kind": "rp", "amount": 1500},
+                      {"kind": "item", "name": "Ultra Ball", "quantity": 3},
+                      {"kind": "other", "text": "Mystery reward source wording",
+                       "detail": "Conditional bonus"}
+                  ]}]})
+    monkeypatch.setitem(app.ctx.news.snapshot, "events", [event])
+    go(page, app, "#/events")
+    query = page.locator(".eventhub-filters input[type=search]")
+    cards = page.locator(".eventhub-card")
+    expect(cards).to_have_count(1)
+    for term in ("1500 RP", "3 × Ultra Ball", "Mystery reward", "Conditional bonus",
+                 "Choose one reward", "2nd"):
+        query.fill(term)
+        expect(cards).to_have_count(1)
+    query.fill("not a real reward term")
+    expect(cards).to_have_count(0)
+    query.fill("1500 RP")
+    expect(cards).to_have_count(1)
+    cards.locator("[data-event-open]").click()
+    expect(page.locator(".eventhub-placement")).to_contain_text("1500 RP")

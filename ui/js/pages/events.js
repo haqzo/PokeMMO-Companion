@@ -46,9 +46,19 @@ function speciesAction(r,arts){
   const sp=arts.get(r.species_id);
   return sp&&!r.form?h('button',{class:'btn ghost small eventhub-dex-link','aria-label':t('nav.pokedex')+' · '+r.name,onclick:()=>go('#/pokedex/'+sp.id)},icon('book'),icon('chev')):null;
 }
+const rewardLabel=r=>r.kind==='rp'&&r.amount!=null?String(r.amount)+' RP':r.kind==='money'&&r.amount!=null?String(r.amount)+' Pokéyen':(r.quantity!=null?String(r.quantity)+' × ':'')+(r.name||r.text||'—');
+const normalizeSearch=value=>String(value??'').normalize('NFC').toLowerCase();
+function eventSearchText(e){
+  return normalizeSearch([e.title,e.location,e.format,e.organizer,e.summary,
+    ...(e.targets||[]).map(r=>r.name),
+    ...(e.details||[]).flatMap(d=>[d.label,d.value]),
+    ...(e.prizes||[]).flatMap(p=>[p.placement,p.condition,...(p.rewards||[]).flatMap(r=>[
+      rewardLabel(r),r.name,r.text,r.detail,r.shiny===true?t('eventhub.shiny')+' '+r.name:null
+    ])])].filter(Boolean).join(' '));
+}
 function reward(r,arts,items){
   if(r.kind==='pokemon')return h('div',{class:'eventhub-reward'},artwork(r,arts,true),h('div',{class:'grow'},h('strong',null,(r.shiny===true?t('eventhub.shiny')+' ':'')+r.name),r.level?h('div',{class:'tiny muted'},'Lv '+r.level):null,r.detail?h('div',{class:'tiny muted'},r.detail):null),speciesAction(r,arts));
-  const label=r.kind==='rp'&&r.amount!=null?String(r.amount)+' RP':r.kind==='money'&&r.amount!=null?String(r.amount)+' Pokéyen':(r.quantity!=null?String(r.quantity)+' × ':'')+(r.name||r.text||'—');
+  const label=rewardLabel(r);
   const src=r.kind==='item'?itemIcon(r,items):null;
   const marker=src?h('img',{class:'pixel eventhub-item-icon',src,alt:'',width:32,height:32,onerror:ev=>ev.currentTarget.replaceWith(icon('bag'))}):icon(r.kind==='item'?'bag':'star');
   return h('div',{class:'eventhub-reward'},marker,h('div',{class:'grow'},label,r.detail?h('div',{class:'tiny muted'},r.detail):null));
@@ -93,7 +103,7 @@ export async function render(el,route){
   let filter='all',source='all';const output=h('div',{class:'eventhub-grid'}),filters=h('div',{class:'eventhub-filters'}),query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),oninput:draw});
   const sources=h('select',{class:'input','aria-label':t('eventhub.source'),onchange:e=>{source=e.target.value;draw();}},['all','official','community'].map(x=>h('option',{value:x},x==='all'?t('common.all'):t('eventhub.'+x))));
   function draw(){
-    const q=query.value.trim().toLowerCase(),rows=events.filter(e=>(filter==='all'||(filter==='archive'?!active(e):filter==='upcoming'?active(e):kind(e)===filter))&&(source==='all'||authority(e)===source)&&(!q||[e.title,e.location,e.format,...(e.targets||[]).map(r=>r.name),...(e.prizes||[]).flatMap(p=>(p.rewards||[]).map(r=>r.name))].filter(Boolean).join(' ').toLowerCase().includes(q)));
+    const q=normalizeSearch(query.value.trim()),rows=events.filter(e=>(filter==='all'||(filter==='archive'?!active(e):filter==='upcoming'?active(e):kind(e)===filter))&&(source==='all'||authority(e)===source)&&(!q||eventSearchText(e).includes(q)));
     const buttons=['all','upcoming','catch','pvp','other','archive'].map(x=>h('button',{class:'btn small'+(filter===x?' on':''),dataset:{eventFilter:x},'aria-pressed':String(filter===x),onclick:()=>{filter=x;draw();}},x==='all'?t('common.all'):t('eventhub.'+x)));
     if(!query.isConnected)mount(filters,buttons,sources,query);
     else {filters.querySelectorAll('[data-event-filter]').forEach((btn,i)=>{btn.className=buttons[i].className;btn.setAttribute('aria-pressed',buttons[i].getAttribute('aria-pressed'));});}
@@ -102,8 +112,8 @@ export async function render(el,route){
   }
   const discoveries=h('section',{class:'card stack eventhub-discoveries',hidden:true});
   function drawDiscoveries(){
-    const q=query.value.trim().toLowerCase();
-    const rows=(n.event_discoveries||[]).filter(e=>!q||e.title.toLowerCase().includes(q));
+    const q=normalizeSearch(query.value.trim());
+    const rows=(n.event_discoveries||[]).filter(e=>!q||normalizeSearch(e.title).includes(q));
     discoveries.hidden=!rows.length||source==='community'||!['all','other'].includes(filter);
     if(discoveries.hidden)return;
     mount(discoveries,h('h2',null,uiLabel('Official event announcements')),h('p',{class:'small muted'},uiLabel('Discovered from official Updates. Event dates and rewards are not verified; open the source.')),

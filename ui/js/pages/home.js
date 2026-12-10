@@ -499,14 +499,13 @@ async function renderHome(el) {
   const grid = h('div', { class: 'home-v3' });
   page.append(grid);
 
-  // Sections render in the order chosen in Settings › Home. Events and Quick access share one column where the
-  // first of them sits. Wide windows pack sections into 12-column rows; the last card of a row takes up whatever
-  // is left, so no row ends in an empty gap. Cards in one row are the same height.
+  // Preserve the saved order at every viewport. Each enabled section is an independent grid item.
+  // Wide rows fill remaining columns without pulling a later widget ahead of an earlier one.
   const build = {
     personal: () => personalCard(runs),
     roamers: () => roamersCard(leg), live: () => liveCard(cur),
     update: async () => n.latest ? updateCard(n, () => { newsCache = null; rerender(); }) : null,
-    side: async () => h('div', { class: 'home-side stack' }, on_('events') ? await eventsCard(n) : null, on_('quick') ? quickCard() : null),
+    events: () => eventsCard(n), quick: () => quickCard(),
     news: () => newsCard(n), run: () => continueCard(runs, rerender), favourites: () => favouritesCard(species),
     progress: () => regionalHomeCard(runs),
     timers: async () => {
@@ -516,9 +515,8 @@ async function renderHome(el) {
     },
     notes: async () => notesHomeCard(await get('/api/notes?state=active').catch(()=>null)),
   };
-  const order = [...new Set(sections.map((k) => (k === 'events' || k === 'quick') ? 'side' : k))];
   const cards = [];
-  for (const k of order) {
+  for (const k of sections) {
     if (!current()) return;
     const c = await build[k]?.();
     if (!current()) return;
@@ -531,20 +529,26 @@ async function renderHome(el) {
   if(on_('notes'))unsub.push(on('notes',rerender));
 }
 
-const HOME_SPAN = { personal: 12, roamers: 5, live: 7, update: 8, side: 4, news: 8, run: 6, favourites: 6, progress: 6, timers: 4, notes: 4 };
-/** [[key, card]] → [[card, columns]]: rows of 12 columns in the chosen order. When the next card does not fit,
- *  a later card that does (e.g. the narrow Events/Quick column) moves up to fill the row; the last card of each
- *  row stretches to fill it, so a row never ends in an empty gap. */
+const HOME_SPAN = { personal: 12, roamers: 5, live: 7, update: 8, news: 4, events: 6, quick: 6, run: 6, favourites: 6, progress: 6, timers: 4, notes: 4 };
+/** Fill contiguous rows in saved order. Never backfill with a later widget: visual and keyboard
+ *  navigation order must match Settings. The final card of each row absorbs unused columns. */
 export function packRows(cards, spans = HOME_SPAN) {
-  const out = [], rest = cards.map(([k, c]) => [c, spans[k] || 12]);
-  while (rest.length) {
-    const row = [rest.shift()]; let used = row[0][1];
-    for (let i = 0; i < rest.length && used < 12;) {
-      if (used + rest[i][1] <= 12) { used += rest[i][1]; row.push(rest.splice(i, 1)[0]); } else i++;
-    }
-    row[row.length - 1] = [row[row.length - 1][0], row[row.length - 1][1] + 12 - used];
+  const out = [];
+  let row = [], used = 0;
+  const flush = () => {
+    if (!row.length) return;
+    row[row.length - 1][1] += 12 - used;
     out.push(...row);
+    row = []; used = 0;
+  };
+  for (const [k, c] of cards) {
+    const preferred = spans[k];
+    const span = Number.isInteger(preferred) && preferred >= 1 && preferred <= 12 ? preferred : 12;
+    if (used + span > 12) flush();
+    row.push([c, span]); used += span;
+    if (used === 12) flush();
   }
+  flush();
   return out;
 }
 

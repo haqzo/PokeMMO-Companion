@@ -29,4 +29,4 @@ jobs:
           python -m pip install -r requirements-dev.txt playwright==1.65.2 cryptography keyring==25.7.0
           python -m playwright install chromium
       - name: Guide, timer, storyline and library regressions
-        run: python -m pytest -q -rs tests/test_guides_batch.py tests/test_storyline_progress.py tests/test_timers_news.py tests/test_library.py tests/ui/test_ui_guides_batch.py tests/test_shinyboard.py tests/ui/test_ui_connected_profile.py
+        run: python -m pytest -q -rs tests/test_guides_batch.py tests/test_storyline_progress.py tests/test_timers_news.py tests/test_library.py tests/ui/test_ui_guides_batch.py tests/test_shinyboard.py tests/ui/test_ui_connected_profile.py tests/ui/test_ui_home_order.py tests/ui/test_ui_eventhub.py
