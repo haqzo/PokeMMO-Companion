@@ -567,7 +567,7 @@ class QtShell:
                    for s in QGuiApplication.screens()]
         if not screens or not self.caps["position"]:
             return
-        for w in [self.main, self.workspace]:
+        for w in [self.main, self.workspace, *(p for p in self.popouts.values() if p.isFloating())]:
             if w is None or not w.isVisible():
                 continue
             g = w.geometry()

@@ -174,6 +174,7 @@ async function windows(b) {
       h('p',{class:'small muted'},t('settings.workspace_intro')),
       h('button',{class:'btn primary',onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),t('workspace.title')),
       h('p',{class:'small muted'},t('workspace.unified_startup')),
+      row(t('workspace.separate_tools'),t('workspace.separate_tools_help'),switchEl(!!s['window.workspace.separate_tools'],set('window.workspace.separate_tools'))),
       row(t('workspace.glass'),t('workspace.glass_help'),switchEl(!!s['window.workspace.glass'],set('window.workspace.glass'))),
       row(t('workspace.rounded'),caps.position?null:t('settings.not_available'),switchEl(!!s['window.workspace.rounded'],set('window.workspace.rounded'))),
       row(t('workspace.launcher_width'),t('workspace.launcher_width_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:380,max:760,step:10,value:s['window.workspace.launcher_width'],style:{width:'90px'},'aria-label':t('workspace.launcher_width'),onchange:e=>set('window.workspace.launcher_width')(Number(e.target.value))}),'px')),

@@ -30,3 +30,27 @@ def fit_window(win: Rect, screens: list[Rect], min_visible: int = 120) -> Rect:
     nx = min(max(x, sx), sx + sw - w2)
     ny = min(max(y, sy), sy + sh - h2)
     return (nx, ny, w2, h2)
+
+
+def anchored_tool(anchor: Rect, size: tuple[int, int], screen: Rect,
+                  occupied: list[Rect] | None = None, gap: int = 8) -> Rect:
+    """Place a new independent tool near a horizontal launcher without joining it.
+    Prefer below, then above. Try adjacent positions to avoid existing tools.
+    On a crowded screen prefer a usable window over hiding or clipping content.
+    """
+    ax, ay, aw, ah = anchor
+    sx, sy, sw, sh = screen
+    w, h = min(size[0], sw), min(size[1], sh)
+    others = occupied or []
+    clamp_x = lambda x: min(max(x, sx), sx + sw - w)
+    clamp_y = lambda y: min(max(y, sy), sy + sh - h)
+    xs = [ax, ax + aw - w]
+    for ox, oy, ow, oh in others:
+        xs.extend((ox + ow + gap, ox - w - gap))
+    candidates = []
+    for y in (ay + ah + gap, ay - h - gap):
+        for x in xs:
+            candidates.append((clamp_x(x), clamp_y(y), w, h))
+    return min(candidates, key=lambda r: (
+        _overlap(r, anchor), sum(_overlap(r, other) for other in others),
+        candidates.index(r)))

@@ -397,6 +397,27 @@ def main():
             yield from ready(w.toolbar,"document.querySelector('.ws-page-button').hidden")
             yield from ready(shell.popouts["timers"].view,"document.querySelector('.tm-card[data-state=running]')")
             result["checks"].extend(["independent workspace page layouts","page rename and reorder","remove page preserves shared timers"])
+            # Alternative presentation: same existing views, independent native windows.
+            _settings_set(ctx,{"window.workspace.separate_tools":True})
+            yield 600
+            assert w.separate and w.height()<=36,(w.separate,w.height())
+            assert all(p.isFloating() and p.isVisible() for p in shell.popouts.values())
+            assert shell.popouts["timers"].window()!=w
+            if video:
+                yield 1800
+                w.screen().grabWindow(0).save(str(out/"21-separate-tools.png"))
+            w.collapse()
+            assert all(not p.isVisible() for p in shell.popouts.values())
+            w.expand()
+            assert all(p.isVisible() for p in shell.popouts.values())
+            w.save_layout()
+            if shell.caps["position"]:
+                assert all("floating" in r for r in ctx.settings.get("window.workspace.layout")["tools"])
+            _settings_set(ctx,{"window.workspace.separate_tools":False})
+            yield 600
+            assert not w.separate and all(not p.isFloating() for p in shell.popouts.values())
+            yield from ready(shell.popouts["timers"].view,"document.querySelector('.tm-card[data-state=running]')")
+            result["checks"].append("switch separate floating and connected presentation; keep timer and routes")
             w.close()
             ctx.live.create_test("swarm")
             deadline=time.monotonic()+10

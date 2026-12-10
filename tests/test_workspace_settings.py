@@ -65,7 +65,7 @@ def test_natural_workspace_sizes():
     assert workspace_size("timers","standard",timer_count=1) == (430,264)
     assert workspace_size("timers","standard",timer_count=20) == (430,520)
     assert workspace_size("timers","expanded") == PRESETS["timers"]["expanded"]
-    assert workspace_size("calculator","standard") == (390,480)
+    assert workspace_size("calculator","standard") == (390,568)
     assert workspace_size("cave","standard") == (430,220)
     assert workspace_size("showcase","standard") == (380,180)
     assert workspace_size("notes","standard",{"standard":{"w":510,"h":400}}) == (510,400)
@@ -102,3 +102,24 @@ def test_workspace_showcase_appearance():
     with pytest.raises(SettingsError):
         validate("window.showcase.sprite_variant","invalid")
     assert workspace_size("showcase","standard") == (380,180)
+
+
+def test_separate_presentation_and_geometry():
+    from companion.settings import DEFAULTS
+    assert DEFAULTS["window.workspace.separate_tools"] is False
+    assert validate("window.workspace.separate_tools", True) is True
+    row={"tool":"timers","mode":"standard","route":"#/","floating":{"x":-250,"y":12,"w":430,"h":224}}
+    assert validate("window.workspace.layout",{"tools":[row]})["tools"]==[row]
+    with pytest.raises(SettingsError):
+        validate("window.workspace.layout",{"tools":[dict(row,floating={"x":"bad"})]})
+
+
+def test_separate_window_placement():
+    from companion.shell.geometry import anchored_tool
+    screen=(0,0,1920,1080)
+    assert anchored_tool((100,100,430,34),(430,250),screen)==(100,142,430,250)
+    assert anchored_tool((100,1000,430,34),(430,250),screen)==(100,742,430,250)
+    a=anchored_tool((100,100,430,34),(430,250),screen,[(100,142,430,250)])
+    assert a!=(100,142,430,250)
+    assert 0<=a[0]<=1490 and 0<=a[1]<=830
+    assert anchored_tool((-1600,100,430,34),(430,250),(-1920,0,1920,1080))==(-1600,142,430,250)

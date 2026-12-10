@@ -46,6 +46,7 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.layout": {},
     "window.workspace.pages": {},
     "window.workspace.adaptive_size": True,
+    "window.workspace.separate_tools": False,
     "window.workspace.rounded": True,
     "window.workspace.glass": True,
     "window.workspace.launcher_width": 430,
@@ -295,7 +296,16 @@ def validate(key: str, value: Any) -> Any:
             if item["tool"] in seen:
                 raise SettingsError("duplicate workspace tool")
             seen.add(item["tool"])
-            clean.append({k:item[k] for k in ("tool","mode","route")})
+            row={k:item[k] for k in ("tool","mode","route")}
+            g=item.get("floating")
+            if g is not None:
+                if not isinstance(g,dict) or any(type(g.get(k)) is not int for k in ("x","y","w","h")):
+                    raise SettingsError("invalid floating tool geometry")
+                row["floating"]={"x":max(-100000,min(100000,g["x"])),
+                                 "y":max(-100000,min(100000,g["y"])),
+                                 "w":max(220,min(4000,g["w"])),
+                                 "h":max(160,min(3000,g["h"]))}
+            clean.append(row)
         return {"tools":clean,"dock":dock,"collapsed":value.get("collapsed") is not False}
     if key == "nav.quick_access":
         if not isinstance(value, list) or len(value) > 24:

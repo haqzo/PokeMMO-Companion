@@ -3296,6 +3296,8 @@ export const UI_STRINGS = {
   "workspace.pages": ["Workspace pages","Páginas del espacio","工作区页面"],
   "workspace.add_page": ["Add workspace page","Añadir página","添加工作区页面"],
   "workspace.drag_clock": ["Drag the clock to move the workspace","Arrastra el reloj para mover el espacio","拖动时钟移动工作区"],
+  "workspace.separate_tools": ["Separate floating tools","Herramientas flotantes separadas","独立悬浮工具"],
+  "workspace.separate_tools_help": ["Keep the toolbar slim and open independent tools below or above it where space permits. Existing connected layouts are retained. Native Wayland may choose window positions.","Mantén la barra compacta y abre herramientas independientes debajo o encima según el espacio. Se conservan los diseños conectados. Wayland puede elegir la posición.","保持工具栏精简，空间允许时在上方或下方打开独立工具。保留连接布局。原生 Wayland 可能自行决定位置。"],
   "workspace.glass": ["Subtle glass finish","Acabado de cristal sutil","柔和玻璃质感"],
   "workspace.glass_help": ["Soft highlights and a translucent appearance using the existing opacity setting. No background blur; disabled in high contrast.","Reflejos suaves y apariencia translúcida con la opacidad existente. Sin desenfoque; desactivado en alto contraste.","使用现有透明度设置的柔和高光和半透明外观。不模糊背景；高对比度模式下禁用。"],
   "workspace.title": ["Workspace","Espacio de trabajo","工作区"],

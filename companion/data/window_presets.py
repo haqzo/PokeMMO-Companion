@@ -49,11 +49,11 @@ WORKSPACE_STANDARD = {
     "phenomena": (430, 440), "reports": (430, 290),
     "typechart": (600, 540), "breeding": (520, 610),
     "legendaries": (430, 330), "cave": (430, 220),
-    "natures": (430, 460), "notes": (430, 440),
+    "natures": (430, 460), "notes": (430, 560),
     "items": (460, 530), "showcase": (380, 180),
-    "customguide": (430, 300), "locations": (480, 540),
+    "customguide": (430, 380), "locations": (480, 540),
     "timers": (430, 264), "box": (430, 340),
-    "calculator": (390, 480), "events": (430, 290),
+    "calculator": (390, 568), "events": (430, 420),
 }
 
 
