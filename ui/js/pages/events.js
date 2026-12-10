@@ -11,6 +11,7 @@ const authority=e=>e.authority||'official';
 const mainReward=e=>e.prizes?.flatMap(p=>p.rewards||[]).find(r=>r.kind==='pokemon');
 const order=(a,b)=>Number(active(b))-Number(active(a))||(active(a)?String(a.starts||'').localeCompare(String(b.starts||'')):String(b.starts||'').localeCompare(String(a.starts||'')));
 const when=iso=>iso?fmtDate(iso,iso.length>10):'—';
+const scheduled=iso=>iso&&iso.length>10?when(iso)+' ('+new Date(iso).toISOString().slice(0,16).replace('T',' ')+' UTC)':when(iso);
 const signed=n=>n==null?'—':(n>0?'+':'')+String(n);
 let version=0;
 export function dispose(){version++;}
@@ -53,7 +54,7 @@ export async function render(el,route){
     page.append(h('button',{class:'btn ghost small',onclick:()=>go('#/events')},icon('back'),t('nav.events')));
     if(!e){page.append(notice('warn',t('eventhub.empty')));return;}
     page.append(h('section',{class:'card stack'},h('div',{class:'eventhub-head'},artwork(mainReward(e),arts),h('div',{class:'grow'},h('h1',null,e.title),h('div',{class:'small muted'},t('eventhub.'+kind(e))+' · '+t('eventhub.'+authority(e))))),
-      h('div',{class:'row wrap'},h('span',null,t('eventhub.starts')+': '+when(e.starts)),h('span',{class:'muted'},e.ends?t('eventhub.ends')+': '+when(e.ends):t('eventhub.unknown_end'))),
+      h('div',{class:'row wrap'},h('span',null,t('eventhub.starts')+': '+scheduled(e.starts)),h('span',{class:'muted'},e.ends?t('eventhub.ends')+': '+scheduled(e.ends):t('eventhub.unknown_end'))),
       h('div',{class:'small muted'},[e.location,e.format,e.organizer].filter(Boolean).join(' · ')),h('p',null,e.summary||''),extLink(e.source_url,t('eventhub.source')),freshness(n)));
     if(e.targets?.length)page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.targets')),h('div',{class:'eventhub-targets'},e.targets.map(x=>h('div',{class:'eventhub-target'},artwork({...x,shiny:false},arts,true),h('div',null,x.name,h('div',{class:'tiny muted'},signed(x.bonus))))))));
     page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.rewards')),e.prizes?.length?h('div',{class:'eventhub-placements'},e.prizes.map(p=>h('div',{class:'eventhub-placement'},h('strong',null,p.placement),p.condition?h('span',{class:'tiny muted'},p.condition):null,(p.rewards||[]).map(r=>reward(r,arts))))):h('p',{class:'small muted'},t('eventhub.no_prizes'))));
@@ -64,10 +65,12 @@ export async function render(el,route){
   const sources=h('select',{class:'input','aria-label':t('eventhub.source'),onchange:e=>{source=e.target.value;draw();}},['all','official','community'].map(x=>h('option',{value:x},x==='all'?t('common.all'):t('eventhub.'+x))));
   function draw(){
     const q=query.value.trim().toLowerCase(),rows=events.filter(e=>(filter==='all'||(filter==='archive'?!active(e):filter==='upcoming'?active(e):kind(e)===filter))&&(source==='all'||authority(e)===source)&&(!q||[e.title,e.location,e.format,...(e.targets||[]).map(r=>r.name),...(e.prizes||[]).flatMap(p=>(p.rewards||[]).map(r=>r.name))].filter(Boolean).join(' ').toLowerCase().includes(q)));
-    mount(filters,['all','upcoming','catch','pvp','other','archive'].map(x=>h('button',{class:'btn small'+(filter===x?' on':''),dataset:{eventFilter:x},'aria-pressed':String(filter===x),onclick:()=>{filter=x;draw();}},x==='all'?t('common.all'):t('eventhub.'+x))),sources,query);
+    const buttons=['all','upcoming','catch','pvp','other','archive'].map(x=>h('button',{class:'btn small'+(filter===x?' on':''),dataset:{eventFilter:x},'aria-pressed':String(filter===x),onclick:()=>{filter=x;draw();}},x==='all'?t('common.all'):t('eventhub.'+x)));
+    if(!query.isConnected)mount(filters,buttons,sources,query);
+    else {filters.querySelectorAll('[data-event-filter]').forEach((btn,i)=>{btn.className=buttons[i].className;btn.setAttribute('aria-pressed',buttons[i].getAttribute('aria-pressed'));});}
     mount(output,rows.length?rows.map(e=>summary(e,arts)):h('div',{class:'card small muted'},t('eventhub.empty')));
   }
-  page.append(h('div',{class:'page-head'},h('h1',null,t('nav.events')),h('div',{class:'row'},pinButton({kind:'tool',id:'events'}),popoutButton('events'))),freshness(n),filters,output);draw();
+  page.append(h('div',{class:'page-head'},h('h1',null,t('nav.events')),h('div',{class:'row'},pinButton({kind:'page',id:'events'}),popoutButton('events'))),freshness(n),filters,output);draw();
 }
 export async function renderCompact(el){
   const n=await get('/api/news'),rows=[...(n.events||[])].filter(active).sort(order).slice(0,4),arts=await loadArt(rows);
