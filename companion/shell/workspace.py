@@ -8,48 +8,14 @@ import copy
 import uuid
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize, QVariantAnimation, QEasingCurve, QRectF
+from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize, QVariantAnimation, QEasingCurve, QRectF, QEvent, QRect
 from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QPainterPath, QRegion
-from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton, QInputDialog, QMessageBox, QApplication
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
 from .geometry import fit_window
 from ..data.window_presets import workspace_size
 from ..services.themes import catalog as theme_catalog
-
-
-class DragHandle(QLabel):
-    def __init__(self, workspace):
-        super().__init__("⠿", workspace)
-        self.workspace = workspace
-        self.offset = None
-        self.setAlignment(Qt.AlignCenter)
-        self.setFixedWidth(13)
-        self.setCursor(Qt.SizeAllCursor)
-        self.setToolTip(workspace.shell.tr_ui("Move workspace"))
-        self.setStyleSheet("color:#aeb6c5;background:transparent;")
-
-    def mousePressEvent(self, e):
-        if e.button() == Qt.LeftButton and not self.workspace.pref("locked"):
-            handle = self.workspace.windowHandle()
-            if handle is not None and handle.startSystemMove():
-                self.offset = None
-            elif self.workspace.shell.caps["position"]:
-                self.offset = e.globalPosition().toPoint() - self.workspace.pos()
-            e.accept()
-        else:
-            super().mousePressEvent(e)
-
-    def mouseMoveEvent(self, e):
-        if self.offset is not None and e.buttons() & Qt.LeftButton:
-            self.workspace.move(e.globalPosition().toPoint() - self.offset)
-            e.accept()
-        else:
-            super().mouseMoveEvent(e)
-
-    def mouseReleaseEvent(self, e):
-        self.offset = None
-        super().mouseReleaseEvent(e)
 
 
 class ActivityLabel(QLabel):
@@ -144,8 +110,8 @@ class Workspace(QMainWindow):
         row = QHBoxLayout(strip)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
-        self.handle = DragHandle(self)
-        row.addWidget(self.handle)
+        self._drag_rect = QRect()
+        self._drag_offset = None
         self.toolbar = _make_view(shell, shell.server.url("#/workspace-launcher"), transparent=False)
         self.toolbar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         row.addWidget(self.toolbar, 1)
@@ -196,6 +162,8 @@ class Workspace(QMainWindow):
         header_layout.addWidget(self.alert_frame)
         self.setMenuWidget(header)
         self.toolbar.loadFinished.connect(lambda _: self.publish())
+        self.toolbar.loadFinished.connect(lambda _: self.update_drag_region())
+        QApplication.instance().installEventFilter(self)
         self.statusBar().hide()
         self._chrome_key = None
         self._last_launcher_width = None
@@ -262,7 +230,6 @@ class Workspace(QMainWindow):
           QMainWindow::separator:hover {{ background:{selected}; }}
           QTabBar::tab {{ background:{card}; color:{secondary}; padding:4px 8px; }}
           QTabBar::tab:selected {{ background:{selected}; color:{text}; }}""")
-        self.handle.setStyleSheet(f"color:{secondary};background:transparent;")
         self._chrome_key = key
 
     def apply_prefs(self):
@@ -274,7 +241,7 @@ class Workspace(QMainWindow):
         height = round(34 * zoom * scale)
         self.toolbar.setFixedHeight(height)
         self._update_header_height()
-        self.handle.setCursor(Qt.ArrowCursor if self.pref("locked") else Qt.SizeAllCursor)
+        self.update_drag_region()
         desired = bool(self.pref("pinned")) and self.shell.caps["pin"]
         if desired != bool(self.windowFlags() & Qt.WindowStaysOnTopHint):
             visible = self.isVisible()
@@ -801,10 +768,47 @@ class Workspace(QMainWindow):
             self._restoring=False
         self.publish()
 
+    def update_drag_region(self):
+        # The clock is already a non-interactive status area. Use its actual
+        # DOM bounds, including locale and zoom, as the native drag surface.
+        if not hasattr(self,"toolbar"):
+            return
+        def received(rect):
+            if not isinstance(rect,list) or len(rect)!=4 or self.shell.workspace is not self:
+                return
+            zoom=self.toolbar.zoomFactor()
+            self._drag_rect=QRect(*(round(n*zoom) for n in rect))
+        self.toolbar.page().runJavaScript("(()=>{const e=document.querySelector('.ws-clock');if(!e)return null;const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height];})()",received)
+
+    def eventFilter(self,obj,event):
+        if not hasattr(self,"toolbar") or self.shell.workspace is not self:
+            return False
+        kind=event.type()
+        if kind==QEvent.MouseButtonRelease and self._drag_offset is not None:
+            self._drag_offset=None
+            return True
+        if kind==QEvent.MouseMove and self._drag_offset is not None:
+            if event.buttons() & Qt.LeftButton and not self.pref("locked"):
+                self.move(event.globalPosition().toPoint()-self._drag_offset)
+                return True
+            self._drag_offset=None
+        if kind==QEvent.MouseButtonPress and isinstance(obj,QWidget) and (obj is self.toolbar or self.toolbar.isAncestorOf(obj)):
+            if event.button()==Qt.LeftButton and not self.pref("locked"):
+                point=event.globalPosition().toPoint()
+                if self._drag_rect.contains(self.toolbar.mapFromGlobal(point)):
+                    handle=self.windowHandle()
+                    if handle is not None and handle.startSystemMove():
+                        return True
+                    if self.shell.caps["position"]:
+                        self._drag_offset=point-self.pos()
+                        return True
+        return False
+
     def resizeEvent(self,e):
         super().resizeEvent(e)
         if hasattr(self,"_alert_extra"):
             self._apply_shape()
+            QTimer.singleShot(100,self.update_drag_region)
         if hasattr(self,"_save_timer"):
             self.schedule_save()
 

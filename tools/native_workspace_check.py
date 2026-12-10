@@ -48,6 +48,11 @@ def main():
             yield from ready(w.toolbar,"document.querySelector('.ws-art img')?.naturalWidth>0 || document.querySelector('.ws-art svg')")
             assert w.height()<=36,(w.width(),w.height())
             assert w.width()<=450
+            yield from ready(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().width>0")
+            w.update_drag_region()
+            yield 200
+            assert not w._drag_rect.isEmpty() and w._drag_rect.width()>60
+            assert not hasattr(w,"handle")
             # Verify actual rendered bounds, not only the native window size.
             for selector in (".ws-live", ".ws-counts", ".ws-ring", ".ws-clock", ".ws-next", ".ws-bar > .ws-btn:last-child"):
                 expr="(()=>{const e=document.querySelector("+json.dumps(selector)+");if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;})()"

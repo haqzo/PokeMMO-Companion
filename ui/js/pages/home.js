@@ -486,7 +486,7 @@ async function renderHome(el) {
     !cur.source.enabled ? translateUI('ui.home_feed_off') : plural('ui.home_feed_active', active),
     translateUI('ui.home_roaming', { first: speciesLabel(leg.current.kanto.id, leg.current.kanto.name), second: speciesLabel(leg.current.johto.id, leg.current.johto.name) }),
     n.latest ? translateUI('ui.home_last_update', { date: fmtDate(n.latest.published) }) : null].filter(Boolean).join(' · ');
-  page.append(h('div', { class: 'page-head home-head' }, h('div', null, h('h1', null, greeting()), h('div', { class: 'sub' }, status)),
+  page.append(h('div', { class: 'page-head home-head home-welcome' }, h('div', {class:'home-welcome-copy'}, h('h1', null, greeting()), h('div', { class: 'sub' }, status)),
     h('div', { class: 'actions' }, communityLink(), h('button', { class: 'btn ghost small', onclick: () => go('#/settings/home') }, icon('gear'), translateUI('ui.customize_home')))));
   if (!setting('app.onboarded')) page.append(getStarted(data, runs, rerender));
   else if (data.update_available) page.append(installBanner(data, rerender, true));
@@ -555,10 +555,10 @@ function greeting() {
 function roamersCard(leg) {
   const cur = leg.current, nxt = leg.next;
   const month = (mm, y) => new Date(y, mm - 1, 1).toLocaleString(locale(), { month: 'long' });
-  const tile = (region, m) => h('button', { class: 'roamer', onclick: () => go('#/pokedex/' + m.id), title: translateUI('ui.home_open_dex', { species: speciesLabel(m.id, m.name) }) },
-    roamerArt(m, scaled('roamers', 116)), h('div', { class: 'roamer-name' }, speciesLabel(m.id, m.name)), h('div', { class: 'tiny muted roamer-region' }, gameTerm('region', cap(region))), typeChips(m.types, true));
+  const tile = (region, m) => h('button', { class: 'roamer', dataset:{region}, onclick: () => go('#/pokedex/' + m.id), title: translateUI('ui.home_open_dex', { species: speciesLabel(m.id, m.name) }) },
+    roamerArt(m, scaled('roamers', 128)), h('div', { class: 'roamer-name' }, speciesLabel(m.id, m.name)), h('div', { class: 'tiny muted roamer-region' }, gameTerm('region', cap(region))), typeChips(m.types, true));
   return h('section', { class: 'card home-roamers half', 'aria-labelledby': 'roam-h' },
-    h('div', { class: 'card-head' }, h('h2', { id: 'roam-h' }, translateUI('ui.roaming_legendaries')), h('span', { class: 'tiny muted' }, month(cur.month, cur.year)),
+    h('div', { class: 'card-head' }, h('h2', { id: 'roam-h',class:'home-section-title' }, icon('crown'),translateUI('ui.roaming_legendaries')), h('span', { class: 'tiny muted' }, month(cur.month, cur.year)),
       h('div', { class: 'right' }, h('button', { class: 'btn ghost small', onclick: () => go('#/live/legendaries') }, translateUI('ui.calendar'), icon('chev')))),
     h('div', { class: 'roamer-row' }, tile('kanto', cur.kanto), tile('johto', cur.johto)),
     h('div', { class: 'tiny muted roamer-foot', title: uiLabel(leg.status_note) },
@@ -573,7 +573,7 @@ function liveCard(cur) {
   const reporting = h('div', { class: 'small' }, reportViaAlphapedia());
   const phenomena = homePhenomena();
   const card = h('section', { class: 'card home-live half', 'aria-labelledby': 'live-h' },
-    h('div', { class: 'card-head' }, h('h2', { id: 'live-h' }, translateUI('ui.alpha_swarm')), h('span', { class: 'tiny muted' }, translateUI('ui.home_report_recent')),
+    h('div', { class: 'card-head' }, h('h2', { id: 'live-h',class:'home-section-title' }, icon('live'),translateUI('ui.alpha_swarm')), h('span', { class: 'tiny muted' }, translateUI('ui.home_report_recent')),
       h('div', { class: 'right' }, h('button', { class: 'btn ghost small', onclick: () => go('#/live/reports') }, translateUI('ui.history'), icon('chev')))), head, box, reporting, phenomena.section);
   const encounters = currentEncounters(box, { compact: true });
   let disposed = false, refreshing = false, queued = false;

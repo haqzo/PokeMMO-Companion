@@ -1778,3 +1778,33 @@ body.workspace-panel .tm-preset-count {font-variant-numeric:tabular-nums}
 body.workspace-panel .tm-slim .tm-ring-bg {stroke:var(--border-subtle)}
 body.workspace-panel .tm-slim .tm-time {letter-spacing:.015em}
 @container page (max-width:290px) {body.workspace-panel .tm-quick-actions {grid-template-columns:minmax(0,1fr)}}
+
+/* Experience pass: quiet native drag surface, meaningful color and real artwork. */
+.ws-clock {cursor:move;user-select:none}
+.ws-bar {padding-left:9px}
+.ws-art,.ws-art img,.ws-art svg {width:27px;height:27px}
+.ws-live .ws-name {font-weight:650}
+.ws-clock:hover {background:var(--bg-hover,var(--bg-selected));border-radius:8px}
+.home-welcome {padding:14px 16px;border-radius:var(--radius-lg);background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 12%,var(--bg-card)),var(--bg-card) 75%);border:var(--bw) solid var(--border-subtle)}
+.home-welcome h1 {font-size:clamp(1.35rem,2.4vw,1.9rem);letter-spacing:-.025em}
+.home-welcome-copy {min-width:0}
+.home-welcome .sub {line-height:1.55}
+.home-section-title {display:flex;align-items:center;gap:7px}
+.home-section-title svg {width:17px;height:17px;color:var(--accent);flex:none}
+.home-v3 .home-live,.home-v3 .home-roamers {border-radius:var(--radius-lg)}
+.home-roamers .roamer {position:relative;overflow:hidden;padding:12px 6px;background:radial-gradient(ellipse at 50% 34%,color-mix(in srgb,var(--accent) 18%,var(--bg-inset)),var(--bg-inset) 72%);min-height:180px}
+.home-roamers .roamer[data-region="johto"] {background:radial-gradient(ellipse at 50% 34%,color-mix(in srgb,var(--good) 16%,var(--bg-inset)),var(--bg-inset) 72%)}
+.home-roamers .roamer-name {font-size:1.15rem;letter-spacing:-.01em}
+.home-roamers .roamer-region {color:var(--text-secondary)}
+.home-cur .cur-card,.workspace-panel .cur-card {border-radius:var(--radius-lg);background:linear-gradient(115deg,color-mix(in srgb,var(--report-tint,var(--accent)) 12%,var(--bg-card)),var(--bg-card) 70%)}
+.home-cur .kind-alpha,.workspace-panel .cur-card.kind-alpha {--report-tint:var(--warn)}
+.home-cur .kind-swarm,.workspace-panel .cur-card.kind-swarm {--report-tint:var(--good)}
+.home-cur .cur-name,.workspace-panel .cur-name {font-weight:700}
+.home-cur .kind-label,.workspace-panel .cur-card .kind-label {font-size:.72rem;letter-spacing:.025em}
+.home-quick .quick-chips {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr));gap:7px}
+.home-quick .quick-chip {min-height:52px;flex-direction:column;justify-content:center;text-align:center;border-radius:var(--radius-lg);padding:7px;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.home-quick .quick-chip svg {width:20px;height:20px;color:var(--accent)}
+.home-quick .quick-chip img {width:30px;height:30px;object-fit:contain}
+.home-v3 .home-update .hero-eyebrow {color:var(--accent)}
+body.workspace-panel .tm-card.tm-slim.running {background:linear-gradient(110deg,color-mix(in srgb,var(--good) 9%,var(--bg-card)),var(--bg-card) 65%)}
+body.workspace-panel .tm-card.tm-slim.running .tm-ring-fg {stroke:var(--good)}

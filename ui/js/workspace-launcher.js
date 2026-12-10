@@ -47,7 +47,9 @@ export function startWorkspace(root){
     catch(_){timers=[];}finally{timerPending=false;updateTimer();}
   }
   const collapse=btn('down',t('workspace.collapse'),'workspace_collapse');
-  let pages=[],activePage=null;
+  // Initial state must be available even when native publish predates SSE.
+  const storedPages=setting('window.workspace.pages')||{};
+  let pages=storedPages.pages||[],activePage=storedPages.active||null;
   const pageButton=h('button',{class:'ws-btn ws-page-button',type:'button',hidden:true,onclick:()=>command('workspace_pages')});
 
   function drawPages(){
@@ -76,7 +78,7 @@ export function startWorkspace(root){
     fitTools();
   }
   mount(root,h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse));
-  drawTools();
+  drawPages();drawTools();
   new ResizeObserver(()=>{drawPages();updateTimer();fitTools();}).observe(root);
   on('workspace.changed',d=>{activeTools=d?.tools||[];collapsed=d?.collapsed!==false;pages=d?.pages||[];activePage=d?.active_page;drawPages();drawTools();});
   async function refresh(){
@@ -95,7 +97,7 @@ export function startWorkspace(root){
     season.textContent=({winter:'❄',spring:'✿',summer:'☀',autumn:'🍂'})[g.season];
     season.title=t('workspace.season_estimate',{season:t('workspace.'+g.season)});
     next.textContent=t('workspace.next_phase',{phase:t('workspace.'+g.next),time:hms(g.left)});
-    clockBox.title=t('workspace.clock_basis');
+    clockBox.title=t('workspace.clock_basis')+' · '+t('workspace.drag_clock');
     if(!rows.some(r=>r.id===selected)){selected=rows[0]?.id||null;lastRotation=now;}
     if(!hover&&!status.contains(document.activeElement)&&!setting('appearance.reduced_motion')&&rows.length>1&&now-lastRotation>=5000){
       selected=rows[(rows.findIndex(r=>r.id===selected)+1)%rows.length].id;lastRotation=now;
