@@ -1940,3 +1940,14 @@ body.workspace-widget-stack .eventhub-widget-meta,body.workspace-widget-stack .e
 body.workspace-widget-stack .eventhub-widget-meta {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 body.workspace-widget-stack .eventhub-widget-meta p {margin:0;flex:1}
 body.workspace-widget-stack .tm-card .tm-ringwrap {align-self:center}
+
+/* Noctalia-inspired grouping within the existing Companion theme. */
+.workspace-settings-head {margin-bottom:14px;align-items:center}
+.workspace-settings-head p {margin:4px 0 0}
+.workspace-setting-section {padding:8px 0 12px;border-top:1px solid var(--border-subtle)}
+.workspace-setting-heading {gap:8px;margin:6px 0 5px}
+.workspace-setting-heading h3 {margin:0;font-size:1rem}
+.workspace-setting-heading svg {width:17px;height:17px;color:var(--text-secondary)}
+.workspace-setting-section > details {margin:5px 0;border:0;padding:5px 0;background:transparent}
+.workspace-setting-section > details > summary {cursor:pointer;font-weight:600;padding:5px 0}
+.workspace-setting-section .set-row:last-child {border-bottom:0}

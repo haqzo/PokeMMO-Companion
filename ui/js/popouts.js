@@ -228,8 +228,11 @@ function observeFitContent(){
   widgetObserver?.disconnect();
   contentObserver=null;
   if(document.body.classList.contains('workspace-widget-stack')){
-    widgetObserver=new MutationObserver(widgetMaskHint);
-    widgetObserver.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','aria-expanded']});
+    widgetObserver=new MutationObserver(records=>{
+      // Countdown text changes once a second; only structural changes matter.
+      if(records.some(r=>r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1)))widgetMaskHint();
+    });
+    widgetObserver.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','aria-expanded']});
     widgetMaskHint();
   }
   const content=fitSelector&&fitId&&bodyEl.querySelector(fitSelector);

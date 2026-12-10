@@ -391,7 +391,12 @@ def main():
                     assert w.width()==pane.width(),(tool,w.width(),pane.width())
                     if tool in ("timers","events") and shell.caps["position"]:
                         yield from ready(pane.view,"document.body.classList.contains('workspace-widget-stack')")
+                        deadline=time.monotonic()+3
+                        while pane.mask().isEmpty() and time.monotonic()<deadline:yield 100
                         assert not pane.mask().isEmpty(),tool+" widget region missing"
+                        assert not pane.mask().contains(pane.rect().bottomLeft()),tool+" empty outer footprint not masked"
+                    if tool=="typechart":
+                        yield from ready(pane.view,"document.querySelector('.typechart')")
                     viewport=json.loads((yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return JSON.stringify({width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth});})()")))
                     entry["opening_size"]={"w":pane.width(),"h":pane.height()}
                     entry["opening_viewport"]=viewport

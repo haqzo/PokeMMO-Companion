@@ -663,6 +663,10 @@ class Workspace(QMainWindow):
         if pane.panel_size_key!=(key,size):
             pane.setFixedSize(*size)
             pane.panel_size_key=(key,size)
+            if self.shell.caps["position"] and pane.screen():
+                a=pane.screen().availableGeometry()
+                pane.move(min(max(pane.x(),a.left()),max(a.left(),a.right()-pane.width()+1)),
+                          min(max(pane.y(),a.top()),max(a.top(),a.bottom()-pane.height()+1)))
             if self.active_panel_tool==pane.tool: self.sync_panel_width(pane)
             pane.widget_mask_timer.start(150)
             self.schedule_save()
@@ -692,11 +696,12 @@ class Workspace(QMainWindow):
             self.saved_docks=self.saveState(1)
         self.separate=separate
         if separate:
+            self.statusBar().hide()
+            self.setFixedHeight(self.menuWidget().height())
+            self.sync_panel_width()
             for pane in panes:
                 self.float_tool(pane,pane.floating_geometry)
                 pane.setVisible(not self.collapsed)
-            self.statusBar().hide()
-            self.setFixedHeight(self.menuWidget().height())
             self.sync_panel_width()
         else:
             self.setMinimumHeight(0)
