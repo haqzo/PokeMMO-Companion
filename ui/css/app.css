@@ -1690,3 +1690,11 @@ body.workspace-panel .popout-foot .ts-btn { gap:0; }
 .ws-counts { font-size:.67rem; }
 .ws-next { font-size:.68rem; }
 @media(max-width:335px){.ws-art {width:18px;height:22px;}.ws-art img,.ws-art svg{width:18px;height:18px;}.ws-counts{font-size:.59rem;}}
+
+/* Showcase: keep the editor and preview readable when the main window narrows. */
+.showcase-editor { grid-template-columns:minmax(280px,380px) minmax(0,1fr); align-items:start; }
+.showcase-editor > * { min-width:0; }
+.sc-preview-nav[hidden] { display:none; }
+.showcase .sc-sprite { max-width:100%; }
+.showcase .sc-sprite img { max-width:100%;height:auto;object-fit:contain; }
+.showcase .sc-line,.showcase .sc-name { overflow-wrap:anywhere; }

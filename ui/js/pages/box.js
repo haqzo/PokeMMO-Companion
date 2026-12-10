@@ -193,13 +193,13 @@ export function showcaseView(sc, { mode = 'standard', index = 0 } = {}) {
   const items = sc.items || [];
   const wrap = h('div', { class: `showcase sc-${sc.template} sc-bg-${o.background} sc-motion-${o.motion}`, style: { '--sc-alpha': String((o.bg_opacity ?? 85) / 100), '--sc-cols': String(o.columns || 4) } },
     o.title ? h('div', { class: 'sc-title' }, o.title) : null);
-  const line = (it) => [it.nickname, it.level ? `Lv ${it.level}` : null, gameTerm('nature', it.nature), it.iv_total != null ? `IV ${it.iv_total}` : null,
+  const line = (it) => [it.level ? `Lv ${it.level}` : null, gameTerm('nature', it.nature), it.iv_total != null ? `IV ${it.iv_total}` : null,
     it.encounter_count != null ? translateUI('ui.b272_collection_097', { count: number(it.encounter_count) }) : null, it.method ? uiLabel(METHODS.find(([id]) => id === it.method)?.[1] || cap(it.method)) : null, it.location, it.date, it.ot ? 'OT ' + it.ot : null].filter(Boolean);
   const card = (it, big) => h('div', { class: 'sc-item' + (big ? ' big' : '') },
     h('div', { class: 'sc-sprite' }, h('img', { class: 'pixel', src: (big || o.big_sprites) && it.front ? it.front : it.icon || it.front, alt: speciesLabel(it.species_id, it.species_name), width: big ? 160 : o.big_sprites ? 96 : 48, height: big ? 160 : o.big_sprites ? 96 : 48 }),
       h('span', { class: 'sc-marks' }, it.shiny ? '✦' : '', it.alpha ? ' α' : '')),
     sc.template !== 'minimal' ? h('div', { class: 'sc-name' }, it.nickname || speciesLabel(it.species_id, it.species_name)) : null,
-    sc.template !== 'minimal' && line(it).length > (it.nickname ? 1 : 0) ? h('div', { class: 'sc-line' }, line(it).filter((x) => x !== it.nickname).join(' · ')) : null);
+    sc.template !== 'minimal' && line(it).length ? h('div', { class: 'sc-line' }, line(it).join(' · ')) : null);
   if (!items.length) wrap.append(h('div', { class: 'sc-empty' }, translateUI('ui.b272_collection_034')));
   else if (sc.template === 'featured') {
     const it = items[((index % items.length) + items.length) % items.length];
@@ -223,17 +223,27 @@ export async function renderShowcasePage(el, route) {
   const v = { name: sc.name, template: sc.template, entries: [...sc.entries], options: JSON.parse(JSON.stringify(sc.options)) };
   const preview = h('div', { class: 'sc-preview' });
   let idx = 0;
-  const redraw = async () => { const cur = await get('/api/showcases/' + sc.id); mount(preview, showcaseView(cur, { index: idx })); };
+  let redrawSequence = 0;
+  const previewNav = h('div', { class: 'row tight sc-preview-nav', hidden: v.template !== 'featured' },
+    h('button', { class: 'btn ghost small', dataset: { showcasePrevious: 'true' }, 'aria-label': 'Previous', onclick: () => { idx -= 1; redraw(); } }, '‹'),
+    h('button', { class: 'btn ghost small', dataset: { showcaseNext: 'true' }, 'aria-label': 'Next', onclick: () => { idx += 1; redraw(); } }, '›'));
+  const redraw = async () => {
+    const seq = ++redrawSequence;
+    const cur = await get('/api/showcases/' + sc.id);
+    if (seq !== redrawSequence || !preview.isConnected) return;
+    previewNav.hidden = cur.template !== 'featured' || (cur.items || []).length < 2;
+    mount(preview, showcaseView(cur, { index: idx }));
+  };
   const save = debounce(async () => { try { await api('PUT', '/api/showcases/' + sc.id, v); redraw(); } catch (x) { toast(x.message, { kind: 'warn' }); } }, 300);
-  const sw = (key, label) => h('label', { class: 'chip btnlike' + (v.options.show[key] ? ' active' : '') }, h('input', { type: 'checkbox', class: 'check', checked: !!v.options.show[key],
+  const sw = (key, label) => h('label', { class: 'chip btnlike' + (v.options.show[key] ? ' active' : ''), dataset: { showField: key } }, h('input', { type: 'checkbox', class: 'check', checked: !!v.options.show[key],
     onchange: (e) => { v.options.show[key] = e.target.checked; e.target.parentElement.classList.toggle('active', e.target.checked); save(); } }), label);
   const eligible = box.entries.filter((e) => e.showcase_ok);
-  page.append(h('div', { class: 'grid-2', style: { gridTemplateColumns: 'minmax(280px, 380px) 1fr', alignItems: 'start' } },
+  page.append(h('div', { class: 'grid-2 showcase-editor' },
     h('div', { class: 'card stack tight' },
       h('select', { class: 'input', 'aria-label': translateUI('ui.b272_collection_064'), onchange: (e) => go('#/collection/showcases/' + e.target.value) }, list.showcases.map((x) => h('option', { value: x.id, selected: x.id === sc.id ? 'selected' : null }, x.name))),
       h('label', { class: 'label' }, translateUI('ui.name')), h('input', { class: 'input', value: v.name, maxlength: 80, oninput: (e) => { v.name = e.target.value; save(); } }),
       h('label', { class: 'label' }, translateUI('ui.b272_collection_040')), h('input', { class: 'input', value: v.options.title || '', maxlength: 80, oninput: (e) => { v.options.title = e.target.value; save(); } }),
-      h('label', { class: 'label' }, translateUI('ui.b272_collection_065')), h('select', { class: 'input', onchange: (e) => { v.template = e.target.value; save(); } },
+      h('label', { class: 'label' }, translateUI('ui.b272_collection_065')), h('select', { class: 'input', dataset: { showcaseTemplate: 'true' }, onchange: (e) => { v.template = e.target.value; idx = 0; save(); } },
         [['grid', 'Grid'], ['minimal', translateUI('ui.b272_collection_041')], ['featured', translateUI('ui.b272_collection_042')]].map(([a, b]) => h('option', { value: a, selected: v.template === a ? 'selected' : null }, uiLabel(b)))),
       h('div', { class: 'row wrap' }, h('label', { class: 'label' }, translateUI('ui.b272_collection_066')), h('input', { class: 'input', type: 'number', min: 1, max: 10, value: v.options.columns, style: { width: '70px' }, onchange: (e) => { v.options.columns = Number(e.target.value); save(); } }),
         h('label', { class: 'label' }, translateUI('ui.b272_collection_043')), h('input', { class: 'input', type: 'number', min: 0, max: 600, value: v.options.cycle_seconds, style: { width: '70px' }, onchange: (e) => { v.options.cycle_seconds = Number(e.target.value); save(); } })),
@@ -253,7 +263,7 @@ export async function renderShowcasePage(el, route) {
       h('div', { class: 'row' }, h('button', { class: 'btn small', onclick: async () => { await saveSettings({ 'showcase.active': sc.id }); toast(translateUI('ui.b272_collection_049')); } }, translateUI('ui.b272_collection_050')),
         h('span', { class: 'grow' }), h('button', { class: 'btn danger ghost small', onclick: async () => { if (await confirmDialog(translateUI('ui.b272_collection_051'), translateUI('ui.b272_collection_052'), t('common.delete'), true)) { await api('DELETE', '/api/showcases/' + sc.id); go('#/collection/showcases'); } } }, t('common.delete')))),
     h('div', { class: 'stack tight' }, h('div', { class: 'row' }, h('span', { class: 'label' }, translateUI('ui.b272_collection_068')), h('span', { class: 'grow' }),
-      v.template === 'featured' ? [h('button', { class: 'btn ghost small', onclick: () => { idx -= 1; redraw(); } }, '‹'), h('button', { class: 'btn ghost small', onclick: () => { idx += 1; redraw(); } }, '›')] : null), preview)));
+      previewNav), preview)));
   redraw();
 }
 

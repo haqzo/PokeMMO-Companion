@@ -28,3 +28,6 @@ Owner requests every page, button and workflow tested. The 90105bf native surfac
 
 ## Audit correction and recorded tour
 Native audit 85086fa passed workspace and all 65 surface cases. Follow-up unifies native dock Summary with main Overview/Moves/Locations, routes evolution inside the dock and cross-tool links to main, improves sprite size and clock legibility, uses validated theme palette for Qt chrome, seeds synthetic content and checks note editing/shared state, adds narrow/wide checks for each tool, dismisses stale audit toast before screenshots. Actual X11 desktop recording is opt-in via [video-audit] or manual workflow. Video and screenshots show executed paths, not all controls; keep separate reports and do not claim exhaustive coverage. No public release or owner candidate change.
+
+## Populated Showcase workflow correction
+The Showcase service already applies field visibility on the server (including the date alias); preserve this behavior. Correct duplicate nickname handling in the renderer and ensure featured previous/next controls are rebuilt when switching template. Verify field visibility, featured navigation and grid return with two synthetic Pokémon; add real timer and guide-step actions. Reposition wide docked tools inside the video frame. Verification is separate from the preceding recording revision.

@@ -41,7 +41,10 @@ def main():
         # Populate independent synthetic content, never owner data.
         note=ctx.notes.create({"title":"QA hunt plan","body":"Route 119 • prepare supplies","tags":["audit","hunt"]})
         owned=ctx.box.save({"species_id":25,"nickname":"QA Pikachu","level":50,"shiny":True,"run_id":run["id"]})
-        ctx.cguides.create({"title":"QA daily checklist","scope":"daily","description":"Synthetic QA guide"})
+        owned2=ctx.box.save({"species_id":133,"nickname":"QA Eevee","level":25,"run_id":run["id"]})
+        showcase=ctx.showcases.save({"name":"QA Showcase","template":"grid","entries":[owned["id"],owned2["id"]],"options":{"show":{"level":False}}})
+        guide=ctx.cguides.create({"title":"QA daily checklist","scope":"daily","description":"Synthetic QA guide",
+            "steps":[{"kind":"check","text":"Prepare supplies"},{"kind":"check","text":"Review daily route"}]})
         ctx.timers.create(name="QA preparation",seconds=300,sound=False,notify=False)
         server=CompanionServer(ctx,0).start();shell=QtShell(ctx,server,app)
         shell.main.resize(1280,820);shell.main.show()
@@ -156,6 +159,45 @@ def main():
                         yield from js(view,"document.querySelector('.box-card').click();true")
                         yield from ready(view,"document.querySelector('.detail-head')")
                         entry["actions"].append("open populated collection entry")
+                    if route=="#/collection/showcases":
+                        yield from ready(view,"document.querySelectorAll('.sc-preview .sc-item').length===2")
+                        assert not (yield from js(view,"document.querySelector('.sc-preview').innerText.includes('Lv 50')"))
+                        yield from js(view,"document.querySelector('[data-show-field=level] input').click();true")
+                        yield from ready(view,"document.querySelector('.sc-preview').innerText.includes('Lv 50')")
+                        assert ctx.showcases.get(showcase["id"])["options"]["show"]["level"]
+                        yield from js(view,"document.querySelector('[data-show-field=level] input').click();true")
+                        yield from ready(view,"!document.querySelector('.sc-preview').innerText.includes('Lv 50')")
+                        assert not ctx.showcases.get(showcase["id"])["options"]["show"]["level"]
+                        yield from js(view,"(()=>{const e=document.querySelector('[data-showcase-template]');e.value='featured';e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
+                        yield from ready(view,"document.querySelector('.sc-preview .sc-featured') && !document.querySelector('.sc-preview-nav').hidden")
+                        before=yield from js(view,"document.querySelector('.sc-preview .sc-name').textContent")
+                        yield from js(view,"document.querySelector('[data-showcase-next]').click();true")
+                        yield from ready(view,"document.querySelector('.sc-preview .sc-name').textContent!=="+json.dumps(before))
+                        yield from js(view,"document.querySelector('[data-showcase-previous]').click();true")
+                        yield from ready(view,"document.querySelector('.sc-preview .sc-name').textContent==="+json.dumps(before))
+                        yield from js(view,"(()=>{const e=document.querySelector('[data-showcase-template]');e.value='grid';e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
+                        yield from ready(view,"document.querySelectorAll('.sc-preview .sc-item').length===2 && document.querySelector('.sc-preview-nav').hidden")
+                        entry["actions"].append("showcase field visibility saved and rendered; switch featured/grid and navigate both directions")
+                    if route=="#/guides/mine":
+                        yield from ready(view,"document.querySelector('.cg-card')")
+                        yield from js(view,"document.querySelector('.cg-card').click();true")
+                        yield from ready(view,"document.querySelector('.cg-check input')")
+                        yield from js(view,"document.querySelector('.cg-check input').click();true")
+                        yield from ready(view,"document.querySelector('.cg-check input')?.checked")
+                        deadline=time.monotonic()+10
+                        while ctx.cguides.get(guide["id"])["done"]!=1:
+                            if time.monotonic()>deadline:raise RuntimeError("guide progress not persisted")
+                            yield 100
+                        entry["actions"].append("complete a custom guide step and verify persisted progress")
+                    if route=="#/tools/timers":
+                        yield from ready(view,"document.querySelector('.tm-card[data-state=idle]')")
+                        yield from js(view,"document.querySelector('.tm-card .tm-actions button').click();true")
+                        yield from ready(view,"document.querySelector('.tm-card[data-state=running]')")
+                        yield from js(view,"document.querySelector('.tm-card .tm-actions button').click();true")
+                        yield from ready(view,"document.querySelector('.tm-card[data-state=paused]')")
+                        yield from js(view,"document.querySelector('.tm-card .tm-actions button:nth-child(2)').click();true")
+                        yield from ready(view,"document.querySelector('.tm-card[data-state=idle]')")
+                        entry["actions"].append("start, pause and reset a real timer")
                     if route=="#/settings/windows":
                         yield from js(view,"document.querySelector('.workspace-overrides > summary').click();true")
                         yield from ready(view,"document.querySelector('.workspace-overrides[open] select')")
@@ -225,11 +267,13 @@ def main():
                     # All native tools must survive narrow and wide layouts.
                     for width,height in ((360,440),(760,600)):
                         w.resize(width,height)
+                        if video:w.move(1580-width,80)
                         yield 350 if video else 150
                         yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')")
                         entry["actions"].append(f"render at {width}×{height}")
                         if video:stage(name+f"  {width}×{height}");yield 900
                     w.resize(470,600)
+                    if video:w.move(1090,80)
                     entry["status"]="passed"
                 except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                 yield from capture(w,name)
