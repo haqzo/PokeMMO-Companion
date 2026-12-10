@@ -58,6 +58,7 @@ export function dexMeta() { return meta; }
 // even while the Pokédex page isn't open, so nothing shows stale favourites or registrations.
 for (const t of ['favourites', 'dex.roster', 'dex.progress']) on(t, () => { state.dexCache = null; });
 on('import', (d) => { if (d && d.state === 'done') state.dexCache = null; });
+on('reference',d=>{if(d?.reloaded){state.dexCache=null;cardCache.cards.clear();cardCache.list=null;}});
 // Lower-case "form name + full name" text of each species' alternate forms, built once per loaded list (search).
 let formTextLanguage, formTextFor = null, formTextMap = new Map();
 function formText() {

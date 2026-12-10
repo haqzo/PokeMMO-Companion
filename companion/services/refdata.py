@@ -50,6 +50,10 @@ MAX_PACKAGE_BYTES = 60_000_000
 MAX_UNPACKED_BYTES = 250_000_000
 MAX_ENTRIES = 16
 CHECK_HOURS = 24
+# All instances reading the same profile share a lock. Read-only helpers must
+# not recover/delete staging owned by an active writer.
+_ROOT_LOCKS = {}
+_ROOT_LOCKS_GUARD = threading.Lock()
 
 
 class RefDataError(Exception):
@@ -106,16 +110,27 @@ def read_dataset(d: Path) -> dict:
         if sums and sums.get(name) != hashlib.sha256(raw).hexdigest():
             raise RefDataError(f"{name}: checksum mismatch")
         try:
-            data = json.loads(gzip.GzipFile(fileobj=io.BytesIO(raw)).read(MAX_UNPACKED_BYTES + 1))
+            expanded = gzip.GzipFile(fileobj=io.BytesIO(raw)).read(MAX_UNPACKED_BYTES + 1)
+            if len(expanded) > MAX_UNPACKED_BYTES:
+                raise RefDataError(f"{name}: decompressed size exceeds limit")
+            data = json.loads(expanded)
         except (OSError, ValueError) as exc:
             raise RefDataError(f"{name}: {exc}")
         out[key] = data
     sp = out["species"]
-    if not isinstance(sp, dict) or not sp or not all(isinstance(v, dict) and v.get("name") for v in list(sp.values())[:50]):
+    if not isinstance(sp, dict) or not sp or not all(isinstance(v, dict) and v.get("name") for v in sp.values()):
         raise RefDataError("species data has the wrong structure")
     if not isinstance(out["extras"], dict) or not isinstance(out["extras"].get("skills", []), list):
         raise RefDataError("extras data has the wrong structure")
-    out["species"] = {int(k): v for k, v in sp.items()}
+    try:
+        converted = {int(k): v for k, v in sp.items()}
+    except (ValueError, TypeError) as exc:
+        raise RefDataError("invalid species identifiers") from exc
+    if len(converted) != len(sp) or any(k <= 0 for k in converted):
+        raise RefDataError("invalid species identifiers")
+    if any(not isinstance(v.get("locations", []), list) for v in converted.values()):
+        raise RefDataError("invalid encounter rows")
+    out["species"] = converted
     return out
 
 
@@ -128,18 +143,23 @@ def coverage(ds: dict) -> dict:
 
 class ReferenceUpdater:
     def __init__(self, root: Path, settings=None, bus=None, opener: Callable | None = None,
-                 index_url: str | None = None, public_key: str | None = None):
-        self.root = Path(root)
+                 index_url: str | None = None, public_key: str | None = None,
+                 *, recover: bool = True, on_activate: Callable | None = None):
+        self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.settings, self.bus = settings, bus
         self.opener = opener or (lambda url, timeout: urllib.request.urlopen(
             urllib.request.Request(url, headers={"User-Agent": f"PokeMMO-Companion/{__version__} (reference data)"}), timeout=timeout))
         self.index_url = REFERENCE_INDEX_URL if index_url is None else index_url
         self.public_key = REFERENCE_PUBLIC_KEY if public_key is None else public_key
-        self._lock = threading.Lock()
+        with _ROOT_LOCKS_GUARD:
+            self._lock = _ROOT_LOCKS.setdefault(self.root, threading.RLock())
         self._stop = threading.Event()
         self._thread = None
-        self.recover()
+        self.on_activate = on_activate
+        if recover:
+            with self._lock:
+                self.recover()
 
     def recover(self) -> list[str]:
         """Finish or undo an activation/rollback that was interrupted (power loss, crash, killed process).
@@ -187,11 +207,12 @@ class ReferenceUpdater:
             return {}
 
     def _save_state(self, **kw) -> dict:
-        st = {**self.state(), **kw}
-        tmp = self.root / "state.json.part"
-        tmp.write_text(json.dumps(st, indent=1), encoding="utf-8")
-        tmp.replace(self.root / "state.json")
-        return st
+        with self._lock:
+            st = {**self.state(), **kw}
+            tmp = self.root / "state.json.part"
+            tmp.write_text(json.dumps(st, indent=1), encoding="utf-8")
+            tmp.replace(self.root / "state.json")
+            return st
 
     @property
     def configured(self) -> bool:
@@ -201,10 +222,11 @@ class ReferenceUpdater:
         return json.loads((BUNDLED_DATA_DIR / "reference" / "manifest.json").read_text(encoding="utf-8"))
 
     def installed_manifest(self) -> dict | None:
-        try:
-            return json.loads((self.active / "manifest.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+        with self._lock:
+            try:
+                return json.loads((self.active / "manifest.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
 
     def current_key(self) -> tuple:
         inst = self.installed_manifest()
@@ -268,8 +290,10 @@ class ReferenceUpdater:
     def install(self, entry: dict, package: bytes | None = None) -> dict:
         """Download (or take `package`), verify, stage, validate and activate one dataset."""
         with self._lock:
+            if dataset_key(entry) <= self.current_key():
+                raise RefDataError("reference package is not newer than the active dataset")
             if package is None:
-                package = self._get(str(entry["url"]), int(entry.get("bytes") or MAX_PACKAGE_BYTES))
+                package = self._get(str(entry["url"]), min(MAX_PACKAGE_BYTES, int(entry.get("bytes") or MAX_PACKAGE_BYTES)))
             if len(package) > MAX_PACKAGE_BYTES:
                 raise RefDataError("package is larger than allowed")
             if hashlib.sha256(package).hexdigest() != entry.get("sha256"):
@@ -282,7 +306,7 @@ class ReferenceUpdater:
                     if len(infos) > MAX_ENTRIES or sum(i.file_size for i in infos) > MAX_UNPACKED_BYTES:
                         raise RefDataError("package unpacks to more than allowed")
                     names = {i.filename for i in infos}
-                    if not REQUIRED_FILES <= names or not names <= ALLOWED_FILES:
+                    if len(names) != len(infos) or not REQUIRED_FILES <= names or not names <= ALLOWED_FILES:
                         raise RefDataError("package contains unexpected files")
                     for i in infos:
                         (self.staging / i.filename).write_bytes(z.read(i))
@@ -290,7 +314,7 @@ class ReferenceUpdater:
                 m = ds["manifest"]
                 if dataset_key(m) != dataset_key(entry):
                     raise RefDataError("package manifest does not match the index")
-                cur = self.load_current()
+                cur = self.load_current() or read_dataset(BUNDLED_DATA_DIR / "reference")
                 if cur and not m.get("allow_coverage_drop"):
                     a, b = coverage(cur), coverage(ds)
                     lost = [k for k in ("species", "location_rows", "skills") if (b.get(k) or 0) < (a.get(k) or 0)]
@@ -337,14 +361,15 @@ class ReferenceUpdater:
     def load_current(self) -> dict | None:
         """The newest valid dataset: a downloaded one when it is newer than the built-in one, else None
         (meaning: use the bundled data). A broken download is ignored, never fatal."""
-        inst = self.installed_manifest()
-        if not inst or dataset_key(inst) <= dataset_key(self.bundled_manifest()):
-            return None
-        try:
-            return read_dataset(self.active)
-        except RefDataError as exc:
-            log.warning("Downloaded reference data ignored: %s", exc)
-            return None
+        with self._lock:
+            inst = self.installed_manifest()
+            if not inst or dataset_key(inst) <= dataset_key(self.bundled_manifest()):
+                return None
+            try:
+                return read_dataset(self.active)
+            except RefDataError as exc:
+                log.warning("Downloaded reference data ignored: %s", exc)
+                return None
 
     def seasonal_catalog(self):
         """Read the optional validated companion file without decompressing the Dex dataset."""
@@ -375,6 +400,10 @@ class ReferenceUpdater:
                             res = self.check()
                             if res.get("ok") and res.get("available"):
                                 self.install(res["available"])
+                                # After the writer lock is released: DexService
+                                # reload also reads this root; avoid lock inversion.
+                                if self.on_activate:
+                                    self.on_activate()
                 except StorageClosedError:
                     if self._stop.is_set():      # Companion is closing: stop here, nothing left to save
                         return

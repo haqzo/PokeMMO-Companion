@@ -103,6 +103,14 @@ export function startApp(el) {
     if(d?.restored && ((current.page==='profile' && !document.querySelector('.profile-connection input[type=password]')?.value && !document.querySelector('.profile-connection input[type=password]:disabled')) || (current.page==='collection' && /^#\/collection\/(shinies|hunts)/.test(location.hash)))) renderRoute();
   });
   on('guides', refreshProfileButtons);
+  on('reference',d=>{
+    if(!d?.reloaded)return;
+    state.dexCache=null;
+    // Do not discard unsaved editor inputs. Reference-only routes may refresh.
+    if(current.page==='pokedex'||current.page==='home'||/^#\/tools\/(items|locations)(\/|\?|$)/.test(location.hash)){
+      setTimeout(()=>{if(!document.querySelector('.modal-back'))renderRoute();},100);
+    }
+  });
   on('settings', d => { if (d && Object.hasOwn(d, 'guides.active_run')) refreshProfileButtons(); });
   on('navigate', (d) => d && d.route && go(d.route));
   on('settings', (d) => { if (d && Object.keys(d).includes('nav.quick_access')) setTimeout(renderQuick, 50); });

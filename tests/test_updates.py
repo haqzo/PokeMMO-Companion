@@ -352,3 +352,45 @@ def test_reference_review_distinguishes_documented_and_unreviewed(ctx):
     assert all(r["published"][:10]>"2026-11-16" or r["edited"] for r in review["records"])
     assert all(r["status"]=="needs_review" for r in review["records"] if r["edited"] or not r["impact"])
     assert review["needs_review"]<=review["total"]
+
+def test_reference_reader_does_not_destroy_writer_staging(tmp_path):
+    root=tmp_path/"ref"
+    writer=ReferenceUpdater(root)
+    writer.staging.mkdir()
+    (writer.staging/"marker").write_text("unfinished")
+    reader=ReferenceUpdater(root,recover=False)
+    assert reader._lock is writer._lock
+    assert reader.load_current() is None
+    assert (writer.staging/"marker").read_text()=="unfinished"
+    ReferenceUpdater(root)
+    assert not writer.staging.exists()
+
+def test_reference_reload_updates_shared_service_and_notifies(ctx, tmp_path):
+    source=_bundled_dir(tmp_path)
+    pkg,entry=build_package(source,revision=20)
+    sub,events=ctx.bus.subscribe()
+    try:
+        ctx.refdata.install(entry,package=pkg)
+        ctx.reload_reference()
+        assert ctx.dex.manifest["dataset_revision"]==20
+        assert ctx.items.available
+        assert any(e.get("topic")=="reference" and e.get("data",{}).get("reloaded") for e in list(events.queue))
+        with pytest.raises(RefDataError,match="not newer"):
+            ctx.refdata.install(entry,package=pkg)
+    finally:
+        ctx.bus.unsubscribe(sub)
+
+def test_reference_signer_refuses_changed_package(tmp_path):
+    import runpy
+    from pathlib import Path
+    validator=runpy.run_path(str(Path(__file__).resolve().parents[1]/"tools/reference_package.py"))["validated_entry"]
+    pkg,entry=build_package(_bundled_dir(tmp_path),revision=2)
+    name="reference-"+entry["dump_date"]+"-r2.zip"
+    p=tmp_path/name
+    p.write_bytes(pkg)
+    e=tmp_path/(name+".json")
+    e.write_text(json.dumps({**entry,"file":name}))
+    assert validator(e)["sha256"]==entry["sha256"]
+    p.write_bytes(b"tampered")
+    with pytest.raises(ValueError,match="does not match"):
+        validator(e)

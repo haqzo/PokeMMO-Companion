@@ -823,9 +823,7 @@ def build_router(ctx: AppContext) -> Router:
     from .services.refdata import RefDataError
 
     def _ref_reload():
-        ctx.dex.reload()
-        ctx.items.reload()
-        ctx.bus.publish("reference", {"reloaded": True})
+        ctx.reload_reference()
 
     def ref_call(fn):
         def run(req):

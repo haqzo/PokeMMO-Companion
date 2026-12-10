@@ -12,6 +12,8 @@ to the approved location, put that URL in REFERENCE_INDEX_URL and the public key
 import argparse
 import base64
 import json
+import hashlib
+import re
 import sys
 from pathlib import Path
 
@@ -19,6 +21,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from companion.services.refdata import build_package, coverage, read_dataset  # noqa: E402
 
 BASELINE = {"species": 649, "skills": 559, "location_rows": 33405}
+def validated_entry(path):
+    path = Path(path)
+    entry = json.loads(path.read_text())
+    name = entry.get("file", "")
+    if not re.fullmatch(r"reference-\d{4}-\d{2}-\d{2}-r[1-9][0-9]*\.zip", name):
+        raise ValueError("Invalid reference package filename")
+    package = path.parent / name
+    raw = package.read_bytes()
+    if len(raw) != entry.get("bytes") or hashlib.sha256(raw).hexdigest() != entry.get("sha256"):
+        raise ValueError("Package does not match the reviewed index entry")
+    return entry
+
 
 
 def main() -> int:
@@ -47,6 +61,8 @@ def main() -> int:
         print("public key (REFERENCE_PUBLIC_KEY):", base64.b64encode(pub).decode())
         return 0
     if a.cmd == "build":
+        if a.revision < 1:
+            ap.error("revision must be positive")
         ds = read_dataset(Path(a.src))
         cov = coverage(ds)
         low = {k: (cov.get(k), v) for k, v in BASELINE.items() if (cov.get(k) or 0) < v}
@@ -62,9 +78,16 @@ def main() -> int:
         print(json.dumps({**entry, "file": name, "coverage": cov}, indent=1))
         return 0
     key = Ed25519PrivateKey.from_private_bytes(base64.b64decode(Path(a.key).read_text().strip()))
+    if not a.url_base.startswith("https://"):
+        ap.error("index package URL base must use HTTPS")
     entries = []
+    seen = set()
     for f in a.entries:
-        e = json.loads(Path(f).read_text())
+        e = validated_entry(f)
+        ident = (e["dump_date"], e["dataset_revision"])
+        if ident in seen:
+            ap.error("duplicate reference revision")
+        seen.add(ident)
         e["url"] = a.url_base.rstrip("/") + "/" + e.pop("file")
         entries.append(e)
     body = json.dumps({"format": "pokemmo-companion-reference-index", "datasets": entries}, sort_keys=True).encode()

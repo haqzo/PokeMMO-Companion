@@ -74,6 +74,9 @@ class AppContext:
         except OSError:
             log.exception("Could not check for an interrupted data update")
         self.data_sync: dict = {"state": "pending"}
+        from .services.refdata import ReferenceUpdater
+        # Recover once before constructing any readers.
+        self.refdata = ReferenceUpdater(self.paths.root / "reference", self.settings, self.bus)
         self.dex = DexService(self.paths)
         self.sprite_library = SpriteLibrary(self.paths, self.bus)
         self.sprite_library.recover()
@@ -82,12 +85,12 @@ class AppContext:
         self.guides = GuideService(self.storage, self.paths)
         from .services.shinyboard import ShinyBoard
         self.shinyboard = ShinyBoard(self.paths.root)
-        from .services.refdata import ReferenceUpdater
         from .services.appupdate import AppUpdateChecker
-        self.refdata = ReferenceUpdater(self.paths.root / "reference", self.settings, self.bus)
         self.app_updates = AppUpdateChecker(self.storage, self.settings, self.bus)
         self.items = ItemService(self.paths, self.storage)
         self.dex.machines = self.items.machines
+        self._reference_reload_lock = threading.Lock()
+        self.refdata.on_activate = self.reload_reference
         self.notes = NotesService(self.storage)
         self.box = BoxService(self.storage, self.dex)
         self.showcases = ShowcaseService(self.storage, self.box)
@@ -120,6 +123,12 @@ class AppContext:
             self.live.prune()
         except Exception:  # pragma: no cover
             log.exception("prune failed")
+
+    def reload_reference(self) -> None:
+        with self._reference_reload_lock:
+            self.dex.reload()
+            self.items.reload()
+            self.bus.publish("reference", {"reloaded": True})
 
     def load_roster_checks(self) -> None:
         self.dex.user_checks = {r["species_id"]: r for r in self.storage.query("SELECT * FROM roster_checks")}

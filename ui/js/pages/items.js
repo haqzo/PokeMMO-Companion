@@ -12,6 +12,7 @@ const SOURCE_KEYS = {"name is a placeholder":"itemui.basis_placeholder","name st
 const itemSource = (value) => SOURCE_KEYS[value] ? translateUI(SOURCE_KEYS[value]) : uiLabel(value);
 
 let cache = null, unsub = [];
+on('reference',d=>{if(d?.reloaded)cache=null;});
 const F0 = { q: '', cat: 'all', fav: false, held: false, evo: false, placeholders: false, sort: 'name' };
 let F = null;
 let stopBatches = null;

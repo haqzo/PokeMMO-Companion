@@ -74,6 +74,11 @@ export function startPopout(el) {
     if (POPOUT === 'phenomena' && d?.kind !== 'phenomena') return;
     if (ev && ev.origin === WINDOW_ID && ['notes', 'items', 'showcase', 'customguide', 'box'].includes(POPOUT)) return;  // our own edit: don't redraw under the cursor
     if (POPOUT === 'pokedex') { state.dexCache = null; } refresh(); });
+  on('reference',d=>{
+    if(d?.reloaded&&['pokedex','locations','items'].includes(POPOUT)){
+      state.dexCache=null;if(!document.querySelector('.modal-back'))refresh();
+    }
+  });
   if (['reports', 'phenomena'].includes(POPOUT)) on('live.community', refresh);
   if (POPOUT === 'phenomena') on('live.phenomena', refresh);
   window.addEventListener('hashchange', () => renderBody());

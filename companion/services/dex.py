@@ -74,7 +74,7 @@ def load_reference(paths) -> dict | None:
     than the built-in one, otherwise the built-in dataset."""
     from .refdata import ReferenceUpdater
     try:
-        dl = ReferenceUpdater(paths.root / "reference").load_current()
+        dl = ReferenceUpdater(paths.root / "reference", recover=False).load_current()
     except Exception as exc:  # never fatal: the built-in data is always there
         log.warning("Downloaded reference data not used: %s", exc)
         dl = None
@@ -92,7 +92,7 @@ def reference_manifest(paths) -> dict:
     from .refdata import ReferenceUpdater, dataset_key
     b = json.loads((BUNDLED_DATA_DIR / "reference" / "manifest.json").read_text(encoding="utf-8"))
     try:
-        inst = ReferenceUpdater(paths.root / "reference").installed_manifest()
+        inst = ReferenceUpdater(paths.root / "reference", recover=False).installed_manifest()
     except Exception:
         inst = None
     return inst if inst and dataset_key(inst) > dataset_key(b) else b

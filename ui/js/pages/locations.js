@@ -4,7 +4,7 @@ import { compareLabels, findSpecies, gameTerm, matchesTerm, speciesLabel, specie
 // and kind of place, with the full encounter tables. Data: the built-in PokeMMO reference (or your own client
 // data when you imported it). The interactive map work (artwork, geometry, personal marks) is kept in the
 // repository and database but is no longer part of this page (owner decision, 2026-11-24).
-import { h, mount, icon, get, debounce, cap, pad3, typeChips, notice, sizedSprite, TYPE_LIST, setting, saveSettings } from '../core.js';
+import { h, mount, icon, get, debounce, cap, pad3, typeChips, notice, sizedSprite, TYPE_LIST, setting, saveSettings, on } from '../core.js';
 import { animatedIn, scaled } from '../sprites.js';
 import { go, popoutButton, pinButton } from '../shell.js';
 import { t } from '../i18n.js';
@@ -26,6 +26,7 @@ function contextSpecies(q) {
   return Number.isInteger(id)&&id>=1&&id<=649?id:null;
 }
 const cache = { locs: null, species: null, enc: {}, builtin: null };
+on('reference', d=>{if(d?.reloaded)Object.assign(cache,{locs:null,species:null,enc:{},builtin:null});});
 let unsub = [];
 export function dispose() { unsub.forEach((u) => u()); unsub = []; }
 
