@@ -87,3 +87,6 @@ Run 48603963597 at 8ff0d72 finished 306 passed, 5 failed, 8 skipped (private dum
 
 ## Natural workspace sizing refinement — owner selected
 Native run 48605839571 for 521c96d passed. Windows corrected regression 48606051859 still running at inspection. Owner approves Event Hub card compactness and wants unnecessary workspace scrollbars replaced by bounded content-aware sizes, especially timer count. Implement first intrinsic-flow pass for timers/calculator/compact events and real 18-tool opening viewport/scroll measurement; preserve manual/saved/multi-tool layout and existing natural sizes. See Batch 02 record for contract and native acceptance. New native/Windows/video checks pending. No candidate promotion or public release.
+
+## Regression fixture isolation and manual-size preservation
+Corrected Windows run 48606051859 finished 310 passed, 2 failed, 8 skipped. New Home event navigation test left home.sections restricted to events in module-scoped shared test profile, explaining subsequent missing Live and update cards; remove unnecessary preference write, keep all UI assertions. Also stop adaptive fitting on collapse if the user manually resized before a content-change hint arrives, preserving the manual choice on re-expand. No claims of a verified adaptive runtime; native/video and Windows checks requested on this revision.

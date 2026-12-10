@@ -665,6 +665,8 @@ class Workspace(QMainWindow):
     def collapse(self):
         if self.collapsed:
             return
+        if self._fit_pane is not None and (self.width(),self.height()) != self._fit_size:
+            self.stop_auto_fit()
         # Remove transient header space before remembering the dock layout.
         pending=self._alert_payload
         self._alert_payload=None

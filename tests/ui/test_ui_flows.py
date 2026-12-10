@@ -130,7 +130,7 @@ def test_home_upcoming_event_links_to_event_hub(app, page, monkeypatch):
             "starts": (now - timedelta(days=2)).isoformat(),
             "ends": (now - timedelta(days=1)).isoformat()}
     monkeypatch.setitem(app.ctx.news.snapshot, "events", [event, past])
-    app.ctx.settings.update({"home.sections": ["events"]})
+    # Keep the shared module's Home preferences unchanged.
     go(page, app, "#/home")
     card = page.locator(".home-events")
     card.get_by_role("button", name="Synthetic upcoming event", exact=False).wait_for()
