@@ -10,6 +10,7 @@ MESSAGES = {
     "REPORT": ("AVISO", "报告"),
     "OTHER": ("OTRO", "其他"),
     "Open report in workspace": ("Abrir aviso en el espacio de trabajo", "在工作区打开报告"),
+    "Local notification test": ("Prueba de notificación local", "本地通知测试"),
     "Dismiss notification": ("Cerrar notificación", "关闭通知"),
     "Show Companion": ("Mostrar Companion", "显示 Companion"),
     "Open Storyline popout": ("Abrir la ventana de historia", "打开剧情浮动窗口"),

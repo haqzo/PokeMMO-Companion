@@ -53,3 +53,6 @@ Recovered owner context from the complete prior transcript, four supplied refere
 
 ## Integrated Batch 02 experience pass
 Owner approved integrating dynamic modernization into Batch 02 and subsequent existing batches. Earlier 91e4a94 Linux native and Windows regression green (Windows 309 passed/8 skipped). ba08018 adaptive timers/saved arithmetic verification started; follow-up unified startup, 95% default workspace opacity, app-wide independently configurable notifications and compact native toast layout. Preserve public main and owner candidate; new verification pending. See Batch 02 record for exact remaining work.
+
+## Dynamic integrated alerts
+5656cb6 passed Linux native and Windows regression; captured real integrated Alpha/Swarm test notifications, temporary expansion, queue, independent routes, report opening, hidden fallback. Follow-up adds collapsed activity animation, concise elided labels and layout persistence safeguards. Continue Batch 02 pages, adaptive sizing and personalization after verification. Main and owner candidate unchanged.

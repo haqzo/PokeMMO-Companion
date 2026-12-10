@@ -6,7 +6,7 @@ import json
 import re
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize
+from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize, QVariantAnimation, QEasingCurve
 from PySide6.QtGui import QCursor, QGuiApplication, QPixmap
 from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton
 
@@ -47,6 +47,26 @@ class DragHandle(QLabel):
     def mouseReleaseEvent(self, e):
         self.offset = None
         super().mouseReleaseEvent(e)
+
+
+class ActivityLabel(QLabel):
+    """Keep long provider text legible in a narrow, user-sized workspace."""
+    def __init__(self):
+        super().__init__()
+        self.full_text = ""
+        self.setTextFormat(Qt.PlainText)
+
+    def set_activity_text(self, text):
+        self.full_text = str(text)
+        self.setToolTip(self.full_text)
+        self._elide()
+
+    def _elide(self):
+        super().setText(self.fontMetrics().elidedText(self.full_text, Qt.ElideRight, max(0, self.contentsRect().width())))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
 
 
 class ToolPane(QDockWidget):
@@ -120,24 +140,30 @@ class Workspace(QMainWindow):
         row.addWidget(self.toolbar, 1)
         self._alert_payload = None
         self._alert_queue = []
+        self._alert_extra = 0
+        self._alert_animation = QVariantAnimation(self)
+        self._alert_animation.setDuration(180)
+        self._alert_animation.setEasingCurve(QEasingCurve.OutCubic)
+        self._alert_animation.valueChanged.connect(self._set_alert_height)
+        self._alert_animation.finished.connect(self._finish_alert_transition)
         self._alert_timer = QTimer(self)
         self._alert_timer.setSingleShot(True)
         self._alert_timer.timeout.connect(self.dismiss_live_alert)
         self.alert_frame = QFrame(header)
         self.alert_frame.setObjectName("workspace-live-activity")
         alert_row = QHBoxLayout(self.alert_frame)
-        alert_row.setContentsMargins(8, 4, 6, 4)
+        alert_row.setContentsMargins(10, 4, 6, 4)
         alert_row.setSpacing(6)
         self.alert_art = QLabel(self.alert_frame)
         self.alert_art.setFixedSize(38, 38)
         alert_row.addWidget(self.alert_art)
         copy = QVBoxLayout()
         copy.setSpacing(0)
-        self.alert_kind = QLabel()
+        self.alert_kind = ActivityLabel()
         self.alert_kind.setObjectName("workspace-alert-kind")
-        self.alert_title = QLabel()
+        self.alert_title = ActivityLabel()
         self.alert_title.setObjectName("workspace-alert-title")
-        self.alert_location = QLabel()
+        self.alert_location = ActivityLabel()
         self.alert_location.setObjectName("workspace-alert-location")
         for label in (self.alert_kind, self.alert_title, self.alert_location):
             label.setTextFormat(Qt.PlainText)
@@ -203,7 +229,7 @@ class Workspace(QMainWindow):
         panel, card, text, secondary, border, selected = map(color,("panel","card","text","text2","border_strong","selected"))
         self.setStyleSheet(f"""QMainWindow {{ background:{panel}; }}
           QWidget#workspace-header {{ background:{card}; }}
-          QFrame#workspace-live-activity {{ background:{panel}; border:1px solid {border}; border-radius:12px; margin:2px 4px; }}
+          QFrame#workspace-live-activity {{ background:{panel}; border:1px solid {border}; border-radius:14px; margin:2px 4px; }}
           QLabel#workspace-alert-kind {{ color:{secondary}; font-size:10px; font-weight:700; }}
           QLabel#workspace-alert-title {{ color:{text}; font-size:14px; font-weight:650; }}
           QLabel#workspace-alert-location {{ color:{secondary}; font-size:11px; }}
@@ -243,15 +269,34 @@ class Workspace(QMainWindow):
         if self.collapsed:
             self.setFixedHeight(self.menuWidget().height())
 
-    def _update_header_height(self):
-        height = self.toolbar.height()
-        if self._alert_payload is not None:
-            extra = max(60, self.alert_frame.sizeHint().height() + 4)
-            self.alert_frame.setFixedHeight(extra)
-            height += extra
+    def _set_alert_height(self, value):
+        extra = max(0, int(value))
+        self._alert_extra = extra
+        self.alert_frame.setFixedHeight(extra)
+        height = self.toolbar.height() + extra
         self.menuWidget().setFixedHeight(height)
         if self.collapsed:
             self.setFixedHeight(height)
+
+    def _finish_alert_transition(self):
+        if self._alert_payload is None and self._alert_extra == 0:
+            self.alert_frame.hide()
+            self.schedule_save()
+
+    def _update_header_height(self, animate=False):
+        self._alert_animation.stop()
+        target = max(60, self.alert_frame.sizeHint().height() + 4) if self._alert_payload is not None else 0
+        # Animate only the collapsed surface: don't continuously resize
+        # WebEngine docks, and honor the existing reduced-motion preference.
+        if (animate and self.collapsed and self.isVisible()
+                and not self.shell.ctx.settings.get("appearance.reduced_motion")
+                and target != self._alert_extra):
+            self._alert_animation.setStartValue(self._alert_extra)
+            self._alert_animation.setEndValue(target)
+            self._alert_animation.start()
+        else:
+            self._set_alert_height(target)
+            self._finish_alert_transition()
 
     def show_live_alert(self, payload):
         """One activity attached to the existing workspace; never show or focus a hidden surface."""
@@ -278,16 +323,14 @@ class Workspace(QMainWindow):
         label = tr("ALPHA" if kind == "alpha" else "SWARM")
         if payload.get("is_test"):
             label = tr("TEST · NOT A REAL REPORT") + " · " + label
-        self.alert_kind.setText(label)
+        self.alert_kind.set_activity_text(label)
         # Theme-aware text for high contrast; otherwise use the established live colors.
         high = self.shell.ctx.settings.get("appearance.high_contrast")
         self.alert_kind.setStyleSheet("" if high else "color:" + ("#e7a3a8" if kind == "alpha" else "#92d2c5") + ";")
         title = payload.get("compact_title") or payload.get("title") or ""
         where = payload.get("compact_line") or payload.get("line") or ""
-        self.alert_title.setText(title)
-        self.alert_title.setToolTip(title)
-        self.alert_location.setText(where)
-        self.alert_location.setToolTip(where)
+        self.alert_title.set_activity_text(title)
+        self.alert_location.set_activity_text(where)
         self.alert_art.clear()
         self.alert_art.hide()
         url = payload.get("species_icon") or ""
@@ -304,7 +347,7 @@ class Workspace(QMainWindow):
         self.alert_dismiss.setAccessibleName(tr("Dismiss notification"))
         self.alert_dismiss.setToolTip(self.alert_dismiss.accessibleName())
         self.alert_frame.show()
-        self._update_header_height()
+        self._update_header_height(animate=True)
         self._alert_timer.start(int(max(3,min(60,payload.get("duration") or 8))*1000))
 
     def dismiss_live_alert(self):
@@ -313,8 +356,7 @@ class Workspace(QMainWindow):
         if self._alert_queue and self.isVisible():
             self._show_live_alert(self._alert_queue.pop(0))
         else:
-            self.alert_frame.hide()
-            self._update_header_height()
+            self._update_header_height(animate=True)
 
     def open_live_alert(self):
         payload = self._alert_payload or {}
@@ -361,6 +403,7 @@ class Workspace(QMainWindow):
         if not self.collapsed:
             return
         self.collapsed=False
+        self._update_header_height()
         self.setMinimumHeight(180)
         self.setMaximumHeight(16777215)
         self.statusBar().show()
@@ -375,9 +418,17 @@ class Workspace(QMainWindow):
     def collapse(self):
         if self.collapsed:
             return
+        # Remove transient header space before remembering the dock layout.
+        pending=self._alert_payload
+        self._alert_payload=None
+        self._update_header_height()
         self.expanded_size=(self.width(),self.height())
         self.saved_docks=self.saveState(1)
+        self._alert_payload=pending
         self.collapsed=True
+        if pending:
+            self.alert_frame.show()
+            self._update_header_height()
         for pane in self.shell.popouts.values():
             pane.hide()
         self.statusBar().hide()
@@ -468,7 +519,7 @@ class Workspace(QMainWindow):
             self._save_timer.start(500)
 
     def save_layout(self):
-        if self._restoring:
+        if self._restoring or self._alert_payload is not None or self._alert_extra:
             return
         if not self.collapsed:
             self.expanded_size=(self.width(),self.height())
@@ -514,6 +565,7 @@ class Workspace(QMainWindow):
     def closeEvent(self,e):
         self._alert_queue.clear()
         self.dismiss_live_alert()
+        self._update_header_height()
         self.save_layout()
         e.accept()
         if not self.shell.quitting and not self.shell.main.isVisible() and self.shell.tray is None:

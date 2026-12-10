@@ -371,7 +371,7 @@ class QtShell:
                     for action, label in self._tray_labels:
                         action.setText(self.tr_ui(label))
                 if self.workspace is not None:
-                    if full_refresh or any(k.startswith("window.workspace.") and k not in ("window.workspace.geometry","window.workspace.layout") for k in keys) or keys.intersection({"appearance.ui_scale","appearance.text_scale","appearance.theme","appearance.high_contrast"}):
+                    if full_refresh or any(k.startswith("window.workspace.") and k not in ("window.workspace.geometry","window.workspace.layout") for k in keys) or keys.intersection({"appearance.ui_scale","appearance.text_scale","appearance.theme","appearance.high_contrast","appearance.reduced_motion"}):
                         self.workspace.apply_prefs()
                     if language_changed:
                         for p in self.popouts.values():

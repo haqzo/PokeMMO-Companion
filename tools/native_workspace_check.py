@@ -166,7 +166,10 @@ def main():
             while w._alert_payload is None:
                 if time.monotonic()>deadline:raise RuntimeError("integrated alert not created")
                 yield 100
+            yield 260
             assert not shell.toasts and w.collapsed and w.height()>before
+            assert w.alert_title.text() and w.alert_location.text()
+            assert w.alert_title.full_text == "Alpha report"
             assert w._alert_payload["report_kind"]=="alpha" and w._alert_payload["is_test"]
             assert "TEST" in w.alert_kind.text()
             assert (yield from js(shell.main.view,"location.hash==='#/pokedex'"))
@@ -181,7 +184,21 @@ def main():
             while w._alert_payload is not None:
                 if time.monotonic()>deadline:raise RuntimeError("integrated alert did not expire")
                 yield 100
+            yield 260
             assert w.height()==before and w.collapsed and "timers" in shell.popouts
+            # Reduced motion uses immediate geometry changes, not a delayed animation.
+            _settings_set(ctx,{"appearance.reduced_motion":True})
+            yield 100
+            ctx.live.create_test("alpha")
+            deadline=time.monotonic()+10
+            while w._alert_payload is None:
+                if time.monotonic()>deadline:raise RuntimeError("reduced motion alert missing")
+                yield 25
+            assert w.height()>before and w._alert_animation.state().name=="Stopped"
+            w.dismiss_live_alert()
+            assert w.height()==before
+            _settings_set(ctx,{"appearance.reduced_motion":False})
+            yield 100
             w.expand()
             yield 250
             assert (yield from js(timer.view,"document.querySelector('.tm-card[data-state=running]')!==null"))
@@ -191,6 +208,7 @@ def main():
                 if time.monotonic()>deadline:raise RuntimeError("expanded workspace alert missing")
                 yield 100
             yield from capture("12-integrated-expanded")
+            assert w._alert_payload is not None
             w.alert_open.click()
             yield from ready(shell.popouts["reports"].view,"document.querySelector('.rep-detail-head')")
             assert (yield from js(shell.main.view,"location.hash==='#/pokedex'"))
@@ -201,7 +219,7 @@ def main():
                 if time.monotonic()>deadline:raise RuntimeError("hidden workspace fallback missing")
                 yield 100
             shell.toasts[-1].close()
-            result["checks"].extend(["integrated Alpha and Swarm activities","temporary expansion and return","preserved timer and main navigation","open report in workspace","hidden workspace standalone fallback"])
+            result["checks"].extend(["reduced motion bypasses animation","integrated Alpha and Swarm activities","temporary expansion and return","preserved timer and main navigation","open report in workspace","hidden workspace standalone fallback"])
             result["status"]="passed"
         steps=workload()
         def advance():
