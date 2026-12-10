@@ -1,5 +1,5 @@
 """Real native workspace smoke with synthetic reports; no owner credentials."""
-import json,sys,tempfile,time,runpy,os
+import json,sys,tempfile,time,runpy,os,traceback
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -50,10 +50,12 @@ def main():
             assert w.width()<=450
             yield from ready(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().width>0")
             w.update_drag_region()
-            yield 200
-            assert not w._drag_rect.isEmpty() and w._drag_rect.width()>60
-            assert not hasattr(w,"handle")
-            assert w.clock_drag.isVisible() and w.clock_drag.geometry()==w._drag_rect
+            deadline=time.monotonic()+5
+            while time.monotonic()<deadline and (w._drag_rect.isEmpty() or not w.clock_drag.isVisible()):
+                yield 100
+            assert not w._drag_rect.isEmpty() and w._drag_rect.width()>60, ("clock drag region",w._drag_rect,w.toolbar.rect(),w.toolbar.zoomFactor())
+            assert not hasattr(w,"handle"), "obsolete drag grip still present"
+            assert w.clock_drag.isVisible() and w.clock_drag.geometry()==w._drag_rect, ("clock drag surface",w.clock_drag.isVisible(),w.clock_drag.geometry(),w._drag_rect,w.toolbar.rect(),w.pref("locked"))
             # Verify actual rendered bounds, not only the native window size.
             for selector in (".ws-live", ".ws-counts", ".ws-ring", ".ws-clock", ".ws-next", ".ws-bar > .ws-btn:last-child"):
                 expr="(()=>{const e=document.querySelector("+json.dumps(selector)+");if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;})()"
@@ -362,7 +364,14 @@ def main():
             try: delay=next(steps)
             except StopIteration:pass
             except Exception as exc:
-                result["status"]="failed";result["error"]=str(exc);print("Workspace native test failed:",exc,flush=True)
+                result["status"]="failed"
+                result["error"]=repr(exc)
+                result["traceback"]=traceback.format_exc()
+                print(result["traceback"],flush=True)
+                try:
+                    w.screen().grabWindow(w.winId()).save(str(out/"failure-workspace.png"))
+                except Exception as capture_error:
+                    print("Failure screenshot unavailable:",repr(capture_error),flush=True)
             else:
                 QTimer.singleShot(delay,advance);return
             (out/"report.json").write_text(json.dumps(result,indent=2))

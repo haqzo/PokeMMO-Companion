@@ -79,3 +79,6 @@ Owner requests a restrained Liquid Glass/Dynamic Island-inspired material. Add a
 
 ## Native drag safety correction
 The earlier 54bb50f native audit crashed (exit 139) in both native stages after the application-wide mouse filter was introduced. Remove that filter entirely as a precaution; use an invisible child drag surface limited to the clock bounds, a parent-owned resize debounce timer, and an explicit QBrush constructor for the glass outline. The root crash cause has not been conclusively isolated. New native verification is required; no release promotion.
+
+## Native audit failure diagnosis (1efdf227)
+Windows regression and broad main/tool native surface audit passed, but the dedicated workspace audit exited 1 before its first screenshot (bare assertion; no traceback). Full native video artifact 16425646832 from run 48586802293 was retrieved and sampled for visual review; its short workspace recording is incomplete. Do not infer the assertion or change production behavior without evidence. Add traceback and failure capture, bounded wait for the asynchronous clock drag geometry, and explicit diagnostics while retaining the geometry/visibility assertions. Retry native video and Windows regression. No candidate promotion or public release.
