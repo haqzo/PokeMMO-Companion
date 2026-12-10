@@ -95,16 +95,17 @@ def test_first_run_uses_canonical_connections_and_persists_dismissal(app, page, 
         def revoked(*args):
             raise sb.BoardError("invalid_key")
         monkeypatch.setattr(sb, "request_json", revoked)
-        try:
-            app.ctx.shinyboard.refresh()
-        except sb.BoardError as exc:
-            assert str(exc) == "invalid_key"
+        welcome.locator("[data-welcome-board]").locator("xpath=ancestor::div[contains(@class,'gs-step')]").get_by_role("button").click()
+        connection = page.locator(".profile-connection")
+        connection.get_by_role("button", name="Refresh", exact=True).click()
+        connection.get_by_text("Invalid or expired API key.", exact=False).first.wait_for()
+        assert not app.ctx.shinyboard.snapshot()["authorized"]
         go(page, app, "#/home")
         expect(welcome.locator("[data-welcome-board]")).to_have_attribute("data-welcome-board", "cached")
         welcome.get_by_role("button", name="Done — hide setup").click()
         expect(welcome).to_have_count(0)
         assert app.ctx.settings.get("app.onboarded") is True
-        go(page, app, "#/home")
+        page.reload()
         expect(page.locator(".home-v3")).to_be_visible()
         expect(welcome).to_have_count(0)
         assert app.ctx.settings.get("live.ntfy.enabled") is False
