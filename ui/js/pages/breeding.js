@@ -167,8 +167,13 @@ async function renderPreview(el, { popout, mode }) {
       h('div', { class: 'tiny muted' }, translateUI('ui.b273_breeding_014')),
       ivRow);
   };
-  const cols = h('div', { class: popout && mode !== 'expanded' ? 'stack' : 'breed-cols' });
-  const redrawCols = () => mount(cols, parentCard('a', translateUI('ui.b273_breeding_015')), result, parentCard('b', translateUI('ui.b273_breeding_016')));
+  const compactParents = popout && mode !== 'expanded';
+  const cols = h('div', { class: compactParents ? 'stack breed-widget-flow' : 'breed-cols' });
+  const redrawCols = () => {
+    const a=parentCard('a', translateUI('ui.b273_breeding_015'));
+    const b=parentCard('b', translateUI('ui.b273_breeding_016'));
+    mount(cols, ...(compactParents ? [a,b,result] : [a,result,b]));
+  };
   const drawResult = (p) => {
     const c = p.compatibility;
     const off = c.offspring;

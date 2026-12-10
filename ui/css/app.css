@@ -1999,3 +1999,79 @@ body.workspace-fixed-panel .tc-popout .tc-scroll {max-height:none}
    The toolbar and widget keep separate positions and fixed dimensions. */
 .ws-widget-drag-area {min-width:36px;min-height:22px;display:flex;align-items:center;justify-content:center;cursor:move;color:var(--text-muted);font-size:.72rem;user-select:none}
 .ws-widget-drag-area:hover {color:var(--text-primary)}
+
+
+/* Consolidated visual refinement. Fixed native geometry, timer stack,
+   toolbar, masks and motion settings intentionally remain unchanged. */
+body.workspace-fixed-panel:not(.workspace-widget-stack) .popout-body > .stack {gap:8px}
+body.workspace-fixed-panel:not(.workspace-widget-stack) .popout-foot {padding-inline:7px;min-height:26px}
+body.workspace-fixed-panel .story-pop-head {padding:6px 8px;border-radius:10px;background:var(--bg-card)}
+body.workspace-fixed-panel .story-pop-scroll .step,body.workspace-fixed-panel .cg-step-wrap .step {border-radius:10px;gap:8px}
+body.workspace-fixed-panel .story-pop-scroll .step.current {border-color:var(--focus);background:color-mix(in srgb,var(--link) 9%,var(--bg-card))}
+body.workspace-fixed-panel :is(.gx-pop,.phenomenon-intro-fold,.phenomenon-reference-fold) > summary {
+  border-radius:9px;padding:6px 9px;background:var(--bg-card);color:var(--text-primary);font-weight:600;cursor:pointer;line-height:1.35
+}
+body.workspace-fixed-panel :is(.gx-pop,.phenomenon-intro-fold,.phenomenon-reference-fold) > summary:focus-visible {outline:2px solid var(--focus);outline-offset:-2px}
+body.workspace-fixed-panel :is(.source-bar,.community-source,.report-row) {border-radius:10px;padding:7px 9px;background:var(--bg-card)}
+body.workspace-fixed-panel .report-row .ic {background:transparent}
+body.workspace-fixed-panel .phenomenon-view {gap:7px}
+body.workspace-fixed-panel .phenomenon-view .section-title {margin:0;font-size:1rem}
+body.workspace-fixed-panel .phenomenon-view p {margin:0}
+body.workspace-fixed-panel :is(.phenomenon-source-section,.phenomenon-report-section) {background:var(--bg-card);padding:8px 10px;border-radius:10px;border:0}
+body.workspace-fixed-panel :is(.phenomenon-intro-fold,.phenomenon-reference-fold) {padding:0;border:0;background:transparent}
+body.workspace-fixed-panel :is(.phenomenon-reference-fold,.phenomenon-intro-fold)[open] > :not(summary) {margin:6px 4px}
+body.workspace-fixed-panel .phenomenon-grid {grid-template-columns:minmax(0,1fr);gap:6px}
+body.workspace-fixed-panel .phenomenon-card {border-radius:10px;padding:8px 10px}
+body.workspace-fixed-panel .breed-widget-flow {gap:7px}
+body.workspace-fixed-panel .breed-widget-flow :is(.parent-card,.offspring-card) {min-width:0;padding:8px 10px;gap:6px;border-radius:10px;background:var(--bg-card)}
+body.workspace-fixed-panel .breed-widget-flow .offspring-card {border-color:var(--border-subtle);background:color-mix(in srgb,var(--link) 7%,var(--bg-card))}
+body.workspace-fixed-panel .breed-widget-flow .iv-grid {grid-template-columns:minmax(25px,auto) repeat(6,minmax(0,1fr))}
+body.workspace-fixed-panel .breed-widget-flow .iv-input {min-width:0;padding-inline:3px}
+body.workspace-fixed-panel :is(.dex-card,.box-card,.item-tile,.loc-card) {border-radius:10px;background:var(--bg-card)}
+body.workspace-fixed-panel :is(.dex-card,.box-card,.item-tile,.loc-card):hover {border-color:var(--border-strong);background:var(--bg-hover)}
+body.workspace-fixed-panel .item-tile:not(.compact) .it-name {white-space:normal;overflow-wrap:anywhere;line-height:1.25;min-width:0}
+body.workspace-fixed-panel :is(.item-grid,.box-grid) {padding-inline:3px}
+body.workspace-fixed-panel .loc-card {padding:7px 9px}
+body.workspace-fixed-panel .note-editor :is(.note-body,.note-title) {border-radius:9px}
+body.workspace-fixed-panel :is(.calc-screen,.calc-key) {border-radius:9px}
+html.high-contrast body.workspace-fixed-panel :is(.story-pop-head,.phenomenon-source-section,.phenomenon-report-section) {border:1px solid var(--border-strong)}
+
+/* Main application uses the same component hierarchy and existing theme tokens. */
+#main .page-head h1 {letter-spacing:-.025em}
+#main .page-head .sub {line-height:1.45}
+#main :is(.tool-card,.eventhub-card,.profile-metric,.parent-card,.offspring-card) {border-radius:12px}
+#main .tool-main .tool-ic {border-radius:10px;background:color-mix(in srgb,var(--link) 10%,var(--bg-card))}
+#main .tool-ic svg {color:var(--link)}
+#main .tool-foot {border-top:1px solid var(--border-subtle);margin-inline:10px;padding-inline:4px}
+#main .eventhub-card .eventhub-art {border-radius:12px;background:color-mix(in srgb,var(--accent) 5%,var(--bg-inset))}
+#main .profile-hero {background:linear-gradient(115deg,color-mix(in srgb,var(--link) 7%,var(--bg-window)),var(--bg-window) 70%)}
+#main .profile-metric {background:var(--bg-card);padding:10px 12px}
+#main .profile-metric strong {font-variant-numeric:tabular-nums}
+#main .profile-avatar {background:color-mix(in srgb,var(--link) 12%,var(--bg-selected))}
+#main .settings-group-content .set-row {gap:6px var(--sp-4)}
+#main .settings-group-content .set-row .desc {line-height:1.45}
+#main .story-steps .step.current {background:color-mix(in srgb,var(--link) 9%,var(--bg-card));border-color:var(--focus)}
+#main :is(.item-tile,.loc-card,.calc-screen,.calc-key) {border-radius:9px}
+
+/* Original numbered progress markers; not official game badge artwork. */
+.profile-progress-number {display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.profile-progress-number strong {font-size:1.2rem;font-variant-numeric:tabular-nums}
+.profile-region-overview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+.profile-region-progress {min-width:0;display:grid;gap:7px;text-align:left;padding:9px 10px;border:1px solid var(--border-subtle);border-radius:10px;background:var(--bg-inset);color:var(--text-primary);cursor:pointer}
+.profile-region-progress:hover {background:var(--bg-hover)}
+.profile-region-progress.active {border-color:var(--focus);background:var(--bg-selected)}
+.profile-region-title {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.profile-region-title > strong {flex:1;min-width:0;overflow-wrap:anywhere}
+.profile-region-league {display:grid;place-items:center;color:var(--text-muted)}
+.profile-region-league svg {width:14px;height:14px}
+.profile-region-league.earned {color:var(--good)}
+.profile-region-segments {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+.profile-region-segments > span {height:5px;border-radius:4px;background:var(--border-strong)}
+.profile-region-segments > .earned {background:var(--good)}
+.profile-badge {position:relative;min-height:88px;border-radius:12px;padding:8px 5px}
+.profile-badge-medal {clip-path:none;width:38px;height:38px;border:2px solid var(--border-strong);border-radius:50%;background:var(--bg-card);color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.profile-badge.earned .profile-badge-medal {background:var(--bg-card);border-color:var(--good);color:var(--text-primary)}
+.profile-badge-earned {position:absolute;top:7px;right:7px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--good);color:var(--bg-app)}
+.profile-badge-earned svg {width:12px;height:12px}
+.profile-region-progress:focus-visible,.profile-badge:focus-visible {outline:2px solid var(--focus);outline-offset:2px}
+html.high-contrast .profile-region-segments > span {border:1px solid var(--border-strong)}

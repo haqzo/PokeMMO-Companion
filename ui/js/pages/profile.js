@@ -99,18 +99,26 @@ function characterProgress(active) {
     const league=regions.filter(r=>r.league).length, all=regions.reduce((n,r)=>n+r.badges.length,0);
     const current=regions.find(r=>r.region===selected)||regions[0];
     const regionName=r=>gameTerm('region',r.charAt(0).toUpperCase()+r.slice(1));
+    const regionalProgress=r=>{
+      const earned=r.badges.filter(b=>b.marked).length;
+      return h('button',{class:'profile-region-progress'+(r.region===current.region?' active':''),
+        dataset:{badgeRegion:r.region,regionEarned:String(earned),regionLeague:String(!!r.league)},
+        'aria-label':regionName(r.region)+' · '+number(earned)+' / '+number(r.badges.length)+' '+t('profile.badges')+' · '+t('profile.league_complete')+': '+(r.league?'✓':'—'),
+        'aria-pressed':String(r.region===current.region),disabled:busy,onclick:()=>{selected=r.region;draw();}},
+        h('span',{class:'profile-region-title'},h('strong',null,regionName(r.region)),h('span',{class:'tiny muted'},number(earned)+' / '+number(r.badges.length)),
+          h('span',{class:'profile-region-league'+(r.league?' earned':''),title:t('profile.league_complete'),'aria-hidden':'true'},icon(r.league?'check':'star'))),
+        h('span',{class:'profile-region-segments','aria-hidden':'true'},r.badges.map(b=>h('span',{class:b.marked?'earned':'',title:b.name}))));
+    };
     mount(body,h('div',{class:'row wrap profile-progress-totals'},
-      h('strong',null,number(total)+' / '+number(all),' ',t('profile.badges')),
-      h('span',{class:'small muted'},number(league)+' / '+number(regions.length),' ',t('profile.leagues'))),
-      h('div',{class:'profile-region-tabs',role:'group','aria-label':t('profile.regions')},
-        regions.map(r=>h('button',{class:'btn ghost small'+(r.region===current.region?' active':''),dataset:{badgeRegion:r.region},
-          'aria-pressed':String(r.region===current.region),disabled:busy,onclick:()=>{selected=r.region;draw();}},
-          regionName(r.region),h('span',{class:'tiny muted'},r.badges.filter(b=>b.marked).length+'/'+r.badges.length)))),
+      h('div',{class:'profile-progress-number'},h('strong',null,number(total)+' / '+number(all)),h('span',{class:'small muted'},t('profile.badges'))),
+      h('div',{class:'profile-progress-number'},h('strong',null,number(league)+' / '+number(regions.length)),h('span',{class:'small muted'},t('profile.leagues')))),
+      h('div',{class:'profile-region-tabs profile-region-overview',role:'group','aria-label':t('profile.regions')},regions.map(regionalProgress)),
       h('div',{class:'profile-badge-grid'},
         current.badges.map(b=>h('button',{class:'profile-badge'+(b.marked?' earned':''),dataset:{badgeNumber:String(b.number)},
           'aria-label':b.name+' · '+b.location,'aria-pressed':String(b.marked),disabled:busy,
           onclick:()=>mark(current.region,b.number,!b.marked)},
-          h('span',{class:'profile-badge-medal','aria-hidden':'true'},b.marked?icon('check'):String(b.number)),
+          h('span',{class:'profile-badge-medal','aria-hidden':'true'},String(b.number)),
+          b.marked?h('span',{class:'profile-badge-earned','aria-hidden':'true'},icon('check')):null,
           h('span',{class:'small'},b.name),h('span',{class:'tiny muted'},b.location)))),
       h('button',{class:'btn small profile-league'+(current.league?' on':''),dataset:{leagueComplete:'true'},
         'aria-pressed':String(current.league),disabled:busy,onclick:()=>mark(current.region,9,!current.league)},

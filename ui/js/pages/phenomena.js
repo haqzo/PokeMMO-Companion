@@ -44,7 +44,7 @@ export function homePhenomena() {
   return { section, refresh };
 }
 
-async function referencePanel(panel, compact, open, saved) {
+async function referencePanel(panel, compact, open, saved, folded=false) {
   try {
     const { entries } = await get(ROOT + '/reference');
     if (!panel.isConnected) return;
@@ -97,8 +97,8 @@ async function referencePanel(panel, compact, open, saved) {
     communityEntries.addEventListener('change', draw);
     const controls = h('div', { class: 'row wrap' }, search, type,
       h('label', { class: 'row small' }, communityEntries, t('phenomena.show_community')));
-    mount(panel, compact
-      ? h('details', { open: true, class: 'stack tight' }, h('summary', null, t('ui.reference_encounter')), controls, results)
+    mount(panel, compact || folded
+      ? h('details', { open: folded ? null : true, class: 'stack tight phenomenon-reference-fold' }, h('summary', null, t('ui.reference_encounter')), controls, results)
       : [h('h3', { class: 'section-title' }, t('ui.reference_encounter')), controls, results]);
     draw();
   } catch (e) { if (panel.isConnected) mount(panel, notice('bad', e.message)); }
@@ -185,21 +185,25 @@ async function refreshReports(view, selectedId, compact, open, saved) {
 export function renderPhenomena(el, { variant = 'workspace', selectedId = null, open = go } = {}) {
   const compact = variant === 'compact';
   const saved = (report) => { if (variant === 'workspace' || report.kind !== 'phenomena') open(communitySavedRoute(report)); };
-  const key = [variant, lang(), selectedId, communityEnabled()].join(':');
+  const folded = variant !== 'expanded' && !!el.closest('body.workspace-fixed-panel');
+  const key = [variant, lang(), selectedId, communityEnabled(), folded].join(':');
   let view = views.get(el);
   if (!view || view.key !== key || !el.contains(view.reportsBox)) {
-    view = { key, revision: 0, reportsBox: h('section', { class: 'stack tight' }),
-      sourceBox: h('section', { class: 'card stack tight' }) };
+    view = { key, revision: 0, reportsBox: h('section', { class: 'stack tight phenomenon-report-section' }),
+      sourceBox: h('section', { class: 'card stack tight phenomenon-source-section' }) };
     views.set(el, view);
     const reference = h('section', { class: 'stack tight' });
-    mount(el, h('div', { class: 'stack' },
-      communityBar('phenomena', saved), view.sourceBox, view.reportsBox,
-      h('section', { class: 'card stack tight' }, h('h2', { class: 'section-title' }, t('ui.phenomena_unova')),
-        h('p', { class: 'small muted' }, t('ui.phenomena_intro')), callouts()),
+    const intro = folded
+      ? h('details', { class: 'card stack tight phenomenon-intro-fold' }, h('summary', null, t('ui.phenomena_unova')),
+        h('p', { class: 'small muted' }, t('ui.phenomena_intro')), callouts())
+      : h('section', { class: 'card stack tight' }, h('h2', { class: 'section-title' }, t('ui.phenomena_unova')),
+        h('p', { class: 'small muted' }, t('ui.phenomena_intro')), callouts());
+    mount(el, h('div', { class: 'stack phenomenon-view' },
+      communityBar('phenomena', saved), view.sourceBox, view.reportsBox, intro,
       reference,
       h('div', { class: 'row wrap small' }, extLink(state.boot.alphapedia.phenomena, t('ui.provider_pheno_list')),
         extLink(LOCATION_GUIDE, t('ui.reference_locations')))));
-    referencePanel(reference, compact, open, saved);
+    referencePanel(reference, compact, open, saved, folded);
   }
   return refreshReports(view, selectedId, compact, open, saved);
 }

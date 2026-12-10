@@ -166,14 +166,19 @@ def main():
                         yield from ready(view,"document.querySelector('.eventhub-filters')")
                     if route=="#/profile":
                         yield from js(view,"(()=>{const e=document.querySelector('.connected-profile select');if(!e)return false;e.value="+json.dumps(run["id"])+";e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
-                        yield from ready(view,"document.querySelectorAll('.profile-badge').length===8")
+                        yield from ready(view,"document.querySelectorAll('.profile-badge').length===8 && document.querySelectorAll('.profile-region-segments > span').length===40")
                         yield from js(view,"document.querySelector('[data-badge-number=\"1\"]').click();true")
                         yield from ready(view,"document.querySelector('[data-badge-number=\"1\"]').getAttribute('aria-pressed')==='true'")
                         yield from js(view,"document.querySelector('[data-badge-region=johto]').click();true")
                         yield from ready(view,"document.querySelector('[data-badge-number=\"1\"]').getAttribute('aria-label').includes('Zephyr')")
                         yield from js(view,"document.querySelector('[data-league-complete]').click();true")
                         yield from ready(view,"document.querySelector('[data-league-complete]').getAttribute('aria-pressed')==='true'")
-                        entry["actions"].append("select local character; mark Kanto badge and Johto league independently")
+                        assert (yield from js(view,"document.querySelector('[data-badge-region=kanto]').dataset.regionEarned==='1' && document.querySelectorAll('[data-badge-region=kanto] .profile-region-segments .earned').length===1 && document.querySelector('[data-badge-region=johto]').dataset.regionLeague==='true' && document.querySelector('[data-badge-region=kanto]').dataset.regionLeague==='false'"))
+                        yield from js(view,"document.querySelector('[data-badge-region=kanto]').click();true")
+                        yield from ready(view,"document.querySelector('[data-badge-number]').getAttribute('aria-pressed')==='true' && document.querySelector('[data-league-complete]').getAttribute('aria-pressed')==='false'")
+                        yield from js(view,"document.querySelector('[data-badge-region=johto]').click();true")
+                        yield from ready(view,"document.querySelector('[data-league-complete]').getAttribute('aria-pressed')==='true'")
+                        entry["actions"].append("40 regional progress indicators; mark Kanto badge and Johto league; verify independent state across region switches")
                     if route.startswith("#/settings"):
                         assert (yield from js(view,"document.querySelectorAll('.settings-nav [data-settings-group]').length"))==6
                     if route=="#/tools/calculator":
@@ -409,6 +414,19 @@ def main():
                     assert not entry["opening_scroll"]["horizontal"],(tool,viewport)
                     if tool in ("timers","events","legendaries","cave","typechart","calculator"):
                         assert not entry["opening_scroll"]["vertical"],(tool,viewport)
+                    if tool=="phenomena":
+                        yield from ready(pane.view,"document.querySelector('.phenomenon-reference-fold')")
+                        assert (yield from js(pane.view,"!document.querySelector('.phenomenon-reference-fold').open"))
+                        fixed=pane.size()
+                        yield from js(pane.view,"document.querySelector('.phenomenon-reference-fold > summary').click();true")
+                        yield from ready(pane.view,"document.querySelector('.phenomenon-reference-fold[open] .phenomenon-grid')")
+                        assert pane.size()==fixed
+                        yield from js(pane.view,"document.querySelector('.phenomenon-reference-fold > summary').click();true")
+                        entry["actions"].append("open full encounter reference inside fixed panel; close without resizing")
+                    if tool=="breeding":
+                        yield from ready(pane.view,"document.querySelector('.breed-widget-flow .offspring-card')")
+                        assert (yield from js(pane.view,"(()=>{const c=document.querySelector('.breed-widget-flow').children;return c[0].classList.contains('parent-card')&&c[1].classList.contains('parent-card')&&!!c[2].querySelector('.offspring-card')})()"))
+                        entry["actions"].append("both parent forms precede offspring result in fixed panel")
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
                     entry["actions"].append("default fixed independent panel; toolbar width matches; measure viewport")
                     # Size is chosen by the app; do not resize during this tour.
