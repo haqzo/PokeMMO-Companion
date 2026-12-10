@@ -151,6 +151,9 @@ class GuideService:
             c.execute("INSERT INTO legendary_progress(run_id, species_id, caught, updated_at) "
                       "SELECT ?, species_id, caught, updated_at FROM legendary_progress WHERE run_id=?",
                       (new["id"], run_id))
+            c.execute("INSERT INTO character_milestones(run_id,region,milestone,updated_at) "
+                      "SELECT ?,region,milestone,? FROM character_milestones WHERE run_id=?",
+                      (new["id"], utcnow(), run_id))
         return new
 
     def delete_run(self, run_id: str) -> None:
@@ -164,6 +167,37 @@ class GuideService:
         self._ensure_unique(r["character_name"], r["run_label"], exclude=run_id)
         self.db.execute("UPDATE runs SET deleted_at=NULL, updated_at=? WHERE id=?", (utcnow(), run_id))
         return self.get_run(run_id)
+
+    # Manual character progression; never inferred from reading a walkthrough
+    # or from a linked ShinyBoard identity.
+    def character_milestones(self, run_id: str) -> dict:
+        self.get_run(run_id)
+        marked = {(r["region"], r["milestone"]) for r in self.db.query(
+            "SELECT region, milestone FROM character_milestones WHERE run_id=?", (run_id,))}
+        regions = []
+        for region in REGIONS:
+            badges = []
+            for step in milestone_steps(region):
+                if step["kind"] != "gym":
+                    continue
+                number = int(step["id"].rsplit("gym", 1)[1])
+                name = re.search(r"— ([A-Za-z ]+ Badge)", step["text"])
+                badges.append({"number": number, "name": name.group(1).strip() if name else f"Gym {number}",
+                               "location": step["chapter"], "marked": (region, number) in marked})
+            regions.append({"region": region, "badges": badges, "league": (region, 9) in marked})
+        return {"run_id": run_id, "source": "manual", "regions": regions}
+
+    def mark_character_milestone(self, run_id: str, region: str, milestone: int, marked: bool) -> dict:
+        self.get_run(run_id)
+        if not isinstance(region, str) or region not in REGIONS or type(milestone) is not int or not 1 <= milestone <= 9 or type(marked) is not bool:
+            raise GuideError("Invalid character milestone")
+        if marked:
+            self.db.execute("INSERT OR REPLACE INTO character_milestones(run_id,region,milestone,updated_at) VALUES(?,?,?,?)",
+                            (run_id, region, milestone, utcnow()))
+        else:
+            self.db.execute("DELETE FROM character_milestones WHERE run_id=? AND region=? AND milestone=?",
+                            (run_id, region, milestone))
+        return self.character_milestones(run_id)
 
     # --------------------------------------------------------- progress
     def _region_row(self, run_id: str, region: str) -> dict:

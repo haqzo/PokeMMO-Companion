@@ -720,6 +720,15 @@ def build_router(ctx: AppContext) -> Router:
     r.add("POST", "/api/guides/runs/<rid>/undo", run_undo)
     r.add("POST", "/api/guides/runs/<rid>/acknowledge", run_ack)
     r.add("GET", "/api/guides/runs/<rid>/overview", lambda req: G.overview(req.params["rid"]))
+
+    def mark_character_milestone(req: Request) -> dict:
+        rid = req.params["rid"]
+        result = G.mark_character_milestone(rid, req.json("region"), req.json("milestone"), req.json("marked"))
+        ctx.bus.publish("guides", {"run": rid, "character_milestones": True}, origin=req.q("origin"))
+        return result
+
+    r.add("GET", "/api/guides/runs/<rid>/milestones", lambda req: G.character_milestones(req.params["rid"]))
+    r.add("POST", "/api/guides/runs/<rid>/milestones", mark_character_milestone)
     r.add("GET", "/api/guides/sources/<region>", lambda req: {"sources": G.sources(req.params["region"])})
 
     def guide_catalog(req: Request) -> dict:

@@ -1839,3 +1839,20 @@ body.showcase-display.workspace-panel .popout-body { padding:2px 6px; display:fl
 .sc-workspace-empty { display:grid;place-items:center;min-height:32px; }
 body.showcase-display.workspace-panel .popout-foot { background:transparent; border:0; min-height:22px; }
 html.high-contrast body.showcase-display.workspace-panel .popout-root { background:var(--bg-window); }
+
+/* Main-window regional character progression; never duplicated in the island. */
+.profile-progression {gap:10px}
+.profile-progression h2,.profile-progression p {margin:0}
+.profile-progress-totals {justify-content:space-between}
+.profile-region-tabs {display:flex;flex-wrap:wrap;gap:4px}
+.profile-region-tabs .btn {display:flex;gap:6px;align-items:center}
+.profile-region-tabs .active {background:var(--bg-selected);color:var(--text-primary)}
+.profile-badge-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:7px}
+.profile-badge {border:1px solid var(--border-subtle);border-radius:12px;background:var(--bg-inset);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 4px;cursor:pointer;min-width:0;text-align:center}
+.profile-badge:hover {border-color:var(--focus)}
+.profile-badge-medal {width:32px;height:32px;display:grid;place-items:center;clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);background:var(--bg-control);color:var(--text-secondary);font-weight:700}
+.profile-badge.earned {border-color:color-mix(in srgb,var(--good) 55%,var(--border-subtle));background:color-mix(in srgb,var(--good) 9%,var(--bg-inset))}
+.profile-badge.earned .profile-badge-medal {background:var(--good);color:var(--bg-app)}
+.profile-badge-medal svg {width:19px;height:19px}
+.profile-league {align-self:flex-start}
+.profile-league.on {border-color:var(--good)}

@@ -1,5 +1,12 @@
 // Application UI messages, with English source and translated values kept together.
 export const UI_STRINGS = {
+  "profile.badges": ["Gym badges","Medallas de gimnasio","道馆徽章"],
+  "profile.leagues": ["Leagues","Ligas","联盟"],
+  "profile.regions": ["Regions","Regiones","地区"],
+  "profile.league_complete": ["League completed","Liga completada","已完成联盟"],
+  "profile.badges_manual": ["Mark the badges and league completion for your selected local character. This is manual progress, not ShinyBoard or game account data.","Marca las medallas y la liga del personaje local seleccionado. Es progreso manual, no datos de ShinyBoard ni del juego.","为选定的本地角色标记徽章和联盟完成状态。此为手动进度，不是 ShinyBoard 或游戏账号数据。"],
+  "profile.badges_select": ["Select or create a local character to track progress.","Selecciona o crea un personaje local para registrar el progreso.","选择或创建本地角色以记录进度。"],
+  "profile.badges_source": ["Badge names follow the bundled regional outline; icons are progress markers, not official badge artwork.","Los nombres siguen el esquema regional incluido; los iconos indican progreso y no son ilustraciones oficiales.","徽章名称来自内置地区纲要；图标仅为进度标记，并非官方徽章图像。"],
   'ui.unknown_time': ["unknown time", "hora desconocida", "时间未知"],
   'ui.category': ["Category", "Categoría", "类别"],
   'ui.species': ["Species", "Especie", "种类"],

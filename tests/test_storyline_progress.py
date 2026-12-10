@@ -128,3 +128,37 @@ def test_optional_filter_mark_through_with_undo_and_source_switch(client, ctx):
     assert client.call("POST", root + "/steps", {**body, "done": True})[1]["stale"]
     assert guide.state(run, "kanto")["done"] == []
     assert guide.state(run, "kanto")["active_step_id"] == guide.steps("kanto", "walkthrough")[0]["id"]
+
+
+def test_manual_character_milestones_and_backup(client, ctx):
+    from companion.services import backup
+    run = ctx.guides.create_run("Badge QA")["id"]
+    other = ctx.guides.create_run("Other QA")["id"]
+    path = f"/api/guides/runs/{run}/milestones"
+    status, initial = client.call("GET", path)
+    assert status == 200 and initial["source"] == "manual"
+    assert len(initial["regions"]) == 5
+    assert all(len(r["badges"]) == 8 for r in initial["regions"])
+    assert sum(b["marked"] for r in initial["regions"] for b in r["badges"]) == 0
+    def mark(region, milestone, marked):
+        return client.call("POST", path, {"region":region,"milestone":milestone,"marked":marked})
+    assert mark("kanto", 1, True)[0] == 200
+    assert mark("johto", 9, True)[0] == 200
+    assert mark("kanto", True, True)[0] == 400
+    assert mark("unknown", 1, True)[0] == 400
+    assert mark("kanto", 2, "yes")[0] == 400
+    assert mark("kanto", 1, False)[0] == 200
+    assert mark("kanto", 2, True)[0] == 200
+    rows = ctx.guides.character_milestones(run)["regions"]
+    kanto = next(r for r in rows if r["region"]=="kanto")
+    assert kanto["badges"][1]["marked"] and not kanto["badges"][0]["marked"]
+    assert next(r for r in rows if r["region"]=="johto")["league"]
+    assert not any(b["marked"] for r in ctx.guides.character_milestones(other)["regions"] for b in r["badges"])
+    assert not ctx.guides.state(run,"kanto")["done"]
+    duplicate = ctx.guides.duplicate_run(run, "Copy")["id"]
+    assert ctx.guides.character_milestones(duplicate)["regions"] == rows
+    exported = backup.export_all(ctx.storage)
+    assert len(exported["tables"]["character_milestones"]) == 4
+    backup.import_all(ctx.storage,exported,"merge")
+    imported = next(r["id"] for r in ctx.guides.list_runs() if r["character_name"]=="Badge QA" and r["run_label"]==" (imported)")
+    assert ctx.guides.character_milestones(imported)["regions"] == rows

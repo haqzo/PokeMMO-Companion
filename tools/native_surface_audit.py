@@ -141,6 +141,16 @@ def main():
                     yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==="+json.dumps(expected),30)
                     if expected!=route:entry["actions"].append("obsolete damage route redirects to Tools")
                     entry["controls"]=yield from inventory(view,"#main")
+                    if route=="#/profile":
+                        yield from js(view,"(()=>{const e=document.querySelector('.connected-profile select');if(!e)return false;e.value="+json.dumps(run["id"])+";e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
+                        yield from ready(view,"document.querySelectorAll('.profile-badge').length===8")
+                        yield from js(view,"document.querySelector('[data-badge-number=\"1\"]').click();true")
+                        yield from ready(view,"document.querySelector('[data-badge-number=\"1\"]').getAttribute('aria-pressed')==='true'")
+                        yield from js(view,"document.querySelector('[data-badge-region=johto]').click();true")
+                        yield from ready(view,"document.querySelector('[data-badge-number=\"1\"]').getAttribute('aria-label').includes('Zephyr')")
+                        yield from js(view,"document.querySelector('[data-league-complete]').click();true")
+                        yield from ready(view,"document.querySelector('[data-league-complete]').getAttribute('aria-pressed')==='true'")
+                        entry["actions"].append("select local character; mark Kanto badge and Johto league independently")
                     if route.startswith("#/settings"):
                         assert (yield from js(view,"document.querySelectorAll('.settings-nav [data-settings-group]').length"))==6
                     if route=="#/tools/calculator":

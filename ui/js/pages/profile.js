@@ -1,6 +1,7 @@
 // Read-only connected profile and existing character runs.
 import { h, mount, icon, get, post, saveSettings, extLink, fmtDate, toast, notice, sizedSprite } from '../core.js';
 import { t, number } from '../i18n.js';
+import { gameTerm } from '../game-locale.js';
 import { go } from '../shell.js';
 const link = (label,route,cls='btn small') => h('button',{class:cls,onclick:()=>go(route)},label,icon('chev'));
 const source=()=>extLink('https://shinyboard.net/','ShinyBoard');
@@ -78,6 +79,47 @@ function characterLinks(b,runs,redraw) {
         }},t('profile.open_progress'),icon('chev')):null);
     }));
 }
+function characterProgress(active) {
+  const panel=h('section',{class:'card stack profile-progression',dataset:{characterProgress:'true'}},
+    h('h2',null,t('profile.badges')),h('p',{class:'small muted'},t('profile.badges_manual')));
+  if(!active) {panel.append(h('div',{class:'small muted'},t('profile.badges_select')),link(t('nav.guides'),'#/guides/storyline'));return panel;}
+  const body=h('div',{class:'stack tight'},h('span',{class:'small muted'},t('common.loading')));
+  panel.append(body);
+  const endpoint='/api/guides/runs/'+encodeURIComponent(active.id)+'/milestones';
+  let selected=active.last_region||'kanto', data=null, busy=false;
+  async function mark(region,milestone,marked) {
+    if(busy)return;
+    busy=true;draw();
+    try {data=await post(endpoint,{region,milestone,marked});}
+    catch(e){toast(e.message,{kind:'warn'});}
+    finally{busy=false;if(panel.isConnected)draw();}
+  }
+  function draw(){
+    const regions=data.regions, total=regions.reduce((n,r)=>n+r.badges.filter(b=>b.marked).length,0);
+    const league=regions.filter(r=>r.league).length, all=regions.reduce((n,r)=>n+r.badges.length,0);
+    const current=regions.find(r=>r.region===selected)||regions[0];
+    const regionName=r=>gameTerm('region',r.charAt(0).toUpperCase()+r.slice(1));
+    mount(body,h('div',{class:'row wrap profile-progress-totals'},
+      h('strong',null,number(total)+' / '+number(all),' ',t('profile.badges')),
+      h('span',{class:'small muted'},number(league)+' / '+number(regions.length),' ',t('profile.leagues'))),
+      h('div',{class:'profile-region-tabs',role:'group','aria-label':t('profile.regions')},
+        regions.map(r=>h('button',{class:'btn ghost small'+(r.region===current.region?' active':''),dataset:{badgeRegion:r.region},
+          'aria-pressed':String(r.region===current.region),disabled:busy,onclick:()=>{selected=r.region;draw();}},
+          regionName(r.region),h('span',{class:'tiny muted'},r.badges.filter(b=>b.marked).length+'/'+r.badges.length)))),
+      h('div',{class:'profile-badge-grid'},
+        current.badges.map(b=>h('button',{class:'profile-badge'+(b.marked?' earned':''),dataset:{badgeNumber:String(b.number)},
+          'aria-label':b.name+' · '+b.location,'aria-pressed':String(b.marked),disabled:busy,
+          onclick:()=>mark(current.region,b.number,!b.marked)},
+          h('span',{class:'profile-badge-medal','aria-hidden':'true'},b.marked?icon('check'):String(b.number)),
+          h('span',{class:'small'},b.name),h('span',{class:'tiny muted'},b.location)))),
+      h('button',{class:'btn small profile-league'+(current.league?' on':''),dataset:{leagueComplete:'true'},
+        'aria-pressed':String(current.league),disabled:busy,onclick:()=>mark(current.region,9,!current.league)},
+        icon(current.league?'check':'star'),t('profile.league_complete')),
+      h('div',{class:'tiny muted'},t('profile.badges_source')));
+  }
+  get(endpoint).then(d=>{if(panel.isConnected){data=d;draw();}}).catch(e=>{if(panel.isConnected)mount(body,notice('warn',e.message));});
+  return panel;
+}
 export async function render(el) {
   const page=h('div',{class:'page connected-profile'});mount(el,page);
   const redraw=()=>page.isConnected?render(el):undefined;
@@ -91,6 +133,7 @@ export async function render(el) {
   mount(page,h('div',{class:'page-head'},h('div',null,h('h1',null,t('nav.profile')),h('div',{class:'sub'},t('profile.optional')))),
     h('section',{class:'card profile-hero stack'},h('div',{class:'row wrap'},h('span',{class:'profile-avatar'},icon('profile')),
       h('div',{class:'grow'},h('h2',null,b.identity?.name||active?.character_name||t('nav.profile')),h('div',{class:'small muted'},stateText(b)))),metrics(b)),
+    characterProgress(active),
     h('div',{class:'profile-columns'},h('div',{class:'stack'},
       h('section',{class:'card stack'},h('h2',null,t('profile.characters')),h('div',{class:'small muted'},t('profile.local_character')),select,
         h('div',{class:'row wrap'},link(t('nav.guides'),'#/guides/storyline'),link(t('collection.mine'),'#/collection')),

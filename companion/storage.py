@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 MIGRATIONS: dict[int, list[str]] = {
     1: [
@@ -157,6 +157,13 @@ MIGRATIONS: dict[int, list[str]] = {
     9: [
         "ALTER TABLE run_regions ADD COLUMN manual_step INTEGER",
         "ALTER TABLE step_history ADD COLUMN objective_change TEXT",
+    ],
+    # v10: explicit personal badge/league marks, independent of walkthrough checklists.
+    10: [
+        """CREATE TABLE character_milestones (
+               run_id TEXT NOT NULL, region TEXT NOT NULL CHECK(region IN ('kanto','johto','hoenn','sinnoh','unova')),
+               milestone INTEGER NOT NULL CHECK(milestone BETWEEN 1 AND 9),
+               updated_at TEXT NOT NULL, PRIMARY KEY (run_id, region, milestone))""",
     ],
 }
 

@@ -40,7 +40,7 @@ KEEP_AUTO = 7
 KEEP_OTHER = 10
 KEEP_SQLITE = 15
 TABLES = ["runs", "run_regions", "step_status", "favourites", "notes", "documents", "legendary_progress",
-          "cave_observations", "dex_progress", "roster_checks",
+          "cave_observations", "dex_progress", "roster_checks", "character_milestones",
           # v3 connected tools
           "lib_notes", "note_links", "item_user", "owned_pokemon", "showcases", "custom_guides", "custom_guide_steps",
           "guide_cycles", "guide_cycle_marks", "media", "dex_observations", "bookmarks"]
@@ -101,6 +101,9 @@ def import_all(db: Storage, payload: dict, mode: str = "merge") -> dict:
         for r in tables.get("legendary_progress", []):
             c.execute("INSERT OR REPLACE INTO legendary_progress(run_id, species_id, caught, updated_at) VALUES(?,?,?,?)",
                       (rid(r["run_id"]), r["species_id"], r["caught"], r["updated_at"]))
+        for r in tables.get("character_milestones", []):
+            c.execute("INSERT OR REPLACE INTO character_milestones(run_id,region,milestone,updated_at) VALUES(?,?,?,?)",
+                      (rid(r["run_id"]), r["region"], r["milestone"], r["updated_at"]))
         for r in tables.get("favourites", []):
             c.execute("INSERT OR IGNORE INTO favourites(species_id, added_at) VALUES(?,?)", (r["species_id"], r["added_at"]))
         for r in tables.get("notes", []):
