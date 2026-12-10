@@ -63,3 +63,14 @@ def test_failed_refresh_redraws_connected_state(app, page, monkeypatch):
         assert page.locator(".profile-connection").get_by_role("button", name="Refresh", exact=True).count() == 0
     finally:
         app.ctx.shinyboard.disconnect()
+
+
+
+def test_provider_community_links_use_original_public_services(app, page):
+    go(page, app, "#/profile")
+    card = page.locator(".board-community-links")
+    card.wait_for()
+    expected = {"https://shinyboard.net/teams/browse", "https://shinyboard.net/leaderboards",
+                "https://www.shinyboard.net/shiny-wars"}
+    assert set(card.locator("a").evaluate_all("(links) => links.map(a => a.href)")) == expected
+    assert card.locator("a[target=_blank][rel='noopener noreferrer']").count() == 3

@@ -88,6 +88,7 @@ def main():
             yield from capture("01-home-local")
             yield from js("document.querySelector('.profile-nav').click();true")
             yield from ready("location.hash==='#/profile' && document.querySelector('.profile-connection input')")
+            assert (yield from js("document.querySelectorAll('.board-community-links a[target=_blank]').length"))==3
             yield from capture("02-profile-local")
             # Two-frame generated QA GIF; use the actual picker and crop editor.
             yield from js("document.querySelector('[data-edit-profile-art=banner]').click();true")

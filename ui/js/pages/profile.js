@@ -6,6 +6,16 @@ import { go } from '../shell.js';
 import { profileArt, editProfileArt } from '../profile-appearance.js';
 const link = (label,route,cls='btn small') => h('button',{class:cls,onclick:()=>go(route)},label,icon('chev'));
 const source=()=>extLink('https://shinyboard.net/','ShinyBoard');
+// Public provider destinations; no embedded browser, API keys, scraping or ranking mirror.
+function communityLinks(){
+  return h('section',{class:'card stack board-community-links'},
+    h('h2',null,t('profile.board_community')),
+    h('p',{class:'small muted'},t('profile.board_community_help')),
+    h('div',{class:'row wrap'},
+      extLink('https://shinyboard.net/teams/browse',t('profile.board_teams')),
+      extLink('https://shinyboard.net/leaderboards',t('profile.board_leaderboards')),
+      extLink('https://www.shinyboard.net/shiny-wars',t('profile.board_wars'))));
+}
 const section=(board,k)=>board.sections?.[k];
 const count=n=>typeof n==='number'?number(n):'—';
 const stateText=b=>b.identity?(b.authorized&&!b.error?t('profile.connected'):b.remembered?t('profile.saved_cached'):t('profile.cached')):t('profile.local');
@@ -176,7 +186,7 @@ export async function render(el,route={}) {
         h('div',{class:'row wrap'},link(t('nav.guides'),'#/guides/storyline'),link(t('collection.mine'),'#/collection')),
         characterLinks(b,runs,redraw),
         chars?.error?notice('info',error(chars.error)):null),
-      h('section',{class:'card stack'},h('h2',null,t('nav.collection')),link(t('profile.shinies'),'#/collection/shinies'),link(t('profile.hunts_goals'),'#/collection/hunts'),link(t('collection.showcases'),'#/collection/showcases'))),connection(b,redraw,route.connectionMessage||'')));
+      h('section',{class:'card stack'},h('h2',null,t('nav.collection')),link(t('profile.shinies'),'#/collection/shinies'),link(t('profile.hunts_goals'),'#/collection/hunts'),link(t('collection.showcases'),'#/collection/showcases')),communityLinks()),connection(b,redraw,route.connectionMessage||'')));
 }
 function tabs(active) {
   return h('div',{class:'tabs collection-tabs',role:'tablist','aria-label':t('collection.title')},
@@ -282,11 +292,12 @@ export async function renderBoardCollection(el,route) {
     const goalQuery=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('profile.search_goals'),value:goalExact,oninput:()=>{goalPage=0;drawGoals();}});
     const goalStatus=h('select',{class:'input','aria-label':t('profile.goal_status'),onchange:()=>{goalPage=0;drawGoals();}},
       h('option',{value:'all'},t('common.all')),h('option',{value:'open'},t('profile.goal_open')),h('option',{value:'complete'},t('profile.goal_complete')));
+    if(goalExact)goalStatus.value='open';
     const goalOutput=h('div',{class:'stack tight board-goal-list'}),goalPager=h('div',{class:'row wrap board-goal-pager'});
     function drawGoals(){
       const q=goalQuery.value.trim().toLowerCase(),size=24;
       const rows=(goals?.data||[]).filter(r=>(goalStatus.value==='all'||r.is_complete===(goalStatus.value==='complete'))&&
-        (!q||(goalExact&&goalQuery.value===goalExact?(r.targets||[]).some(x=>providerSpecies(x,species)&&String(x.pokemon||'').trim().toLowerCase()===q):
+        (!q||(goalExact&&goalQuery.value===goalExact?(r.targets||[]).some(x=>providerSpecies(x,species)&&String(x.pokemon||'').trim().toLowerCase()===q&&(goalStatus.value!=='open'||(x.completed===false&&x.manually_completed!==true))):
           [r.name,...(r.targets||[]).flatMap(x=>[x.pokemon,x.variant])].some(v=>String(v||'').toLowerCase().includes(q)))));
       goalPage=Math.min(goalPage,Math.max(0,Math.ceil(rows.length/size)-1));
       mount(goalOutput,rows.length?rows.slice(goalPage*size,(goalPage+1)*size).map(r=>h('div',{class:'stack tight board-goal-row'},
