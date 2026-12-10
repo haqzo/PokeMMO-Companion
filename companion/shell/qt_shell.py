@@ -384,7 +384,7 @@ class QtShell:
         dialog.show()
 
     def begin_update_install(self):
-        from ..services.update_launch import install_supported, prepare_launch
+        from ..services.update_launch import install_supported, prepare_launch, discard_unstarted_launch
         from ..services.install_guard import packaged_location
         if self.quitting or self.install_cancel is not None or not install_supported():
             return
@@ -408,18 +408,28 @@ class QtShell:
                 plan = prepare_launch(self.ctx.app_updates, self.ctx.paths.root, packaged_location(),
                     "windows" if sys.platform == "win32" else "linux", cancel,
                     lambda got, total: self.ctx.shell.queue.put({"action": "_update_install_progress", "bytes": got, "total": total}))
+                if cancel.is_set():
+                    discard_unstarted_launch(self.ctx.paths.root, plan)
+                    plan = None
                 self.ctx.shell.queue.put({"action": "_update_install_ready", "plan": plan})
             except Exception:
                 self.ctx.shell.queue.put({"action": "_update_install_ready", "plan": None})
         threading.Thread(target=worker, name="update-helper-prepare", daemon=True).start()
 
     def finish_update_install(self, plan):
+        from ..services.update_launch import discard_unstarted_launch
+
+        def discard():
+            if plan and not discard_unstarted_launch(self.ctx.paths.root, plan):
+                log.warning("Unused update helper could not be removed; retained for review")
+
         cancel, dialog = self.install_cancel, self.install_progress
         self.install_cancel = self.install_progress = None
         if dialog is not None:
             dialog.hide()
             dialog.deleteLater()
         if self.quitting or cancel is None or cancel.is_set():
+            discard()
             return
         if not plan:
             QMessageBox.warning(self.main, APP_NAME,
@@ -427,16 +437,19 @@ class QtShell:
             return
         status = self.ctx.app_updates.status()
         if status["channel"] != plan["channel"] or (status.get("latest") or {}).get("version") != plan["target"]:
+            discard()
             return
         answer = QMessageBox.question(self.main, APP_NAME,
             self.tr_ui("Install and restart Companion now? Your current package and database will be backed up. PokeMMO will not be closed."),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes or self.quitting:
+            discard()
             return
         from ..services.update_coordinator import start_detached
         try:
             start_detached(plan["argv"], Path(plan["argv"][0]).parent)
         except OSError:
+            discard()
             QMessageBox.warning(self.main, APP_NAME,
                 self.tr_ui("Could not start the update helper. Your installation is unchanged."))
             return

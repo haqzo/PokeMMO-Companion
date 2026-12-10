@@ -186,3 +186,31 @@ def prepare_launch(checker, profile: Path, install: Path, platform: str,
         raise
     finally:
         checker._download_lock.release()
+
+
+
+def discard_unstarted_launch(profile: Path, plan: dict) -> bool:
+    """Remove only a freshly prepared, never-launched helper directory.
+
+    Call only while native consent is still pending or a spawn failed.
+    Never use this for an existing transaction, launched helper, or recovery.
+    The verified target download and its signed proof are deliberately kept.
+    """
+    try:
+        profile = Path(profile).resolve()
+        root = profile / "updates" / "helpers"
+        work = Path(plan["work"])
+        if (not _directory(profile / "updates") or not _directory(root)
+                or not work.is_absolute() or work.parent != root
+                or not work.name.startswith("helper-") or not _directory(work)
+                or not _regular(work / "RECOVERY.json")):
+            return False
+        exe = Path(plan["argv"][0])
+        if (not exe.is_absolute() or not exe.resolve().is_relative_to(work / "old")
+                or not _regular(exe)):
+            return False
+        shutil.rmtree(work)
+        return True
+    except (OSError, KeyError, TypeError, IndexError, ValueError):
+        # Cleanup failure is not an authorization to delete other paths.
+        return False

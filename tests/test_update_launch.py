@@ -111,3 +111,28 @@ def test_source_install_not_offered(monkeypatch):
     monkeypatch.setenv("COMPANION_UPDATE_INSTALL_TEST", "1")
     monkeypatch.setattr(launch, "packaged_location", lambda: None)
     assert not launch.install_supported()
+
+
+
+def test_discard_unstarted_launch_preserves_download_and_profile(ready):
+    checker, profile, install, platform = ready
+    before = launch.inventory(install, platform)[0]
+    plan = launch.prepare_launch(checker, profile, install, platform, threading.Event())
+    work = Path(plan["work"])
+    download = Path(checker.state["download"]["path"])
+    assert work.exists()
+    assert launch.discard_unstarted_launch(profile, plan)
+    assert not work.exists()
+    assert download.is_file() and download.with_name(download.name + ".SHA256SUMS.sig").is_file()
+    assert launch.inventory(install, platform)[0] == before
+    assert not launch.discard_unstarted_launch(profile, plan)
+
+
+def test_discard_unstarted_launch_refuses_unrelated_paths(ready):
+    checker, profile, install, platform = ready
+    plan = launch.prepare_launch(checker, profile, install, platform, threading.Event())
+    work = Path(plan["work"])
+    assert not launch.discard_unstarted_launch(profile, {**plan, "work": str(profile)})
+    assert not launch.discard_unstarted_launch(profile, {**plan, "argv": [str(install)]})
+    assert work.exists() and profile.exists() and install.exists()
+    assert launch.discard_unstarted_launch(profile, plan)
