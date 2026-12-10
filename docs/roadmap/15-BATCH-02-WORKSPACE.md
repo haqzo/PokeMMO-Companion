@@ -19,3 +19,6 @@ Recovered owner context from the complete prior transcript, four supplied refere
 
 ## Native pass and Windows regression repair
 Revision f18092ce passed the full Linux native workflow 48434310288 (48/48 main routes, 17/17 floating tools, workspace, credentials, connected profile, owner launcher). Retrieved and inspected actual compact and expanded captures: clearer clock and counts, compact panel footers; sprite still small and expanded bar has unused middle space. Windows 48434310300: 307 passed, 2 failed, 8 skipped. Fix obsolete Advanced/About button locators to exercise grouped System tabs; resolve species names from existing localized catalog before dex cache loads and refresh pins after load. No candidate promotion; new verification pending.
+
+## Configurable toolbar shortcuts
+Persist ordered shortcuts across all 17 registered tools, with add/remove/reorder/reset in a collapsed Settings section, responsive priority overflow, native reorder check and schema validation. Width-based overflow hides lower priority shortcuts first; all tools remain accessible. Verification pending. Pages, vertical orientation, theme-native alignment, restoration and actual Windows/KDE tests remain. No candidate promotion.

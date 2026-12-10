@@ -4,7 +4,8 @@ import {t,uiLabel} from './i18n.js';
 import {POPOUT_TOOLS} from './shell.js';
 import {gameClock,pad,hms,activeReports,timeLeft} from './workspace-time.js';
 
-const pinned=[['pokedex','dex'],['typechart','shield'],['storyline','guides'],['notes','note'],['timers','clock'],['calculator','calc']];
+const defaultPinned=['pokedex','typechart','storyline','notes','timers','calculator'];
+const toolIcons={pokedex:'dex',typechart:'shield',storyline:'guides',notes:'note',timers:'clock',calculator:'calc',reports:'live',phenomena:'live',breeding:'egg',legendaries:'crown',cave:'crystal',natures:'leaf',items:'bag',showcase:'sparkle',customguide:'guides',locations:'map',box:'box'};
 const command=(action,extra={})=>post('/api/shell/command',{action,...extra}).catch(()=>{});
 export function startWorkspace(root){
   document.body.classList.add('workspace-launcher-body');
@@ -25,17 +26,26 @@ export function startWorkspace(root){
   const clockBox=h('div',{class:'ws-clock'},h('div',{class:'ws-clock-line'},phase,clock,season),next);
   const btn=(ico,label,action,extra={})=>h('button',{class:'ws-btn',type:'button',title:label,'aria-label':label,onclick:()=>command(action,extra)},icon(ico));
   const collapse=btn('down',t('workspace.collapse'),'workspace_collapse');
+  function fitTools(){
+    const width=root.clientWidth;
+    const count=Math.max(0,Math.floor((width-320)/24)-1);
+    controls.querySelectorAll('[data-tool]').forEach((b,i)=>{b.style.display=i<count?'grid':'none';});
+  }
   function drawTools(){
-    mount(controls,pinned.map(([tool,ico])=>{
-      const b=btn(ico,uiLabel(POPOUT_TOOLS[tool].title),'open_popout',{tool});
+    const pinned=setting('window.workspace.toolbar')??defaultPinned;
+    mount(controls,pinned.filter(tool=>Object.hasOwn(POPOUT_TOOLS,tool)).map(tool=>{
+      const def=POPOUT_TOOLS[tool];
+      const b=btn(toolIcons[tool]||'tools',def.i18n?t(def.i18n):uiLabel(def.title),'open_popout',{tool});
       b.dataset.tool=tool;b.classList.toggle('on',activeTools.includes(tool));return b;
     }),btn('dots',t('workspace.all_tools'),'workspace_menu'));
     collapse.setAttribute('aria-label',t(collapsed?'workspace.expand':'workspace.collapse'));
     collapse.title=collapse.getAttribute('aria-label');
     collapse.classList.toggle('expanded',!collapsed);
+    fitTools();
   }
   mount(root,h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse));
   drawTools();
+  new ResizeObserver(fitTools).observe(root);
   on('workspace.changed',d=>{activeTools=d?.tools||[];collapsed=d?.collapsed!==false;drawTools();});
   async function refresh(){
     if(refreshing)return;

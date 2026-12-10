@@ -52,6 +52,12 @@ def main():
             assert (yield from js(w.toolbar,"document.querySelector('.ws-name').getBoundingClientRect().width>=35"))
             assert (yield from js(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().left>=document.querySelector('.ws-live').getBoundingClientRect().right"))
             yield from capture("01-slim-launcher")
+            yield from js(w.toolbar,"import('./js/core.js').then(m=>m.saveSettings({'window.workspace.toolbar':['calculator','pokedex','typechart']}));true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-tools [data-tool]')?.dataset.tool==='calculator'")
+            assert (yield from js(w.toolbar,"document.querySelector('[data-tool=calculator]').getBoundingClientRect().width>0"))
+            yield from capture("06-custom-toolbar")
+            yield from js(w.toolbar,"import('./js/core.js').then(m=>m.saveSettings({'window.workspace.toolbar':['pokedex','typechart','storyline','notes','timers','calculator']}));true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-tools [data-tool]')?.dataset.tool==='pokedex'")
             yield from js(w.toolbar,"document.querySelector('.ws-callout').click();true")
             yield from ready(w.toolbar,"document.querySelector('.ws-bar')")
             deadline=time.monotonic()+10

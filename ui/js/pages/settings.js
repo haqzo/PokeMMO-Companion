@@ -136,6 +136,31 @@ async function windows(b) {
     const selected=h('select',{class:'input','aria-label':t('settings.tool_override'),onchange:()=>drawOverride()});
     for(const [id,def] of Object.entries(POPOUT_TOOLS))selected.append(h('option',{value:id},def.i18n?t(def.i18n):uiLabel(def.title)));
     const override=h('div',{class:'stack tight'});
+    const toolbarPrefs=h('div',{class:'stack tight workspace-toolbar-prefs'});
+    const defaultToolbar=['pokedex','typechart','storyline','notes','timers','calculator'];
+    const toolLabel=id=>POPOUT_TOOLS[id].i18n?t(POPOUT_TOOLS[id].i18n):uiLabel(POPOUT_TOOLS[id].title);
+    let toolbarBusy=false;
+    function drawToolbarPrefs(){
+      const list=setting('window.workspace.toolbar')??defaultToolbar;
+      async function change(next){
+        if(toolbarBusy)return;toolbarBusy=true;
+        toolbarPrefs.querySelectorAll('button,select').forEach(e=>e.disabled=true);
+        try{await saveSettings({'window.workspace.toolbar':next});}catch(e){state.settings['window.workspace.toolbar']=list;toast(e.message,{kind:'warn'});}
+        finally{toolbarBusy=false;drawToolbarPrefs();}
+      }
+      function move(i,delta){const next=[...list];[next[i],next[i+delta]]=[next[i+delta],next[i]];change(next);}
+      const available=Object.keys(POPOUT_TOOLS).filter(id=>!list.includes(id));
+      const add=h('select',{class:'input','aria-label':t('workspace.add_shortcut')},available.map(id=>h('option',{value:id},toolLabel(id))));
+      const action=(label,content,fn,disabled=false)=>h('button',{class:'btn ghost small',title:label,'aria-label':label,disabled:disabled||null,onclick:fn},content);
+      mount(toolbarPrefs,h('p',{class:'small muted'},t('workspace.shortcuts_help')),
+        list.map((id,i)=>h('div',{class:'row',dataset:{toolbarTool:id}},h('span',{class:'grow'},toolLabel(id)),
+          action(translateUI('ui.move_up')+' · '+toolLabel(id),'↑',()=>move(i,-1),i===0),
+          action(translateUI('ui.move_down')+' · '+toolLabel(id),'↓',()=>move(i,1),i===list.length-1),
+          action(t('workspace.remove_shortcut')+' · '+toolLabel(id),icon('close'),()=>change(list.filter(x=>x!==id))))),
+        available.length?h('div',{class:'row wrap'},add,h('button',{class:'btn small',onclick:()=>change([...list,add.value])},t('workspace.add_shortcut'))):null,
+        h('button',{class:'btn ghost small',onclick:()=>change([...defaultToolbar])},t('workspace.reset_shortcuts')));
+    }
+    drawToolbarPrefs();
     function drawOverride(){
       const id=selected.value, key='window.'+id+'.';
       mount(override,
@@ -155,6 +180,7 @@ async function windows(b) {
       row(t('settings.workspace_opacity'),null,rangeCell('window.workspace.window_opacity',40,100,!caps.window_opacity,t('settings.workspace_opacity'))),
       row(t('ui.b272_settings_028'),t('ui.b272_settings_029'),seg([['auto',t('settings.auto')],['xwayland','XWayland'],['wayland',t('ui.b272_settings_030')]],s['app.window_backend'],set('app.window_backend'))),
       row(t('ui.b272_settings_031'),t('settings.workspace_close_help'),seg([['quit',t('ui.b272_settings_033')],['tray',t('ui.b272_settings_034')]],s['app.close_behavior'],set('app.close_behavior'))),
+      h('details',{class:'card inset workspace-toolbar-customization'},h('summary',null,t('workspace.shortcuts')),toolbarPrefs),
       h('details',{class:'card inset workspace-overrides'},h('summary',null,t('settings.tool_override')),h('div',{class:'stack tight'},selected,override)),
       h('details',{class:'card inset'},h('summary',null,t('settings.platform',{name:caps.platform})),(caps.notes||[]).map(n=>h('p',{class:'small muted'},capabilityNote(n)))));
     drawOverride();return;

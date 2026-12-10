@@ -44,6 +44,7 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.window_opacity": 100,
     "window.workspace.geometry": None,
     "window.workspace.layout": {},
+    "window.workspace.toolbar": ["pokedex", "typechart", "storyline", "notes", "timers", "calculator"],
     "app.restore_popouts": False,            # reopen the floating tools that were open when Companion quit
     "window.open_popouts": [],               # remembered for app.restore_popouts
     "game.launcher_path": "",                # a PokeMMO launcher you chose (empty = use the detected one)
@@ -218,6 +219,12 @@ def validate(key: str, value: Any) -> Any:
     if key.endswith(".geometry") and value is not None:
         if not (isinstance(value, dict) and all(k in value for k in ("w", "h"))):
             raise SettingsError("geometry must be {x?, y?, w, h}")
+    if key == "window.workspace.toolbar":
+        if not isinstance(value, list) or len(value) > len(TOOLS) or any(not isinstance(tool, str) or tool not in TOOLS for tool in value):
+            raise SettingsError("invalid workspace toolbar")
+        if len(set(value)) != len(value):
+            raise SettingsError("duplicate workspace toolbar tool")
+        return list(value)
     if key == "window.workspace.layout":
         if not isinstance(value,dict):
             raise SettingsError("invalid workspace layout")
