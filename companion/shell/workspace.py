@@ -1,4 +1,4 @@
-"""One native workspace. Existing local tool views are docked, never floated."""
+"""Native workspace with fixed independent panels and connected compatibility."""
 from __future__ import annotations
 
 import base64
@@ -20,6 +20,7 @@ from ..services.themes import catalog as theme_catalog
 # Intrinsic-flow tools only; large grids/editors keep their scrollable viewport.
 FIT_SELECTORS = {"timers": ".tm-wrap", "calculator": ".calc", "events": ".eventhub-compact", "legendaries": ".ws-roamer-widget", "cave": ".ws-cave-widget"}
 FIT_LIMITS = {"timers": 520, "calculator": 640, "events": 440, "legendaries": 420, "cave": 360}
+WIDGET_STACKS = {"timers", "events"}
 
 
 class ClockDragSurface(QWidget):
@@ -122,6 +123,9 @@ class ToolPane(QDockWidget):
         self.fit_id = uuid.uuid4().hex
         self.floating_geometry = None
         self.panel_size_key = None
+        self.widget_mask_timer = QTimer(self)
+        self.widget_mask_timer.setSingleShot(True)
+        self.widget_mask_timer.timeout.connect(self.update_widget_mask)
         url = url.replace("&popout=", "&workspace_panel=1&workspace_fit_id="+self.fit_id+"&popout=", 1)
         self.view = _make_view(workspace.shell, url, transparent=True)
         self.view.setMinimumSize(140, 100)
@@ -130,6 +134,47 @@ class ToolPane(QDockWidget):
         self.topLevelChanged.connect(self.prevent_float)
         self.dockLocationChanged.connect(lambda *_: workspace.schedule_save())
         self.view.urlChanged.connect(self.remember_route)
+
+    def update_widget_mask(self):
+        w=self.workspace
+        if not w.separate or self.tool not in WIDGET_STACKS or not w.shell.caps["position"]:
+            if not self.mask().isEmpty(): self.clearMask()
+            return
+        if not self.isVisible() or w.shell.popouts.get(self.tool) is not self:
+            return
+        # The fixed native size is unchanged. Only the visible widget rows
+        # receive input; the empty part and the gaps expose the game below.
+        expr="""(()=>{const b=document.querySelector('.popout-body[data-render-status=ready]');
+        if(!b||!document.body.classList.contains('workspace-widget-stack'))return null;
+        if(document.querySelector('[role=dialog],.modal'))return {full:true};
+        const br=b.getBoundingClientRect();
+        const els=[...b.querySelectorAll('.tm-card,.tm-quick-actions,.tm-list>.empty,.eventhub-compact-row,.eventhub-widget-meta,.eventhub-widget-empty'),document.querySelector('.popout-foot')].filter(Boolean);
+        const rects=els.map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom];})
+        .filter(r=>r[2]>r[0]&&r[3]>r[1]);
+        if(b.scrollHeight>b.clientHeight+2)return {full:true};
+        return {rects};})()"""
+        # Qt WebEngine's QVariant transport is reliable for JSON strings.
+        def measured(raw):
+            if w.shell.popouts.get(self.tool) is not self or not w.separate or not self.isVisible():
+                return
+            try: result=json.loads(raw)
+            except (TypeError,ValueError): return
+            if not result or result.get("full"):
+                self.clearMask()
+                return
+            mask=QRegion()
+            origin=self.view.mapTo(self,QPoint(0,0))
+            zoom=self.view.zoomFactor()
+            for rect in result.get("rects",[])[:200]:
+                x,y,r,b=rect
+                x,y,r,b=[round(v*zoom) for v in (x,y,r,b)]
+                path=QPainterPath()
+                path.addRoundedRect(QRectF(origin.x()+x,origin.y()+y,max(1,r-x),max(1,b-y)),9,9)
+                mask=mask.united(QRegion(path.toFillPolygon().toPolygon()))
+            mask=mask.intersected(QRegion(self.rect()))
+            if not mask.isEmpty(): self.setMask(mask)
+            else: self.clearMask()
+        self.view.page().runJavaScript("JSON.stringify("+expr+")",measured)
 
     def use_panel_chrome(self, enabled):
         if enabled and self.titleBarWidget() is None:
@@ -151,13 +196,16 @@ class ToolPane(QDockWidget):
             close.setStyleSheet("QToolButton { border:0; background:transparent; font-size:16px; }")
             close.clicked.connect(self.close)
             row.addWidget(close)
-            title.setFixedHeight(24)
+            title.setFixedHeight(0 if self.tool in WIDGET_STACKS else 24)
             self.windowTitleChanged.connect(label.setText)
             self.setTitleBarWidget(title)
         elif not enabled and self.titleBarWidget() is not None:
             title=self.titleBarWidget()
             self.setTitleBarWidget(None)
             title.deleteLater()
+        if not enabled:
+            self.widget_mask_timer.stop()
+            self.clearMask()
 
     def remember_route(self, url):
         fragment = url.fragment()
@@ -208,6 +256,7 @@ class Workspace(QMainWindow):
         self.setMinimumWidth(310)
         self.collapsed = True
         self.separate = bool(self.pref('separate_tools'))
+        self.active_panel_tool = None
         self.expanded_size = (720, 520)
         self.saved_docks = QByteArray()
         self._restoring = True
@@ -415,7 +464,10 @@ class Workspace(QMainWindow):
                 self.apply_panel_size(pane)
         self.statusBar().setSizeGripEnabled(not self.pref("locked"))
         launcher_width = int(self.pref("launcher_width") or 430)
-        if self.collapsed or self.separate:
+        if self.separate:
+            self.setFixedHeight(self.menuWidget().height())
+            self.sync_panel_width()
+        elif self.collapsed:
             self.setFixedHeight(self.menuWidget().height())
             if self._last_launcher_width != launcher_width:
                 self.resize(launcher_width,self.height())
@@ -546,6 +598,25 @@ class Workspace(QMainWindow):
             if visible:
                 pane.show()
 
+    def sync_panel_width(self, pane=None, width=None):
+        if not self.separate:
+            return
+        if pane is not None:
+            self.active_panel_tool=pane.tool
+        else:
+            pane=self.shell.popouts.get(self.active_panel_tool)
+            if pane is None and self.shell.popouts:
+                pane=list(self.shell.popouts.values())[-1]
+                self.active_panel_tool=pane.tool
+        target=int(self.pref("launcher_width") or 430)
+        if not self.collapsed and pane is not None:
+            target=width if width is not None else pane.width()
+        if self.width()!=target:
+            self.resize(target,self.height())
+        if self.shell.caps["position"] and self.screen():
+            a=self.screen().availableGeometry()
+            self.move(min(max(self.x(),a.left()),max(a.left(),a.right()-self.width()+1)),self.y())
+
     def position_floating(self,pane,size,restored=None):
         screen=self.screen()
         if screen is None:
@@ -592,6 +663,8 @@ class Workspace(QMainWindow):
         if pane.panel_size_key!=(key,size):
             pane.setFixedSize(*size)
             pane.panel_size_key=(key,size)
+            if self.active_panel_tool==pane.tool: self.sync_panel_width(pane)
+            pane.widget_mask_timer.start(150)
             self.schedule_save()
 
     def float_tool(self,pane,restored=None):
@@ -604,9 +677,11 @@ class Workspace(QMainWindow):
         if restored and self.shell.caps["position"]:
             screen=QGuiApplication.screenAt(QPoint(restored["x"],restored["y"])) or screen
         key,size=self.panel_size(pane,screen)
+        self.sync_panel_width(pane,size[0])
         self.position_floating(pane,size,restored)
         pane.setFixedSize(*size)
         pane.panel_size_key=(key,size)
+        pane.widget_mask_timer.start(250)
 
     def switch_presentation(self,separate):
         """Switch existing views, not their data; retain the connected dock arrangement."""
@@ -622,7 +697,7 @@ class Workspace(QMainWindow):
                 pane.setVisible(not self.collapsed)
             self.statusBar().hide()
             self.setFixedHeight(self.menuWidget().height())
-            self.resize(int(self.pref("launcher_width") or 430),self.height())
+            self.sync_panel_width()
         else:
             self.setMinimumHeight(0)
             self.setMaximumHeight(16777215)
@@ -678,6 +753,9 @@ class Workspace(QMainWindow):
         # The renderer sends a change hint, not trusted geometry. Ignore
         # stale/different views and debounce changes on the Qt thread.
         if self.separate:
+            pane=self.shell.popouts.get(tool)
+            if pane is not None and pane.fit_id==fit_id and tool in WIDGET_STACKS:
+                pane.widget_mask_timer.start(100)
             return  # fixed panels never resize on content changes
         pane = self._fit_pane
         if pane is not None and pane.tool == tool and pane.fit_id == fit_id:
@@ -807,7 +885,9 @@ class Workspace(QMainWindow):
         self.show()
         self.raise_()
         if self.separate:
+            self.sync_panel_width(pane)
             pane.raise_()
+            pane.widget_mask_timer.start(150)
         self.publish()
         self.schedule_save()
         if start_fit:
@@ -822,6 +902,8 @@ class Workspace(QMainWindow):
         if self.separate:
             for pane in self.shell.popouts.values():
                 pane.show()
+                pane.widget_mask_timer.start(150)
+            self.sync_panel_width()
             self.publish()
             return
         self.setMinimumHeight(180)
@@ -846,6 +928,7 @@ class Workspace(QMainWindow):
         if self.separate:
             self.collapsed=True
             for pane in self.shell.popouts.values(): pane.hide()
+            self.sync_panel_width()
             self.publish()
             self.schedule_save()
             return
@@ -884,6 +967,7 @@ class Workspace(QMainWindow):
             self.collapse()
 
     def after_close(self):
+        if self.separate: self.sync_panel_width()
         if not self.shell.popouts:
             self.stop_auto_fit()
             self.collapse()

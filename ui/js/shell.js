@@ -423,8 +423,14 @@ document.addEventListener('drop', async (e) => {
   if (from !== '') { await moveQuick(Number(from), Math.min(toIdx, (setting('nav.quick_access') || []).length - 1)); return; }
   try {
     const item = JSON.parse(e.dataTransfer.getData('application/x-pmc-pin'));
-    await pinToSidebar(item);
-    if (rowEl) await moveQuick((setting('nav.quick_access') || []).length - 1, toIdx);
+    const list=[...(setting('nav.quick_access')||[])];
+    if(list.some(x=>qaKey(x)===qaKey(item)))return;
+    const info=qaInfo(item);
+    if(!info||info.disabled)return;
+    list.splice(Math.max(0,Math.min(toIdx,list.length)),0,{kind:item.kind,id:item.id});
+    await saveSettings({'nav.quick_access':list});
+    renderQuick();
+    toast(translateUI('ui.shell_pinned',{label:info.label}));
   } catch (_) { /* not ours */ }
 });
 /** Make an element draggable into Quick access. */

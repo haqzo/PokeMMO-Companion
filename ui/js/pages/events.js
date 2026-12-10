@@ -91,5 +91,5 @@ export async function render(el,route){
 export async function renderCompact(el){
   const n=await get('/api/news'),rows=[...(n.events||[])].filter(active).sort(order).slice(0,4),arts=await loadArt(rows);
   if(!el.isConnected)return;
-  mount(el,h('div',{class:'eventhub-compact'},rows.length?rows.map(e=>summary(e,arts,true)):h('div',{class:'small muted'},t('eventhub.empty')),h('button',{class:'btn ghost small',onclick:()=>openRoute('#/events')},t('eventhub.more')),freshness(n)));
+  mount(el,h('div',{class:'eventhub-compact'},rows.length?rows.map(e=>summary(e,arts,true)):h('div',{class:'small muted eventhub-widget-empty'},t('eventhub.empty')),h('div',{class:'eventhub-widget-meta'},h('button',{class:'btn ghost small',onclick:()=>openRoute('#/events')},t('eventhub.more')),freshness(n))));
 }

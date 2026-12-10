@@ -388,12 +388,16 @@ def main():
                     yield 350
                     assert pane.isFloating() and pane.minimumSize()==pane.maximumSize()==pane.size()
                     assert w.height()<=36
+                    assert w.width()==pane.width(),(tool,w.width(),pane.width())
+                    if tool in ("timers","events") and shell.caps["position"]:
+                        yield from ready(pane.view,"document.body.classList.contains('workspace-widget-stack')")
+                        assert not pane.mask().isEmpty(),tool+" widget region missing"
                     viewport=json.loads((yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return JSON.stringify({width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth});})()")))
                     entry["opening_size"]={"w":pane.width(),"h":pane.height()}
                     entry["opening_viewport"]=viewport
                     entry["opening_scroll"]={"vertical":viewport["contentHeight"]>viewport["height"]+2,"horizontal":viewport["contentWidth"]>viewport["width"]+2}
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
-                    entry["actions"].append("default fixed independent panel; measure viewport")
+                    entry["actions"].append("default fixed independent panel; toolbar width matches; measure viewport")
                     # Size is chosen by the app; do not resize during this tour.
                     # Record overflow independently of passing render/geometry.
                     stage(f"{tool} • {pane.width()}×{pane.height()} • "+("vertical scroll" if entry["opening_scroll"]["vertical"] else "no vertical scroll"))

@@ -1923,3 +1923,20 @@ body.workspace-fixed-panel .popout-body > .stack > .card {border:0;box-shadow:no
 body.workspace-fixed-panel .tc-scroll {border:0}
 body.workspace-fixed-panel .popout-body:not(.story-popout-body) {scrollbar-width:thin}
 html.high-contrast body.workspace-fixed-panel .popout-root {background:var(--bg-window)}
+
+/* Independent widget stacks: no visible outer frame around timer/event rows.
+   Native region masking exposes the game between rows on positioning backends.
+   All controls retain accessible hit areas. The fixed viewport is unchanged. */
+body.workspace-widget-stack .popout-root {height:100vh;gap:4px;padding:0;overflow:hidden}
+body.workspace-widget-stack .popout-body {flex:0 1 auto;padding:0;min-height:0}
+body.workspace-widget-stack .popout-foot {flex:0 0 auto;min-height:26px;margin:0;padding:2px 6px;border-radius:9px;background:var(--bg-card)}
+body.workspace-widget-stack .tm-wrap {gap:4px}
+body.workspace-widget-stack .tm-list,body.workspace-widget-stack .eventhub-compact {gap:6px}
+body.workspace-widget-stack .tm-card.tm-slim,body.workspace-widget-stack .tm-card.tm-slim.running {padding:6px 9px;border-radius:10px;background:var(--bg-card);border:0}
+body.workspace-widget-stack .tm-quick-actions {padding:2px 5px;background:var(--bg-card);border-radius:9px;gap:3px}
+body.workspace-widget-stack .tm-quick-actions > details > summary {padding:3px 4px;min-height:24px}
+body.workspace-widget-stack .eventhub-compact-row {padding:5px 8px;min-height:48px;border-radius:10px;background:var(--bg-card)}
+body.workspace-widget-stack .eventhub-widget-meta,body.workspace-widget-stack .eventhub-widget-empty {padding:3px 8px;border-radius:9px;background:var(--bg-card)}
+body.workspace-widget-stack .eventhub-widget-meta {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+body.workspace-widget-stack .eventhub-widget-meta p {margin:0;flex:1}
+body.workspace-widget-stack .tm-card .tm-ringwrap {align-self:center}

@@ -409,6 +409,7 @@ def main():
             yield from ready(independent.view,"document.querySelector('.calc')")
             assert independent.isFloating() and independent.isVisible()
             assert independent.titleBarWidget() is not None
+            assert w.width()==independent.width()
             before_size=independent.size()
             assert independent.minimumSize()==before_size==independent.maximumSize()
             independent.resize(900,900)
@@ -416,6 +417,7 @@ def main():
             _settings_set(ctx,{"window.calculator.panel_size":"large"})
             yield 400
             assert independent.width()>before_size.width()
+            assert w.width()==independent.width()
             assert independent.minimumSize()==independent.maximumSize()
             _settings_set(ctx,{"window.calculator.panel_size":"inherit"})
             yield 400

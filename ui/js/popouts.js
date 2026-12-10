@@ -41,7 +41,7 @@ export function startPopout(el) {
   if (POPOUT === 'showcase') document.body.classList.add('showcase-display');
   if(new URLSearchParams(location.search).has('workspace_panel')) {
     document.body.classList.add('workspace-panel');
-    document.body.classList.toggle('workspace-fixed-panel',!!setting('window.workspace.separate_tools'));
+    syncPanelClasses();
     if(['timers','typechart','events','legendaries','cave'].includes(POPOUT))document.body.classList.add('workspace-content-first');
   }
   mode = new URLSearchParams(location.search).get('mode') || setting(`window.${POPOUT}.mode`) || 'standard';
@@ -52,7 +52,9 @@ export function startPopout(el) {
   draw();
   document.addEventListener('settings-changed', (ev) => {
     const keys = Object.keys((ev && ev.detail) || {});
-    if(document.body.classList.contains('workspace-panel'))document.body.classList.toggle('workspace-fixed-panel',!!setting('window.workspace.separate_tools'));
+    const wasWidget=document.body.classList.contains('workspace-widget-stack');
+    syncPanelClasses();
+    if(wasWidget!==document.body.classList.contains('workspace-widget-stack')) { draw(); return; }
     if (lang() !== lastLanguage) { lastLanguage = lang(); draw(); return; }
     const impact = popoutSettingsImpact(POPOUT, keys, location.hash.startsWith('#/species/'));
     if (impact.filters) import('./pages/pokedex.js').then(m => m.currentFilters(true));
@@ -73,9 +75,15 @@ export function startPopout(el) {
   if (['reports', 'phenomena'].includes(POPOUT)) on('live.community', refresh);
   if (POPOUT === 'phenomena') on('live.phenomena', refresh);
   window.addEventListener('hashchange', () => renderBody());
-  window.addEventListener('resize', () => { fitStory?.(); rememberSize(); });
+  window.addEventListener('resize', () => { fitStory?.(); rememberSize();widgetMaskHint(); });
+  bodyEl.addEventListener('scroll',widgetMaskHint,{passive:true});
 }
 
+function syncPanelClasses(){
+  const fixed=document.body.classList.contains('workspace-panel')&&!!setting('window.workspace.separate_tools');
+  document.body.classList.toggle('workspace-fixed-panel',fixed);
+  document.body.classList.toggle('workspace-widget-stack',fixed&&['timers','events'].includes(POPOUT));
+}
 let barEl, footEl, resizingByUs = false;
 function switchMode(m) {
   if (m === mode) return;
@@ -130,7 +138,7 @@ function drawBar() {
   if(document.body.classList.contains('workspace-panel')){
     const prefs=textSizeButton(ts);
     prefs.title=t('workspace.tool_appearance');prefs.setAttribute('aria-label',prefs.title);
-    mount(footEl,prefs,h('span',{class:'grow'}),h('button',{class:'btn ghost small',title:translateUI('ui.open_main'),'aria-label':translateUI('ui.open_main'),onclick:()=>openInMain(mainRoute())},icon(POPOUT === 'showcase' ? 'plus' : 'popout')));
+    mount(footEl,prefs,h('span',{class:'grow'}),h('button',{class:'btn ghost small',title:translateUI('ui.open_main'),'aria-label':translateUI('ui.open_main'),onclick:()=>openInMain(mainRoute())},icon(POPOUT === 'showcase' ? 'plus' : 'popout')),document.body.classList.contains('workspace-widget-stack')?h('button',{class:'icon-btn',title:translateUI('ui.close'),'aria-label':translateUI('ui.close'),onclick:()=>post('/api/shell/command',{action:'close_popout',tool:POPOUT})},icon('close')):null);
     return;
   }
   const story = POPOUT === 'storyline';
@@ -209,16 +217,28 @@ function mainRoute() {
 // hint per changed height; native Qt owns all geometry and opt-outs.
 const fitSelector={timers:'.tm-wrap',calculator:'.calc',events:'.eventhub-compact',legendaries:'.ws-roamer-widget',cave:'.ws-cave-widget'}[POPOUT];
 const fitId=new URLSearchParams(location.search).get('workspace_fit_id');
-let contentObserver=null, fitHeight=null;
+let contentObserver=null,widgetObserver=null,fitHeight=null,widgetHintPending=false;
+function widgetMaskHint(){
+  if(!fitId||!document.body.classList.contains('workspace-widget-stack')||widgetHintPending)return;
+  widgetHintPending=true;
+  requestAnimationFrame(()=>{widgetHintPending=false;post('/api/shell/command',{action:'workspace_content_size',tool:POPOUT,fit_id:fitId}).catch(()=>{});});
+}
 function observeFitContent(){
   contentObserver?.disconnect();
+  widgetObserver?.disconnect();
   contentObserver=null;
+  if(document.body.classList.contains('workspace-widget-stack')){
+    widgetObserver=new MutationObserver(widgetMaskHint);
+    widgetObserver.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','aria-expanded']});
+    widgetMaskHint();
+  }
   const content=fitSelector&&fitId&&bodyEl.querySelector(fitSelector);
   if(!content||typeof ResizeObserver!=='function')return;
   fitHeight=null;
   contentObserver=new ResizeObserver(()=>{
     if(!content.isConnected||bodyEl.dataset.renderStatus!=='ready')return;
     const height=Math.ceil(content.getBoundingClientRect().height);
+    widgetMaskHint();
     if(height<=0||height===fitHeight)return;
     fitHeight=height;
     post('/api/shell/command',{action:'workspace_content_size',tool:POPOUT,fit_id:fitId}).catch(()=>{});
@@ -451,6 +471,7 @@ async function reports(el) {
 
 const typechartView = {};
 async function typechart(el) {
+  if(typechartView.focus==null&&document.body.classList.contains('workspace-fixed-panel'))typechartView.focus=false;
   const m = await import('./pages/tools.js');
   clear(el);
   await m.renderTypeChart(el, null, { compact: mode !== 'expanded', popoutView: typechartView });

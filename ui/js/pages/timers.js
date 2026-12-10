@@ -52,6 +52,7 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
   const act = async (t, a) => { try { await post(`/api/timers/${t.id}/${a}`); await refresh(); } catch (e) { toast(e.message, { kind: 'warn' }); } };
   const views = new Map();
   const workspace = document.body.classList.contains('workspace-panel');
+  const widgetStack=document.body.classList.contains('workspace-widget-stack');
   const openedDetails = new Set();
   const saveTimer = async t => {
     try {await post('/api/timers/presets',{label:t.name,seconds:t.duration,repeat:t.repeat,sound:t.sound,notify:t.notify});toast(translateUI('ui.b272_timer_preset_saved'));await refresh();}
@@ -60,7 +61,7 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
 
   function card(t) {
     const compact = variant === 'compact';
-    const slim = workspace && variant !== 'expanded';
+    const slim = workspace && (variant !== 'expanded'||widgetStack);
     const timeEl = h('div', { class: 'tm-time', role: 'timer', 'aria-label': translateUI('ui.b272_timer_remaining') }, fmt(t.remaining));
     const rg = compact && !slim ? null : ring(t.progress, slim ? 40 : variant === 'expanded' || variant === 'page' ? 92 : 64);
     const toggle = t.state === 'running' ? [translateUI('ui.pause'), 'pause'] : t.state === 'paused' ? [translateUI('ui.resume'), 'resume'] : [translateUI('ui.start'), 'start'];
@@ -163,7 +164,7 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
         catch (e) { toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.b272_timer_preset_save'))));
 
   const showForm = variant !== 'compact' || workspace;
-  const quick=workspace&&variant!=='expanded';
+  const quick=workspace&&(variant!=='expanded'||widgetStack);
   const presetCount=h('span',{class:'tm-preset-count tiny muted','aria-hidden':'true'});
   const presetSection=quick?h('details',{class:'tm-preset-library'},
     h('summary',null,icon('star'),translateUI('ui.presets'),presetCount),presets):presets;
