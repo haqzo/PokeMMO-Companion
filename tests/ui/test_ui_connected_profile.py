@@ -95,7 +95,7 @@ def test_first_run_uses_canonical_connections_and_persists_dismissal(app, page, 
         def revoked(*args):
             raise sb.BoardError("invalid_key")
         monkeypatch.setattr(sb, "request_json", revoked)
-        welcome.locator("[data-welcome-board]").locator("xpath=ancestor::div[contains(@class,'gs-step')]").get_by_role("button").click()
+        welcome.locator("[data-welcome-board]").locator("xpath=ancestor::div[contains(concat(' ',normalize-space(@class),' '),' gs-step ')][1]").get_by_role("button").click()
         connection = page.locator(".profile-connection")
         connection.get_by_role("button", name="Refresh", exact=True).click()
         connection.get_by_text("Invalid or expired API key.", exact=False).first.wait_for()
