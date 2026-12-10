@@ -31,11 +31,14 @@ def main():
     app=QApplication([]);app.setQuitOnLastWindowClosed(False);app.setStyleSheet(QSS)
     video=os.environ.get('PMC_AUDIT_VIDEO')=='1'
     fixed_only=os.environ.get('PMC_FIXED_PANELS_ONLY')=='1'
+    full_showcase=os.environ.get('PMC_FULL_SHOWCASE')=='1'
+    assert not (fixed_only and full_showcase)
+    fixed_phase=fixed_only
     started=time.monotonic()
     report={"status":"incomplete","fixture":"isolated synthetic profile; no game or external accounts","cases":[]}
     with tempfile.TemporaryDirectory(prefix="surface-audit-") as tmp:
         ctx=AppContext(tmp)
-        ctx.settings.update({"window.workspace.separate_tools":fixed_only,"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
+        ctx.settings.update({"window.workspace.separate_tools":fixed_only or full_showcase,"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
             "live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,
             "app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False})
         run=ctx.guides.create_run("QA Local","Audit","kanto")
@@ -57,7 +60,7 @@ def main():
             caption.setStyleSheet('background:#10141e;color:#eef1f7;padding:8px;font-size:15px;')
             caption.setGeometry(12,950,1570,40);caption.show()
         def stage(label):
-            if caption is not None:caption.setText(('Fixed panels • default Medium  |  ' if fixed_only else 'Connected compatibility / main app QA  |  ')+label)
+            if caption is not None:caption.setText(('Fixed panels • main minimized  |  ' if fixed_phase else 'Main application  |  ' if full_showcase else 'Connected compatibility / main app QA  |  ')+label)
         def js(view,expr):
             r=[];view.page().runJavaScript(expr,r.append)
             deadline=time.monotonic()+15
@@ -130,6 +133,7 @@ def main():
             entry["actions"].append("Open in main → "+routes[tool])
 
         def workload():
+            nonlocal fixed_phase
             view=shell.main.view
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
             for i,route in enumerate([] if fixed_only else MAIN_ROUTES,1):
@@ -307,7 +311,7 @@ def main():
                 yield from capture(shell.main,name)
                 record(entry)
             w=shell.ensure_workspace();w.show()
-            for i,tool in enumerate([] if fixed_only else TOOL_TITLES,1):
+            for i,tool in enumerate([] if fixed_only or full_showcase else TOOL_TITLES,1):
                 name=f"tool-{i:02d}-{tool}"
                 entry={"name":name,"tool":tool,"status":"failed","actions":[]}
                 pane=None
@@ -383,11 +387,17 @@ def main():
                 yield 250
             # The fixed-only recording starts directly in default panel mode.
             # The connected compatibility run never mixes in these panels.
-            if fixed_only:
+            if fixed_only or full_showcase:
                 assert w.separate
+                fixed_phase=True
+                stage('Main window minimized • independent widgets')
+                shell.main.showMinimized()
                 if shell.caps["position"]: w.move(30,40)
-                yield 400
-            for i,tool in enumerate(TOOL_TITLES if fixed_only else [],1):
+                w.show();w.raise_()
+                yield 800
+                assert shell.main.isMinimized(), 'main window must be minimized for fixed panel showcase'
+                report['main_minimized_for_fixed_panels']=True
+            for i,tool in enumerate(TOOL_TITLES if fixed_only or full_showcase else [],1):
                 name=f"panel-{i:02d}-{tool}"
                 entry={"name":name,"tool":tool,"status":"failed","actions":[]}
                 pane=None
@@ -396,6 +406,7 @@ def main():
                     pane=shell.open_popout(tool,"standard","")
                     yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')",25)
                     yield 350
+                    assert shell.main.isMinimized(), 'main window restored during widget showcase'
                     assert pane.isFloating() and pane.minimumSize()==pane.maximumSize()==pane.size()
                     assert w.height()<=36
                     assert w.width()==pane.width(),(tool,w.width(),pane.width())
@@ -429,6 +440,7 @@ def main():
                         entry["actions"].append("both parent forms precede offspring result in fixed panel")
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
                     entry["actions"].append("default fixed independent panel; toolbar width matches; measure viewport")
+                    entry['main_minimized']=shell.main.isMinimized()
                     # Size is chosen by the app; do not resize during this tour.
                     # Record overflow independently of passing render/geometry.
                     stage(f"{tool} • {pane.width()}×{pane.height()} • "+("vertical scroll" if entry["opening_scroll"]["vertical"] else "no vertical scroll"))
@@ -442,10 +454,14 @@ def main():
                 record(entry)
                 if pane is not None:pane.close()
                 yield 200
-            if fixed_only:
-                report["fixed_panel_summary"]={"vertical_scroll":[c["tool"] for c in report["cases"] if c.get("opening_scroll",{}).get("vertical")],
-                    "horizontal_scroll":[c["tool"] for c in report["cases"] if c.get("opening_scroll",{}).get("horizontal")],
-                    "failed":[c["tool"] for c in report["cases"] if c["status"]!="passed"]}
+            if fixed_only or full_showcase:
+                panels=[c for c in report["cases"] if c.get("name","").startswith("panel-")]
+                report["fixed_panel_summary"]={"vertical_scroll":[c["tool"] for c in panels if c.get("opening_scroll",{}).get("vertical")],
+                    "horizontal_scroll":[c["tool"] for c in panels if c.get("opening_scroll",{}).get("horizontal")],
+                    "failed":[c["tool"] for c in panels if c["status"]!="passed"]}
+                assert len(panels)==len(TOOL_TITLES)
+                assert all(c.get("main_minimized") for c in panels if c["status"]=="passed")
+                if full_showcase:assert len(report["cases"])==len(MAIN_ROUTES)+len(TOOL_TITLES)
             report["status"]="passed" if all(c["status"]=="passed" for c in report["cases"]) else "failed"
             report["coverage"]={"surfaces":len(report["cases"]),"controls_inventoried":sum(len(c.get("controls",[])) for c in report["cases"]),"recorded_actions":sum(len(c.get("actions",[])) for c in report["cases"]),"note":"Inventory is not proof of action execution; conditional, destructive and external actions require separate fixtures."}
         steps=workload()
