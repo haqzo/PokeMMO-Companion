@@ -56,7 +56,18 @@ def test_stage_windows_and_linux(tmp_path):
     "pokemmo-companion/evil:stream","pokemmo-companion/_internal/runtime.dll/child"])
 def test_refuse_unsafe_archive(tmp_path,name):
     p=tmp_path/"PokeMMO-Companion-0.9.0-windows-x86_64.zip"
-    windows(p,[(name,b"bad")])
+    if "\\" in name:
+        # zipfile.writestr normalizes native separators on Windows. Inject
+        # the raw malformed name into both ZIP headers before signing.
+        normal = name.replace("\\", "/").encode("ascii")
+        windows(p, [(normal.decode("ascii"), b"bad")])
+        raw = p.read_bytes()
+        assert raw.count(normal) == 2
+        p.write_bytes(raw.replace(normal, name.encode("ascii")))
+        with zipfile.ZipFile(p) as archive:
+            assert any(i.orig_filename == name for i in archive.infolist())
+    else:
+        windows(p,[(name,b"bad")])
     with pytest.raises(ValueError):
         prepare(p,tmp_path,"windows")
     assert not list((tmp_path/"stage").iterdir())
