@@ -524,6 +524,15 @@ class Workspace(QMainWindow):
         if screen is None:
             pane.resize(*size)
             return
+        if restored and self.shell.caps["position"]:
+            # Preserve a deliberately placed tool on another monitor rather than
+            # moving it back to the toolbar's monitor during restoration.
+            screens=[(a.x(),a.y(),a.width(),a.height())
+                     for a in (s.availableGeometry() for s in QGuiApplication.screens())]
+            x,y,w,h=fit_window((restored["x"],restored["y"],size[0],size[1]),screens)
+            pane.resize(w,h)
+            pane.move(x,y)
+            return
         a=screen.availableGeometry()
         # Leave room for native platform decorations as well as the gap.
         size=(min(size[0],max(220,a.width()-32)),min(size[1],max(160,a.height()-60)))
@@ -537,10 +546,7 @@ class Workspace(QMainWindow):
                 f=other.frameGeometry()
                 occupied.append((f.x(),f.y(),f.width(),f.height()))
         bounds=(a.x(),a.y(),a.width(),a.height())
-        if restored:
-            x,y,w,h=fit_window((restored["x"],restored["y"],size[0],size[1]),[bounds])
-        else:
-            x,y,w,h=anchored_tool((g.x(),g.y(),g.width(),g.height()),size,bounds,occupied,12)
+        x,y,w,h=anchored_tool((g.x(),g.y(),g.width(),g.height()),size,bounds,occupied,12)
         pane.move(x,y)
 
     def float_tool(self,pane,restored=None):
@@ -1166,9 +1172,11 @@ class Workspace(QMainWindow):
         self._alert_queue.clear()
         self.dismiss_live_alert()
         self._update_header_height()
-        self.save_layout()
         if self.separate:
-            for pane in self.shell.popouts.values(): pane.hide()
+            # Closing the launcher hides all its independent tools. Mark them
+            # logically collapsed so the next toolbar toggle restores them.
+            self.collapse()
+        self.save_layout()
         e.accept()
         if not self.shell.quitting and not self.shell.main.isVisible() and self.shell.tray is None:
             self.shell.quit()

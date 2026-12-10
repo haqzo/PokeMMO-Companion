@@ -403,6 +403,12 @@ def main():
             assert w.separate and w.height()<=36,(w.separate,w.height())
             assert all(p.isFloating() and p.isVisible() for p in shell.popouts.values())
             assert shell.popouts["timers"].window()!=w
+            # Opening another tool must not enlarge the toolbar or re-dock
+            # already-open windows. Its actual content must load independently.
+            independent=shell.open_popout("calculator","standard","#/")
+            yield from ready(independent.view,"document.querySelector('.calc')")
+            assert independent.isFloating() and independent.isVisible()
+            assert w.height()<=36,(w.width(),w.height())
             if video:
                 yield 1800
                 w.screen().grabWindow(0).save(str(out/"21-separate-tools.png"))
@@ -413,6 +419,9 @@ def main():
             w.save_layout()
             if shell.caps["position"]:
                 assert all("floating" in r for r in ctx.settings.get("window.workspace.layout")["tools"])
+            independent.close()
+            yield 200
+            assert "calculator" not in shell.popouts and "timers" in shell.popouts
             _settings_set(ctx,{"window.workspace.separate_tools":False})
             yield 600
             assert not w.separate and all(not p.isFloating() for p in shell.popouts.values())
