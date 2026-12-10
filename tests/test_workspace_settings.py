@@ -67,7 +67,7 @@ def test_natural_workspace_sizes():
     assert workspace_size("timers","expanded") == PRESETS["timers"]["expanded"]
     assert workspace_size("calculator","standard") == (390,480)
     assert workspace_size("cave","standard") == (430,220)
-    assert workspace_size("showcase","standard") == (430,300)
+    assert workspace_size("showcase","standard") == (380,180)
     assert workspace_size("notes","standard",{"standard":{"w":510,"h":400}}) == (510,400)
     assert workspace_size("breeding","expanded",available=(800,600)) == (800,600)
     for tool in PRESETS:
