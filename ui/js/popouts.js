@@ -39,7 +39,10 @@ export function startPopout(el) {
   root = el;
   document.body.classList.add('popout', 'shell-' + SHELL);
   if (POPOUT === 'showcase') document.body.classList.add('showcase-display');
-  if(new URLSearchParams(location.search).has('workspace_panel')) document.body.classList.add('workspace-panel');
+  if(new URLSearchParams(location.search).has('workspace_panel')) {
+    document.body.classList.add('workspace-panel');
+    if(['timers','typechart','events'].includes(POPOUT))document.body.classList.add('workspace-content-first');
+  }
   mode = new URLSearchParams(location.search).get('mode') || setting(`window.${POPOUT}.mode`) || 'standard';
   savedMode = setting(`window.${POPOUT}.mode`);
   let lastLanguage = lang();

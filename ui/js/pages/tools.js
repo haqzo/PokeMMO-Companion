@@ -176,6 +176,8 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
   let orientation = setting(orientationKey) === 'horizontal' ? 'horizontal' : 'vertical';
   let orientationPending = false;
   let lock = null;          // {r, c} locked cell
+  const widget = !!popoutView && document.body.classList.contains('workspace-panel');
+  let selectedRow = null, selectedCol = null, checkersOpen = false;
   if (popoutView) popoutView.focus ??= compact;
   let focusView = popoutView?.focus ?? compact;
   let focusAxis = 'attacker', focusType = 'flying';
@@ -195,12 +197,13 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
     if (r == null) { mount(readout, readoutText(translateUI('ui.b272_chart_hover'))); return; }
     const { m, text } = typeChartReadout(T[r], T[c]);
     mount(readout, h('span', { class: 'mult ' + ({ 2: 'm2', 0.5: 'm05', 0: 'm0', 1: 'm1' }[m]) }, multLabel(m)), ' ', readoutText(text),
-      locked ? h('button', { class: 'btn ghost small', style: { marginLeft: '8px' }, onclick: () => { lock = null; paint(null, null); setReadout(null); } }, translateUI('ui.b272_chart_unlock')) : null);
+      locked ? h('button', { class: 'btn ghost small', style: { marginLeft: '8px' }, onclick: () => { lock = null; selectedRow = selectedCol = null; paint(null, null); setReadout(null); } }, translateUI('ui.b272_chart_unlock')) : null);
   };
   let table;
   const paint = (r, c) => {
     table.querySelectorAll('.hl-row, .hl-col, .hl-x').forEach((x) => x.classList.remove('hl-row', 'hl-col', 'hl-x'));
-    if (r == null) return;
+    table.querySelectorAll('.tc-axis').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.axis==='row'?selectedRow===Number(b.dataset.index):selectedCol===Number(b.dataset.index))));
+    if (r == null && c == null) return;
     table.querySelectorAll(`[data-r="${r}"]`).forEach((x) => x.classList.add('hl-row'));
     table.querySelectorAll(`[data-c="${c}"]`).forEach((x) => x.classList.add('hl-col'));
     const cell = table.querySelector(`td[data-r="${r}"][data-c="${c}"]`);
@@ -222,35 +225,49 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
     }
     return chip;
   };
+  const axisChip = (type, axis, index) => {
+    const chip = headerChip(type);
+    if (!widget) return chip;
+    const label = (axis==='row'?translateUI('ui.b272_chart_attacker'):translateUI('ui.b272_chart_defender'))+': '+gameTerm('type',cap(type));
+    return h('button',{class:'tc-axis',type:'button',dataset:{axis,index},'aria-label':label,'aria-pressed':'false',title:label,
+      onclick:()=>{
+        if(axis==='row') selectedRow=selectedRow===index?null:index;
+        else selectedCol=selectedCol===index?null:index;
+        lock=selectedRow!=null&&selectedCol!=null?{r:selectedRow,c:selectedCol}:null;
+        paint(selectedRow,selectedCol);
+        setReadout(lock?.r,lock?.c,!!lock);
+      }},chip);
+  };
   const buildMatrix = () => {
     table = h('table', { class: 'typechart', dataset: { headerOrientation: orientation }, role: 'grid', 'aria-label': translateUI('ui.b272_chart_aria') },
       h('thead', null, h('tr', null, h('th', { class: 'corner', scope: 'col' }, h('div', null, translateUI('ui.b272_chart_defender')), h('div', null, translateUI('ui.b272_chart_attacker'))),
-        T.map((t, j) => h('th', { scope: 'col', dataset: { c: j }, class: 'colhead' }, h('span', { class: 'tc' }, headerChip(t)))))),
-      h('tbody', null, T.map((a, i) => h('tr', null, h('th', { scope: 'row', dataset: { r: i }, class: 'rowhead' }, headerChip(a)), T.map((d, j) => {
+        T.map((t, j) => h('th', { scope: 'col', dataset: { c: j }, class: 'colhead' }, h('span', { class: 'tc' }, axisChip(t,'col',j)))))),
+      h('tbody', null, T.map((a, i) => h('tr', null, h('th', { scope: 'row', dataset: { r: i }, class: 'rowhead' }, axisChip(a,'row',i)), T.map((d, j) => {
         const m = tc.matrix[i][j];
         return h('td', { class: m === 2 ? 'x2' : m === 0.5 ? 'x05' : m === 0 ? 'x0' : '', dataset: { r: i, c: j }, tabindex: i === 0 && j === 0 ? '0' : '-1', role: 'gridcell',
           'aria-label': typeChartReadout(a, d).text }, m === 1 ? '' : m === 0.5 ? '½' : String(m));
       })))));
     table.addEventListener('mouseover', (e) => {
-      if (lock) return;
+      if (lock || selectedRow!=null || selectedCol!=null) return;
       const td = e.target.closest('td[data-r]');
       const rh = e.target.closest('th[data-r]'), ch = e.target.closest('th[data-c]');
       if (td) { paint(+td.dataset.r, +td.dataset.c); setReadout(+td.dataset.r, +td.dataset.c); }
       else if (rh) { paint(+rh.dataset.r, -1); }
       else if (ch) { paint(-1, +ch.dataset.c); }
     });
-    table.addEventListener('mouseleave', () => { if (!lock) { paint(null, null); setReadout(null); } });
+    table.addEventListener('mouseleave', () => { if (!lock && selectedRow==null && selectedCol==null) { paint(null, null); setReadout(null); } });
     table.addEventListener('click', (e) => {
       const td = e.target.closest('td[data-r]');
       if (!td) return;
       const r = +td.dataset.r, c = +td.dataset.c;
       lock = lock && lock.r === r && lock.c === c ? null : { r, c };
+      selectedRow=lock?r:null;selectedCol=lock?c:null;
       paint(lock ? r : null, lock ? c : null); setReadout(lock ? r : null, lock ? c : null, !!lock);
       td.focus();
     });
     table.addEventListener('focusin', (e) => {
       const td = e.target.closest('td[data-r]');
-      if (td && !lock) { paint(+td.dataset.r, +td.dataset.c); setReadout(+td.dataset.r, +td.dataset.c); }
+      if (td && !lock && selectedRow==null && selectedCol==null) { paint(+td.dataset.r, +td.dataset.c); setReadout(+td.dataset.r, +td.dataset.c); }
     });
     table.addEventListener('keydown', (e) => {
       const td = e.target.closest('td[data-r]');
@@ -262,11 +279,11 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
         r = Math.max(0, Math.min(16, r + mv[0])); c = Math.max(0, Math.min(16, c + mv[1]));
         const next = table.querySelector(`td[data-r="${r}"][data-c="${c}"]`);
         td.tabIndex = -1; next.tabIndex = 0; next.focus();
-        if (lock) { lock = { r, c }; paint(r, c); setReadout(r, c, true); }
+        if (lock) { lock = { r, c }; selectedRow=r;selectedCol=c;paint(r, c); setReadout(r, c, true); }
       } else if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault(); lock = lock ? null : { r, c }; paint(r, c); setReadout(r, c, !!lock);
+        e.preventDefault(); lock = lock ? null : { r, c }; selectedRow=lock?r:null;selectedCol=lock?c:null;paint(selectedRow,selectedCol); setReadout(selectedRow,selectedCol, !!lock);
       } else if (e.key === 'Escape') {
-        lock = null; paint(null, null); setReadout(null);
+        lock = null; selectedRow=selectedCol=null;paint(null, null); setReadout(null);
       }
     });
     return table;
@@ -278,7 +295,7 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
     const idx = T.indexOf(focusType);
     const vals = T.map((o, k) => ({ t: o, m: focusAxis === 'attacker' ? tc.matrix[idx][k] : tc.matrix[k][idx] }));
     const group = (m) => vals.filter((v) => v.m === m).map((v) => typeChip(v.t, true));
-    return h('div', { class: 'card stack tight' },
+    return h('div', { class: widget?'stack tight tc-focus-widget':'card stack tight' },
       h('div', { class: 'row wrap' }, seg([['attacker', translateUI('ui.b272_chart_as_attacker')], ['defender', translateUI('ui.b272_chart_as_defender')]], focusAxis, (v) => { focusAxis = v; draw(); }, translateUI('ui.b272_chart_axis')),
         h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': translateUI('ui.type'), onchange: (e) => { focusType = e.target.value; draw(); } },
           T.map((t) => h('option', { value: t, selected: t === focusType ? 'selected' : null }, gameTerm('type', cap(t)))))),
@@ -339,13 +356,17 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
       draw();
     }, translateUI('ui.b272_chart_view'));
     orientationSwitch = seg(orientations, orientation, changeOrientation, translateUI('typechart.header_orientation'));
-    lock = null;
+    lock = null;selectedRow=selectedCol=null;
+    const checkers=h('div', { class: popoutView ? 'stack tc-checkers' : compact ? 'stack' : 'grid-2' }, defensive(), offensive());
+    const extras=widget?h('details',{class:'tc-extra',open:checkersOpen,ontoggle:e=>{checkersOpen=e.currentTarget.open;}},
+      h('summary',null,translateUI('typechart.workspace_checkers')),checkers,
+      h('p',{class:'small muted'},calcMessage(tc.note))):checkers;
     mount(out, h('div', { class: popoutView ? 'row wrap tc-controls' : 'row wrap' }, viewSwitch, orientationSwitch,
       popoutView ? null : [h('span', { class: 'grow' }), legend]),
       focusView ? focusPanel() : h('div', { class: 'stack tight' }, readout, h('div', { class: 'tc-scroll' }, buildMatrix())),
       popoutView ? legend : null,
-      h('div', { class: popoutView ? 'stack tc-checkers' : compact ? 'stack' : 'grid-2' }, defensive(), offensive()),
-      h('p', { class: 'small muted', style: { margin: 0 } }, calcMessage(tc.note)));
+      extras,
+      widget?null:h('p', { class: 'small muted', style: { margin: 0 } }, calcMessage(tc.note)));
     setReadout(null);
   };
   draw();

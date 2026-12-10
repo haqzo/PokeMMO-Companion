@@ -132,6 +132,12 @@ def main():
             yield from capture("02a-focused-type-matchups")
             yield from js(chart.view,"document.querySelector('.tc-controls [role=radio]').click();true")
             yield from ready(chart.view,"document.querySelector('.typechart')")
+            assert (yield from js(chart.view,"!document.querySelector('.tc-extra').open"))
+            yield from js(chart.view,"document.querySelector('.tc-axis[data-axis=row][data-index=\"1\"]').click();true")
+            yield from ready(chart.view,"document.querySelector('th[data-r=\"1\"].hl-row')")
+            yield from js(chart.view,"document.querySelector('.tc-axis[data-axis=col][data-index=\"2\"]').click();true")
+            yield from ready(chart.view,"document.querySelector('td[data-r=\"1\"][data-c=\"2\"].hl-x')")
+            yield from capture("20-type-chart-axis-selection")
             yield from js(chart.view,"document.querySelector('.typechart td[data-r]').click();true")
             yield from ready(chart.view,"document.querySelector('.typechart .hl-x')")
             assert dex.window()==w and chart.window()==w

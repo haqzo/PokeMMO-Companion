@@ -3342,6 +3342,7 @@ export const UI_STRINGS = {
   "settings.tool_override": ["Individual tool appearance","Apariencia de herramienta","单个工具外观"],
   "workspace.alpha_count": ["{count} Alpha","{count} Alfa","{count} 头目"],
   "workspace.swarm_count": ["{count} Swarms","{count} Enjambres","{count} 大量"],
+  "typechart.workspace_checkers": ["Matchup checkers","Análisis de tipos","属性分析"],
   "workspace.tool_appearance": ["Tool appearance","Apariencia de herramienta","工具外观"],
   "settings.workspace_close_help": ["If the floating workspace is visible, closing the main window keeps it running. Otherwise use this setting. Quit from the workspace menu to stop everything.","Si el espacio flotante está visible, cerrar la ventana principal lo mantiene activo. Si no, se aplica este ajuste. Sal desde el menú del espacio para cerrar todo.","浮动工作区可见时，关闭主窗口不会退出；否则使用此设置。从工作区菜单退出可关闭全部。"],
 };

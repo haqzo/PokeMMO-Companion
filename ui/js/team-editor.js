@@ -123,7 +123,7 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
         if (await confirmDialog(translateUI('ui.team_delete'), translateUI('ui.team_delete_prompt', { label: doc.name }) + (used ? translateUI('ui.team_delete_guide', { count: number(used) }) : ''), translateUI('ui.delete'), true)) {
           await api('DELETE', `/api/docs/team/${doc.id}`); onDeleted(); } } }, translateUI('ui.delete')) : null),
     moveDl,
-    h('div', { class: 'team-slots' }, [0, 1, 2, 3, 4, 5].map(slotEl)),
+    h('div', { class: 'team-slots' + (compact?' team-slots-compact':' team-slots-balanced') }, [0, 1, 2, 3, 4, 5].map(slotEl)),
     h('div', { class: 'card' }, h('label', { class: 'label' }, translateUI('ui.team_notes')), h('textarea', { class: 'input', rows: '2', maxlength: '4000', oninput: (e) => { t.notes = e.target.value; } }, t.notes)),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, translateUI('ui.team_coverage'))), out));
   redraw();
