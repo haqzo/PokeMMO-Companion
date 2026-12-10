@@ -1004,7 +1004,9 @@ function locations(d) {
   const redraw = () => mount(holder, draw());
   const firstRegion = d.locations[0] && d.locations[0].region;
   wrap.append(h('div', { class: 'row wrap' }, h('span', { class: 'label' }, translateUI('ui.season')), seg(SEASONS.map((s) => [s, s === 'all' ? translateUI('ui.all') : uiLabel(s)]), ui.locSeason, (v) => { ui.locSeason = v; redraw(); }, translateUI('ui.season')),
-    h('span', { class: 'grow' }), h('a', { class: 'btn small ghost', href: `#/tools/locations?region=${firstRegion || 'kanto'}&species=${d.id}`, title: translateUI('dex.location_explorer_hint') }, icon('map'), translateUI('dex.show_location_explorer'))),
+    h('span', { class: 'grow' }), h('a', { class: 'btn small ghost', href: `#/tools/locations?region=${firstRegion || 'kanto'}&species=${d.id}`, title: translateUI('dex.location_explorer_hint') }, icon('map'), translateUI('dex.show_location_explorer')),
+    !POPOUT?h('button',{class:'btn ghost small dex-locations-widget',title:translateUI('ui.shell_open_window'),'aria-label':translateUI('ui.shell_open_window')+' · '+translateUI('dex.show_location_explorer'),
+      onclick:()=>openPopout('locations','#/search?'+new URLSearchParams({region:firstRegion||'kanto',species:String(d.id)}))},icon('popout')):null),
     h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('dex.rate_help')),
     holder);
   redraw();

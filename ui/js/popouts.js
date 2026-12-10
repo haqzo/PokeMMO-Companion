@@ -210,10 +210,11 @@ function openTextPopover(btn) {
 }
 function mainRoute() {
   const hash = location.hash.replace(/^#\/?/, '');
-  return { storyline: '#/guides?jump=1', pokedex: hash.startsWith('species/') ? '#/pokedex/' + hash.split('/')[1] : '#/pokedex', reports: '#/live/reports', phenomena: '#/live/phenomena',
+  const locationRoute=hash.startsWith('loc/')?'#/tools/locations/'+hash.slice(4):hash.startsWith('search?')?'#/tools/locations?'+hash.slice(7):'#/tools/locations';
+  return { storyline: '#/guides?jump=1', pokedex: hash.startsWith('species/') ? '#/pokedex/' + hash.slice(8) : '#/pokedex', reports: '#/live/reports', phenomena: '#/live/phenomena',
     typechart: '#/tools/typechart', natures: '#/tools/natures', breeding: '#/tools/breeding', legendaries: '#/live/legendaries', cave: '#/live/cave',
     notes: '#/tools/notes' + (hash.startsWith('note/') ? '/' + hash.split('/')[1] : ''), items: '#/tools/items' + (hash.startsWith('item/') ? '/' + hash.split('/')[1] : ''),
-    events: '#/events', showcase: '#/collection/showcases', customguide: '#/guides/mine', locations: '#/tools/locations', box: '#/collection', calculator: '#/tools/calculator', timers: '#/tools/timers' }[POPOUT] || '#/home';
+    events: '#/events', showcase: '#/collection/showcases', customguide: '#/guides/mine', locations: locationRoute, box: '#/collection', calculator: '#/tools/calculator', timers: '#/tools/timers' }[POPOUT] || '#/home';
 }
 
 // Observe intrinsic content, not the viewport or countdown text. One local

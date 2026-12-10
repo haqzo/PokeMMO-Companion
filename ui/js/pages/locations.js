@@ -17,6 +17,14 @@ export const CATEGORIES = [['all', 'ui.loc_all_locations'], ['routes', 'ui.loc_r
   ['islands', 'ui.loc_islands'], ['special', 'ui.loc_special_areas']];
 const f = { q: '', species: null, type: '', method: '', horde: false, time: '', season: '' };
 const ui = { cat: 'all', sub: 'all' };
+function resetContextFilters(species=null) {
+  Object.assign(f,{q:'',species,type:'',method:'',horde:false,time:'',season:''});
+  ui.cat='all';ui.sub='all';
+}
+function contextSpecies(q) {
+  const id=Number(q.get('species'));
+  return Number.isInteger(id)&&id>=1&&id<=649?id:null;
+}
 const cache = { locs: null, species: null, enc: {}, builtin: null };
 let unsub = [];
 export function dispose() { unsub.forEach((u) => u()); unsub = []; }
@@ -99,13 +107,15 @@ export async function render(el, route) {
   if (region !== 'all' && !REGIONS.includes(region)) region = 'kanto';
   let sel = route.parts[1] ? decodeURIComponent(route.parts[1]) : null;
   if (sel && REGIONS.includes(sel.split(':')[0])) region = sel.split(':')[0];
-  if (q.get('species')) f.species = Number(q.get('species')) || null;
+  if (q.has('species') || sel) resetContextFilters(contextSpecies(q));
   const page = h('div', { class: 'page flush loc-page' });
   mount(el, page);
   page.append(h('div', { class: 'page-head', style: { padding: '14px 18px 4px' } },
     h('button', { class: 'btn ghost', onclick: () => go('#/tools') }, icon('back'), t('tools.title')),
     h('div', null, h('h1', null, t('loc.title')), h('div', { class: 'sub' }, translateUI('ui.loc_intro'))),
-    h('div', { class: 'actions' }, pinButton({ kind: 'tool', id: 'locations' }), popoutButton('locations'))));
+    h('div', { class: 'actions' }, pinButton({ kind: 'tool', id: 'locations' }),
+      popoutButton('locations', sel && !sel.startsWith('place:') ? '#/loc/'+encodeURIComponent(sel) :
+        q.has('species') ? '#/search?'+new URLSearchParams({region,species:String(contextSpecies(q)||'')}) : ''))));
   const host = h('div', { class: 'loc-host' });
   page.append(host);
   await explorer(host, { region, sel, variant: 'page', nav: go });
@@ -388,14 +398,21 @@ export async function renderLocation(pane, id, { back, popout, nav, onMap, embed
 
 // ===================================================================== popout
 export async function renderLocationsPopout(el, mode) {
-  const data = await loadLocs();
   const m = location.hash.match(/^#\/loc\/(.+)$/);
   if (m) {
+    resetContextFilters();
     const pane = h('div');
     mount(el, h('button', { class: 'btn ghost small', onclick: () => { location.hash = '#/'; } }, icon('back'), t('common.back')), pane);
     await renderLocation(pane, decodeURIComponent(m[1]), { popout: true });
     return;
   }
-  const region = setting('locations.region') && REGIONS.includes(setting('locations.region')) ? setting('locations.region') : 'kanto';
+  const contextual=location.hash.startsWith('#/search?');
+  const q=new URLSearchParams(contextual?location.hash.split('?')[1]:'');
+  let region=setting('locations.region') && REGIONS.includes(setting('locations.region')) ? setting('locations.region') : 'kanto';
+  if(contextual){
+    resetContextFilters(contextSpecies(q));
+    const requested=q.get('region');
+    if(requested==='all'||REGIONS.includes(requested))region=requested;
+  }
   await explorer(el, { region, sel: null, variant: mode || 'standard', nav: openRoute });
 }

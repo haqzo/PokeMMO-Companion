@@ -190,13 +190,36 @@ def main():
                         yield from ready(view,"document.querySelector('[data-league-complete]').getAttribute('aria-pressed')==='true'")
                         entry["actions"].append("40 regional progress indicators; mark Kanto badge and Johto league; verify independent state across region switches")
                         original=ctx.settings.get("home.sections")
-                        original_schema=ctx.settings.get("home.sections_schema")
-                        ctx.settings.update({"home.sections":["progress","timers","notes"],"home.sections_schema":2})
+                        # Exercise the actual settings UI: direct storage writes
+                        # do not notify or update the already loaded web view.
+                        yield from js(view,"location.hash='#/settings/home';true")
+                        yield from ready(view,"document.querySelector('.home-order-row[data-section=progress] input')")
+                        for key in ("progress","timers","notes"):
+                            selector=".home-order-row[data-section="+key+"] input"
+                            yield from ready(view,"document.querySelector("+json.dumps(selector)+") && !document.querySelector("+json.dumps(selector)+").checked")
+                            yield from js(view,"document.querySelector("+json.dumps(selector)+").click();true")
+                            deadline=time.monotonic()+8
+                            while key not in ctx.settings.get("home.sections"):
+                                if time.monotonic()>deadline:raise RuntimeError("Home setting did not persist: "+key)
+                                yield 100
+                            yield from ready(view,"document.querySelector("+json.dumps(selector)+")?.checked && !document.querySelector('.home-order[aria-busy=true]')")
+                        assert ctx.settings.get("home.sections_schema")==2
                         yield from js(view,"location.hash='#/home';true")
                         yield from ready(view,"document.querySelectorAll('.home-region-row').length===5 && document.querySelector('.home-timers [data-home-timer]') && document.querySelector('.home-notes [data-home-note]')",30)
                         assert (yield from js(view,"document.querySelector('[data-home-region=kanto]').dataset.earned==='1' && document.querySelector('[data-home-region=johto]').dataset.league==='true'"))
+                        yield from js(view,"document.querySelector('.home-progression').scrollIntoView({block:'start'});true")
                         yield from capture(shell.main,"home-custom-progression-timers-notes")
-                        ctx.settings.update({"home.sections":original,"home.sections_schema":original_schema})
+                        yield from js(view,"location.hash='#/settings/home';true")
+                        yield from ready(view,"document.querySelector('.home-order-row[data-section=progress] input')?.checked")
+                        for key in ("progress","timers","notes"):
+                            selector=".home-order-row[data-section="+key+"] input"
+                            yield from js(view,"document.querySelector("+json.dumps(selector)+").click();true")
+                            deadline=time.monotonic()+8
+                            while key in ctx.settings.get("home.sections"):
+                                if time.monotonic()>deadline:raise RuntimeError("Home setting not removed: "+key)
+                                yield 100
+                            yield from ready(view,"!document.querySelector("+json.dumps(selector)+")?.checked && !document.querySelector('.home-order[aria-busy=true]')")
+                        assert ctx.settings.get("home.sections")==original
                         yield from js(view,"location.hash='#/profile';true")
                         yield from ready(view,"document.querySelectorAll('.profile-badge').length===8")
                         entry["actions"].append("optional Home modules render persisted badge/league, existing timer and note; restore original dashboard")
@@ -461,6 +484,14 @@ def main():
                         assert pane.size()==fixed
                         yield from js(pane.view,"document.querySelector('.phenomenon-reference-fold > summary').click();true")
                         entry["actions"].append("open full encounter reference inside fixed panel; close without resizing")
+                    if tool=="locations":
+                        yield from js(pane.view,"location.hash='#/search?region=kanto&species=25';true")
+                        yield from ready(pane.view,"document.querySelector('.loc-poke')?.textContent.includes('Pikachu') && document.querySelector('.loc-tabs [data-region=kanto]')?.getAttribute('aria-selected')==='true' && document.querySelector('.loc-card')",30)
+                        assert shell.main.isMinimized() and pane.isFloating()
+                        entry["actions"].append("open contextual Pikachu encounter directory without restoring main")
+                        yield from capture(pane,"locations-contextual-pikachu")
+                        yield from js(pane.view,"location.hash='#/';true")
+                        yield from ready(pane.view,"document.querySelector('.loc-dir')")
                     if tool=="breeding":
                         yield from ready(pane.view,"document.querySelector('.breed-widget-flow .offspring-card')")
                         assert (yield from js(pane.view,"(()=>{const c=document.querySelector('.breed-widget-flow').children;return c[0].classList.contains('parent-card')&&c[1].classList.contains('parent-card')&&!!c[2].querySelector('.offspring-card')})()"))

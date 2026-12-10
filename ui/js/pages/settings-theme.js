@@ -284,7 +284,17 @@ export function homeSec(b) {
   const all = [...enabled, ...HOME_SECTIONS.map(([k]) => k).filter((k) => !enabled.includes(k))];
   const label = Object.fromEntries(HOME_SECTIONS);
   const redraw = () => { mount(b); homeSec(b); };
-  const save = async (list) => { await saveSettings({ 'home.sections': list, 'home.sections_schema': 2 }); redraw(); };
+  let saving=false;
+  const save = async (list) => {
+    if(saving)return;
+    saving=true;
+    const order=b.querySelector('.home-order');
+    order?.setAttribute('aria-busy','true');
+    b.querySelectorAll('.home-order input,.home-order button').forEach(e=>e.disabled=true);
+    try { await saveSettings({ 'home.sections': list, 'home.sections_schema': 2 }); }
+    catch(e){ toast(e.message,{kind:'warn'}); await get('/api/settings').then(s=>Object.assign(state.settings,s.settings||s)).catch(()=>{}); }
+    finally { if(b.isConnected)redraw(); }
+  };
   mount(b, h('h2', { style: { marginTop: 0 } }, translateUI('ui.home')),
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('theme.home_help')),
     h('ol', { class: 'home-order' }, all.map((k) => {

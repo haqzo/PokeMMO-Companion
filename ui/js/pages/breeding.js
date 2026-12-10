@@ -101,8 +101,13 @@ export async function render(el, route, { popout = false, mode = 'expanded' } = 
   pairing = initialPairing;
   itemIcons = items.icons || {};
   if (route && route.query && route.query.get('a')) {
-    pairing.a = { ...blankParent(), species: Number(route.query.get('a')) };
-    savePairing();
+    const id=Number(route.query.get('a'));
+    if(Number.isInteger(id)&&id>=1&&id<=649){
+      tab='preview';
+      // Reopening the same parent from Summary must not erase the user's IVs,
+      // nature, held item or gender. Selecting a different parent is explicit.
+      if(pairing.a.species!==id){pairing.a={...blankParent(),species:id};savePairing();}
+    }
     history.replaceState(null, '', location.pathname + location.search + '#/tools/breeding');
   }
   let body, pairingRefresh = 0;
