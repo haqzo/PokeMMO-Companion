@@ -532,6 +532,18 @@ export async function renderLegendaries(el, { compact = false, open = go } = {})
   };
   const monthName = (m, y) => new Date(y, m - 1, 1).toLocaleString(locale(), { month: 'long', year: 'numeric' });
   const cur = L.current, nxt = L.next;
+  if (compact && document.body.classList.contains('workspace-panel')) {
+    const row=(region,mon)=>h('button',{class:'ws-roamer-row',type:'button',onclick:()=>open('#/pokedex/'+mon.id)},
+      h('div',{class:'ws-roamer-art'},roamerArt(mon,scaled('roamers',52))),
+      h('div',{class:'grow'},h('div',{class:'tiny muted'},gameTerm('region',cap(region))),
+        h('strong',null,speciesLabel(mon.id,mon.name)),h('div',{class:'row wrap tight'},typeChips(mon.types,true))),
+      icon('chev'));
+    mount(el,h('div',{class:'ws-roamer-widget'},
+      h('div',{class:'row wrap small'},h('strong',{class:'grow'},monthName(cur.month,cur.year)),sourceInfo('COMMUNITY-CYCLE')),
+      row('kanto',cur.kanto),row('johto',cur.johto),
+      h('div',{class:'tiny muted'},uiLabel(L.status_note))));
+    return;
+  }
   mount(el, h('div', { class: 'stack', style: { maxWidth: '980px' } },
     h('div', { class: 'card stack' }, h('div', { class: 'row wrap' }, h('h2', { style: { margin: 0, fontSize: '1.15rem' } }, translateUI('ui.live_this_month', { month: monthName(cur.month, cur.year) })), h('span', { class: 'grow' }),
       sourceInfo('COMMUNITY-CYCLE')),
@@ -554,6 +566,14 @@ export async function renderLegendaries(el, { compact = false, open = go } = {})
 export async function renderCave(el, { compact = false } = {}) {
   const C = await get('/api/live/cave');
   const latest = C.observations[0];
+  if(compact && document.body.classList.contains('workspace-panel')){
+    mount(el,h('div',{class:'ws-cave-widget stack tight'},
+      h('div',{class:'row wrap'},icon('crystal'),h('strong',{class:'grow'},translateUI('ui.live_rotation')),badge('UNKNOWN',translateUI('ui.unknown'))),
+      h('strong',null,uiLabel(C.current.label)),h('div',{class:'small muted'},uiLabel(C.current.reason)),
+      latest?h('div',{class:'small'},translateUI('ui.live_latest',{crystal:latest.crystal||'—',species:latest.species||'—',date:relTime(latest.observed_at)}),
+        h('div',{class:'tiny muted'},translateUI(latest.freshness==='recent'?'ui.live_obs_recent':'ui.live_obs_older'))):null));
+    return;
+  }
   const now = new Date(); now.setSeconds(0, 0);
   const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const form = h('form', { class: 'stack tight', onsubmit: async (e) => { e.preventDefault(); const f = new FormData(form);

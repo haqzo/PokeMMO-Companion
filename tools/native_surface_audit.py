@@ -313,6 +313,15 @@ def main():
                     viewport=json.loads((yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return JSON.stringify({width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth});})()")))
                     entry["opening_viewport"]=viewport
                     entry["opening_scroll"]={"vertical":viewport["contentHeight"]>viewport["height"]+2,"horizontal":viewport["contentWidth"]>viewport["width"]+2}
+                    if tool in ("legendaries","cave"):
+                        assert not entry["opening_scroll"]["vertical"], (tool,viewport)
+                        assert not entry["opening_scroll"]["horizontal"], (tool,viewport)
+                        if tool=="legendaries":
+                            assert (yield from js(pane.view,"document.querySelectorAll('.ws-roamer-row').length===2"))
+                            entry["actions"].append("both current regional roamers visible without vertical scrolling")
+                        else:
+                            assert (yield from js(pane.view,"document.querySelector('.ws-cave-widget').textContent.includes('Unknown')"))
+                            entry["actions"].append("unknown rotation status visible without vertical scrolling")
                     if tool=="showcase":
                         yield from ready(pane.view,"document.querySelectorAll('.sc-workspace-sprite').length===2")
                         assert (yield from js(pane.view,"!document.querySelector('.sc-name,.sc-line,.sc-title')"))

@@ -18,8 +18,8 @@ from ..data.window_presets import workspace_size
 from ..services.themes import catalog as theme_catalog
 
 # Intrinsic-flow tools only; large grids/editors keep their scrollable viewport.
-FIT_SELECTORS = {"timers": ".tm-wrap", "calculator": ".calc", "events": ".eventhub-compact"}
-FIT_LIMITS = {"timers": 520, "calculator": 640, "events": 440}
+FIT_SELECTORS = {"timers": ".tm-wrap", "calculator": ".calc", "events": ".eventhub-compact", "legendaries": ".ws-roamer-widget", "cave": ".ws-cave-widget"}
+FIT_LIMITS = {"timers": 520, "calculator": 640, "events": 440, "legendaries": 420, "cave": 360}
 
 
 class ClockDragSurface(QWidget):

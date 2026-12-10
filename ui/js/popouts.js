@@ -41,7 +41,7 @@ export function startPopout(el) {
   if (POPOUT === 'showcase') document.body.classList.add('showcase-display');
   if(new URLSearchParams(location.search).has('workspace_panel')) {
     document.body.classList.add('workspace-panel');
-    if(['timers','typechart','events'].includes(POPOUT))document.body.classList.add('workspace-content-first');
+    if(['timers','typechart','events','legendaries','cave'].includes(POPOUT))document.body.classList.add('workspace-content-first');
   }
   mode = new URLSearchParams(location.search).get('mode') || setting(`window.${POPOUT}.mode`) || 'standard';
   savedMode = setting(`window.${POPOUT}.mode`);
@@ -205,7 +205,7 @@ function mainRoute() {
 
 // Observe intrinsic content, not the viewport or countdown text. One local
 // hint per changed height; native Qt owns all geometry and opt-outs.
-const fitSelector={timers:'.tm-wrap',calculator:'.calc',events:'.eventhub-compact'}[POPOUT];
+const fitSelector={timers:'.tm-wrap',calculator:'.calc',events:'.eventhub-compact',legendaries:'.ws-roamer-widget',cave:'.ws-cave-widget'}[POPOUT];
 const fitId=new URLSearchParams(location.search).get('workspace_fit_id');
 let contentObserver=null, fitHeight=null;
 function observeFitContent(){
