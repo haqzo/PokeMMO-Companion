@@ -86,9 +86,28 @@ def packaged_main():
                 check_live_https(lambda message: print(message, file=stream))
         print("Packaged HTTPS trust store: OK")
         return 0
+    if len(sys.argv) == 3 and sys.argv[1] == "--internal-update-health":
+        from companion.services.update_health import probe
+        return probe(Path(sys.argv[2]))
+    if len(sys.argv) > 1 and sys.argv[1] == "--internal-update-helper":
+        from companion.services.update_coordinator import helper_main
+        return helper_main(sys.argv[2:])
     from companion.__main__ import main
+    from companion.services.install_guard import packaged_location, installation_guard
 
-    return main()
+    install = packaged_location()
+    if install is None:
+        return main()
+    # All normal packaged processes, including --check and watcher, hold
+    # a shared installation guard. No real profile is opened when an
+    # exclusive helper or unresolved pending transaction exists.
+    try:
+        with installation_guard(install, exclusive=False):
+            return main()
+    except (OSError, ValueError) as exc:
+        # Do not catch failures from main() and retry unguarded.
+        print(str(exc), file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

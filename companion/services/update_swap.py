@@ -19,7 +19,6 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 
-from ..instance import InstanceLock
 from .update_transaction import (
     _directory, _regular, _sync_directory, _sync_file, _digest,
     _write_journal, RESERVE_BYTES,
@@ -77,25 +76,10 @@ def inventory(path: Path, platform: str) -> tuple[str, int]:
 
 @contextmanager
 def installation_lock(install: Path):
-    """One cooperative updater per canonical installation across profiles."""
-    install = Path(install)
-    if not _directory(install.parent):
-        raise ValueError("Unsafe installation parent")
-    install = install.parent.resolve() / install.name
-    identity = hashlib.sha256(os.path.normcase(str(install)).encode("utf-8")).hexdigest()
-    root = install.parent / (".companion-install-lock-" + identity)
-    root.mkdir(mode=0o700, exist_ok=True)
-    if not _directory(root):
-        raise ValueError("Unsafe installation lock directory")
-    lock = InstanceLock(root)
-    if _exists(lock.lock_path) and not _regular(lock.lock_path):
-        raise ValueError("Unsafe installation lock file")
-    if not lock.acquire():
-        raise ValueError("Another update is using this installation")
-    try:
-        yield install
-    finally:
-        lock.release_lock_only()
+    """Exclusive installer guard, shared with normal packaged runtimes."""
+    from .install_guard import installation_guard
+    with installation_guard(install, exclusive=True):
+        yield Path(install).parent.resolve() / Path(install).name
 
 
 def _copy(path: Path, target: Path, platform: str, expected: str, mode: int = 0o700):

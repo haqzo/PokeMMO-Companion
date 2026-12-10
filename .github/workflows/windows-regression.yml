@@ -47,6 +47,7 @@ jobs:
           tests/test_update_stage.py
           tests/test_update_transaction.py
           tests/test_update_swap.py
+          tests/test_update_coordinator.py
           tests/test_library.py
           tests/test_storyline_progress.py
           tests/test_links_shortcuts.py
