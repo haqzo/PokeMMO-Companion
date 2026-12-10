@@ -510,6 +510,33 @@ def main():
             yield from ready(legend.view,"document.querySelector('.ws-roamer-widget')")
             assert legend.isFloating() and legend.isVisible()
             assert w.width()==legend.width()
+            # Main + toolbar + seven tools exceed the old per-origin HTTP/1.1
+            # persistent-connection ceiling. Verify real content and event fanout.
+            extras=[]
+            for key,selector in (("natures",".popout-body[data-render-status=ready]"),("cave",".ws-cave-widget"),("notes",".popout-body[data-render-status=ready]")):
+                assert key not in shell.popouts
+                pane=shell.open_popout(key,"standard","#/")
+                extras.append(pane)
+                yield from ready(pane.view,"document.querySelector("+json.dumps(selector)+")")
+                assert pane.isFloating() and pane.isVisible()
+            assert len(shell.popouts)>=7
+            recipients=[shell.main.view,w.toolbar]+[p.view for p in shell.popouts.values()]
+            for view in recipients:
+                assert (yield from js(view,"window.__companionNativeEventBridge===true && typeof window.__companionReceiveEvents==='function'"))
+            _settings_set(ctx,{"appearance.high_contrast":True})
+            for view in recipients:
+                yield from ready(view,"document.documentElement.classList.contains('high-contrast')")
+            _settings_set(ctx,{"appearance.high_contrast":False})
+            for view in recipients:
+                yield from ready(view,"!document.documentElement.classList.contains('high-contrast')")
+            result["checks"].append("seven native tools plus main and toolbar load and receive shared settings without per-view SSE")
+            if video:
+                yield 1800
+                w.screen().grabWindow(0).save(str(out/"25-seven-native-tools.png"))
+            for pane in extras:pane.close()
+            yield 300
+            shell.open_popout("legendaries","standard","")
+            yield 300
             if video:
                 yield 1800
                 w.screen().grabWindow(0).save(str(out/"24-legendary-persistent-widget.png"))

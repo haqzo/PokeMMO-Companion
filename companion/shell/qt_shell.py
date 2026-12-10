@@ -23,7 +23,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QPoint, QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QCursor, QDesktopServices, QGuiApplication, QIcon, QPixmap
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
                                QPushButton, QSizeGrip, QSlider, QSystemTrayIcon, QToolButton, QVBoxLayout,
@@ -119,6 +119,15 @@ def _make_view(shell, url: str, transparent: bool) -> QWebEngineView:
     page = CompanionPage(shell.profile, view, shell.server.base_url, shell.open_external)
     if transparent:
         page.setBackgroundColor(Qt.transparent)
+    # A genuine native view uses the shell's single existing event subscription.
+    # Browser pages retain EventSource; never infer native support from a URL flag.
+    bridge = QWebEngineScript()
+    bridge.setName("companion-native-event-bridge")
+    bridge.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+    bridge.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+    bridge.setRunsOnSubFrames(False)
+    bridge.setSourceCode("window.__companionNativeEventBridge = true;")
+    page.scripts().insert(bridge)
     view.setPage(page)
     view.setContextMenuPolicy(Qt.NoContextMenu)
     view.load(QUrl(url))
@@ -355,11 +364,13 @@ class QtShell:
                 self.handle(cmd)
             except Exception:  # pragma: no cover
                 log.exception("shell command failed: %s", cmd)
+        events = []
         for _ in range(50):
             try:
                 ev = self.events.get_nowait()
             except queue.Empty:
                 break
+            events.append(ev)
             if ev.get("topic") == "settings":
                 data = ev.get("data") or {}
                 keys = set(data)
@@ -378,6 +389,20 @@ class QtShell:
                             p.setWindowTitle(self.tr_ui(TOOL_TITLES[p.tool]))
                 if full_refresh or "appearance.ui_scale" in keys:
                     self.main.apply_ui_scale()
+        if events and not self.quitting:
+            # Deliver the same bus payloads, in order, to each actual native
+            # view. One JS call per view per pump, no HTTP SSE connection per
+            # widget. Closed pages are removed from popouts by the workspace.
+            script = "window.__companionReceiveEvents?.(" + json.dumps(events) + ");"
+            views = [self.main.view]
+            if self.workspace is not None:
+                views.append(self.workspace.toolbar)
+            views.extend(p.view for p in list(self.popouts.values()))
+            for view in views:
+                try:
+                    view.page().runJavaScript(script)
+                except RuntimeError:
+                    log.debug("Native event recipient was closed")
 
     def open_external(self, url: QUrl) -> None:
         def failed():

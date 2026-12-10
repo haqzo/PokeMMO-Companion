@@ -55,7 +55,7 @@ export function startPopout(el) {
     const wasWidget=document.body.classList.contains('workspace-widget-stack');
     syncPanelClasses();
     if(wasWidget!==document.body.classList.contains('workspace-widget-stack')) { draw(); return; }
-    if(keys.includes('window.workspace.separate_tools')){drawBar();observeFitContent();}
+    if(keys.includes('window.workspace.separate_tools')){drawBar();if(POPOUT==='phenomena')renderBody();else observeFitContent();}
     if(keys.includes('window.workspace.locked'))widgetMaskHint();
     if (lang() !== lastLanguage) { lastLanguage = lang(); draw(); return; }
     const impact = popoutSettingsImpact(POPOUT, keys, location.hash.startsWith('#/species/'));

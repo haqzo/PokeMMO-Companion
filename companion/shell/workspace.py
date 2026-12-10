@@ -1176,8 +1176,11 @@ class Workspace(QMainWindow):
             y=pos.y()
             if y+size.height()>a.bottom():y=max(a.top(),self.y()-size.height()-6)
             pos=QPoint(x,y)
-        menu.exec(pos)
-        menu.deleteLater()
+        # Do not enter a nested event loop inside the shell's command pump.
+        # Other widgets must keep receiving shared updates while this transient
+        # popup is visible. Qt owns dismissal; the parent owns its lifetime.
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(pos)
 
     def active_menu(self):
         if self.separate:

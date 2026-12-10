@@ -369,13 +369,26 @@ export function logo(size = 28) {
 const handlers = {};
 export function on(topic, fn) { (handlers[topic] ||= new Set()).add(fn); return () => handlers[topic].delete(fn); }
 let es = null;
+function dispatchEventPayload(ev) {
+  if (!ev || typeof ev.topic !== 'string') return;
+  for (const fn of handlers[ev.topic] || []) { try { fn(ev.data, ev); } catch (e) { console.error(e); } }
+  for (const fn of handlers['*'] || []) { try { fn(ev.data, ev); } catch (e) { console.error(e); } }
+}
 export function connectEvents() {
+  // Only the real Qt page sets this marker at document creation. All native
+  // views share the shell's existing bus subscriber, avoiding HTTP/1.1's
+  // finite long-lived connection pool. Ordinary browser clients keep SSE.
+  if (window.__companionNativeEventBridge === true) {
+    window.__companionReceiveEvents = events => {
+      if (Array.isArray(events)) for (const ev of events) dispatchEventPayload(ev);
+    };
+    return;
+  }
   if (es) return;
   es = new EventSource(`/api/events/stream?token=${encodeURIComponent(TOKEN || '')}`);
   es.onmessage = (m) => {
     let ev; try { ev = JSON.parse(m.data); } catch (_) { return; }
-    for (const fn of handlers[ev.topic] || []) { try { fn(ev.data, ev); } catch (e) { console.error(e); } }
-    for (const fn of handlers['*'] || []) { try { fn(ev.data, ev); } catch (e) { console.error(e); } }
+    dispatchEventPayload(ev);
   };
   es.onerror = () => { /* EventSource auto-reconnects */ };
 }
