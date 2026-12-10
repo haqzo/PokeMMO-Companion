@@ -30,11 +30,12 @@ def main():
     QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
     app=QApplication([]);app.setQuitOnLastWindowClosed(False);app.setStyleSheet(QSS)
     video=os.environ.get('PMC_AUDIT_VIDEO')=='1'
+    fixed_only=os.environ.get('PMC_FIXED_PANELS_ONLY')=='1'
     started=time.monotonic()
     report={"status":"incomplete","fixture":"isolated synthetic profile; no game or external accounts","cases":[]}
     with tempfile.TemporaryDirectory(prefix="surface-audit-") as tmp:
         ctx=AppContext(tmp)
-        ctx.settings.update({"window.workspace.separate_tools":False,"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
+        ctx.settings.update({"window.workspace.separate_tools":fixed_only,"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
             "live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,
             "app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False})
         run=ctx.guides.create_run("QA Local","Audit","kanto")
@@ -56,7 +57,7 @@ def main():
             caption.setStyleSheet('background:#10141e;color:#eef1f7;padding:8px;font-size:15px;')
             caption.setGeometry(12,950,1570,40);caption.show()
         def stage(label):
-            if caption is not None:caption.setText('Native QA tour  |  '+label)
+            if caption is not None:caption.setText(('Fixed panels • default Medium  |  ' if fixed_only else 'Connected compatibility / main app QA  |  ')+label)
         def js(view,expr):
             r=[];view.page().runJavaScript(expr,r.append)
             deadline=time.monotonic()+15
@@ -131,7 +132,7 @@ def main():
         def workload():
             view=shell.main.view
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
-            for i,route in enumerate(MAIN_ROUTES,1):
+            for i,route in enumerate([] if fixed_only else MAIN_ROUTES,1):
                 name=f"main-{i:02d}-"+route[2:].replace("/","-")
                 entry={"name":name,"route":route,"status":"failed","actions":[]}
                 try:
@@ -296,7 +297,7 @@ def main():
                 yield from capture(shell.main,name)
                 record(entry)
             w=shell.ensure_workspace();w.show()
-            for i,tool in enumerate(TOOL_TITLES,1):
+            for i,tool in enumerate([] if fixed_only else TOOL_TITLES,1):
                 name=f"tool-{i:02d}-{tool}"
                 entry={"name":name,"tool":tool,"status":"failed","actions":[]}
                 pane=None
@@ -370,12 +371,13 @@ def main():
                 record(entry)
                 if pane is not None:pane.close()
                 yield 250
-            # Audit the new default presentation as well as connected compatibility.
-            from companion.shell.qt_shell import _settings_set
-            _settings_set(ctx,{"window.workspace.separate_tools":True})
-            yield 400
-            w.move(30,40)
-            for i,tool in enumerate(TOOL_TITLES,1):
+            # The fixed-only recording starts directly in default panel mode.
+            # The connected compatibility run never mixes in these panels.
+            if fixed_only:
+                assert w.separate
+                if shell.caps["position"]: w.move(30,40)
+                yield 400
+            for i,tool in enumerate(TOOL_TITLES if fixed_only else [],1):
                 name=f"panel-{i:02d}-{tool}"
                 entry={"name":name,"tool":tool,"status":"failed","actions":[]}
                 pane=None
@@ -392,6 +394,10 @@ def main():
                     entry["opening_scroll"]={"vertical":viewport["contentHeight"]>viewport["height"]+2,"horizontal":viewport["contentWidth"]>viewport["width"]+2}
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
                     entry["actions"].append("default fixed independent panel; measure viewport")
+                    # Size is chosen by the app; do not resize during this tour.
+                    # Record overflow independently of passing render/geometry.
+                    stage(f"{tool} • {pane.width()}×{pane.height()} • "+("vertical scroll" if entry["opening_scroll"]["vertical"] else "no vertical scroll"))
+                    if video:yield 1800
                     yield from capture(pane,name)
                     if video:
                         w.screen().grabWindow(0).save(str(out/(name+"-composited.png")))
@@ -401,6 +407,10 @@ def main():
                 record(entry)
                 if pane is not None:pane.close()
                 yield 200
+            if fixed_only:
+                report["fixed_panel_summary"]={"vertical_scroll":[c["tool"] for c in report["cases"] if c.get("opening_scroll",{}).get("vertical")],
+                    "horizontal_scroll":[c["tool"] for c in report["cases"] if c.get("opening_scroll",{}).get("horizontal")],
+                    "failed":[c["tool"] for c in report["cases"] if c["status"]!="passed"]}
             report["status"]="passed" if all(c["status"]=="passed" for c in report["cases"]) else "failed"
             report["coverage"]={"surfaces":len(report["cases"]),"controls_inventoried":sum(len(c.get("controls",[])) for c in report["cases"]),"recorded_actions":sum(len(c.get("actions",[])) for c in report["cases"]),"note":"Inventory is not proof of action execution; conditional, destructive and external actions require separate fixtures."}
         steps=workload()

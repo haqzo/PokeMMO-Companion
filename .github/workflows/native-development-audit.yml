@@ -51,7 +51,33 @@ jobs:
           for f in ui/js/pages/settings.js ui/js/workspace-launcher.js ui/js/workspace-time.js ui/js/main.js ui/js/popouts.js ui/js/board-context.js ui/js/pages/pokedex.js ui/js/pages/locations.js ui/js/shell.js ui/js/pages/profile.js ui/js/pages/home.js ui/js/pages/collection.js ui/js/pages/box.js ui/js/ui-strings.js; do node --input-type=module --check < "$f"; done
       - name: Workspace clock and countdown fixtures
         run: node --experimental-default-type=module tools/workspace_time_check.mjs
+      - name: Default fixed panels — dedicated native showcase
+        env:
+          PMC_FIXED_PANELS_ONLY: '1'
+        run: |
+          if [[ "${{ contains(github.event.head_commit.message, '[video-audit]') || github.event_name == 'workflow_dispatch' }}" == "true" ]]; then
+            bash tools/record_native_tour.sh tools/native_surface_audit.py "$RUNNER_TEMP/fixed-panel-preview" "$RUNNER_TEMP/fixed-panel-video/fixed-panels.mp4"
+          else
+            xvfb-run -a -s '-screen 0 1600x1000x24' sh -c 'openbox >/tmp/companion-fixed-openbox.log 2>&1 & python tools/native_surface_audit.py "$RUNNER_TEMP/fixed-panel-preview"'
+          fi
+      - name: Upload fixed panel showcase
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fixed-panel-video-showcase
+          path: ${{ runner.temp }}/fixed-panel-video
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload fixed panel screenshots and viewport report
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: fixed-panel-native-preview
+          path: ${{ runner.temp }}/fixed-panel-preview
+          if-no-files-found: warn
+          retention-days: 7
       - name: Workspace native interaction
+        if: always() && !cancelled()
         run: |
           if [[ "${{ contains(github.event.head_commit.message, '[video-audit]') || github.event_name == 'workflow_dispatch' }}" == "true" ]]; then
             bash tools/record_native_tour.sh tools/native_workspace_check.py "$RUNNER_TEMP/workspace-preview" "$RUNNER_TEMP/video/workspace.mp4"
