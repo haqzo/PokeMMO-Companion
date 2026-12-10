@@ -120,7 +120,7 @@ def main():
             yield from js(view,"document.querySelector('.popout-foot .ts-btn').click();true")
             yield from ready(view,"!document.querySelector('.ts-pop')")
             entry["actions"].append("close tool appearance dialog")
-            routes={"storyline":"#/guides?jump=1","pokedex":"#/pokedex","reports":"#/live/reports","phenomena":"#/live/phenomena","typechart":"#/tools/typechart","natures":"#/tools/natures","breeding":"#/tools/breeding","legendaries":"#/live/legendaries","cave":"#/live/cave","notes":"#/tools/notes","items":"#/tools/items","showcase":"#/collection/showcases","customguide":"#/guides/mine","locations":"#/tools/locations","box":"#/collection","calculator":"#/tools/calculator","timers":"#/tools/timers"}
+            routes={"storyline":"#/guides?jump=1","pokedex":"#/pokedex","reports":"#/live/reports","phenomena":"#/live/phenomena","typechart":"#/tools/typechart","natures":"#/tools/natures","breeding":"#/tools/breeding","legendaries":"#/live/legendaries","cave":"#/live/cave","notes":"#/tools/notes","items":"#/tools/items","showcase":"#/collection/showcases","customguide":"#/guides/mine","locations":"#/tools/locations","box":"#/collection","calculator":"#/tools/calculator","timers":"#/tools/timers","events":"#/events"}
             # Check the footer command actually navigates the main application.
             yield from js(shell.main.view,"location.hash='#/home';true")
             yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderedRoute==='#/home'")
@@ -141,6 +141,16 @@ def main():
                     yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==="+json.dumps(expected),30)
                     if expected!=route:entry["actions"].append("obsolete damage route redirects to Tools")
                     entry["controls"]=yield from inventory(view,"#main")
+                    if route=="#/events":
+                        yield from ready(view,"document.querySelector('.eventhub-filters')")
+                        yield from js(view,"document.querySelector('[data-event-filter=pvp]').click();true")
+                        yield from ready(view,"document.querySelectorAll('.eventhub-card').length>=1")
+                        yield from js(view,"document.querySelector('.eventhub-card [data-event-open]').click();true")
+                        yield from ready(view,"document.querySelector('.eventhub-placements')")
+                        assert (yield from js(view,"document.querySelectorAll('.eventhub-placement').length"))>=3
+                        entry["actions"].append("PvP filter and source-backed multi-placement prizes")
+                        yield from js(view,"location.hash='#/events';true")
+                        yield from ready(view,"document.querySelector('.eventhub-filters')")
                     if route=="#/profile":
                         yield from js(view,"(()=>{const e=document.querySelector('.connected-profile select');if(!e)return false;e.value="+json.dumps(run["id"])+";e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
                         yield from ready(view,"document.querySelectorAll('.profile-badge').length===8")

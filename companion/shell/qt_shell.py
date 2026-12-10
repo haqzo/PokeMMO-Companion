@@ -41,7 +41,7 @@ TOOL_TITLES = {"storyline": "Storyline", "pokedex": "Pokédex", "reports": "Alph
                "typechart": "Type matchups", "breeding": "Breeding", "legendaries": "Legendaries",
                "phenomena": "Phenomena", "cave": "Altering Cave", "natures": "Natures", "notes": "Notes", "items": "Item Library",
                "showcase": "Showcase", "customguide": "My guide", "locations": "Locations", "timers": "Timers", "box": "My Box",
-               "calculator": "Calculator"}
+               "calculator": "Calculator", "events": "Event Hub"}
 
 QSS = """
 QWidget#bar { background: rgba(30, 36, 55, 242); border-top-left-radius: 10px; border-top-right-radius: 10px;

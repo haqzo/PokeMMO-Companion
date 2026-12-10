@@ -23,6 +23,7 @@ PRESETS: dict[str, dict[str, tuple[int, int]]] = {
     "timers":      {"compact": (260, 300), "standard": (360, 480), "expanded": (560, 640)},
     "box":         {"compact": (320, 420), "standard": (480, 600), "expanded": (820, 700)},
     "calculator":  {"compact": (240, 330), "standard": (300, 420), "expanded": (380, 520)},
+    "events": {"compact": (380, 220), "standard": (430, 290), "expanded": (600, 440)},
 }
 
 
@@ -52,7 +53,7 @@ WORKSPACE_STANDARD = {
     "items": (460, 530), "showcase": (380, 180),
     "customguide": (430, 300), "locations": (480, 540),
     "timers": (430, 264), "box": (430, 340),
-    "calculator": (390, 480),
+    "calculator": (390, 480), "events": (430, 290),
 }
 
 

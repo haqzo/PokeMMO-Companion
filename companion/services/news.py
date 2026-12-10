@@ -106,6 +106,8 @@ class NewsService:
         if end and now > end:
             return {"code": "window_passed", "label": "Ended (by schedule)"}
         if start and now >= start:
+            if not end and ev.get("kind") == "tournament":
+                return {"code": "started_unknown", "label": "Scheduled start passed; end unknown"}
             return {"code": "window_open", "label": "Running (by schedule)"}
         return {"code": "unknown", "label": "Dates unconfirmed"}
 
@@ -138,6 +140,7 @@ class NewsService:
                 "articles": [self._brief(a) for a in articles], "latest": latest_rec,
                 "records": records,
                 "events": events, "upcoming": upcoming, "feed": feed_info,
+                "event_snapshot_checked_at": self.snapshot.get("event_snapshot_checked_at", self.snapshot["snapshot_checked_at"]),
                 "auto_check": bool(self.db.get_setting("updates.auto_check", True)),
                 "check_hours": self.db.get_setting("updates.check_hours", 3),
                 "new_posts": new_posts,

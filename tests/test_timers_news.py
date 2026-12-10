@@ -372,3 +372,19 @@ def test_localized_timer_notification_keeps_custom_name(env, language, title, bo
     assert svc.get(timer["id"])["name"] == "My {egg}"
     assert payload["route"] == "#/tools/timers"
     assert svc.tick() == []
+
+
+def test_eventhub_structured_snapshot_and_unknown_end(ctx):
+    from datetime import datetime, timezone
+    svc = NewsService(ctx.storage)
+    listing = svc.listing(datetime(2026,12,10,tzinfo=timezone.utc))
+    events = {e["id"]:e for e in listing["events"]}
+    event = events["forum-event-202147"]
+    assert event["kind"] == "tournament" and event["status"]["code"] == "upcoming"
+    assert event["prizes"][0]["rewards"][0]["shiny"] is True
+    assert event["prizes"][0]["rewards"][1]["amount"] == 1000
+    assert event["prizes"][-1]["placement"] == "3rd–4th"
+    assert svc.event_status(event,datetime(2026,12,12,tzinfo=timezone.utc))["code"] == "started_unknown"
+    assert events["forum-event-202099"]["targets"][0]["species_id"] == 594
+    assert events["forum-event-202118"]["targets"][-1]["bonus"] is None
+    assert listing["event_snapshot_checked_at"] == "2026-12-10"

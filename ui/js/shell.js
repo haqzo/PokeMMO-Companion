@@ -9,7 +9,7 @@ import { t, LANGS, lang } from './i18n.js';
 // Load route modules only when requested, not in every floating tool.
 const home = () => import('./pages/home.js');
 const PAGES = {
-  home, news: home, events: home,
+  home, news: home, events: () => import('./pages/events.js'),
   profile: () => import('./pages/profile.js'),
   pokedex: () => import('./pages/pokedex.js'),
   tools: () => import('./pages/tools.js'),
@@ -29,10 +29,11 @@ export const NAV = [
   { id: 'tools', label: 'Tools', icon: 'tools', page: PAGES.tools },
   { id: 'live', label: 'Live', icon: 'live', page: PAGES.live },
   { id: 'guides', label: 'Guides', icon: 'guides', page: PAGES.guides },
+  { id: 'events', label: 'Event Hub', icon: 'calendar', page: PAGES.events },
 ];
 const navRoute = (n) => n.route || '#/' + n.id;
 // Preserve existing shortcut order. Display order is independent.
-const primaryNav = ['home','pokedex','collection','live','guides'].map(id => NAV.find(n => n.id === id));
+const primaryNav = ['home','pokedex','collection','live','events','guides'].map(id => NAV.find(n => n.id === id));
 const toolsNav = NAV.find(n => n.id === 'tools');
 function profileButton(active) {
   const name = h('span', { class: 'ellipsis' }, t('nav.profile'));
@@ -54,7 +55,7 @@ function profileButton(active) {
 function refreshProfileButtons() { document.querySelectorAll('.profile-nav').forEach(b => b.refreshProfile?.()); }
 /** Which main-nav entry a route belongs to (tool pages that have their own entry light that entry). */
 export function navIdFor(r) {
-  if (r.page === 'news' || r.page === 'events') return 'home';
+  if (r.page === 'news') return 'home';
   if (r.page === 'tools' && ['typechart', 'notes'].includes(r.parts[0])) return 'tools';
   if (r.page === 'tools' && ['box', 'showcase'].includes(r.parts[0])) return 'collection';
   return r.page;
@@ -262,6 +263,7 @@ export const POPOUT_TOOLS = {
   locations: { title: 'Locations', w: 480, h: 620, i18n: 'loc.title' }, box: { title: 'My Box', w: 480, h: 600, i18n: 'box.title' },
   calculator: { title: 'Calculator', w: 300, h: 420, i18n: 'calc.title' },
   timers: { title: 'Timers', w: 360, h: 480 },
+  events: { title: 'Event Hub', i18n: 'nav.events', w: 430, h: 290 },
 };
 export function popoutSize(tool, mode) {
   const custom = (setting(`window.${tool}.sizes`) || {})[mode];
@@ -314,6 +316,7 @@ const QA_PAGES = {
   legendaries: { label: 'Legendaries', icon: 'crown', route: '#/live/legendaries', popout: 'legendaries' },
   cave: { label: 'Altering Cave', icon: 'crystal', route: '#/live/cave', popout: 'cave' },
   news: { label: 'Official updates', icon: 'book', route: '#/news' },
+  events: { label: 'Event Hub', i18n: 'nav.events', icon: 'calendar', route: '#/events', popout: 'events' },
 };
 export function qaInfo(item) {
   if (item.kind === 'tool') { const x = QA_TOOLS[item.id]; return x ? { ...x, label: x.i18n ? t(x.i18n) : uiLabel(x.label) } : null; }

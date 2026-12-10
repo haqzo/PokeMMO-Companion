@@ -1,0 +1,76 @@
+// Main event discovery and a read-only compact dock share the NewsService snapshot.
+import { h,mount,icon,get,fmtDate,extLink,notice } from '../core.js';
+import { t,uiLabel } from '../i18n.js';
+import { go,popoutButton,pinButton } from '../shell.js';
+import { openRoute } from '../links.js';
+import { pickArt,artImage } from './pokedex.js';
+import { animatedIn } from '../sprites.js';
+const kind=e=>e.kind==='tournament'?'pvp':e.kind==='competition'&&e.targets?'catch':'other';
+const active=e=>['upcoming','window_open'].includes(e.status?.code);
+const authority=e=>e.authority||'official';
+const mainReward=e=>e.prizes?.flatMap(p=>p.rewards||[]).find(r=>r.kind==='pokemon');
+const order=(a,b)=>Number(active(b))-Number(active(a))||(active(a)?String(a.starts||'').localeCompare(String(b.starts||'')):String(b.starts||'').localeCompare(String(a.starts||'')));
+const when=iso=>iso?fmtDate(iso,iso.length>10):'—';
+const signed=n=>n==null?'—':(n>0?'+':'')+String(n);
+let version=0;
+export function dispose(){version++;}
+async function loadArt(events){
+  const ids=new Set();
+  for(const e of events){for(const x of e.targets||[])if(x.species_id)ids.add(x.species_id);for(const p of e.prizes||[])for(const r of p.rewards||[])if(r.kind==='pokemon'&&r.species_id)ids.add(r.species_id);}
+  const rows=await Promise.all([...ids].slice(0,100).map(async id=>[id,await get('/api/dex/species/'+id+'?run=none').catch(()=>null)]));
+  return new Map(rows);
+}
+function artwork(r,arts,small=false){
+  const sp=arts.get(r?.species_id),a=sp?.art;
+  // Do not display a normal sprite as a shiny reward or the wrong form.
+  const available=a&&(r.shiny===true?(a.ani_shiny||a.static_shiny||a.front_shiny||a.icon_shiny):(a.ani||a.static||a.front||a.icon));
+  const art=available&&!r.form?pickArt(a,{shiny:r.shiny===true,animated:animatedIn('summary')}):null;
+  return h('div',{class:'eventhub-art'+(small?' small-art':'')},art?.url?artImage(art,{id:sp.id,name:sp.name}):icon(r?.kind==='pokemon'?'sparkle':'calendar'));
+}
+function reward(r,arts){
+  if(r.kind==='pokemon')return h('div',{class:'eventhub-reward'},artwork(r,arts,true),h('div',{class:'grow'},h('strong',null,(r.shiny===true?t('eventhub.shiny')+' ':'')+r.name),r.level?h('div',{class:'tiny muted'},'Lv '+r.level):null,r.detail?h('div',{class:'tiny muted'},r.detail):null));
+  const label=r.kind==='rp'?String(r.amount)+' RP':r.kind==='money'?String(r.amount)+' Pokéyen':(r.quantity?String(r.quantity)+' × ':'')+(r.name||r.text||'—');
+  return h('div',{class:'eventhub-reward'},icon(r.kind==='item'?'bag':'star'),h('div',{class:'grow'},label,r.detail?h('div',{class:'tiny muted'},r.detail):null));
+}
+function summary(e,arts,compact=false){
+  const r=mainReward(e);
+  const title=h('div',{class:'grow'},h('strong',{class:compact?'ellipsis':''},e.title),h('div',{class:'tiny muted'},when(e.starts),' · ',t('eventhub.'+kind(e))),r?h('div',{class:'small'},(r.shiny?t('eventhub.shiny')+' ':'')+r.name):null);
+  if(compact)return h('button',{class:'eventhub-compact-row',onclick:()=>openRoute('#/events/'+e.id)},artwork(r,arts,true),title,icon('chev'));
+  return h('article',{class:'card eventhub-card'},h('div',{class:'eventhub-head'},artwork(r,arts),title),
+    h('div',{class:'small muted'},e.location||e.format||e.summary||''),
+    h('div',{class:'row wrap small'},h('span',{class:'muted'},t('eventhub.'+authority(e))),h('span',{class:'grow muted'},uiLabel(e.status?.label||''))),
+    h('button',{class:'btn small',dataset:{eventOpen:e.id},onclick:()=>go('#/events/'+e.id)},t('common.open'),icon('chev')));
+}
+function freshness(n){return h('p',{class:'tiny muted'},t('eventhub.snapshot',{date:n.event_snapshot_checked_at||n.snapshot_checked_at}));}
+export async function render(el,route){
+  const seq=++version,page=h('div',{class:'page eventhub'});mount(el,page);
+  const n=await get('/api/news');if(seq!==version||!page.isConnected)return;
+  const events=[...(n.events||[])].sort(order),selected=route.parts[0];
+  const arts=await loadArt(selected?events.filter(e=>e.id===selected):events);
+  if(seq!==version||!page.isConnected)return;
+  if(selected){
+    const e=events.find(x=>x.id===selected);
+    page.append(h('button',{class:'btn ghost small',onclick:()=>go('#/events')},icon('back'),t('nav.events')));
+    if(!e){page.append(notice('warn',t('eventhub.empty')));return;}
+    page.append(h('section',{class:'card stack'},h('div',{class:'eventhub-head'},artwork(mainReward(e),arts),h('div',{class:'grow'},h('h1',null,e.title),h('div',{class:'small muted'},t('eventhub.'+kind(e))+' · '+t('eventhub.'+authority(e))))),
+      h('div',{class:'row wrap'},h('span',null,t('eventhub.starts')+': '+when(e.starts)),h('span',{class:'muted'},e.ends?t('eventhub.ends')+': '+when(e.ends):t('eventhub.unknown_end'))),
+      h('div',{class:'small muted'},[e.location,e.format,e.organizer].filter(Boolean).join(' · ')),h('p',null,e.summary||''),extLink(e.source_url,t('eventhub.source')),freshness(n)));
+    if(e.targets?.length)page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.targets')),h('div',{class:'eventhub-targets'},e.targets.map(x=>h('div',{class:'eventhub-target'},artwork({...x,shiny:false},arts,true),h('div',null,x.name,h('div',{class:'tiny muted'},signed(x.bonus))))))));
+    page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.rewards')),e.prizes?.length?h('div',{class:'eventhub-placements'},e.prizes.map(p=>h('div',{class:'eventhub-placement'},h('strong',null,p.placement),p.condition?h('span',{class:'tiny muted'},p.condition):null,(p.rewards||[]).map(r=>reward(r,arts))))):h('p',{class:'small muted'},t('eventhub.no_prizes'))));
+    if(e.details?.length)page.append(h('section',{class:'card stack'},e.details.map(d=>h('div',null,h('strong',null,d.label),h('p',{class:'small muted'},d.value)))));
+    return;
+  }
+  let filter='all',source='all';const output=h('div',{class:'eventhub-grid'}),filters=h('div',{class:'eventhub-filters'}),query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),oninput:draw});
+  const sources=h('select',{class:'input','aria-label':t('eventhub.source'),onchange:e=>{source=e.target.value;draw();}},['all','official','community'].map(x=>h('option',{value:x},x==='all'?t('common.all'):t('eventhub.'+x))));
+  function draw(){
+    const q=query.value.trim().toLowerCase(),rows=events.filter(e=>(filter==='all'||(filter==='archive'?!active(e):filter==='upcoming'?active(e):kind(e)===filter))&&(source==='all'||authority(e)===source)&&(!q||[e.title,e.location,e.format,...(e.targets||[]).map(r=>r.name),...(e.prizes||[]).flatMap(p=>(p.rewards||[]).map(r=>r.name))].filter(Boolean).join(' ').toLowerCase().includes(q)));
+    mount(filters,['all','upcoming','catch','pvp','other','archive'].map(x=>h('button',{class:'btn small'+(filter===x?' on':''),dataset:{eventFilter:x},'aria-pressed':String(filter===x),onclick:()=>{filter=x;draw();}},x==='all'?t('common.all'):t('eventhub.'+x))),sources,query);
+    mount(output,rows.length?rows.map(e=>summary(e,arts)):h('div',{class:'card small muted'},t('eventhub.empty')));
+  }
+  page.append(h('div',{class:'page-head'},h('h1',null,t('nav.events')),h('div',{class:'row'},pinButton({kind:'tool',id:'events'}),popoutButton('events'))),freshness(n),filters,output);draw();
+}
+export async function renderCompact(el){
+  const n=await get('/api/news'),rows=[...(n.events||[])].filter(active).sort(order).slice(0,4),arts=await loadArt(rows);
+  if(!el.isConnected)return;
+  mount(el,h('div',{class:'eventhub-compact'},rows.length?rows.map(e=>summary(e,arts,true)):h('div',{class:'small muted'},t('eventhub.empty')),h('button',{class:'btn ghost small',onclick:()=>openRoute('#/events')},t('eventhub.more')),freshness(n)));
+}

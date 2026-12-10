@@ -14,7 +14,7 @@ from .release import release_channel
 from .storage import Storage
 
 TOOLS = ("pokedex", "storyline", "reports", "phenomena", "typechart", "breeding", "legendaries", "cave", "natures",
-         "notes", "items", "showcase", "customguide", "locations", "box", "calculator", "timers")
+         "notes", "items", "showcase", "customguide", "locations", "box", "calculator", "timers", "events")
 LANGUAGES = ("en", "es", "zh")
 MODES = ("compact", "standard", "expanded")
 ROUTES = ("off", "toast", "os", "both")
