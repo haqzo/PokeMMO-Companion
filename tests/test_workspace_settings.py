@@ -26,3 +26,15 @@ def test_saved_calculation_validation():
         with pytest.raises(SettingsError):
             validate("calculator.saved",bad)
     assert validate("window.workspace.adaptive_size",False) is False
+
+
+def test_unified_workspace_and_toast_preferences():
+    from companion.settings import DEFAULTS
+    assert DEFAULTS["app.workspace_mode"]=="both"
+    assert DEFAULTS["window.workspace.window_opacity"]==95
+    assert DEFAULTS["notify.toast_screen"]=="workspace"
+    assert validate("notify.toast_style","detailed")=="detailed"
+    assert validate("notify.toast_art",False) is False
+    for key in ("notify.toast_style","notify.toast_screen"):
+        with pytest.raises(SettingsError):
+            validate(key,"invalid")

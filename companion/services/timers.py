@@ -334,7 +334,8 @@ class TimerService:
                    **self._where(t, language),
                    "sound": bool(t["sound"]) and not quiet,
                    "corner": self.settings.get("notify.toast_corner"), "duration": self.settings.get("notify.toast_duration"),
-                   "opacity": self.settings.get("notify.toast_opacity"), "screen": self.settings.get("notify.toast_screen")}
+                   "opacity": self.settings.get("notify.toast_opacity"), "screen": self.settings.get("notify.toast_screen"),
+                   "style": self.settings.get("notify.toast_style"), "art": self.settings.get("notify.toast_art")}
         result = {"event": event, "timer": t["id"], "quiet": quiet, "route": route, "late_by": round(late, 1)}
         if self.bus:
             # Always tell open windows (they update the ring and, unless quiet, one of them plays the chime).

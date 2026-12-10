@@ -173,7 +173,7 @@ async function windows(b) {
     b.append(h('h2',{style:{marginTop:0}},t('workspace.title')),
       h('p',{class:'small muted'},t('settings.workspace_intro')),
       h('button',{class:'btn primary',onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),t('workspace.title')),
-      row(t('settings.workspace_startup'),t('settings.workspace_startup_help'),seg([['main',t('settings.workspace_main')],['workspace',t('workspace.title')],['both',t('settings.both')]],s['app.workspace_mode'],set('app.workspace_mode'))),
+      h('p',{class:'small muted'},t('workspace.unified_startup')),
       row(t('workspace.adaptive_size'),t('workspace.adaptive_size_help'),switchEl(!!s['window.workspace.adaptive_size'],set('window.workspace.adaptive_size'))),
       row(t('settings.workspace_restore'),null,switchEl(!!s['app.restore_popouts'],set('app.restore_popouts'))),
       row(t('settings.workspace_pin'),caps.pin?null:t('settings.not_available'),switchEl(!!s['window.workspace.pinned'],v=>caps.pin?set('window.workspace.pinned')(v):toast(t('settings.not_available'),{kind:'warn'}))),
@@ -238,23 +238,48 @@ function rangeCell(key, min, max, disabled, label = key) {
 async function notifications(b) {
   const s = state.settings;
   const n = state.boot.notifier;
-  const routes = [['off', translateUI('settings.off')], ['toast', translateUI('settings.toast')], ['os', translateUI('settings.os')], ['both', translateUI('settings.both')]];
+  // Keep the existing route schema; independent channel controls are simply
+  // a more readable representation of the four possible combinations.
+  function channels(key) {
+    let value=s[key];
+    let busy=false;
+    const built=h('input',{type:'checkbox',checked:value==='toast'||value==='both','aria-label':t('notify.companion_channel')});
+    const os=h('input',{type:'checkbox',checked:value==='os'||value==='both','aria-label':t('notify.system_channel')});
+    const sync=()=>{built.checked=value==='toast'||value==='both';os.checked=value==='os'||value==='both';};
+    async function change(){
+      if(busy)return;
+      const next=built.checked?(os.checked?'both':'toast'):(os.checked?'os':'off');
+      busy=true;built.disabled=os.disabled=true;
+      try{await saveSettings({[key]:next});value=next;}catch(e){state.settings[key]=value;toast(e.message,{kind:'warn'});}
+      finally{busy=false;built.disabled=os.disabled=false;sync();}
+    }
+    built.addEventListener('change',change);os.addEventListener('change',change);
+    return h('div',{class:'row wrap notify-channels'},
+      h('label',{class:'row tight'},built,t('notify.companion_channel')),
+      h('label',{class:'row tight'},os,t('notify.system_channel')));
+  }
   b.append(h('h2', { style: { marginTop: 0 } }, translateUI('ui.notifications')),
     notice('info', translateUI('settings.notification_help')),
-    row(translateUI('ui.b272_settings_047'), null, seg(routes, s['notify.alpha'], set('notify.alpha'))),
-    row(translateUI('ui.b272_settings_048'), null, seg(routes, s['notify.swarm'], set('notify.swarm'))),
-    row(translateUI('ui.b272_settings_049'), translateUI('ui.b272_settings_050'), seg(routes, s['notify.other'], set('notify.other'))),
-    row(translateUI('ui.b272_settings_051'), translateUI('ui.b272_settings_052'), seg(routes, s['notify.test'], set('notify.test'))),
-    row(translateUI('ui.timers'), translateUI('settings.timer_alert_help'), seg(routes, s['notify.timer'], set('notify.timer'))),
+    row(translateUI('ui.b272_settings_047'), null, channels('notify.alpha')),
+    row(translateUI('ui.b272_settings_048'), null, channels('notify.swarm')),
+    row(translateUI('ui.b272_settings_049'), translateUI('ui.b272_settings_050'), channels('notify.other')),
+    row(translateUI('ui.b272_settings_051'), translateUI('ui.b272_settings_052'), channels('notify.test')),
+    row(translateUI('ui.timers'), translateUI('settings.timer_alert_help'), channels('notify.timer')),
     row(translateUI('ui.b272_settings_053'), translateUI('ui.b272_settings_054'), switchEl(s['notify.quiet'], set('notify.quiet'))),
+    h('h3',null,t('notify.toast_appearance')),
+    row(t('notify.toast_style'),null,seg([['compact',t('ui.compact')],['detailed',t('notify.detailed')]],s['notify.toast_style'],set('notify.toast_style'))),
+    row(t('notify.toast_art'),null,switchEl(s['notify.toast_art'],set('notify.toast_art'))),
     row(translateUI('ui.b272_settings_055'), translateUI('ui.b272_settings_056'), seg([['top-left', '↖'], ['top-right', '↗'], ['bottom-left', '↙'], ['bottom-right', '↘']], s['notify.toast_corner'], set('notify.toast_corner'))),
-    row(translateUI('ui.b272_settings_057'), null, seg([['primary', translateUI('ui.b272_settings_058')], ['main-window', translateUI('ui.b272_settings_059')]], s['notify.toast_screen'], set('notify.toast_screen'))),
+    row(translateUI('ui.b272_settings_057'), null, seg([['workspace',t('workspace.title')],['primary',translateUI('ui.b272_settings_058')],['main-window',translateUI('ui.b272_settings_059')]],s['notify.toast_screen'],set('notify.toast_screen'))),
     row(translateUI('ui.b272_settings_060'), null, h('div', { class: 'row' }, h('input', { class: 'input', type: 'number', min: 3, max: 60, value: s['notify.toast_duration'], style: { width: '90px' }, onchange: (e) => set('notify.toast_duration')(Number(e.target.value)) }), translateUI('settings.seconds'))),
     row(translateUI('ui.b272_settings_061'), null, rangeCell('notify.toast_opacity', 60, 100)),
     row(translateUI('ui.b272_settings_062'), null, h('div', { class: 'row' }, h('input', { class: 'input', type: 'number', min: 1, max: 365, value: s['notify.retention_days'], style: { width: '90px' }, onchange: (e) => set('notify.retention_days')(Number(e.target.value)) }), translateUI('settings.days'))),
+    h('h3',null,t('notify.system_channel')),
+    h('p',{class:'small muted'},t('notify.system_help')),
     row(translateUI('ui.b272_settings_063'), n.available ? translateUI('ui.b272_settings_064') : apiErrorText(n.reason), h('span', { class: 'badge ' + (n.available ? 'verified' : 'unknown') }, n.backend)),
-    h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { class: 'btn', onclick: async () => { const r = await post('/api/live/test', { kind: 'alpha' }); const d = r.delivery || {};
-      toast(translateUI('settings.test_delivery', { toast: d.toast ? (d.toast.delivered ? translateUI('settings.shown') : translateUI('settings.not_shown')) : translateUI('settings.off'), os: d.os ? (d.os.delivered ? translateUI('settings.sent') : translateUI('settings.failed', { error: apiErrorText(d.os.error) || '' })) : translateUI('settings.off') }), { timeout: 6000 }); } }, icon('bell'), translateUI('settings.send_test'))));
+    h('div',{class:'stack tight'},h('p',{class:'small muted'},t('notify.test_help')),
+    h('div', { class: 'row wrap', style: { marginTop: '4px' } }, ['alpha','swarm'].map(kind=>h('button', { class: 'btn', onclick: async () => { const r = await post('/api/live/test', { kind }); const d = r.delivery || {};
+      toast(translateUI('settings.test_delivery', { toast: d.toast ? (d.toast.delivered ? translateUI('settings.shown') : translateUI('settings.not_shown')) : translateUI('settings.off'), os: d.os ? (d.os.delivered ? translateUI('settings.sent') : translateUI('settings.failed', { error: apiErrorText(d.os.error) || '' })) : translateUI('settings.off') }), { timeout: 6000 }); } }, icon('bell'), t('notify.test_'+kind))))));
 }
 
 // -------------------------------------------------------------- sources

@@ -315,3 +315,19 @@ def test_notification_preferences_per_kind(ctx, delivered):
     da = json.loads(ctx.storage.query_one("SELECT delivery FROM reports WHERE id=?", (a["id"],))["delivery"])
     ds = json.loads(ctx.storage.query_one("SELECT delivery FROM reports WHERE id=?", (s["id"],))["delivery"])
     assert da["route"] == "off" and "toast" not in da and ds["route"] == "toast" and "toast" in ds
+
+
+def test_notification_channels_and_compact_payload(ctx, delivered, monkeypatch):
+    toasts, system = [], []
+    ctx.live.toast_backend = lambda payload: toasts.append(payload) or True
+    monkeypatch.setattr(ctx.live.notifier, "notify", lambda *args: system.append(args) or {"delivered": True})
+    ctx.settings.update({"notify.alpha":"both","notify.swarm":"os","notify.toast_style":"compact",
+                         "notify.toast_screen":"workspace","notify.toast_art":False})
+    ctx.live.ingest(_msg("alpha","channel-alpha"))
+    ctx.live.ingest(_msg("swarm","channel-swarm"))
+    assert len(toasts)==1 and len(system)==2
+    assert toasts[0]["style"]=="compact" and toasts[0]["screen"]=="workspace" and toasts[0]["art"] is False
+    ctx.settings.update({"notify.test":"toast","notify.toast_style":"detailed"})
+    test=ctx.live.create_test("swarm")
+    assert test["is_test"] and toasts[-1]["is_test"] and toasts[-1]["style"]=="detailed"
+    assert len(system)==2

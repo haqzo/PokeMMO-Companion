@@ -58,6 +58,8 @@ QMenu::item:selected { background: #30344a; }
 QFrame#toast { background: rgba(22, 25, 36, 250); border: 1px solid #4f525d; border-radius: 10px; }
 QFrame#toast[test="true"] { border-color: #4fb3b8; }
 QLabel#tkind { color: #e8b04b; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+QFrame#toast[kind="alpha"] QLabel#tkind { color: #e7a3a8; }
+QFrame#toast[kind="swarm"] QLabel#tkind { color: #92d2c5; }
 QLabel#tkind[test="true"] { color: #4fb3b8; }
 QLabel#ttitle { color: #ebecf1; font-weight: 600; }
 QLabel#tline { color: #b6b9c4; }
@@ -137,27 +139,32 @@ class Toast(QWidget):
         frame.setObjectName("toast")
         test = "true" if payload.get("is_test") else "false"
         frame.setProperty("test", test)
+        frame.setProperty("kind", payload.get("kind", "other"))
+        compact = payload.get("style") == "compact"
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(frame)
         row = QHBoxLayout(frame)
-        row.setContentsMargins(12, 10, 10, 10)
+        row.setContentsMargins(10, 7, 8, 7) if compact else row.setContentsMargins(12, 10, 10, 10)
         icon = QLabel()
         icon.setFixedSize(40, 40)
         pix = self._icon(payload.get("species_icon"))
         if pix is not None:
             icon.setPixmap(pix)
-        row.addWidget(icon, 0, Qt.AlignTop)
+        if pix is not None and payload.get("art", True):
+            row.addWidget(icon, 0, Qt.AlignTop)
+        else:
+            icon.hide()
         col = QVBoxLayout()
         col.setSpacing(2)
         kind = QLabel(shell.tr_ui("TEST · NOT A REAL REPORT") if payload.get("is_test") else shell.tr_ui(str(payload.get("kind", "report")).upper()))
         kind.setObjectName("tkind")
         kind.setProperty("test", test)
-        title = QLabel(payload.get("title", ""))
+        title = QLabel(payload.get("compact_title") or payload.get("title", "") if compact else payload.get("title", ""))
         title.setObjectName("ttitle")
         title.setWordWrap(True)
         title.setTextFormat(Qt.PlainText)
-        line = QLabel(payload.get("line", ""))
+        line = QLabel(payload.get("compact_line") or payload.get("line", "") if compact else payload.get("line", ""))
         line.setObjectName("tline")
         line.setWordWrap(True)
         line.setTextFormat(Qt.PlainText)
@@ -180,7 +187,7 @@ class Toast(QWidget):
         close.setFocusPolicy(Qt.NoFocus)
         close.clicked.connect(self.close)
         row.addWidget(close, 0, Qt.AlignTop)
-        self.setFixedWidth(360)
+        self.setFixedWidth(320 if compact else 380)
         self.setWindowOpacity(max(0.6, min(1.0, (payload.get("opacity") or 94) / 100)))
         QTimer.singleShot(int(max(3, min(60, payload.get("duration") or 8)) * 1000), self.close)
 
@@ -480,8 +487,9 @@ class QtShell:
         p = self.toasts[-1].payload
         corner = p.get("corner") or "top-right"
         screen = QGuiApplication.primaryScreen()
-        if p.get("screen") == "main-window" and self.main.windowHandle() is not None:
-            screen = self.main.windowHandle().screen() or screen
+        target = self.workspace if p.get("screen") == "workspace" and self.workspace is not None and self.workspace.isVisible() else self.main if p.get("screen") in ("workspace", "main-window") and self.main.isVisible() else None
+        if target is not None and target.windowHandle() is not None:
+            screen = target.windowHandle().screen() or screen
         area: QRect = screen.availableGeometry()
         margin, gap = 16, 8
         y_cursor = area.top() + margin if corner.startswith("top") else area.bottom() - margin
@@ -594,18 +602,16 @@ def run_qt(ctx, server, spike: bool = False, qpa: str | None = None, minimized: 
     shell = QtShell(ctx, server, app)
     log.info("Native shell: Qt platform=%s caps=%s", shell.caps["platform"], shell.caps)
     start_hidden = (minimized or ctx.settings.get("app.start_minimized")) and shell.tray is not None
-    startup_mode=ctx.settings.get("app.workspace_mode")
-    if startup_mode=="workspace":
-        shell.ensure_workspace().show()
-    elif start_hidden:
+    # Both surfaces belong to one Companion; legacy startup modes no longer
+    # select which surface exists. An explicit minimized launch still wins.
+    if start_hidden:
         log.info("Started minimised to the tray")
     elif minimized or ctx.settings.get("app.start_minimized"):
-        shell.main.showMinimized()          # no tray on this desktop: minimise instead of hiding
+        shell.main.showMinimized()
     else:
         shell.main.show()
-    if startup_mode=="both":
         shell.ensure_workspace().show()
-    if ctx.settings.get("app.restore_popouts"):
+    if ctx.settings.get("app.restore_popouts") and not (minimized or ctx.settings.get("app.start_minimized")):
         def restore_workspace():
             if ctx.settings.get("window.workspace.layout"):
                 shell.ensure_workspace().restore_tools()

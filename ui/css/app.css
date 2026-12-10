@@ -1730,3 +1730,12 @@ body.workspace-panel .tm-card.tm-slim {position:relative;padding:6px 8px;gap:8px
 .calc-saved-list {display:grid;gap:4px;padding-top:5px}
 .calc-saved-row {display:flex;align-items:center;gap:4px;min-width:0}
 .calc-recall {display:flex;flex:1;flex-direction:column;align-items:flex-start;min-width:0;overflow-wrap:anywhere;white-space:normal}
+
+/* Unified dynamic workspace: soften the existing palette without increasing height. */
+.ws-live,.ws-clock {border-radius:8px}
+.ws-btn {border-radius:7px}
+body.workspace-panel .popout-foot {border-radius:0 0 8px 8px}
+.notify-channels {gap:12px}
+.notify-channels label {cursor:pointer;min-height:28px}
+.notify-channels input {accent-color:var(--link)}
+.toast.compact-report {max-width:320px;padding:8px;border-radius:12px}

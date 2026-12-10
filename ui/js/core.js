@@ -433,17 +433,19 @@ export function reportToast(p, openFn) {
   // In-window custom toast (browser mode). Native shell shows its own frameless toast window.
   const stack = document.getElementById('toasts');
   if (!stack) return;
-  const img = p.species_icon ? h('img', { class: 'pixel', src: p.species_icon, width: 36, height: 36, alt: '' }) : icon(p.kind === 'test' ? 'bell' : p.kind === 'timer' ? 'clock' : 'live');
+  const img = p.species_icon && p.art !== false ? h('img', { class: 'pixel', src: p.species_icon, width: 36, height: 36, alt: '' }) : icon(p.kind === 'test' ? 'bell' : p.kind === 'timer' ? 'clock' : 'live');
   const el = h('div', { class: 'toast' + (p.is_test ? ' test' : ''), role: 'alert' },
     h('div', { class: 't-icon' }, img),
     h('div', null,
       h('div', { class: `kind-label kind-${p.kind}` }, p.is_test ? translateUI('shared.test') : ({ alpha: translateUI('ui.live_alpha'), swarm: translateUI('ui.live_swarm'), timer: translateUI('ui.guide_extra_timer'), other: translateUI('ui.live_other') }[p.kind] || p.kind)),
-      h('div', { class: 't-title' }, p.title),
-      p.line ? h('div', { class: 't-line' }, p.line) : null,
+      h('div', { class: 't-title' }, p.style==='compact' && p.compact_title ? p.compact_title : p.title),
+      p.line ? h('div', { class: 't-line' }, p.style==='compact' && p.compact_line ? p.compact_line : p.line) : null,
       h('div', { class: 't-meta' }, p.meta || [translateUI('shared.reported'), relTime(p.reported)]),
       h('div', { class: 'row', style: { marginTop: '6px' } },
         h('button', { class: 'btn small', onclick: () => { openFn && openFn(p.id, p); el.remove(); } }, p.open_label && p.open_label !== 'Open in Live' ? p.open_label : translateUI('shared.open_live')))),
     h('button', { class: 'icon-btn', 'aria-label': translateUI('shared.dismiss'), onclick: () => el.remove() }, icon('close')));
+  el.style.opacity=String(Math.max(.6,Math.min(1,(p.opacity||94)/100)));
+  el.classList.toggle('compact-report',p.style==='compact');
   stack.append(el);
   while (stack.children.length > 4) stack.firstChild.remove();
   setTimeout(() => el.remove(), (p.duration || 8) * 1000);

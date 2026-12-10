@@ -38,10 +38,10 @@ DEFAULTS: dict[str, Any] = {
     "app.close_behavior": "quit",            # quit | tray  (tray must be explicitly chosen)
     "app.onboarded": False,
     "app.start_minimized": False,            # start hidden in the tray (needs a tray)
-    "app.workspace_mode": "main",
+    "app.workspace_mode": "both",       # legacy import compatibility; native startup now opens both
     "window.workspace.pinned": True,
     "window.workspace.locked": False,
-    "window.workspace.window_opacity": 100,
+    "window.workspace.window_opacity": 95,
     "window.workspace.geometry": None,
     "window.workspace.layout": {},
     "window.workspace.adaptive_size": True,
@@ -83,7 +83,9 @@ DEFAULTS: dict[str, Any] = {
     "notify.timer": "toast",                 # Tools › Timers completions
     "notify.test": "toast",
     "notify.toast_corner": "top-right",      # owner default (video review); all four corners remain selectable
-    "notify.toast_screen": "primary",        # primary | main-window | <index>
+    "notify.toast_screen": "workspace",       # workspace | primary | main-window
+    "notify.toast_style": "compact",
+    "notify.toast_art": True,
     "notify.toast_duration": 8,              # seconds
     "notify.toast_opacity": 94,              # percent
     "notify.quiet": False,                   # manual "do not disturb while playing"
@@ -164,6 +166,8 @@ _ENUMS = {
     "app.window_backend": ("auto", "wayland", "xwayland"),
     "notify.phenomena": ROUTES, "notify.alpha": ROUTES, "notify.swarm": ROUTES, "notify.other": ROUTES, "notify.timer": ROUTES, "notify.test": ROUTES,
     "notify.toast_corner": ("top-left", "top-right", "bottom-left", "bottom-right"),
+    "notify.toast_screen": ("workspace", "primary", "main-window"),
+    "notify.toast_style": ("compact", "detailed"),
     "pokedex.scope": ("pokemmo", "reference"),
     "pokedex.density": ("compact", "standard", "large"),
     "app.language": LANGUAGES,

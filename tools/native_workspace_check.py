@@ -137,6 +137,21 @@ def main():
             assert (yield from js(timer.view,"document.querySelector('.tm-card[data-state=running]')!==null"))
             yield from capture("08-adaptive-timer")
             result["checks"].extend(["adaptive timer initial geometry","save existing timer as preset","independent main navigation while workspace timer runs"])
+            # Independent native toast does not navigate either surface.
+            ctx.settings.update({"notify.test":"toast","notify.toast_style":"compact","notify.toast_screen":"workspace"})
+            ctx.live.create_test("alpha")
+            deadline=time.monotonic()+10
+            while not shell.toasts:
+                if time.monotonic()>deadline:raise RuntimeError("native toast not created")
+                yield 100
+            alert=shell.toasts[-1]
+            assert alert.width()==320 and not alert.isActiveWindow()
+            assert (yield from js(shell.main.view,"location.hash==='#/pokedex'"))
+            assert (yield from js(timer.view,"document.querySelector('.tm-card[data-state=running]')!==null"))
+            alert.screen().grabWindow(alert.winId()).save(str(out/"09-compact-test-toast.png"))
+            if video:yield 2200
+            alert.close()
+            result["checks"].append("independent compact native notification")
             result["status"]="passed"
         steps=workload()
         def advance():
