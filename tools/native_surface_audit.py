@@ -198,6 +198,25 @@ def main():
                         yield from js(view,"document.querySelector('.tm-card .tm-actions button:nth-child(2)').click();true")
                         yield from ready(view,"document.querySelector('.tm-card[data-state=idle]')")
                         entry["actions"].append("start, pause and reset a real timer")
+                    if route=="#/settings/notifications":
+                        for key in ("alpha","swarm"):
+                            selector='.notify-channels[data-notify-key="notify.'+key+'"] input'
+                            previous=ctx.settings.get("notify."+key)
+                            yield from ready(view,"document.querySelectorAll("+json.dumps(selector)+").length===2")
+                            for index,channel in ((1,"os"),(0,"toast")):
+                                current=ctx.settings.get("notify."+key)
+                                channels=set(("toast","os")) if current=="both" else set() if current=="off" else {current}
+                                channels.symmetric_difference_update({channel})
+                                wanted="both" if len(channels)==2 else next(iter(channels),"off")
+                                yield from js(view,"document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].click();true")
+                                deadline=time.monotonic()+10
+                                while ctx.settings.get("notify."+key)!=wanted:
+                                    if time.monotonic()>deadline:raise RuntimeError("notification channel not persisted")
+                                    yield 100
+                                yield from ready(view,"!document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].disabled")
+                                entry["actions"].append(key+" "+channel+" toggle → "+wanted)
+                            ctx.settings.update({"notify."+key:previous})
+                        entry["actions"].append("Alpha and Swarm channel preferences independently persisted")
                     if route=="#/settings/windows":
                         yield from js(view,"document.querySelector('.workspace-overrides > summary').click();true")
                         yield from ready(view,"document.querySelector('.workspace-overrides[open] select')")

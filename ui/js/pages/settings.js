@@ -254,7 +254,7 @@ async function notifications(b) {
       finally{busy=false;built.disabled=os.disabled=false;sync();}
     }
     built.addEventListener('change',change);os.addEventListener('change',change);
-    return h('div',{class:'row wrap notify-channels'},
+    return h('div',{class:'row wrap notify-channels',dataset:{notifyKey:key}},
       h('label',{class:'row tight'},built,t('notify.companion_channel')),
       h('label',{class:'row tight'},os,t('notify.system_channel')));
   }
