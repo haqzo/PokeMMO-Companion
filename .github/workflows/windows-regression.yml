@@ -44,6 +44,8 @@ jobs:
           tests/test_phenomena.py
           tests/test_seasonal.py
           tests/test_updates.py
+          tests/test_update_stage.py
+          tests/test_library.py
           tests/test_storyline_progress.py
           tests/test_links_shortcuts.py
           tests/test_sprites.py::test_artwork_only_in_the_prepared_builtin_library
