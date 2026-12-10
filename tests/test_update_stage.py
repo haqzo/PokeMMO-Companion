@@ -9,7 +9,8 @@ import pytest
 
 ed25519 = pytest.importorskip("cryptography.hazmat.primitives.asymmetric.ed25519")
 from cryptography.hazmat.primitives import serialization
-from companion.services.update_stage import prepare_package, signed_digest
+from companion.services.update_stage import (prepare_package, signed_digest,
+    prepare_downloaded_package, reprepare_staged_package, MAX_SIGNATURE)
 
 
 def proof(p):
@@ -88,3 +89,78 @@ def test_refuse_channel_platform_and_replay(tmp_path):
     with pytest.raises(ValueError,match="platform"):
         prepare(p,tmp_path,"linux")
     assert not (tmp_path/"stage").exists()
+
+
+def _selection(p, platform="windows"):
+    evidence = proof(p)
+    return evidence, dict(public_key=evidence["public_key"], current="0.8.2",
+                          target="0.9.0", platform=platform, channel="prerelease")
+
+
+def test_downloaded_proof_and_fresh_extraction(tmp_path):
+    p = tmp_path / "PokeMMO-Companion-0.9.0-windows-x86_64.zip"
+    windows(p)
+    evidence, selection = _selection(p)
+    p.with_name(p.name + ".SHA256SUMS").write_bytes(evidence["sums"])
+    p.with_name(p.name + ".SHA256SUMS.sig").write_bytes(evidence["signature"])
+    first = prepare_downloaded_package(p, tmp_path / "stage", **selection)
+    old = Path(first["stage"])
+    tampered = Path(first["payload"]) / "pokemmo-companion.exe"
+    tampered.write_bytes(b"tampered expanded executable")
+    (Path(first["payload"]) / "unexpected.dll").write_bytes(b"extra")
+    fresh = reprepare_staged_package(old, tmp_path / "stage", package_name=p.name, **selection)
+    assert fresh["stage"] != first["stage"]
+    assert (Path(fresh["payload"]) / "pokemmo-companion.exe").read_bytes() == b"fixture, not executable"
+    assert not (Path(fresh["payload"]) / "unexpected.dll").exists()
+    assert tampered.read_bytes() == b"tampered expanded executable"
+    assert fresh["state"] == "prepared_not_installed"
+
+
+@pytest.mark.parametrize("damage", ["package", "sums", "signature", "missing", "oversized"])
+def test_reprepare_refuses_corrupt_original(tmp_path, damage):
+    p = tmp_path / "PokeMMO-Companion-0.9.0-x86_64.AppImage"
+    p.write_bytes(b"\x7fELF\x02\x01\x01\x00AI\x02\x00fixture")
+    evidence, selection = _selection(p, "linux")
+    first = prepare_package(p, tmp_path / "stage", sums=evidence["sums"],
+                            signature=evidence["signature"], **selection)
+    old = Path(first["stage"])
+    if damage == "package":
+        (old / p.name).write_bytes(b"tampered")
+    elif damage == "sums":
+        (old / "SHA256SUMS").write_bytes(b"tampered")
+    elif damage == "signature":
+        (old / "SHA256SUMS.sig").write_bytes(b"invalid")
+    elif damage == "missing":
+        (old / "SHA256SUMS.sig").unlink()
+    else:
+        (old / "SHA256SUMS.sig").write_bytes(b"x" * (MAX_SIGNATURE + 1))
+    with pytest.raises(ValueError):
+        reprepare_staged_package(old, tmp_path / "fresh", package_name=p.name, **selection)
+    assert old.is_dir()
+    assert not (tmp_path / "fresh").exists() or not list((tmp_path / "fresh").iterdir())
+
+
+def test_reprepare_rejects_untrusted_paths_and_wrong_key(tmp_path):
+    p = tmp_path / "PokeMMO-Companion-0.9.0-windows-x86_64.zip"
+    windows(p)
+    evidence, selection = _selection(p)
+    first = prepare_package(p, tmp_path / "stage", sums=evidence["sums"],
+                            signature=evidence["signature"], **selection)
+    old = Path(first["stage"])
+    with pytest.raises(ValueError, match="platform"):
+        reprepare_staged_package(old, tmp_path / "fresh", package_name="../" + p.name, **selection)
+    with pytest.raises(ValueError, match="outside"):
+        reprepare_staged_package(old, old / "fresh", package_name=p.name, **selection)
+    wrong = {**selection, "public_key": proof(p)["public_key"]}
+    with pytest.raises(ValueError, match="signature"):
+        reprepare_staged_package(old, tmp_path / "fresh", package_name=p.name, **wrong)
+    assert not (tmp_path / "fresh").exists()
+
+
+def test_download_refuses_missing_proof(tmp_path):
+    p = tmp_path / "PokeMMO-Companion-0.9.0-windows-x86_64.zip"
+    windows(p)
+    _, selection = _selection(p)
+    with pytest.raises(ValueError, match="proof"):
+        prepare_downloaded_package(p, tmp_path / "stage", **selection)
+    assert not (tmp_path / "stage").exists()

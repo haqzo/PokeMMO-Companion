@@ -140,6 +140,31 @@ def _extract_windows(package: Path, folder: Path) -> Path:
     return root
 
 
+
+def _package_name_allowed(name: str, target: str, platform: str) -> bool:
+    if platform not in ("linux", "windows") or not parse_version(target):
+        return False
+    version = target.lstrip("v")
+    return name in {package_names(version)[platform], package_names("v" + version)[platform]}
+
+
+def _read_proof(path: Path, limit: int) -> bytes:
+    """Bounded read of a regular proof file; reject links/reparse points."""
+    try:
+        info = path.lstat()
+        if (not stat.S_ISREG(info.st_mode) or
+                getattr(info, "st_file_attributes", 0) & 0x400 or
+                info.st_size > limit):
+            raise ValueError("Invalid or oversized update proof")
+        with path.open("rb") as stream:
+            body = stream.read(limit + 1)
+    except OSError as exc:
+        raise ValueError("Missing or unreadable update proof") from exc
+    if not body or len(body) > limit:
+        raise ValueError("Missing or oversized update proof")
+    return body
+
+
 def prepare_package(package: Path, stage_root: Path, *, sums: bytes, signature: bytes,
                     public_key: str, current: str, target: str, platform: str,
                     channel: str) -> dict:
@@ -155,7 +180,7 @@ def prepare_package(package: Path, stage_root: Path, *, sums: bytes, signature: 
         raise ValueError("Update is not in the selected channel")
     package = Path(package)
     name = package.name
-    if name not in {package_names(target.lstrip("v"))[platform], package_names("v"+target.lstrip("v"))[platform]}:
+    if not _package_name_allowed(name, target, platform):
         raise ValueError("Wrong update version or platform")
     expected = signed_digest(sums, signature, public_key, name)
     stage_root = Path(stage_root).resolve()
@@ -185,3 +210,51 @@ def prepare_package(package: Path, stage_root: Path, *, sums: bytes, signature: 
     except Exception:
         shutil.rmtree(work, ignore_errors=True)
         raise
+
+
+def prepare_downloaded_package(package: Path, stage_root: Path, *, public_key: str,
+                               current: str, target: str, platform: str,
+                               channel: str) -> dict:
+    """Read the exact proof retained by AppUpdateChecker, then stage afresh.
+
+    Target, channel and key must come from the trusted caller, not from
+    downloaded metadata. This is not authorization to install or execute.
+    """
+    package = Path(package)
+    if not _package_name_allowed(package.name, target, platform):
+        raise ValueError("Wrong update version or platform")
+    sums = _read_proof(package.with_name(package.name + ".SHA256SUMS"), MAX_SUMS)
+    signature = _read_proof(package.with_name(package.name + ".SHA256SUMS.sig"), MAX_SIGNATURE)
+    return prepare_package(package, stage_root, sums=sums, signature=signature,
+                           public_key=public_key, current=current, target=target,
+                           platform=platform, channel=channel)
+
+
+def reprepare_staged_package(stage: Path, stage_root: Path, *, package_name: str,
+                             public_key: str, current: str, target: str,
+                             platform: str, channel: str) -> dict:
+    """Reverify the signed original into a *new* staging directory.
+
+    Never use a previously expanded Windows directory or a cached digest as
+    proof of integrity. The caller must supply the independently approved
+    release selection and key. The old stage remains untouched on success
+    or failure. The resulting private stage is still not an installed app.
+    """
+    if not _package_name_allowed(package_name, target, platform):
+        raise ValueError("Wrong update version or platform")
+    stage = Path(stage)
+    try:
+        info = stage.lstat()
+    except OSError as exc:
+        raise ValueError("Missing original update stage") from exc
+    if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+        raise ValueError("Invalid original update stage")
+    stage = stage.resolve()
+    stage_root = Path(stage_root).resolve()
+    if stage_root.is_relative_to(stage):
+        raise ValueError("New staging root must be outside original stage")
+    sums = _read_proof(stage / "SHA256SUMS", MAX_SUMS)
+    signature = _read_proof(stage / "SHA256SUMS.sig", MAX_SIGNATURE)
+    return prepare_package(stage / package_name, stage_root, sums=sums, signature=signature,
+                           public_key=public_key, current=current, target=target,
+                           platform=platform, channel=channel)
