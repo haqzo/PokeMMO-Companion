@@ -2024,6 +2024,8 @@ export const UI_STRINGS = {
   'personal.guide_import_summary': ["{count} steps found in {file}. Your file stays on this computer; the steps become a guide you can edit.","Se encontraron {count} pasos en {file}. El archivo permanece en este dispositivo y los pasos se convierten en una guía editable.","在 {file} 中找到 {count} 个步骤。文件保留在本机，步骤将导入为可编辑的攻略。"],
   'personal.guide_import_summary_one': ["{count} step found in {file}. Your file stays on this computer; the step becomes a guide you can edit.","Se encontró {count} paso en {file}. El archivo permanece en este dispositivo y el paso se convierte en una guía editable.","在 {file} 中找到 {count} 个步骤。文件保留在本机，步骤将导入为可编辑的攻略。"],
   'personal.guide_import_more': ["… and {count} more","… y {count} más","…还有 {count} 个"],
+  'personal.guide_import_range': ["Steps {first}–{last} of {total}","Pasos {first}–{last} de {total}","第 {first}–{last} 步，共 {total} 步"],
+  'ui.guide_timer_run_missing': ["That character run is no longer available. Opening the read-only walkthrough instead.","Ese recorrido de personaje ya no está disponible. Se abrirá la guía de solo lectura.","该角色进度已不可用，将打开只读攻略。"],
   'personal.guide_cycle': ["cycle {count}","ciclo {count}","第 {count} 轮"],
   'personal.guide_cycle_title': ["Cycle {count}","Ciclo {count}","第 {count} 轮"],
   'personal.guide_started': ["Started {date}","Inicio: {date}","开始于 {date}"],

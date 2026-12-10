@@ -15,8 +15,15 @@ export function fmt(sec) {
   const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
   return (hh ? hh + ':' + String(mm).padStart(2, '0') : String(mm)) + ':' + String(ss).padStart(2, '0');
 }
-export const ownerRoute = (o) => o.guide.startsWith('cg:') ? '#/guides/mine/' + o.guide.slice(3)
-  : o.guide.startsWith('story:') ? '#/guides/storyline?region=' + o.guide.split(':')[2] : '#/tools/timers';
+export const ownerRoute = (o) => {
+  const guide = o?.guide || '';
+  if (guide.startsWith('cg:')) return '#/guides/mine/' + guide.slice(3);
+  const [kind, run, region, ...extra] = guide.split(':');
+  if (kind === 'story' && run && ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'].includes(region) && !extra.length) {
+    return '#/guides/storyline?' + new URLSearchParams({ region, run });
+  }
+  return '#/tools/timers';
+};
 export function builtinPresetLabel(p) {
   if (p.seconds === 3600 && p.label === '1 h') return translateUI('timerui.preset_hours', { count: 1 });
   if ([300, 900, 1800].includes(p.seconds) && p.label === p.seconds / 60 + ' min') return translateUI('timerui.preset_minutes', { count: p.seconds / 60 });

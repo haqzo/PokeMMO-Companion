@@ -73,15 +73,33 @@ async function importDialog() {
   let prev;
   try { prev = await post('/api/cguides/import/preview', { filename: file.name, content_b64: await fileToBase64(file) }); } catch (e) { toast(uiLabel(e.message), { kind: 'warn' }); return; }
   const title = h('input', { class: 'input', 'aria-label': t('ui.title'), value: prev.title });
+  const size = 60;
+  let pageIndex = 0;
+  const pages = Math.max(1, Math.ceil(prev.steps.length / size));
+  const preview = h('div', { class: 'cg-preview', tabindex: '0' });
+  const status = h('span', { class: 'small muted', role: 'status' });
+  const previous = h('button', { type: 'button', class: 'btn small', onclick: () => showPage(pageIndex - 1) }, t('ui.previous'));
+  const next = h('button', { type: 'button', class: 'btn small', onclick: () => showPage(pageIndex + 1) }, t('ui.next'));
+  function showPage(index) {
+    pageIndex = Math.max(0, Math.min(pages - 1, index));
+    const start = pageIndex * size, end = Math.min(start + size, prev.steps.length);
+    mount(preview, prev.steps.slice(start, end).map((s) => h('div', { class: 'cg-step k-' + s.kind, style: { paddingLeft: (s.depth * 16) + 'px' } }, s.kind === 'check' ? '☐ ' : '', s.text)));
+    preview.scrollTop = 0;
+    status.textContent = t('personal.guide_import_range', { first: number(prev.steps.length ? start + 1 : 0), last: number(end), total: number(prev.steps.length) });
+    previous.disabled = pageIndex === 0;
+    next.disabled = pageIndex === pages - 1;
+  }
+  showPage(0);
   const ok = await modal({ title: t('personal.guide_import'), wide: true, body: h('div', { class: 'stack tight' },
     h('div', { class: 'small' }, plural('personal.guide_import_summary', prev.count, { file: file.name })),
     prev.warnings.map((w) => notice('info', uiLabel(w))), h('label', { class: 'label' }, t('ui.title')), title,
-    h('div', { class: 'cg-preview' }, prev.steps.slice(0, 60).map((s) => h('div', { class: 'cg-step k-' + s.kind, style: { paddingLeft: (s.depth * 16) + 'px' } }, s.kind === 'check' ? '☐ ' : '', s.text)),
-      prev.steps.length > 60 ? h('div', { class: 'tiny muted' }, t('personal.guide_import_more', { count: number(prev.steps.length - 60) })) : null)),
+    preview, h('div', { class: 'row wrap tight cg-preview-pages' }, status, h('span', { class: 'grow' }), pages > 1 ? [previous, next] : null)),
   actions: [{ label: t('common.cancel'), kind: 'ghost', value: false }, { label: t('common.import'), kind: 'primary', value: true }] });
   if (!ok) return;
-  const g = await post('/api/cguides', { title: title.value || prev.title, steps: prev.steps, source: file.name });
-  go('#/guides/mine/' + g.id);
+  try {
+    const g = await post('/api/cguides', { title: title.value.trim() || prev.title, steps: prev.steps, source: file.name });
+    go('#/guides/mine/' + g.id);
+  } catch (e) { toast(uiLabel(e.message), { kind: 'warn' }); }
 }
 
 export function stepRow(g, s, { onToggle, compact } = {}) {

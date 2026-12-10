@@ -36,7 +36,7 @@ export function dispose() {
 }
 
 function watchProgress(el, route) {
-  if (watchedHost === el || route.query.has('browse') || route.query.has('region')) return;
+  if (watchedHost === el || route.query.has('browse') || route.query.has('region') || route.query.has('run')) return;
   watchedHost = el;
   const refresh = debounce(() => {
     if (el.isConnected) refreshStoryWhenIdle(() => render(el, route).catch(error => toast(error.message, { kind: 'warn' })));
@@ -79,6 +79,22 @@ export async function render(el, route) {
   const page = h('div', { class: 'page story-page story-scroll', tabindex: '0', 'aria-label': translateUI('ui.storyline') });
   const runs = await get('/api/guides/runs');
   if (obsolete()) return;
+  // A timer link names its owning character, not whichever character happens to be active.
+  const ownerRun = route.query.get('run');
+  if (ownerRun && !route.query.has('browse')) {
+    const target = runs.runs.find((r) => r.id === ownerRun);
+    const requested = route.query.get('region');
+    if (!target) {
+      toast(translateUI('ui.guide_timer_run_missing'), { kind: 'warn' });
+      go('#/guides/storyline?browse=1&region=' + (REGIONS.includes(requested) ? requested : 'kanto'));
+      return;
+    }
+    if (REGIONS.includes(requested) && requested !== target.last_region) await api('PATCH', `/api/guides/runs/${target.id}`, { region: requested });
+    if (obsolete()) return;
+    if (runs.active !== target.id) await saveSettings({ 'guides.active_run': target.id });
+    if (!obsolete()) go('#/guides/storyline');
+    return;
+  }
   // Browse the bundled walkthroughs without a character run (or with ?browse=1): read-only, nothing is ticked.
   if (route.query.get('browse') || (!runs.runs.length && REGIONS.includes(route.query.get('region')))) {
     releaseView();

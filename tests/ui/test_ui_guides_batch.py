@@ -143,3 +143,66 @@ def test_guide_popouts_have_timers_and_team(app, browser):  # noqa: F811
     owned = app.ctx.timers.list("cg:" + g["id"])["timers"]
     assert len(owned) == 1 and owned[0]["state"] == "paused"          # same TimerService timer, no copy
     app.ctx.timers.delete(owned[0]["id"])
+
+
+def test_import_preview_all_pages_and_cancel(app, page):
+    before = {g["id"] for g in app.ctx.cguides.list(True)["guides"]}
+    go(page, app, "#/guides/mine")
+    content = "\n".join(f"- [ ] QA step {i:03d}" for i in range(1, 126)).encode()
+    def choose():
+        with page.expect_file_chooser() as chooser:
+            page.locator(".page-head").get_by_role("button", name="Import", exact=True).click()
+        chooser.value.set_files({"name": "qa-long-guide.md", "mimeType": "text/markdown", "buffer": content})
+        page.wait_for_selector(".modal .cg-preview")
+    choose()
+    dialog = page.locator(".modal")
+    rows = dialog.locator(".cg-preview .cg-step")
+    prev = dialog.get_by_role("button", name="Previous", exact=True)
+    nxt = dialog.get_by_role("button", name="Next", exact=True)
+    assert rows.count() == 60 and "QA step 001" in rows.first.inner_text()
+    assert prev.is_disabled()
+    dialog.locator("input[aria-label='Title']").fill("QA reviewed guide")
+    nxt.click()
+    assert rows.count() == 60 and "QA step 061" in rows.first.inner_text()
+    nxt.click()
+    assert rows.count() == 5 and "QA step 125" in rows.last.inner_text() and nxt.is_disabled()
+    prev.click()
+    assert "QA step 061" in rows.first.inner_text()
+    assert dialog.locator("input[aria-label='Title']").input_value() == "QA reviewed guide"
+    dialog.get_by_role("button", name="Cancel", exact=True).click()
+    assert {g["id"] for g in app.ctx.cguides.list(True)["guides"]} == before
+    choose()
+    dialog.locator("input[aria-label='Title']").fill("QA reviewed guide")
+    dialog.get_by_role("button", name="Import", exact=True).click()
+    page.wait_for_selector("h1:has-text('QA reviewed guide')")
+    created = [g for g in app.ctx.cguides.list(True)["guides"] if g["id"] not in before]
+    assert len(created) == 1
+    guide = app.ctx.cguides.get(created[0]["id"])
+    assert len(guide["steps"]) == 125 and guide["steps"][-1]["text"] == "QA step 125"
+    assert guide["done"] == 0
+    assert not [e for e in page.errors if "favicon" not in e]
+
+
+def test_story_timer_opens_own_character_and_missing_is_read_only(app, page):
+    previous = app.ctx.settings.get("guides.active_run")
+    first = app.ctx.guides.create_run("QA timer owner", "A", "kanto")
+    other = app.ctx.guides.create_run("QA timer other", "B", "hoenn")
+    timer = app.ctx.timers.create("QA character timer", 600, owner={
+        "kind": "guide", "guide": f"story:{first['id']}:johto", "run": first["id"], "label": "QA owner link"})
+    try:
+        app.ctx.settings.update({"guides.active_run": other["id"]})
+        go(page, app, "#/tools/timers")
+        page.get_by_role("button", name="QA owner link", exact=True).click()
+        _until(page, f"document.querySelector('.story-page')?.dataset.scope?.startsWith('{first['id']}:johto:')")
+        assert app.ctx.settings.get("guides.active_run") == first["id"]
+        assert app.ctx.guides.get_run(other["id"])["last_region"] == "hoenn"
+        app.ctx.guides.delete_run(first["id"])
+        app.ctx.settings.update({"guides.active_run": other["id"]})
+        go(page, app, "#/tools/timers")
+        page.get_by_role("button", name="QA owner link", exact=True).click()
+        _until(page, "location.hash.includes('browse=1&region=johto')")
+        assert app.ctx.settings.get("guides.active_run") == other["id"]
+        assert app.ctx.guides.get_run(other["id"])["last_region"] == "hoenn"
+    finally:
+        app.ctx.timers.delete(timer["id"])
+        app.ctx.settings.update({"guides.active_run": previous})

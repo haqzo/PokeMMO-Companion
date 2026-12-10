@@ -19,6 +19,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from urllib.parse import urlencode
 
 from ..localization import native_text
 from ..storage import utcnow
@@ -364,9 +365,11 @@ class TimerService:
         g = o.get("guide") or ""
         if g.startswith("cg:"):
             return {"route": f"#/guides/mine/{g[3:]}", "open_label": tr('Open guide'), "meta": tr('Guide timer · {label}').format(label=o.get('label') or tr('My guide'))}
-        if g.startswith("story:"):
-            region = g.split(":")[-1]
-            return {"route": f"#/guides/storyline?region={region}", "open_label": tr('Open guide'), "meta": tr('Storyline guide timer · {region}').format(region=tr(region.title()))}
+        parts = g.split(":")
+        if len(parts) == 3 and parts[0] == "story" and parts[1] and parts[2] in ("kanto", "johto", "hoenn", "sinnoh", "unova"):
+            _, run, region = parts
+            query = urlencode({"region": region, "run": run})
+            return {"route": f"#/guides/storyline?{query}", "open_label": tr('Open guide'), "meta": tr('Storyline guide timer · {region}').format(region=tr(region.title()))}
         return {"route": "#/tools/timers", "open_label": tr('Open Timers'), "meta": tr('Tools › Timers (your own timer)')}
 
     def claim_sound(self, event: str) -> bool:

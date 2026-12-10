@@ -97,7 +97,10 @@ export function fileToBase64(file) {
 }
 export function pickFile(accept) {
   return new Promise((res) => { const i = h('input', { type: 'file', accept, style: { display: 'none' } });
-    i.addEventListener('change', () => { res(i.files[0] || null); i.remove(); }); document.body.append(i); i.click(); });
+    const finish = (file) => { i.remove(); res(file); };
+    i.addEventListener('change', () => finish(i.files[0] || null), { once: true });
+    i.addEventListener('cancel', () => finish(null), { once: true });
+    document.body.append(i); i.click(); });
 }
 export function downloadText(name, text, mime = 'text/markdown') {
   const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: mime + ';charset=utf-8' })), download: name });

@@ -39,7 +39,7 @@ def test_guide_timer_completion_routes_to_guide_and_fires_once(env):
     clk.advance(31)
     svc.tick(); svc.tick()
     done = [d for k, d in bus.events if k == "timers.done"]
-    assert len(done) == 1 and done[0]["route"] == "#/guides/storyline?region=kanto"
+    assert len(done) == 1 and done[0]["route"] == "#/guides/storyline?region=kanto&run=run1"
     assert svc.get(t["id"])["state"] == "done"
 
 
