@@ -170,7 +170,26 @@ def main():
             yield from ready(shell.main.view,"location.hash==='#/home'")
             timer=shell.open_popout("timers","standard","")
             yield from ready(timer.view,"document.querySelector('.tm-slim')")
+            yield 700
             assert w.height()<=300,(w.width(),w.height())
+            one_height=w.height()
+            assert (yield from js(timer.view,"document.querySelector('.popout-body').scrollHeight<=document.querySelector('.popout-body').clientHeight+2")), "one timer has avoidable vertical scrolling"
+            yield from capture("18-one-timer-natural")
+            second=ctx.timers.create(name="QA second timer",seconds=600,sound=False,notify=False,start=True)
+            yield from ready(timer.view,"document.querySelectorAll('.tm-card').length===2")
+            deadline=time.monotonic()+8
+            while w.height()<=one_height+12:
+                if time.monotonic()>deadline:raise RuntimeError("two timers did not grow the workspace")
+                yield 100
+            assert (yield from js(timer.view,"document.querySelector('.popout-body').scrollHeight<=document.querySelector('.popout-body').clientHeight+2")), "two timers have avoidable vertical scrolling"
+            yield from capture("19-two-timers-natural")
+            ctx.timers.delete(second["id"])
+            yield from ready(timer.view,"document.querySelectorAll('.tm-card').length===1")
+            deadline=time.monotonic()+8
+            while abs(w.height()-one_height)>12:
+                if time.monotonic()>deadline:raise RuntimeError("workspace did not shrink after deleting second timer")
+                yield 100
+            result["checks"].append("single-tool timer content grows and shrinks without unnecessary scroll")
             assert (yield from js(shell.main.view,"location.hash==='#/home'"))
             yield from js(timer.view,"document.querySelector('.tm-more > summary').click();true")
             yield from js(timer.view,"document.querySelector('.tm-more-actions button').click();true")
@@ -204,6 +223,12 @@ def main():
             yield from capture("08-adaptive-timer")
             w.resize(510,330)
             yield 200
+            fixed_extra=ctx.timers.create(name="QA fixed-size timer",seconds=600,sound=False,notify=False)
+            yield from ready(timer.view,"document.querySelectorAll('.tm-card').length===2")
+            yield 650
+            assert (w.width(),w.height())==(510,330),"manual resize overwritten"
+            ctx.timers.delete(fixed_extra["id"])
+            yield from ready(timer.view,"document.querySelectorAll('.tm-card').length===1")
             w.remember_single_tool()
             assert ctx.settings.get("window.timers.sizes")["standard"]=={"w":510,"h":330}
             assert w.natural_size("timers","standard")== (510,330)

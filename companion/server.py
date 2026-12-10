@@ -937,7 +937,7 @@ def build_router(ctx: AppContext) -> Router:
         cmd = req.body or {}
         allowed = {"open_popout", "close_popout", "pin", "window_opacity", "mode", "lock", "focus_main",
                    "navigate_main", "minimize", "quit", "pick_folder", "pick_file", "toast_preview", "raise_popout", "toggle_popout",
-                   "minimize_main", "pick_launcher", "open_workspace", "workspace_menu", "workspace_controls", "workspace_active", "workspace_collapse", "workspace_pages", "workspace_page_add"}
+                   "minimize_main", "pick_launcher", "open_workspace", "workspace_menu", "workspace_controls", "workspace_active", "workspace_collapse", "workspace_pages", "workspace_page_add", "workspace_content_size"}
         if cmd.get("action") not in allowed:
             raise ApiError(400, "Unknown shell action")
         return ctx.shell.submit(cmd)

@@ -306,9 +306,13 @@ def main():
                     if video:w.move(1580-w.width(),80)
                     yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && (document.querySelector('.popout-body').innerText.trim().length>0 || document.querySelector('.sc-workspace-strip,.sc-workspace-empty'))",25)
                     assert pane.window()==w and not pane.isFloating()
+                    # Wait for the debounced intrinsic-height fit to settle.
+                    yield 650
                     natural=(w.width(),w.height())
                     entry["opening_size"]={"w":natural[0],"h":natural[1]}
-                    entry["opening_viewport"]=yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return {width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth};})()")
+                    viewport=json.loads((yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return JSON.stringify({width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth});})()")))
+                    entry["opening_viewport"]=viewport
+                    entry["opening_scroll"]={"vertical":viewport["contentHeight"]>viewport["height"]+2,"horizontal":viewport["contentWidth"]>viewport["width"]+2}
                     if tool=="showcase":
                         yield from ready(pane.view,"document.querySelectorAll('.sc-workspace-sprite').length===2")
                         assert (yield from js(pane.view,"!document.querySelector('.sc-name,.sc-line,.sc-title')"))

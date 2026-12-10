@@ -1860,7 +1860,7 @@ html.high-contrast body.showcase-display.workspace-panel .popout-root { backgrou
 /* Full event discovery in main; compact independently navigable workspace list. */
 .eventhub-filters {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .eventhub-filters .input {width:auto;min-width:120px}
-.eventhub-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.eventhub-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;align-items:start}
 .eventhub-card {display:flex;flex-direction:column;gap:8px;min-width:0}
 .eventhub-head {display:flex;align-items:center;gap:10px}
 .eventhub-art {position:relative;width:72px;height:72px;flex:none;display:grid;place-items:center}

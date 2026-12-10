@@ -200,6 +200,27 @@ function mainRoute() {
     events: '#/events', showcase: '#/collection/showcases', customguide: '#/guides/mine', locations: '#/tools/locations', box: '#/collection', calculator: '#/tools/calculator', timers: '#/tools/timers' }[POPOUT] || '#/home';
 }
 
+// Observe intrinsic content, not the viewport or countdown text. One local
+// hint per changed height; native Qt owns all geometry and opt-outs.
+const fitSelector={timers:'.tm-wrap',calculator:'.calc',events:'.eventhub-compact'}[POPOUT];
+const fitId=new URLSearchParams(location.search).get('workspace_fit_id');
+let contentObserver=null, fitHeight=null;
+function observeFitContent(){
+  contentObserver?.disconnect();
+  contentObserver=null;
+  const content=fitSelector&&fitId&&bodyEl.querySelector(fitSelector);
+  if(!content||typeof ResizeObserver!=='function')return;
+  fitHeight=null;
+  contentObserver=new ResizeObserver(()=>{
+    if(!content.isConnected||bodyEl.dataset.renderStatus!=='ready')return;
+    const height=Math.ceil(content.getBoundingClientRect().height);
+    if(height<=0||height===fitHeight)return;
+    fitHeight=height;
+    post('/api/shell/command',{action:'workspace_content_size',tool:POPOUT,fit_id:fitId}).catch(()=>{});
+  });
+  contentObserver.observe(content);
+}
+
 async function renderBody() {
   const keep = bodyEl.scrollTop;
   bodyEl.dataset.renderStatus='loading';
@@ -212,6 +233,7 @@ async function renderBody() {
     if (!fn) { mount(bodyEl, notice('bad', translateUI('ui.floating_unknown', { tool: POPOUT }))); return; }
     await fn(bodyEl);
     bodyEl.dataset.renderStatus='ready';
+    observeFitContent();
   } catch (e) { mount(bodyEl, notice('bad', e.message)); bodyEl.dataset.renderStatus='error'; }
   bodyEl.scrollTop = keep;
 }

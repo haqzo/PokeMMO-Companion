@@ -17,6 +17,10 @@ from .geometry import fit_window
 from ..data.window_presets import workspace_size
 from ..services.themes import catalog as theme_catalog
 
+# Intrinsic-flow tools only; large grids/editors keep their scrollable viewport.
+FIT_SELECTORS = {"timers": ".tm-wrap", "calculator": ".calc", "events": ".eventhub-compact"}
+FIT_LIMITS = {"timers": 520, "calculator": 640, "events": 440}
+
 
 class ClockDragSurface(QWidget):
     """Invisible, local drag target; no application-level event filter."""
@@ -115,7 +119,8 @@ class ToolPane(QDockWidget):
         self.setAllowedAreas(Qt.AllDockWidgetAreas)
         self.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable)
         url = workspace.shell.server.url(route or "#/", popout=tool, mode=self.mode)
-        url = url.replace("&popout=", "&workspace_panel=1&popout=", 1)
+        self.fit_id = uuid.uuid4().hex
+        url = url.replace("&popout=", "&workspace_panel=1&workspace_fit_id="+self.fit_id+"&popout=", 1)
         self.view = _make_view(workspace.shell, url, transparent=True)
         self.view.setMinimumSize(140, 100)
         self.setWidget(self.view)
@@ -170,6 +175,11 @@ class Workspace(QMainWindow):
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.timeout.connect(self.save_layout)
+        self._fit_pane = None
+        self._fit_size = None
+        self._fit_timer = QTimer(self)
+        self._fit_timer.setSingleShot(True)
+        self._fit_timer.timeout.connect(self.auto_fit)
         header = QWidget(self)
         header.setObjectName("workspace-header")
         header_layout = QVBoxLayout(header)
@@ -395,6 +405,8 @@ class Workspace(QMainWindow):
         if self._alert_payload is None and self._alert_extra == 0:
             self.alert_frame.hide()
             self.schedule_save()
+            if self._fit_pane is not None:
+                self._fit_timer.start(150)
 
     def _update_header_height(self, animate=False):
         self._alert_animation.stop()
@@ -490,29 +502,62 @@ class Workspace(QMainWindow):
             available = (area.width(), area.height())
         return workspace_size(tool, mode, sizes, count, available)
 
+    def stop_auto_fit(self):
+        self._fit_timer.stop()
+        self._fit_pane = None
+        self._fit_size = None
+
+    def begin_auto_fit(self, pane):
+        self._fit_pane = pane
+        self._fit_size = (self.width(), self.height())
+        self._fit_timer.start(150)
+
+    def content_size_hint(self, tool, fit_id):
+        # The renderer sends a change hint, not trusted geometry. Ignore
+        # stale/different views and debounce changes on the Qt thread.
+        pane = self._fit_pane
+        if pane is not None and pane.tool == tool and pane.fit_id == fit_id:
+            self._fit_timer.start(150)
+
+    def auto_fit(self):
+        pane = self._fit_pane
+        if (pane is None or self._restoring or self.collapsed or not self.isVisible()
+                or self._alert_payload or self._alert_extra or self.pref("locked")):
+            return
+        if (not self.pref("adaptive_size") or self.shell.ctx.settings.get(f"window.{pane.tool}.keep_size")
+                or len(self.shell.popouts) != 1 or self.shell.popouts.get(pane.tool) is not pane
+                or (self.width(), self.height()) != self._fit_size):
+            # A user resize or layout change wins over content fitting.
+            self.stop_auto_fit()
+            return
+        self.fit_content(pane, FIT_SELECTORS[pane.tool], self._fit_size, self.pages["active"], automatic=True)
+
     def fit_single_tool(self):
         if self.pref("locked") or self._alert_payload or self._alert_extra or len(self.shell.popouts) != 1:
             return
         pane = next(iter(self.shell.popouts.values()))
+        self.stop_auto_fit()
         self.expand()
         self.resize(*self.natural_size(pane.tool, pane.mode, use_saved=False))
         self.schedule_save()
-        # Intrinsic-content tools can be fitted precisely without adding a
-        # permanent control or resizing on live data updates. Other tools use
-        # their natural presets, since their contents may intentionally scroll.
-        selector={"timers":".tm-wrap","calculator":".calc"}.get(pane.tool)
+        selector=FIT_SELECTORS.get(pane.tool)
         if selector:
-            target=(self.width(),self.height())
-            pid=self.pages["active"]
-            QTimer.singleShot(100,lambda:self.fit_content(pane,selector,target,pid))
+            if self.pref("adaptive_size") and not self.shell.ctx.settings.get(f"window.{pane.tool}.keep_size"):
+                self.begin_auto_fit(pane)
+            else:
+                target=(self.width(),self.height())
+                pid=self.pages["active"]
+                QTimer.singleShot(100,lambda:self.fit_content(pane,selector,target,pid))
 
-    def fit_content(self,pane,selector,target,pid):
+    def fit_content(self,pane,selector,target,pid,automatic=False):
         def current():
             return (self.shell.workspace is self and self.isVisible() and not self.collapsed
                     and not self.pref("locked") and not self._alert_payload and not self._alert_extra
                     and self.pages["active"]==pid and len(self.shell.popouts)==1
                     and self.shell.popouts.get(pane.tool) is pane
-                    and (self.width(),self.height())==target)
+                    and (self.width(),self.height())==target
+                    and (not automatic or (self._fit_pane is pane and self._fit_size == target
+                        and self.pref("adaptive_size") and not self.shell.ctx.settings.get(f"window.{pane.tool}.keep_size"))))
         if not current():
             return
         expr="""(()=>{const b=document.querySelector('.popout-body[data-render-status=ready]');
@@ -524,7 +569,7 @@ class Workspace(QMainWindow):
             if not isinstance(delta,(int,float)) or not current():
                 return
             screen=self.screen()
-            limit=520 if pane.tool=="timers" else 640
+            limit=FIT_LIMITS[pane.tool]
             if screen is not None:
                 area=screen.availableGeometry()
                 room=area.bottom()-self.y()+1 if self.shell.caps["position"] else area.height()
@@ -536,6 +581,8 @@ class Workspace(QMainWindow):
             wanted=max(180,min(limit,round(self.height()+delta*pane.view.zoomFactor()+4)))
             if abs(wanted-self.height())>4:
                 self.resize(self.width(),wanted)
+                if automatic:
+                    self._fit_size=(self.width(),self.height())
                 self.schedule_save()
         pane.view.page().runJavaScript(expr,measured)
 
@@ -543,6 +590,7 @@ class Workspace(QMainWindow):
         if self.collapsed or self.pref("locked") or self._alert_payload or self._alert_extra or len(self.shell.popouts) != 1:
             return
         pane = next(iter(self.shell.popouts.values()))
+        self.stop_auto_fit()
         key = f"window.{pane.tool}.sizes"
         sizes = dict(self.shell.ctx.settings.get(key) or {})
         sizes[pane.mode] = {"w":self.width(), "h":self.height()}
@@ -553,6 +601,13 @@ class Workspace(QMainWindow):
             self.restore_tools()
         self._page_loaded = True
         pane = self.shell.popouts.get(tool)
+        mode = mode or self.shell.ctx.settings.get(f"window.{tool}.mode") or "standard"
+        custom=(self.shell.ctx.settings.get(f"window.{tool}.sizes") or {}).get(mode)
+        start_fit=(pane is None and not self.shell.popouts and not self._restoring
+                   and tool in FIT_SELECTORS and self.pref("adaptive_size") and not self.pref("locked")
+                   and not custom and not self.shell.ctx.settings.get(f"window.{tool}.keep_size"))
+        if pane is None and self.shell.popouts:
+            self.stop_auto_fit()
         if self.collapsed:
             # Natural sizes on first opening only; never resize a populated
             # workspace, a restored layout, or a locked/manual-size tool.
@@ -582,6 +637,8 @@ class Workspace(QMainWindow):
         self.raise_()
         self.publish()
         self.schedule_save()
+        if start_fit:
+            self.begin_auto_fit(pane)
         return pane
 
     def expand(self):
@@ -601,6 +658,9 @@ class Workspace(QMainWindow):
         if not self.saved_docks.isEmpty():
             self.restoreState(self.saved_docks,1)
         self.publish()
+        if self._fit_pane is not None and len(self.shell.popouts)==1:
+            self._fit_size=(self.width(),self.height())
+            self._fit_timer.start(150)
 
     def collapse(self):
         if self.collapsed:
@@ -639,6 +699,7 @@ class Workspace(QMainWindow):
 
     def after_close(self):
         if not self.shell.popouts:
+            self.stop_auto_fit()
             self.collapse()
         self.apply_theme()
         self.publish()
@@ -759,6 +820,7 @@ class Workspace(QMainWindow):
         self._restoring=True
         try:
             # Remove old views without their close callbacks racing the next page.
+            self.stop_auto_fit()
             self.unload_page_views()
             self.saved_docks=QByteArray()
             self.collapse()
@@ -913,6 +975,7 @@ class Workspace(QMainWindow):
             self.schedule_save()
 
     def closeEvent(self,e):
+        self.stop_auto_fit()
         self._alert_queue.clear()
         self.dismiss_live_alert()
         self._update_header_height()
