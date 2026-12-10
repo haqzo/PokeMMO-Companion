@@ -1,5 +1,5 @@
 """Real native workspace smoke with synthetic reports; no owner credentials."""
-import json,sys,tempfile,time,runpy,os,traceback
+import json,sys,tempfile,time,runpy,os,traceback,shutil,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -426,12 +426,103 @@ def main():
                 w.reanchor_widget(independent)
                 assert w.pos()==anchor and independent.size()==fixed
                 result["checks"].append("move fixed widget independently and return to toolbar")
+                # Actual X11 pointer input, not just keyboard movement or
+                # directly invoking the widget's drag handler.
+                if QApplication.platformName()=="xcb" and shutil.which("xdotool"):
+                    independent.raise_()
+                    yield 300
+                    start=independent.drag_handle.mapToGlobal(independent.drag_handle.rect().center())
+                    original=independent.pos()
+                    others={key:p.pos() for key,p in shell.popouts.items() if p is not independent}
+                    available=independent.screen().availableGeometry()
+                    dx=72 if independent.frameGeometry().right()+72<=available.right() else -72
+                    dy=32 if independent.frameGeometry().bottom()+32<=available.bottom() else -32
+                    def pointer(*args):
+                        subprocess.run(["xdotool",*map(str,args)],check=True,timeout=5)
+                    pointer("mousemove",start.x(),start.y())
+                    yield 150
+                    pointer("mousedown",1)
+                    try:
+                        yield 150
+                        pointer("mousemove",start.x()+dx,start.y()+dy)
+                        yield 300
+                    finally:
+                        pointer("mouseup",1)
+                    yield 300
+                    assert independent.pos()==original+QPoint(dx,dy), ("pointer drag",original,independent.pos(),dx,dy)
+                    assert w.pos()==anchor and independent.size()==fixed
+                    assert all(shell.popouts[key].pos()==pos for key,pos in others.items())
+                    if video:
+                        yield 1800
+                        w.screen().grabWindow(0).save(str(out/"22-independent-pointer-drag.png"))
+                    w.reanchor_widget(independent)
+                    yield 300
+                    assert w.pos()==anchor and independent.size()==fixed
+                    result["checks"].append("X11 pointer drag moves only the fixed widget")
+                else:
+                    assert not os.environ.get("PMC_REQUIRE_NATIVE_POINTER"), "native pointer test requires xcb and xdotool"
+                    result["checks"].append("X11 pointer drag not exercised on this backend")
             menu=w.preview_menu("legendaries")
             labels=[a.text() for a in menu.actions()]
             assert any("Kanto" in x for x in labels) and any("Johto" in x for x in labels)
             assert "legendaries" not in shell.popouts
             menu.deleteLater()
             result["checks"].append("temporary legendary preview does not open a persistent widget")
+            # Exercise the actual transient native popup, including its
+            # lifecycle, screenshot, dismissal and persistent-widget action.
+            from PySide6.QtTest import QTest
+            from PySide6.QtWidgets import QMenu
+            previous_tools=set(shell.popouts)
+            previous_toolbar=ctx.settings.get("window.workspace.toolbar")
+            previous_action=ctx.settings.get("window.legendaries.toolbar_action")
+            _settings_set(ctx,{"window.workspace.toolbar":["legendaries"],"window.legendaries.toolbar_action":"preview"})
+            yield from ready(w.toolbar,"document.querySelector('[data-tool=legendaries]')?.dataset.presentation==='preview'")
+            def wait_popup():
+                deadline=time.monotonic()+5
+                while time.monotonic()<deadline:
+                    popup=QApplication.activePopupWidget()
+                    if isinstance(popup,QMenu) and popup.isVisible():
+                        return popup
+                    yield 50
+                raise RuntimeError("native toolbar preview did not open")
+            yield from js(w.toolbar,"document.querySelector('[data-tool=legendaries]').click();true")
+            popup=yield from wait_popup()
+            assert set(shell.popouts)==previous_tools
+            assert any("Kanto" in a.text() for a in popup.actions())
+            assert any("Johto" in a.text() for a in popup.actions())
+            assert popup.actions()[-1].isEnabled()
+            if shell.caps["position"]:
+                assert popup.screen().availableGeometry().contains(popup.frameGeometry())
+            if video:
+                yield 1800
+                w.screen().grabWindow(0).save(str(out/"23-legendary-toolbar-preview.png"))
+            QTest.keyClick(popup,Qt.Key_Escape)
+            yield 300
+            assert QApplication.activePopupWidget() is None and set(shell.popouts)==previous_tools
+            yield from js(w.toolbar,"document.querySelector('[data-tool=legendaries]').click();true")
+            popup=yield from wait_popup()
+            QTest.mouseClick(popup,Qt.LeftButton,pos=popup.actionGeometry(popup.actions()[-1]).center())
+            deadline=time.monotonic()+10
+            while "legendaries" not in shell.popouts:
+                if time.monotonic()>deadline:raise RuntimeError("preview Open widget action failed")
+                yield 100
+            legend=shell.popouts["legendaries"]
+            yield from ready(legend.view,"document.querySelector('.ws-roamer-widget')")
+            assert legend.isFloating() and legend.isVisible()
+            assert w.width()==legend.width()
+            if video:
+                yield 1800
+                w.screen().grabWindow(0).save(str(out/"24-legendary-persistent-widget.png"))
+            legend.close()
+            yield 300
+            assert set(shell.popouts)==previous_tools
+            # Restore the calculator as the most recently opened widget for
+            # the existing size-preset and toolbar-width regression below.
+            shell.open_popout("calculator","standard","#/")
+            _settings_set(ctx,{"window.workspace.toolbar":previous_toolbar,"window.legendaries.toolbar_action":previous_action})
+            yield 300
+            assert w.width()==independent.width()
+            result["checks"].append("actual toolbar preview opens, dismisses and opens a persistent widget only on request")
             before_size=independent.size()
             assert independent.minimumSize()==before_size==independent.maximumSize()
             independent.resize(900,900)
