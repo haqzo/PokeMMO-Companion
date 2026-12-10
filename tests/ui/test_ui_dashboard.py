@@ -123,9 +123,13 @@ def test_main_navigation_entries_and_active_state(app, page):
     go(page, app, "#/home")
     page.wait_for_selector("aside.sidebar nav .nav-item")
     labels = page.locator("aside.sidebar nav .nav-item .label").all_inner_texts()
-    assert labels == ["Home", "Pokédex", "Collection", "Live", "Guides"]
+    assert labels == ["Home", "Pokédex", "Collection", "Live", "Event Hub", "Guides"]
     assert page.locator('aside.sidebar .profile-nav').count() == 1
     assert page.locator('aside.sidebar .sidebar-footer .nav-item[data-nav="tools"]').count() == 1
+    page.locator('aside.sidebar nav .nav-item[data-nav="events"]').click()
+    page.wait_for_selector(".eventhub-filters")
+    assert page.locator('.nav-item[data-nav="events"]').get_attribute("aria-current") == "page"
+    assert page.url.endswith("#/events")
     page.keyboard.press("Alt+3")
     page.wait_for_function("location.hash === '#/tools/typechart'")
     page.wait_for_selector(".typechart")
@@ -150,7 +154,8 @@ def test_horizontal_navigation_never_overflows(app, browser, width):  # noqa: F8
             const gear = t.querySelector('.icon-btn[aria-label=Settings]').getBoundingClientRect();
             return [t.scrollWidth <= t.clientWidth + 1, n.scrollWidth <= n.clientWidth + 1, gear.right <= innerWidth + 1]; }""")
         assert fits == [True, True, True], width
-        assert pg.locator(".topbar nav .nav-item").count() == 7
+        assert pg.locator(".topbar nav .nav-item").count() == 8
+        assert pg.locator('.topbar nav .nav-item[data-nav="events"]').count() == 1
         pg.context.close()
     finally:
         app.ctx.settings.update({"appearance.nav": "vertical"})

@@ -105,7 +105,9 @@ def test_nav_orientation_switch_keeps_current_page(app, page):
     page.wait_for_selector(".app.nav-vertical")
 
 
-def test_home_reads_official_update_in_app(app, page):
+def test_home_reads_official_update_in_app(app, page, monkeypatch):
+    # Exercise the empty state deterministically, regardless of current event dates.
+    monkeypatch.setitem(app.ctx.news.snapshot, "events", [])
     go(page, app, "#/home")
     page.get_by_role("button", name="Read details").click()
     page.wait_for_selector("article")
@@ -114,6 +116,29 @@ def test_home_reads_official_update_in_app(app, page):
     page.get_by_role("button", name="Back").click()
     page.wait_for_selector(".headline")
     assert "No ongoing or upcoming official events" in page.locator(".main").inner_text()
+
+
+def test_home_upcoming_event_links_to_event_hub(app, page, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from copy import deepcopy
+    now = datetime.now(timezone.utc)
+    event = deepcopy(next(e for e in app.ctx.news.snapshot["events"] if e["id"] == "forum-event-202099"))
+    event.update({"id": "qa-future-event", "title": "Synthetic upcoming event",
+                  "starts": (now + timedelta(days=1)).isoformat(),
+                  "ends": (now + timedelta(days=1, hours=1)).isoformat()})
+    past = {**event, "id": "qa-ended-event", "title": "Synthetic ended event",
+            "starts": (now - timedelta(days=2)).isoformat(),
+            "ends": (now - timedelta(days=1)).isoformat()}
+    monkeypatch.setitem(app.ctx.news.snapshot, "events", [event, past])
+    app.ctx.settings.update({"home.sections": ["events"]})
+    go(page, app, "#/home")
+    card = page.locator(".home-events")
+    card.get_by_role("button", name="Synthetic upcoming event", exact=False).wait_for()
+    assert "Synthetic ended event" not in card.inner_text()
+    card.get_by_role("button", name="Synthetic upcoming event", exact=False).click()
+    page.wait_for_selector(".eventhub-placements")
+    assert page.url.endswith("#/events/qa-future-event")
+    assert page.locator('.nav-item[data-nav="events"]').get_attribute("aria-current") == "page"
 
 
 def test_pokedex_search_detail_and_favourite(app, page):
