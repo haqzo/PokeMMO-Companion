@@ -284,7 +284,7 @@ export function homeSec(b) {
   const all = [...enabled, ...HOME_SECTIONS.map(([k]) => k).filter((k) => !enabled.includes(k))];
   const label = Object.fromEntries(HOME_SECTIONS);
   const redraw = () => { mount(b); homeSec(b); };
-  const save = async (list) => { await saveSettings({ 'home.sections': list }); redraw(); };
+  const save = async (list) => { await saveSettings({ 'home.sections': list, 'home.sections_schema': 2 }); redraw(); };
   mount(b, h('h2', { style: { marginTop: 0 } }, translateUI('ui.home')),
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('theme.home_help')),
     h('ol', { class: 'home-order' }, all.map((k) => {

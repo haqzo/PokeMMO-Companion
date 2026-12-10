@@ -34,5 +34,5 @@ export function boardSummary(context,name,open) {
     h('div',{class:'row'},icon('sparkle'),h('strong',{class:'grow'},'ShinyBoard'),h('span',{class:'tiny muted'},t('profile.account_wide'))),
     h('div',{class:'small'},boardText(context,entry)),
     h('div',{class:'row wrap'},entry.owned?h('button',{class:'btn ghost small',onclick:()=>open('#/collection/shinies?species='+encodeURIComponent(name))},t('profile.shinies'),icon('chev')):null,
-      entry.hunts?h('button',{class:'btn ghost small',onclick:()=>open('#/collection/hunts')},t('profile.hunts'),icon('chev')):null));
+      entry.hunts?h('button',{class:'btn ghost small',onclick:()=>open('#/collection/hunts?species='+encodeURIComponent(name))},t('profile.hunts'),icon('chev')):null));
 }

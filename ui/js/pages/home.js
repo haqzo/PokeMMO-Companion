@@ -10,7 +10,9 @@ import { walkthroughReader } from '../walkthrough-loader.js';
 import { scaled } from '../sprites.js';
 import { currentEncounters, reportViaAlphapedia, roamerArt } from './live.js';
 import { homePhenomena } from './phenomena.js';
-import { personalCard } from './profile.js';
+import { personalCard, regionalHomeCard } from './profile.js';
+import { homeEventRows } from './events.js';
+import { fmt as timerFormat, timerStateLabel } from './timers.js';
 
 // The snapshot summaries are authored by Companion. Exact source matching prevents stale translations when a news item is revised.
 const SNAPSHOT_KEYS = new Map([
@@ -452,14 +454,15 @@ function provenanceLine(item) {
 // opt-in (Settings › Appearance › Home sections). Lists saved by earlier builds are translated, never discarded:
 // update → update + news, live → live + roamers, shortcuts → quick + run (Altering Cave is no longer on Home).
 export const HOME_SECTIONS = [['personal', 'Personal overview'], ['roamers', 'Roaming Legendaries'], ['live', 'Alpha & Swarm'], ['update', 'Latest official update'], ['news', 'More official updates'],
-  ['events', 'Official events'], ['quick', 'Quick access'], ['run', 'Storyline run'], ['favourites', 'Favourite Pokémon']];
+  ['events', 'Official events'], ['quick', 'Quick access'], ['run', 'Storyline run'], ['favourites', 'Favourite Pokémon'],
+  ['progress', 'Regional progression'], ['timers', 'Timers'], ['notes', 'Notes']];
 export const HOME_DEFAULT = ['personal', 'live', 'roamers', 'update', 'news', 'events', 'quick'];
-export function homeSections(saved = setting('home.sections')) {
+export function homeSections(saved = setting('home.sections'), schema = setting('home.sections_schema')) {
   if (!Array.isArray(saved)) return [...HOME_DEFAULT];
   const known = new Set(HOME_SECTIONS.map(([k]) => k));
-  const legacy = saved.length > 0 && saved.every((k) => ['update', 'events', 'live', 'shortcuts'].includes(k)) &&
+  const legacy = schema !== 2 && saved.length > 0 && saved.every((k) => ['update', 'events', 'live', 'shortcuts'].includes(k)) &&
     (saved.includes('shortcuts') || !saved.some((k) => ['roamers', 'news', 'quick'].includes(k)));
-  if (!legacy) return saved.filter((k) => known.has(k));
+  if (!legacy) return [...new Set(saved.filter((k) => known.has(k)))];
   const out = [];
   for (const k of saved) out.push(...({ update: ['update', 'news'], live: ['live', 'roamers'], shortcuts: ['quick', 'run'], events: ['events'] })[k] || []);
   return [...new Set(out)];
@@ -475,7 +478,7 @@ async function renderHome(el) {
   const sections = homeSections();
   const on_ = (k) => sections.includes(k);
   // Named runs are only needed for onboarding or the optional Storyline card.
-  const needsRuns = !setting('app.onboarded') || on_('run') || on_('personal');
+  const needsRuns = !setting('app.onboarded') || on_('run') || on_('personal') || on_('progress');
   const [n, cur, leg, runs, data, species] = await Promise.all([news(), get('/api/live/current'), get('/api/live/legendaries'),
     needsRuns ? get('/api/guides/runs') : Promise.resolve({ runs: [], active: null }),
     get('/api/data/status'),
@@ -503,8 +506,15 @@ async function renderHome(el) {
     personal: () => personalCard(runs),
     roamers: () => roamersCard(leg), live: () => liveCard(cur),
     update: async () => n.latest ? updateCard(n, () => { newsCache = null; rerender(); }) : null,
-    side: () => h('div', { class: 'home-side stack' }, on_('events') ? eventsCard(n) : null, on_('quick') ? quickCard() : null),
+    side: async () => h('div', { class: 'home-side stack' }, on_('events') ? await eventsCard(n) : null, on_('quick') ? quickCard() : null),
     news: () => newsCard(n), run: () => continueCard(runs, rerender), favourites: () => favouritesCard(species),
+    progress: () => regionalHomeCard(runs),
+    timers: async () => {
+      const data=await get('/api/timers').catch(()=>null);
+      if(!current())return null;
+      return timersHomeCard(data);
+    },
+    notes: async () => notesHomeCard(await get('/api/notes?state=active').catch(()=>null)),
   };
   const order = [...new Set(sections.map((k) => (k === 'events' || k === 'quick') ? 'side' : k))];
   const cards = [];
@@ -517,9 +527,11 @@ async function renderHome(el) {
   packRows(cards).forEach(([c, span]) => { c.style.setProperty('--span', span); grid.append(c); });
 
   unsub.push(on('news', () => { if (location.hash.startsWith('#/home')) { newsCache = null; rerender(); } }), on('shinyboard', rerender), on('guides', rerender));
+  if(on_('timers'))unsub.push(on('timers',rerender),on('timers.done',rerender));
+  if(on_('notes'))unsub.push(on('notes',rerender));
 }
 
-const HOME_SPAN = { personal: 12, roamers: 5, live: 7, update: 8, side: 4, news: 8, run: 6, favourites: 6 };
+const HOME_SPAN = { personal: 12, roamers: 5, live: 7, update: 8, side: 4, news: 8, run: 6, favourites: 6, progress: 6, timers: 4, notes: 4 };
 /** [[key, card]] → [[card, columns]]: rows of 12 columns in the chosen order. When the next card does not fit,
  *  a later card that does (e.g. the narrow Events/Quick column) moves up to fill the row; the last card of each
  *  row stretches to fill it, so a row never ends in an empty gap. */
@@ -670,12 +682,14 @@ function newsCard(n) {
   rows.length ? h('div', { class: 'list-rows' }, rows) : h('div', { class: 'small muted home-empty' }, translateUI('ui.news_archive_empty', { days: number(hm.window_days) })));
 }
 
-function eventsCard(n) {
-  // Only ongoing (scheduled window open) and upcoming events. Past events live in the archive, not on Home.
-  const evs = ((n.home && n.home.events) || n.upcoming).slice(0, 3);
+async function eventsCard(n) {
+  // Same verified rewards/art and event details as Event Hub. Never show
+  // an unverified feed announcement as an upcoming scheduled event.
+  const evs = ((n.home && n.home.events) || n.upcoming || []).slice(0, 3);
+  const rows = await homeEventRows(evs);
   return h('section', { class: 'card home-events' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.official_events')), h('div', { class: 'right' },
     h('button', { class: 'btn ghost small', onclick: () => go('#/events') }, translateUI('ui.news_archive'), icon('chev')))),
-  evs.length ? h('div', { class: 'list-rows' }, evs.map((e) => eventRow(e))) :
+  evs.length ? h('div', { class: 'list-rows' }, rows) :
     h('div', { class: 'small muted home-empty', title: translateUI('ui.b272_events_snapshot_date', { date: fmtDate(n.snapshot_checked_at) }) }, translateUI('ui.news_events_empty')));
 }
 
@@ -698,6 +712,36 @@ async function continueCard(runs, rerender) {
     step ? h('div', { class: 'small' }, h('span', { class: 'muted' }, `${st.source === 'walkthrough' ? gameTerm('location', step.chapter) : step.chapter} · `), read(step)) : null);
 }
 
+function timersHomeCard(data) {
+  const started=performance.now();
+  const timers=(data?.timers||[]).filter(t=>['running','paused','idle'].includes(t.state)).sort((a,b)=>
+    Number(b.state==='running')-Number(a.state==='running')||Number(b.state==='paused')-Number(a.state==='paused')||a.remaining-b.remaining);
+  const views=[];
+  const rows=timers.slice(0,4).map(t=>{
+    const value=h('strong',{class:'home-timer-value',role:'timer'},timerFormat(t.remaining));
+    views.push([t,value]);
+    return h('div',{class:'home-context-row',dataset:{homeTimer:t.id}},
+      icon('clock'),h('div',{class:'grow'},h('strong',{class:'ellipsis'},t.name),h('div',{class:'tiny muted'},timerStateLabel(t.state))),value);
+  });
+  const card=h('section',{class:'card home-timers'},h('div',{class:'card-head'},h('h2',null,translateUI('ui.timers')),
+    h('div',{class:'right row tight'},h('button',{class:'btn ghost small',onclick:()=>go('#/tools/timers')},translateUI('common.open'),icon('chev')),
+      h('button',{class:'icon-btn',title:translateUI('common.popout'),'aria-label':translateUI('common.popout'),onclick:()=>openPopout('timers')},icon('popout')))),
+    data?rows.length?rows:h('p',{class:'small muted'},translateUI('ui.b272_timer_empty')):notice('warn',translateUI('profile.error.unavailable')),
+    timers.length>4?h('div',{class:'tiny muted'},'+'+number(timers.length-4)):null);
+  if(views.some(([t])=>t.state==='running')){
+    const tick=setInterval(()=>{if(!card.isConnected)return;for(const [t,value] of views)if(t.state==='running')value.textContent=timerFormat(Math.max(0,t.remaining-(performance.now()-started)/1000));},1000);
+    unsub.push(()=>clearInterval(tick));
+  }
+  return card;
+}
+function notesHomeCard(data) {
+  const rows=(data?.notes||[]).slice(0,3);
+  return h('section',{class:'card home-notes'},h('div',{class:'card-head'},h('h2',null,translateUI('notes.title')),
+    h('div',{class:'right row tight'},h('button',{class:'btn ghost small',onclick:()=>go('#/tools/notes')},translateUI('common.open'),icon('chev')),
+      h('button',{class:'icon-btn',title:translateUI('common.popout'),'aria-label':translateUI('common.popout'),onclick:()=>openPopout('notes')},icon('popout')))),
+    data?rows.length?rows.map(n=>h('button',{class:'home-context-row',dataset:{homeNote:n.id},onclick:()=>go('#/tools/notes/'+encodeURIComponent(n.id))},
+      icon(n.pinned?'pin':'note'),h('div',{class:'grow'},h('strong',{class:'ellipsis'},n.title||translateUI('notes.untitled')),h('div',{class:'tiny muted'},relTime(n.updated_at))),icon('chev'))):h('p',{class:'small muted'},translateUI('common.empty')):notice('warn',translateUI('profile.error.unavailable')));
+}
 function quickCard() {
   const list = (setting('nav.quick_access') || []).map((it) => ({ it, info: qaInfo(it) })).filter((x) => x.info);
   return h('section', { class: 'card home-quick' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.quick_access')),

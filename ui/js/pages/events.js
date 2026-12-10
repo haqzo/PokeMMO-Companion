@@ -42,8 +42,12 @@ function artwork(r,arts,small=false){
   const art=available&&!r.form?pickArt(a,{shiny:r.shiny===true,animated:animatedIn('summary')}):null;
   return h('div',{class:'eventhub-art'+(small?' small-art':'')},art?.url?artImage(art,{id:sp.id,name:sp.name}):icon(r?.kind==='pokemon'?'sparkle':'calendar'));
 }
+function speciesAction(r,arts){
+  const sp=arts.get(r.species_id);
+  return sp&&!r.form?h('button',{class:'btn ghost small eventhub-dex-link','aria-label':t('nav.pokedex')+' · '+r.name,onclick:()=>go('#/pokedex/'+sp.id)},icon('book'),icon('chev')):null;
+}
 function reward(r,arts,items){
-  if(r.kind==='pokemon')return h('div',{class:'eventhub-reward'},artwork(r,arts,true),h('div',{class:'grow'},h('strong',null,(r.shiny===true?t('eventhub.shiny')+' ':'')+r.name),r.level?h('div',{class:'tiny muted'},'Lv '+r.level):null,r.detail?h('div',{class:'tiny muted'},r.detail):null));
+  if(r.kind==='pokemon')return h('div',{class:'eventhub-reward'},artwork(r,arts,true),h('div',{class:'grow'},h('strong',null,(r.shiny===true?t('eventhub.shiny')+' ':'')+r.name),r.level?h('div',{class:'tiny muted'},'Lv '+r.level):null,r.detail?h('div',{class:'tiny muted'},r.detail):null),speciesAction(r,arts));
   const label=r.kind==='rp'&&r.amount!=null?String(r.amount)+' RP':r.kind==='money'&&r.amount!=null?String(r.amount)+' Pokéyen':(r.quantity!=null?String(r.quantity)+' × ':'')+(r.name||r.text||'—');
   const src=r.kind==='item'?itemIcon(r,items):null;
   const marker=src?h('img',{class:'pixel eventhub-item-icon',src,alt:'',width:32,height:32,onerror:ev=>ev.currentTarget.replaceWith(icon('bag'))}):icon(r.kind==='item'?'bag':'star');
@@ -57,6 +61,15 @@ function summary(e,arts,compact=false){
     h('div',{class:'small muted'},e.location||e.format||e.summary||''),
     h('div',{class:'row wrap small'},h('span',{class:'muted'},t('eventhub.'+authority(e))),h('span',{class:'grow muted'},uiLabel(e.status?.label||''))),
     h('button',{class:'btn small',dataset:{eventOpen:e.id},onclick:()=>go('#/events/'+e.id)},t('common.open'),icon('chev')));
+}
+export async function homeEventRows(rows){
+  const arts=await loadArt(rows);
+  return rows.map(e=>{
+    const row=summary(e,arts,true);
+    row.classList.add('list-row','home-event-row');
+    row.dataset.eventId=e.id;
+    return row;
+  });
 }
 function freshness(n){return h('p',{class:'tiny muted'},t('eventhub.snapshot',{date:n.event_snapshot_checked_at||n.snapshot_checked_at}));}
 export async function render(el,route){
@@ -72,7 +85,7 @@ export async function render(el,route){
     page.append(h('section',{class:'card stack'},h('div',{class:'eventhub-head'},artwork(mainReward(e),arts),h('div',{class:'grow'},h('h1',null,e.title),h('div',{class:'small muted'},t('eventhub.'+kind(e))+' · '+t('eventhub.'+authority(e))))),
       h('div',{class:'row wrap'},h('span',null,t('eventhub.starts')+': '+scheduled(e.starts)),h('span',{class:'muted'},e.ends?t('eventhub.ends')+': '+scheduled(e.ends):t('eventhub.unknown_end'))),
       h('div',{class:'small muted'},[e.location,e.format,e.organizer].filter(Boolean).join(' · ')),h('p',null,e.summary||''),extLink(e.source_url,t('eventhub.source')),freshness(n)));
-    if(e.targets?.length)page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.targets')),h('div',{class:'eventhub-targets'},e.targets.map(x=>h('div',{class:'eventhub-target'},artwork({...x,shiny:false},arts,true),h('div',null,x.name,h('div',{class:'tiny muted'},signed(x.bonus))))))));
+    if(e.targets?.length)page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.targets')),h('div',{class:'eventhub-targets'},e.targets.map(x=>h('div',{class:'eventhub-target'},artwork({...x,shiny:false},arts,true),h('div',{class:'grow'},x.name,h('div',{class:'tiny muted'},signed(x.bonus))),speciesAction(x,arts))))));
     page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.rewards')),e.prizes?.length?h('div',{class:'eventhub-placements'},e.prizes.map(p=>h('div',{class:'eventhub-placement'},h('strong',null,p.placement),p.condition?h('span',{class:'tiny muted'},p.condition):null,(p.rewards||[]).map(r=>reward(r,arts,items))))):h('p',{class:'small muted'},t('eventhub.no_prizes'))));
     if(e.details?.length)page.append(h('section',{class:'card stack'},e.details.map(d=>h('div',null,h('strong',null,d.label),h('p',{class:'small muted'},d.value)))));
     return;

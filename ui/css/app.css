@@ -1973,7 +1973,7 @@ html.high-contrast body.workspace-widget-stack .ws-roamer-widget > *,
 html.high-contrast body.workspace-widget-stack .ws-cave-widget {background:var(--bg-card);border:1px solid var(--border-strong)}
 /* Full 17-type matrix fits the normal preset rather than consuming the
    additional height with larger rows. Higher text scaling may still scroll. */
-body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100vh - 242px)/17),28px)}
+body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100vh - 252px)/17),28px)}
 body.workspace-fixed-panel .tc-popout .tc-readout {height:calc(2.5em + 4px);padding-block:1px}
 body.workspace-fixed-panel .tc-popout .tc-scroll {max-height:none}
 /* Main window uses the same clear separation of meaningful sections.
@@ -2102,3 +2102,18 @@ body.workspace-fixed-panel .story-pop-head {padding:5px 7px}
 body.workspace-fixed-panel .story-pop-scroll .step {border-radius:var(--widget-radius)}
 body.workspace-fixed-panel .popout-foot .btn.small {min-height:22px;padding-block:2px}
 html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick-actions,.eventhub-compact-row,.eventhub-widget-meta,.eventhub-widget-empty,.ws-roamer-widget > *,.ws-cave-widget,.popout-foot) {border-radius:0}
+
+/* Home's optional modules share the actual account/local tool data. */
+.home-region-grid {display:grid;gap:4px;margin-block:8px}
+.home-region-row,.home-context-row {display:flex;align-items:center;text-align:left;width:100%;gap:8px;padding:7px 9px;border:1px solid var(--border-subtle);border-radius:var(--radius);background:var(--bg-card);min-width:0}
+.home-region-row:hover,button.home-context-row:hover {background:var(--bg-hover);border-color:var(--border-strong)}
+.home-region-row .profile-region-segments {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));width:84px;gap:3px;flex:none}
+.home-timers .home-context-row,.home-notes .home-context-row {margin-block:4px}
+.home-timer-value {font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--accent)}
+.home-events .home-event-row {width:100%;min-height:54px;padding:6px;gap:7px}
+.home-event-row .eventhub-art {flex:none}
+.board-hunt-art {display:grid;place-items:center;flex:none;width:42px;height:42px}
+.board-hunt-row {flex-wrap:wrap}
+.eventhub-dex-link {flex:none}
+.eventhub-target {min-width:0}
+@media (max-width:600px) {.home-region-row .profile-region-segments {width:64px}}

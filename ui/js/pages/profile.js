@@ -79,6 +79,28 @@ function characterLinks(b,runs,redraw) {
         }},t('profile.open_progress'),icon('chev')):null);
     }));
 }
+export async function regionalHomeCard(runs) {
+  const active=runs.runs.find(r=>r.id===runs.active);
+  const header=h('div',{class:'card-head'},h('h2',null,t('profile.badges')),h('div',{class:'right'},link(t('nav.profile'),'#/profile','btn ghost small')));
+  const card=h('section',{class:'card home-progression'},header);
+  if(!active){card.append(h('p',{class:'small muted'},t('profile.badges_select')));return card;}
+  try {
+    const data=await get('/api/guides/runs/'+encodeURIComponent(active.id)+'/milestones');
+    const regions=data.regions;
+    const earned=regions.reduce((sum,r)=>sum+r.badges.filter(b=>b.marked).length,0);
+    const total=regions.reduce((sum,r)=>sum+r.badges.length,0);
+    card.append(h('div',{class:'row wrap small'},h('strong',{class:'grow'},active.display),h('span',{class:'muted'},number(earned)+' / '+number(total))),
+      h('div',{class:'home-region-grid'},regions.map(r=>{
+        const count=r.badges.filter(b=>b.marked).length;
+        return h('button',{class:'home-region-row',dataset:{homeRegion:r.region,earned:String(count),league:String(!!r.league)},onclick:()=>go('#/guides/storyline?region='+encodeURIComponent(r.region))},
+          h('span',{class:'grow'},gameTerm('region',r.region.charAt(0).toUpperCase()+r.region.slice(1))),
+          h('span',{class:'profile-region-segments','aria-hidden':'true'},r.badges.map(b=>h('span',{class:b.marked?'earned':''}))),
+          h('span',{class:'tiny muted'},number(count)+'/'+number(r.badges.length)),
+          h('span',{class:'profile-region-league'+(r.league?' earned':''),title:t('profile.league_complete'),'aria-hidden':'true'},icon(r.league?'check':'star')));
+      })),h('div',{class:'tiny muted'},t('profile.badges_manual')));
+  }catch(e){card.append(notice('warn',t('profile.error.unavailable')));}
+  return card;
+}
 function characterProgress(active) {
   const panel=h('section',{class:'card stack profile-progression',dataset:{characterProgress:'true'}},
     h('h2',null,t('profile.badges')),h('p',{class:'small muted'},t('profile.badges_manual')));
@@ -155,6 +177,18 @@ function tabs(active) {
     [['pokemon',t('collection.mine'),'#/collection'],['shinies',t('profile.shinies'),'#/collection/shinies'],['hunts',t('profile.hunts_goals'),'#/collection/hunts'],['showcases',t('collection.showcases'),'#/collection/showcases']].map(([id,label,route])=>h('button',{role:'tab',class:'tab'+(active===id?' active':''),'aria-selected':String(active===id),onclick:()=>go(route)},label)));
 }
 function sectionState(s) {return s?.error?notice('info',error(s.error)+(s.data?' · '+t('profile.cached'):'')):null;}
+async function boardSpecies() {
+  const species=new Map(),catalog=await get('/api/dex/species?run=none').catch(()=>({species:[]}));
+  for(const sp of catalog.species||[]){
+    const name=String(sp.name||'').trim().toLowerCase();
+    if(name)species.set(name,species.has(name)?null:sp);
+  }
+  return species;
+}
+function providerSpecies(r,species) {
+  const base=!r.variant||['normal','default','base'].includes(String(r.variant).toLowerCase());
+  return base?species.get(String(r.pokemon||'').trim().toLowerCase()):null;
+}
 function catchCard(r, species) {
   // Provider IDs are not assumed to be National Dex IDs. Use an exact unique
   // name match; never substitute base artwork for a named alternate form.
@@ -178,14 +212,7 @@ export async function renderBoardCollection(el,route) {
   if(!b.identity){page.append(h('section',{class:'card stack'},h('h2',null,'ShinyBoard'),h('p',{class:'muted'},t('profile.optional')),link(t('profile.connect'),'#/profile','btn primary')));return;}
   if(active==='shinies'){
     const s=section(b,'shinies'),rows=s?.data||[],output=h('div',{class:'board-catches'}),pager=h('div',{class:'row wrap'});
-    const species=new Map();
-    if(rows.length){
-      const catalog=await get('/api/dex/species?run=none').catch(()=>({species:[]}));
-      for(const sp of catalog.species||[]){
-        const name=String(sp.name||'').trim().toLowerCase();
-        if(name)species.set(name,species.has(name)?null:sp);
-      }
-    }
+    const species=rows.length?await boardSpecies():new Map();
     if(!page.isConnected)return;
     let index=0;
     const query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),value:route.query.get('species')||route.query.get('q')||'',oninput:()=>{index=0;draw();}});
@@ -203,13 +230,30 @@ export async function renderBoardCollection(el,route) {
     page.append(h('div',{class:'row wrap board-filters'},query,status),pager,output);draw();
   } else {
     const hunts=section(b,'hunts'),goals=section(b,'goals');
-    page.append(h('section',{class:'card stack'},h('h2',null,t('profile.hunts')),sectionState(hunts),
-      (hunts?.data||[]).map(r=>h('div',{class:'list-row'},icon('target'),h('div',{class:'grow'},h('strong',null,r.pokemon||'—'),h('div',{class:'small muted'},[r.variant,r.method,r.location,r.status].filter(Boolean).join(' · '))),h('span',null,count(r.encounters),' ',t('profile.encounters')))),
-      hunts?.data?.length===0?h('div',{class:'small muted'},t('common.empty')):null),
+    const species=(hunts?.data?.length||goals?.data?.length)?await boardSpecies():new Map();
+    if(!page.isConnected)return;
+    const output=h('div',{class:'stack tight board-hunt-list'}),exact=route.query.get('species')||'';
+    const query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),value:exact,oninput:drawHunts});
+    const statuses=[...new Set((hunts?.data||[]).map(r=>r.status).filter(x=>typeof x==='string'&&x))];
+    const status=h('select',{class:'input','aria-label':t('profile.status'),onchange:drawHunts},h('option',{value:'all'},t('common.all')),statuses.map(s=>h('option',{value:s},s)));
+    function drawHunts(){
+      const q=query.value.trim().toLowerCase();
+      const rows=(hunts?.data||[]).filter(r=>(status.value==='all'||r.status===status.value)&&(!q||(exact&&query.value===exact?String(r.pokemon||'').trim().toLowerCase()===q:[r.pokemon,r.variant,r.location,r.method].some(v=>String(v||'').toLowerCase().includes(q)))));
+      mount(output,rows.length?rows.map(r=>{
+        const sp=providerSpecies(r,species);
+        return h('div',{class:'list-row board-hunt-row',dataset:{huntSpecies:r.pokemon||''}},
+          sp?.still?h('span',{class:'board-hunt-art'},sizedSprite(sp,40,{still:sp.still,url:sp.icon,tier:sp.size||'m'})):icon('target'),
+          h('div',{class:'grow'},h('strong',null,r.pokemon||'—'),h('div',{class:'small muted'},[r.variant,r.method,r.location,r.status].filter(Boolean).join(' · '))),
+          h('span',{class:'small nowrap'},count(r.encounters),' ',t('profile.encounters')),
+          sp?link(t('nav.pokedex'),'#/pokedex/'+sp.id,'btn ghost small'):null);
+      }):h('div',{class:'small muted'},hunts?.data?t('common.empty'):t('profile.error.unavailable')));
+    }
+    page.append(h('section',{class:'card stack'},h('h2',null,t('profile.hunts')),sectionState(hunts),h('div',{class:'row wrap board-hunt-filters'},query,status),output),
       h('section',{class:'card stack'},h('h2',null,t('profile.goals')),sectionState(goals),
         (goals?.data||[]).map(r=>h('div',{class:'stack tight'},h('div',{class:'row'},h('strong',{class:'grow'},r.name||'—'),count(r.completed),' / ',count(r.total)),
           h('progress',{max:100,value:Math.max(0,Math.min(100,Number(r.percent)||0)),'aria-label':r.name||t('profile.goals')}),
           h('details',null,h('summary',null,t('profile.details')),(r.targets||[]).map(x=>h('div',{class:'row small'},x.completed?icon('check'):icon('target'),x.pokemon||'—',x.variant||''))))),
         goals?.data?.length===0?h('div',{class:'small muted'},t('common.empty')):null));
+    drawHunts();
   }
 }
