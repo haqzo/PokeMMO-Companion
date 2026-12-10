@@ -97,9 +97,13 @@ def read_dataset(d: Path) -> dict:
     if int(manifest.get("schema", 0)) != SUPPORTED_SCHEMA:
         raise RefDataError(f"unsupported dataset schema {manifest.get('schema')}")
     sums = manifest.get("package_files") or {}
+    # The shipped source snapshot predates downloadable package manifests.
+    # A downloadable dataset must carry checksums for every included data file.
+    if not manifest.get("bundled") and (not sums or set(sums) != {n for n in ALLOWED_FILES - {"manifest.json"} if (d / n).is_file()}):
+        raise RefDataError("Downloaded dataset has incomplete file checksums")
     out = {"manifest": manifest}
     if (d / "seasonal.json").is_file():
-        out["seasonal"] = read_seasonal(d / "seasonal.json", sums)
+        out["seasonal"] = read_seasonal(d / "seasonal.json", sums if sums else None)
     for name, key in (("species.json.gz", "species"), ("extras.json.gz", "extras"), ("items.json.gz", "items")):
         p = d / name
         if not p.is_file():
@@ -312,6 +316,8 @@ class ReferenceUpdater:
                         (self.staging / i.filename).write_bytes(z.read(i))
                 ds = read_dataset(self.staging)
                 m = ds["manifest"]
+                if m.get("bundled") or not m.get("package_files"):
+                    raise RefDataError("Downloaded dataset is missing its package manifest")
                 if dataset_key(m) != dataset_key(entry):
                     raise RefDataError("package manifest does not match the index")
                 cur = self.load_current() or read_dataset(BUNDLED_DATA_DIR / "reference")

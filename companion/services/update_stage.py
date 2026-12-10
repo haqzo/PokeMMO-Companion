@@ -13,7 +13,7 @@ import shutil
 import stat
 import tempfile
 import zipfile
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from ..release import parse_version, release_channel, package_names
 from .refdata import _verify_signature

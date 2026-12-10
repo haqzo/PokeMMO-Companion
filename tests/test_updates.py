@@ -394,3 +394,9 @@ def test_reference_signer_refuses_changed_package(tmp_path):
     p.write_bytes(b"tampered")
     with pytest.raises(ValueError,match="does not match"):
         validator(e)
+
+def test_bundled_seasonal_coverage_and_downloaded_manifest(ctx):
+    ds=refdata.read_dataset(BUNDLED_DATA_DIR/"reference")
+    assert ds["seasonal"] and len(ds["species"])==649
+    assert ds["manifest"].get("bundled") is True
+    assert refdata.coverage(ds)["location_rows"]>=33405
