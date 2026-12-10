@@ -76,6 +76,7 @@ class ToolPane(QDockWidget):
     def __init__(self, workspace, tool, mode, route):
         super().__init__(workspace.shell.tr_ui(TOOL_TITLES[tool]), workspace)
         self.workspace, self.tool = workspace, tool
+        self.saved_route = route if isinstance(route,str) and route.startswith("#/") else "#/"
         self.mode = mode if mode in ("compact", "standard", "expanded") else "standard"
         self.setObjectName("workspace-tool-" + tool)
         self.setAttribute(Qt.WA_DeleteOnClose)
@@ -89,7 +90,13 @@ class ToolPane(QDockWidget):
         self.view.titleChanged.connect(self.update_title)
         self.topLevelChanged.connect(self.prevent_float)
         self.dockLocationChanged.connect(lambda *_: workspace.schedule_save())
-        self.view.urlChanged.connect(lambda *_: workspace.schedule_save())
+        self.view.urlChanged.connect(self.remember_route)
+
+    def remember_route(self, url):
+        fragment = url.fragment()
+        if fragment.startswith("/"):
+            self.saved_route = "#"+fragment
+            self.workspace.schedule_save()
 
     def prevent_float(self, floating):
         if floating:
@@ -454,6 +461,8 @@ class Workspace(QMainWindow):
                     self.tabifyDockWidget(previous,pane)
             self.apply_prefs()
         elif route:
+            if route.startswith("#/"):
+                pane.saved_route = route
             pane.view.page().runJavaScript("location.hash = "+json.dumps(route)+";")
         pane.show()
         pane.raise_()
@@ -610,6 +619,18 @@ class Workspace(QMainWindow):
         self.pages["pages"].append({"id":pid,"name":"","size":{"w":720,"h":520},"layout":{"tools":[],"dock":"","collapsed":True}})
         self.switch_page(pid,save=False)
 
+    def unload_page_views(self):
+        """Retire the current page views without firing user-close callbacks."""
+        self._save_timer.stop()
+        for pane in list(self.shell.popouts.values()):
+            pane.hide()
+            self.removeDockWidget(pane)
+            # restoreState identifies docks by objectName; retire the old
+            # identity immediately before the next page creates its views.
+            pane.setObjectName("retired-workspace-tool-"+uuid.uuid4().hex)
+            pane.deleteLater()
+        self.shell.popouts.clear()
+
     def switch_page(self,pid,save=True):
         if not self.pages_editable() or pid not in [p["id"] for p in self.pages["pages"]]:
             return
@@ -623,14 +644,7 @@ class Workspace(QMainWindow):
         self._restoring=True
         try:
             # Remove old views without their close callbacks racing the next page.
-            for pane in list(self.shell.popouts.values()):
-                pane.hide()
-                self.removeDockWidget(pane)
-                # restoreState identifies docks by objectName; retire the old
-                # identity immediately, before the next page creates its views.
-                pane.setObjectName('retired-workspace-tool-'+uuid.uuid4().hex)
-                pane.deleteLater()
-            self.shell.popouts.clear()
+            self.unload_page_views()
             self.saved_docks=QByteArray()
             self.collapse()
             self.saved_docks=QByteArray()
@@ -716,7 +730,7 @@ class Workspace(QMainWindow):
             if not self.collapsed:
                 self.expanded_size=(self.width(),self.height())
                 self.saved_docks=self.saveState(1)
-            tools=[{"tool":t,"mode":p.mode,"route":"#"+p.view.url().fragment() if p.view.url().fragment() else "#/"} for t,p in self.shell.popouts.items()]
+            tools=[{"tool":t,"mode":p.mode,"route":p.saved_route} for t,p in self.shell.popouts.items()]
             page=self.active_page()
             page["size"]={"w":self.expanded_size[0],"h":self.expanded_size[1]}
             page["layout"]={"tools":tools,"dock":base64.b64encode(bytes(self.saved_docks)).decode("ascii"),"collapsed":self.collapsed}

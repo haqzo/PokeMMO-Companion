@@ -43,6 +43,7 @@ def main():
             yield 1800 if video else 400
             w.screen().grabWindow(w.winId()).save(str(out/(name+".png")))
         def workload():
+            nonlocal w
             yield from ready(w.toolbar,"document.querySelector('.ws-counts[data-alpha=\\'1\\'][data-swarm=\\'2\\']')")
             yield from ready(w.toolbar,"document.querySelector('.ws-art img')?.naturalWidth>0 || document.querySelector('.ws-art svg')")
             assert w.height()<=36,(w.width(),w.height())
@@ -252,9 +253,38 @@ def main():
             assert len(ctx.settings.get("window.workspace.pages")["pages"])==2
             yield from ready(w.toolbar,"!document.querySelector('.ws-page-button').hidden && document.querySelector('.ws-page-button').textContent==='2'")
             newdex=shell.open_popout("pokedex","standard","#/species/25")
+            # Save before WebEngine has loaded the route, not only after.
+            w.save_layout()
+            assert ctx.settings.get("window.workspace.layout")["tools"][0]["route"]=="#/species/25"
             yield from ready(newdex.view,"document.querySelector('.detail-head')")
             w.save_layout()
             yield from capture("14-research-page")
+            # Reconstruct the native workspace against its persisted settings.
+            # This tests the same constructor/restore path as startup without
+            # restarting the entire process or resetting the running timer.
+            w.collapse()
+            w.save_layout()
+            saved=ctx.settings.get("window.workspace.pages")
+            assert saved["active"]==second and len(saved["pages"])==2
+            old=w
+            old._restoring=True
+            old.unload_page_views()
+            old.hide()
+            old.deleteLater()
+            shell.workspace=None
+            yield 250
+            w=shell.ensure_workspace()
+            w.show()
+            yield from ready(w.toolbar,"document.querySelector('.ws-page-button')?.textContent==='2'")
+            assert w.collapsed and not shell.popouts
+            w.save_layout()
+            assert ctx.settings.get("window.workspace.pages")==saved
+            w.restore_tools()
+            assert w.collapsed and set(shell.popouts)=={"pokedex"}
+            w.expand()
+            yield from ready(shell.popouts["pokedex"].view,"location.hash==='#/species/25' && document.querySelector('.detail-head')")
+            result["checks"].append("reconstruct workspace from stored pages and collapsed route")
+            yield from capture("15-restored-research-page")
             w.switch_page(first)
             yield from ready(w.toolbar,"document.querySelector('.ws-page-button').textContent==='1'")
             yield from ready(shell.popouts["timers"].view,"document.querySelector('.tm-card[data-state=running]')")

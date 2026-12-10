@@ -620,7 +620,7 @@ def run_qt(ctx, server, spike: bool = False, qpa: str | None = None, minimized: 
         shell.ensure_workspace().show()
     if ctx.settings.get("app.restore_popouts") and not (minimized or ctx.settings.get("app.start_minimized")):
         def restore_workspace():
-            if ctx.settings.get("window.workspace.layout"):
+            if ctx.settings.get("window.workspace.pages") or ctx.settings.get("window.workspace.layout"):
                 shell.ensure_workspace().restore_tools()
                 shell.workspace.show()
             else:
