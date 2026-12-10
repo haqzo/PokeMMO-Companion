@@ -1875,3 +1875,5 @@ html.high-contrast body.showcase-display.workspace-panel .popout-root { backgrou
 .eventhub-compact-row {display:flex;align-items:center;gap:7px;text-align:left;width:100%;padding:4px 6px;border:1px solid var(--border-subtle);border-radius:9px;background:var(--bg-inset)}
 .eventhub-compact-row .eventhub-art {width:42px;height:42px}
 .eventhub-compact-row .grow {min-width:0}
+
+.eventhub-item-icon {width:32px;height:32px;object-fit:contain;flex:none}
