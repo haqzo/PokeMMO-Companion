@@ -76,3 +76,38 @@ def workspace_size(tool: str, mode: str, sizes: dict | None = None,
     if available:
         w, h = min(w, max(310, available[0])), min(h, max(180, available[1]))
     return w, h
+
+
+# Independent panel footprints, in native logical pixels, including compact
+# panel chrome but NOT the launcher. Each tool has its own deliberately
+# selected small/medium/large dimensions. Content mode is independent.
+PANEL_SIZES = {
+    "pokedex": ((380,460),(460,560),(620,700)),
+    "storyline": ((380,280),(430,380),(560,500)),
+    "phenomena": ((380,360),(430,440),(560,560)),
+    "reports": ((380,270),(430,390),(560,540)),
+    "typechart": ((480,440),(600,540),(760,680)),
+    "breeding": ((460,500),(540,620),(760,760)),
+    "legendaries": ((380,250),(430,290),(520,360)),
+    "cave": ((340,180),(430,220),(520,290)),
+    "natures": ((380,380),(430,460),(540,600)),
+    "notes": ((380,400),(430,560),(640,680)),
+    "items": ((380,440),(460,540),(620,700)),
+    "showcase": ((320,140),(380,180),(520,240)),
+    "customguide": ((380,320),(430,380),(560,520)),
+    "locations": ((400,440),(480,540),(680,700)),
+    "timers": ((380,230),(430,300),(520,420)),
+    "box": ((380,340),(430,440),(620,620)),
+    "calculator": ((340,460),(390,550),(460,640)),
+    "events": ((380,300),(430,420),(560,540)),
+}
+
+
+def fixed_panel_size(tool: str, size: str, available: tuple[int,int] | None = None) -> tuple[int,int]:
+    """Fixed footprint; clamp only for display constraints, never content ticks."""
+    index={"small":0,"medium":1,"large":2}.get(size,1)
+    w,h=PANEL_SIZES.get(tool,PANEL_SIZES["notes"])[index]
+    if available:
+        w=min(w,max(220,available[0]-16))
+        h=min(h,max(120,available[1]-16))
+    return w,h

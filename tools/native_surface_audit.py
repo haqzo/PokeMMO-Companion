@@ -34,7 +34,7 @@ def main():
     report={"status":"incomplete","fixture":"isolated synthetic profile; no game or external accounts","cases":[]}
     with tempfile.TemporaryDirectory(prefix="surface-audit-") as tmp:
         ctx=AppContext(tmp)
-        ctx.settings.update({"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
+        ctx.settings.update({"window.workspace.separate_tools":False,"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
             "live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,
             "app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False})
         run=ctx.guides.create_run("QA Local","Audit","kanto")
@@ -370,6 +370,37 @@ def main():
                 record(entry)
                 if pane is not None:pane.close()
                 yield 250
+            # Audit the new default presentation as well as connected compatibility.
+            from companion.shell.qt_shell import _settings_set
+            _settings_set(ctx,{"window.workspace.separate_tools":True})
+            yield 400
+            w.move(30,40)
+            for i,tool in enumerate(TOOL_TITLES,1):
+                name=f"panel-{i:02d}-{tool}"
+                entry={"name":name,"tool":tool,"status":"failed","actions":[]}
+                pane=None
+                try:
+                    stage(name)
+                    pane=shell.open_popout(tool,"standard","")
+                    yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')",25)
+                    yield 350
+                    assert pane.isFloating() and pane.minimumSize()==pane.maximumSize()==pane.size()
+                    assert w.height()<=36
+                    viewport=json.loads((yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return JSON.stringify({width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth});})()")))
+                    entry["opening_size"]={"w":pane.width(),"h":pane.height()}
+                    entry["opening_viewport"]=viewport
+                    entry["opening_scroll"]={"vertical":viewport["contentHeight"]>viewport["height"]+2,"horizontal":viewport["contentWidth"]>viewport["width"]+2}
+                    entry["controls"]=yield from inventory(pane.view,".popout-root")
+                    entry["actions"].append("default fixed independent panel; measure viewport")
+                    yield from capture(pane,name)
+                    if video:
+                        w.screen().grabWindow(0).save(str(out/(name+"-composited.png")))
+                        yield 900
+                    entry["status"]="passed"
+                except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
+                record(entry)
+                if pane is not None:pane.close()
+                yield 200
             report["status"]="passed" if all(c["status"]=="passed" for c in report["cases"]) else "failed"
             report["coverage"]={"surfaces":len(report["cases"]),"controls_inventoried":sum(len(c.get("controls",[])) for c in report["cases"]),"recorded_actions":sum(len(c.get("actions",[])) for c in report["cases"]),"note":"Inventory is not proof of action execution; conditional, destructive and external actions require separate fixtures."}
         steps=workload()

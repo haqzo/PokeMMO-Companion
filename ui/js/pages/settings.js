@@ -161,9 +161,11 @@ async function windows(b) {
         h('button',{class:'btn ghost small',onclick:()=>change([...defaultToolbar])},t('workspace.reset_shortcuts')));
     }
     drawToolbarPrefs();
+    const panelSizes=[['small',t('workspace.size_small')],['medium',t('workspace.size_medium')],['large',t('workspace.size_large')]];
     function drawOverride(){
       const id=selected.value, key='window.'+id+'.';
       mount(override,
+        row(t('workspace.panel_size'),t('workspace.panel_size_help'),seg([['inherit',t('workspace.size_inherit')],...panelSizes],setting(key+'panel_size'),set(key+'panel_size'))),
         row(t('settings.mode'),null,seg([['compact',t('ui.compact')],['standard',t('ui.standard')],['expanded',t('ui.expanded')]],setting(key+'mode'),set(key+'mode'))),
         row(t('ui.text_size'),null,rangeCell(key+'text_scale',60,200,false,t('ui.text_size'))),
         row(t('ui.background'),null,rangeCell(key+'bg_opacity',20,100,false,t('ui.background'))),
@@ -175,11 +177,12 @@ async function windows(b) {
       h('button',{class:'btn primary',onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),t('workspace.title')),
       h('p',{class:'small muted'},t('workspace.unified_startup')),
       row(t('workspace.separate_tools'),t('workspace.separate_tools_help'),switchEl(!!s['window.workspace.separate_tools'],set('window.workspace.separate_tools'))),
+      row(t('workspace.panel_size'),t('workspace.panel_size_help'),seg(panelSizes,s['window.workspace.panel_size'],set('window.workspace.panel_size'))),
       row(t('workspace.glass'),t('workspace.glass_help'),switchEl(!!s['window.workspace.glass'],set('window.workspace.glass'))),
       row(t('workspace.rounded'),caps.position?null:t('settings.not_available'),switchEl(!!s['window.workspace.rounded'],set('window.workspace.rounded'))),
       row(t('workspace.launcher_width'),t('workspace.launcher_width_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:380,max:760,step:10,value:s['window.workspace.launcher_width'],style:{width:'90px'},'aria-label':t('workspace.launcher_width'),onchange:e=>set('window.workspace.launcher_width')(Number(e.target.value))}),'px')),
       row(t('workspace.timer_activity'),t('workspace.timer_activity_help'),switchEl(!!s['window.workspace.timer_activity'],set('window.workspace.timer_activity'))),
-      row(t('workspace.adaptive_size'),t('workspace.adaptive_size_help'),switchEl(!!s['window.workspace.adaptive_size'],set('window.workspace.adaptive_size'))),
+      row(t('workspace.adaptive_size'),t('workspace.connected_size_help'),switchEl(!!s['window.workspace.adaptive_size'],set('window.workspace.adaptive_size'))),
       row(t('settings.workspace_restore'),null,switchEl(!!s['app.restore_popouts'],set('app.restore_popouts'))),
       row(t('settings.workspace_pin'),caps.pin?null:t('settings.not_available'),switchEl(!!s['window.workspace.pinned'],v=>caps.pin?set('window.workspace.pinned')(v):toast(t('settings.not_available'),{kind:'warn'}))),
       row(t('settings.workspace_lock'),null,switchEl(!!s['window.workspace.locked'],set('window.workspace.locked'))),

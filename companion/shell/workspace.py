@@ -14,7 +14,7 @@ from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWin
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
 from .geometry import fit_window, anchored_tool
-from ..data.window_presets import workspace_size
+from ..data.window_presets import workspace_size, fixed_panel_size
 from ..services.themes import catalog as theme_catalog
 
 # Intrinsic-flow tools only; large grids/editors keep their scrollable viewport.
@@ -120,11 +120,8 @@ class ToolPane(QDockWidget):
         self.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable)
         url = workspace.shell.server.url(route or "#/", popout=tool, mode=self.mode)
         self.fit_id = uuid.uuid4().hex
-        self.floating_target = None
         self.floating_geometry = None
-        self.floating_fit = QTimer(self)
-        self.floating_fit.setSingleShot(True)
-        self.floating_fit.timeout.connect(lambda:workspace.fit_floating_tool(self))
+        self.panel_size_key = None
         url = url.replace("&popout=", "&workspace_panel=1&workspace_fit_id="+self.fit_id+"&popout=", 1)
         self.view = _make_view(workspace.shell, url, transparent=True)
         self.view.setMinimumSize(140, 100)
@@ -133,6 +130,34 @@ class ToolPane(QDockWidget):
         self.topLevelChanged.connect(self.prevent_float)
         self.dockLocationChanged.connect(lambda *_: workspace.schedule_save())
         self.view.urlChanged.connect(self.remember_route)
+
+    def use_panel_chrome(self, enabled):
+        if enabled and self.titleBarWidget() is None:
+            # Custom dock title bars suppress the OS decorations when floating.
+            # Unhandled mouse events propagate to Qt's dock drag handler.
+            title=QWidget(self)
+            title.setObjectName("workspace-panel-title")
+            row=QHBoxLayout(title)
+            row.setContentsMargins(8,0,5,0)
+            row.setSpacing(4)
+            label=QLabel(self.windowTitle(),title)
+            label.setAttribute(Qt.WA_TransparentForMouseEvents,True)
+            label.setStyleSheet("font-size:11px")
+            row.addWidget(label,1)
+            close=QToolButton(title)
+            close.setText("×")
+            close.setAccessibleName(self.workspace.shell.tr_ui("Close"))
+            close.setFixedSize(22,22)
+            close.setStyleSheet("QToolButton { border:0; background:transparent; font-size:16px; }")
+            close.clicked.connect(self.close)
+            row.addWidget(close)
+            title.setFixedHeight(24)
+            self.windowTitleChanged.connect(label.setText)
+            self.setTitleBarWidget(title)
+        elif not enabled and self.titleBarWidget() is not None:
+            title=self.titleBarWidget()
+            self.setTitleBarWidget(None)
+            title.deleteLater()
 
     def remember_route(self, url):
         fragment = url.fragment()
@@ -304,7 +329,7 @@ class Workspace(QMainWindow):
         high = bool(settings.get("appearance.high_contrast"))
         showcase_only = (not high and not self.collapsed and self.shell.caps["window_opacity"]
                          and set(self.shell.popouts) == {"showcase"})
-        key = (json.dumps(theme, sort_keys=True), high, bool(self.pref("rounded")), self.glass_enabled(), showcase_only)
+        key = (json.dumps(theme, sort_keys=True), high, bool(self.pref("rounded")), self.glass_enabled(), showcase_only, self.separate)
         if key == self._chrome_key:
             return
         cat = theme_catalog()
@@ -325,7 +350,8 @@ class Workspace(QMainWindow):
         c, p = QColor(panel), QColor(card)
         surface = QColor(*(round(a*.82+b*.18) for a,b in zip(c.getRgb()[:3],p.getRgb()[:3]))).name() if glass else card
         quiet_border = QColor(*(round(a*.8+b*.2) for a,b in zip(QColor(surface).getRgb()[:3],QColor(border).getRgb()[:3]))).name() if glass else border
-        backing = "transparent" if showcase_only else surface
+        backing = "transparent" if showcase_only and not self.separate else surface
+        panel_rules = (f"QDockWidget {{ background:{surface}; border:0; }} QWidget#workspace-panel-title {{ background:{surface}; border:0; }}" if self.separate else "")
         self.setStyleSheet(f"""QMainWindow {{ background:{backing}; }}
           QDockWidget#workspace-tool-showcase {{ background:transparent; }}
           QStatusBar {{ background:{backing}; }}
@@ -340,7 +366,7 @@ class Workspace(QMainWindow):
           QMainWindow::separator {{ background:{surface}; width:5px; height:5px; }}
           QMainWindow::separator:hover {{ background:{selected}; }}
           QTabBar::tab {{ background:{card}; color:{secondary}; padding:4px 8px; }}
-          QTabBar::tab:selected {{ background:{selected}; color:{text}; }}""")
+          QTabBar::tab:selected {{ background:{selected}; color:{text}; }} {panel_rules}""")
         self._chrome_key = key
         self.sync_glass_edge()
 
@@ -386,6 +412,7 @@ class Workspace(QMainWindow):
                 (QDockWidget.NoDockWidgetFeatures if self.pref("locked") else QDockWidget.DockWidgetMovable))
             if self.separate:
                 self.apply_floating_pin(pane)
+                self.apply_panel_size(pane)
         self.statusBar().setSizeGripEnabled(not self.pref("locked"))
         launcher_width = int(self.pref("launcher_width") or 430)
         if self.collapsed or self.separate:
@@ -535,7 +562,7 @@ class Workspace(QMainWindow):
             return
         a=screen.availableGeometry()
         # Leave room for native platform decorations as well as the gap.
-        size=(min(size[0],max(220,a.width()-32)),min(size[1],max(160,a.height()-60)))
+        size=(min(size[0],max(220,a.width()-16)),min(size[1],max(120,a.height()-16)))
         pane.resize(*size)
         if not self.shell.caps["position"]:
             return
@@ -549,57 +576,37 @@ class Workspace(QMainWindow):
         x,y,w,h=anchored_tool((g.x(),g.y(),g.width(),g.height()),size,bounds,occupied,12)
         pane.move(x,y)
 
+    def panel_size(self,pane,screen=None):
+        choice=self.shell.ctx.settings.get(f"window.{pane.tool}.panel_size")
+        if choice not in ("small","medium","large"):
+            choice=self.pref("panel_size") or "medium"
+        screen=screen or pane.screen() or self.screen()
+        available=None
+        if screen:
+            a=screen.availableGeometry()
+            available=(a.width(),a.height())
+        return choice,fixed_panel_size(pane.tool,choice,available)
+
+    def apply_panel_size(self,pane):
+        key,size=self.panel_size(pane)
+        if pane.panel_size_key!=(key,size):
+            pane.setFixedSize(*size)
+            pane.panel_size_key=(key,size)
+            self.schedule_save()
+
     def float_tool(self,pane,restored=None):
         pane.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
+        pane.use_panel_chrome(True)
         pane.setFloating(True)
         pane.setAllowedAreas(Qt.NoDockWidgetArea)
         self.apply_floating_pin(pane)
-        custom=(self.shell.ctx.settings.get(f"window.{pane.tool}.sizes") or {}).get(pane.mode)
-        size=self.natural_size(pane.tool,pane.mode)
-        if restored:
-            size=(restored["w"],restored["h"])
+        screen=self.screen()
+        if restored and self.shell.caps["position"]:
+            screen=QGuiApplication.screenAt(QPoint(restored["x"],restored["y"])) or screen
+        key,size=self.panel_size(pane,screen)
         self.position_floating(pane,size,restored)
-        pane.floating_target=None
-        if (not restored and not custom and pane.tool in FIT_SELECTORS and self.pref("adaptive_size")
-                and not self.shell.ctx.settings.get(f"window.{pane.tool}.keep_size")):
-            pane.floating_target=(pane.width(),pane.height())
-            pane.floating_fit.start(200)
-
-    def fit_floating_tool(self,pane):
-        def current():
-            return (self.shell.workspace is self and self.separate and not self.collapsed
-                    and self.shell.popouts.get(pane.tool) is pane and pane.isVisible()
-                    and pane.isFloating() and not self.pref("locked") and self.pref("adaptive_size")
-                    and not self.shell.ctx.settings.get(f"window.{pane.tool}.keep_size")
-                    and pane.floating_target==(pane.width(),pane.height()))
-        if not current():
-            return
-        selector=FIT_SELECTORS.get(pane.tool)
-        if not selector:
-            return
-        expr="""(()=>{const b=document.querySelector('.popout-body[data-render-status=ready]');
-        const c=b?.querySelector(%s);if(!c||!b.clientHeight)return null;
-        const s=getComputedStyle(b);return Math.ceil(c.getBoundingClientRect().height+parseFloat(s.paddingTop||0)+parseFloat(s.paddingBottom||0)-b.clientHeight);})()""" % json.dumps(selector)
-        def measured(delta):
-            if not isinstance(delta,(int,float)) or not current():
-                return
-            limit=FIT_LIMITS[pane.tool]
-            screen=pane.screen()
-            if screen:
-                area=screen.availableGeometry()
-                limit=min(limit,max(160,area.height()-60))
-            h=max(160,min(limit,round(pane.height()+delta*pane.view.zoomFactor()+4)))
-            if abs(h-pane.height())>4:
-                pane.resize(pane.width(),h)
-                pane.floating_target=(pane.width(),pane.height())
-                # Keep the new size on screen without reanchoring a moved tool.
-                if screen and self.shell.caps["position"]:
-                    f=pane.frameGeometry()
-                    a=screen.availableGeometry()
-                    if f.bottom()>a.bottom():
-                        pane.move(pane.x(),max(a.top(),pane.y()-(f.bottom()-a.bottom())))
-                self.schedule_save()
-        pane.view.page().runJavaScript(expr,measured)
+        pane.setFixedSize(*size)
+        pane.panel_size_key=(key,size)
 
     def switch_presentation(self,separate):
         """Switch existing views, not their data; retain the connected dock arrangement."""
@@ -620,8 +627,10 @@ class Workspace(QMainWindow):
             self.setMinimumHeight(0)
             self.setMaximumHeight(16777215)
             for pane in panes:
-                pane.floating_fit.stop()
-                pane.floating_target=None
+                pane.panel_size_key=None
+                pane.setMinimumSize(0,0)
+                pane.setMaximumSize(16777215,16777215)
+                pane.use_panel_chrome(False)
                 if pane.isFloating() and self.shell.caps["position"]:
                     g=pane.geometry()
                     pane.floating_geometry={"x":g.x(),"y":g.y(),"w":g.width(),"h":g.height()}
@@ -669,10 +678,7 @@ class Workspace(QMainWindow):
         # The renderer sends a change hint, not trusted geometry. Ignore
         # stale/different views and debounce changes on the Qt thread.
         if self.separate:
-            pane=self.shell.popouts.get(tool)
-            if pane is not None and pane.fit_id==fit_id and pane.floating_target is not None:
-                pane.floating_fit.start(150)
-            return
+            return  # fixed panels never resize on content changes
         pane = self._fit_pane
         if pane is not None and pane.tool == tool and pane.fit_id == fit_id:
             self._fit_timer.start(150)
@@ -695,11 +701,7 @@ class Workspace(QMainWindow):
             return
         pane = next(iter(self.shell.popouts.values()))
         if self.separate:
-            self.expand()
-            pane.resize(*self.natural_size(pane.tool,pane.mode,use_saved=False))
-            pane.floating_target=(pane.width(),pane.height())
-            if pane.tool in FIT_SELECTORS: pane.floating_fit.start(150)
-            return
+            return  # choose a panel size in Settings instead
         self.stop_auto_fit()
         self.expand()
         self.resize(*self.natural_size(pane.tool, pane.mode, use_saved=False))
@@ -757,8 +759,9 @@ class Workspace(QMainWindow):
         self.stop_auto_fit()
         key = f"window.{pane.tool}.sizes"
         sizes = dict(self.shell.ctx.settings.get(key) or {})
-        pane.floating_target=None
-        sizes[pane.mode] = {"w":pane.width() if self.separate else self.width(), "h":pane.height() if self.separate else self.height()}
+        if self.separate:
+            return
+        sizes[pane.mode] = {"w":self.width(), "h":self.height()}
         _settings_set(self.shell.ctx,{key:sizes})
 
     def open_tool(self, tool, mode, route=""):
@@ -819,7 +822,6 @@ class Workspace(QMainWindow):
         if self.separate:
             for pane in self.shell.popouts.values():
                 pane.show()
-                if pane.floating_target is not None: pane.floating_fit.start(150)
             self.publish()
             return
         self.setMinimumHeight(180)
@@ -904,7 +906,7 @@ class Workspace(QMainWindow):
             lock.setCheckable(True)
             lock.setChecked(bool(self.pref("locked")))
             lock.toggled.connect(lambda v:_settings_set(self.shell.ctx,{"window.workspace.locked":v}))
-            if len(self.shell.popouts)==1 and not self.pref("locked") and not self._alert_payload and not self._alert_extra:
+            if len(self.shell.popouts)==1 and not self.separate and not self.pref("locked") and not self._alert_payload and not self._alert_extra:
                 menu.addAction(self.shell.tr_ui("Fit to tool"),self.fit_single_tool)
                 if not self.collapsed:
                     menu.addAction(self.shell.tr_ui("Remember tool size"),self.remember_single_tool)

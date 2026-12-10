@@ -1913,3 +1913,13 @@ html.high-contrast body.workspace-panel .tm-card.tm-slim,html.high-contrast body
 .ws-roamer-row .grow {min-width:0}
 .ws-cave-widget {gap:4px;padding:3px 4px;overflow-wrap:anywhere}
 html.high-contrast .ws-roamer-row {background:var(--bg-card);border:1px solid var(--border-strong)}
+
+/* Fixed panels are one visual surface: avoid repeating the window frame. */
+body.workspace-fixed-panel .popout-root {border:0;border-radius:0;background:transparent}
+body.workspace-fixed-panel .popout-foot {background:transparent;border:0;border-radius:0}
+body.workspace-fixed-panel .popout-body {padding:5px 8px}
+body.workspace-fixed-panel .popout-body > .card {border:0;box-shadow:none;background:transparent}
+body.workspace-fixed-panel .popout-body > .stack > .card {border:0;box-shadow:none}
+body.workspace-fixed-panel .tc-scroll {border:0}
+body.workspace-fixed-panel .popout-body:not(.story-popout-body) {scrollbar-width:thin}
+html.high-contrast body.workspace-fixed-panel .popout-root {background:var(--bg-window)}

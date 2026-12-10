@@ -46,7 +46,8 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.layout": {},
     "window.workspace.pages": {},
     "window.workspace.adaptive_size": True,
-    "window.workspace.separate_tools": False,
+    "window.workspace.separate_tools": True,
+    "window.workspace.panel_size": "medium",
     "window.workspace.rounded": True,
     "window.workspace.glass": True,
     "window.workspace.launcher_width": 430,
@@ -143,6 +144,7 @@ DEFAULTS: dict[str, Any] = {
 
 for _tool in TOOLS:
     DEFAULTS[f"window.{_tool}.mode"] = "standard"
+    DEFAULTS[f"window.{_tool}.panel_size"] = "inherit"
     DEFAULTS[f"window.{_tool}.pinned"] = False
     DEFAULTS[f"window.{_tool}.bg_opacity"] = 50 if _tool == "showcase" else 78 if _tool == "storyline" else 92
     DEFAULTS[f"window.{_tool}.window_opacity"] = 100
@@ -156,6 +158,7 @@ for _tool in TOOLS:
     DEFAULTS[f"window.{_tool}.sprite_motion"] = "inherit"  # inherit (Pokémon & sprites settings) / static / animated
 
 _ENUMS = {
+    "window.workspace.panel_size": ("small","medium","large"),
     "window.showcase.sprite_variant": ("recorded", "normal", "shiny"),
     "app.workspace_mode": ("main","workspace","both"),
     "locations.style": ("game", "companion"),
@@ -199,6 +202,7 @@ _RANGES = {
 }
 for _tool in TOOLS:
     _ENUMS[f"window.{_tool}.mode"] = MODES
+    _ENUMS[f"window.{_tool}.panel_size"] = ("inherit","small","medium","large")
     _ENUMS[f"window.{_tool}.sprite_motion"] = ("inherit", "static", "animated")
     _RANGES[f"window.{_tool}.bg_opacity"] = (20, 100)      # below ~45 % the text outline is suggested
     _RANGES[f"window.{_tool}.window_opacity"] = (40, 100)

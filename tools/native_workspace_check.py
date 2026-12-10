@@ -17,7 +17,7 @@ def main():
     result={"status":"incomplete","checks":[]}
     with tempfile.TemporaryDirectory(prefix="workspace-qa-") as tmp:
         ctx=AppContext(tmp)
-        ctx.settings.update({"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
+        ctx.settings.update({"window.workspace.separate_tools":False,"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
         fixture=runpy.run_path(str(ROOT/"tests/test_live_provider.py"))["_msg"]
         ctx.live.ingest(fixture("alpha","qa-alpha",ago_s=60))
         ctx.live.ingest(fixture("swarm","qa-swarm",ago_s=720))
@@ -408,6 +408,18 @@ def main():
             independent=shell.open_popout("calculator","standard","#/")
             yield from ready(independent.view,"document.querySelector('.calc')")
             assert independent.isFloating() and independent.isVisible()
+            assert independent.titleBarWidget() is not None
+            before_size=independent.size()
+            assert independent.minimumSize()==before_size==independent.maximumSize()
+            independent.resize(900,900)
+            assert independent.size()==before_size
+            _settings_set(ctx,{"window.calculator.panel_size":"large"})
+            yield 400
+            assert independent.width()>before_size.width()
+            assert independent.minimumSize()==independent.maximumSize()
+            _settings_set(ctx,{"window.calculator.panel_size":"inherit"})
+            yield 400
+            assert independent.size()==before_size
             assert w.height()<=36,(w.width(),w.height())
             if video:
                 yield 1800

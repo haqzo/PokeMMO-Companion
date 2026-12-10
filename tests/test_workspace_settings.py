@@ -106,7 +106,7 @@ def test_workspace_showcase_appearance():
 
 def test_separate_presentation_and_geometry():
     from companion.settings import DEFAULTS
-    assert DEFAULTS["window.workspace.separate_tools"] is False
+    assert DEFAULTS["window.workspace.separate_tools"] is True
     assert validate("window.workspace.separate_tools", True) is True
     row={"tool":"timers","mode":"standard","route":"#/","floating":{"x":-250,"y":12,"w":430,"h":224}}
     assert validate("window.workspace.layout",{"tools":[row]})["tools"]==[row]
@@ -123,3 +123,19 @@ def test_separate_window_placement():
     assert a!=(100,142,430,250)
     assert 0<=a[0]<=1490 and 0<=a[1]<=830
     assert anchored_tool((-1600,100,430,34),(430,250),(-1920,0,1920,1080))==(-1600,142,430,250)
+
+
+def test_fixed_panel_size_presets():
+    from companion.data.window_presets import PANEL_SIZES, PRESETS, fixed_panel_size
+    from companion.settings import DEFAULTS
+    assert set(PANEL_SIZES)==set(PRESETS)
+    assert DEFAULTS["window.workspace.panel_size"]=="medium"
+    for tool in PRESETS:
+        assert DEFAULTS[f"window.{tool}.panel_size"]=="inherit"
+        sizes=[fixed_panel_size(tool,x) for x in ("small","medium","large")]
+        assert sizes[0][0]<=sizes[1][0]<=sizes[2][0]
+        assert sizes[0][1]<=sizes[1][1]<=sizes[2][1]
+    assert validate("window.calculator.panel_size","large")=="large"
+    with pytest.raises(SettingsError):
+        validate("window.workspace.panel_size","inherit")
+    assert fixed_panel_size("typechart","large",(640,480))==(624,464)

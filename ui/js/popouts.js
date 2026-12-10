@@ -41,6 +41,7 @@ export function startPopout(el) {
   if (POPOUT === 'showcase') document.body.classList.add('showcase-display');
   if(new URLSearchParams(location.search).has('workspace_panel')) {
     document.body.classList.add('workspace-panel');
+    document.body.classList.toggle('workspace-fixed-panel',!!setting('window.workspace.separate_tools'));
     if(['timers','typechart','events','legendaries','cave'].includes(POPOUT))document.body.classList.add('workspace-content-first');
   }
   mode = new URLSearchParams(location.search).get('mode') || setting(`window.${POPOUT}.mode`) || 'standard';
@@ -51,6 +52,7 @@ export function startPopout(el) {
   draw();
   document.addEventListener('settings-changed', (ev) => {
     const keys = Object.keys((ev && ev.detail) || {});
+    if(document.body.classList.contains('workspace-panel'))document.body.classList.toggle('workspace-fixed-panel',!!setting('window.workspace.separate_tools'));
     if (lang() !== lastLanguage) { lastLanguage = lang(); draw(); return; }
     const impact = popoutSettingsImpact(POPOUT, keys, location.hash.startsWith('#/species/'));
     if (impact.filters) import('./pages/pokedex.js').then(m => m.currentFilters(true));
