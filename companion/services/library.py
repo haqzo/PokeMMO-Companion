@@ -482,6 +482,8 @@ def parse_guide_text(text: str) -> list[dict]:
         line = raw.rstrip()
         if not line.strip():
             continue
+        if len(steps) >= 2000:
+            raise LibraryError("A guide can have at most 2000 steps")
         indent = (len(line) - len(line.lstrip(" \t"))) // 2
         s = line.strip()
         m = re.match(r"^(#{1,6})\s+(.*)$", s)
@@ -493,7 +495,7 @@ def parse_guide_text(text: str) -> list[dict]:
             steps.append({"kind": "check", "depth": min(indent, 3), "text": m.group(1).strip()})
             continue
         steps.append({"kind": "text", "depth": min(indent, 3), "text": s})
-    return steps[:2000]
+    return steps
 
 
 class CustomGuideService:
@@ -550,11 +552,14 @@ class CustomGuideService:
         m = self._meta(body)
         gid = _id()
         now = utcnow()
-        self.db.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at) "
-                        "VALUES(?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
-                                                       m["description"], _text(body.get("source"), "source", 200) or None, now, now))
-        if body.get("steps"):
-            self.put_steps(gid, body["steps"])
+        # The guide and all its imported steps are one transaction. Invalid input
+        # must not leave an empty or partially imported guide behind.
+        steps = body.get("steps", [])
+        with self.db.tx() as c:
+            c.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at) "
+                      "VALUES(?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
+                                                     m["description"], _text(body.get("source"), "source", 200) or None, now, now))
+            self._write_steps(c, gid, steps, now, set())
         return self.get(gid)
 
     def update(self, gid: str, body: dict) -> dict:
@@ -566,35 +571,44 @@ class CustomGuideService:
 
     def put_steps(self, gid: str, steps: list) -> dict:
         """Replace the step list (editor save). Existing step IDs are kept so cycle marks survive edits/reorders."""
-        self.get(gid)
+        with self.db.tx() as c:
+            if not c.execute("SELECT id FROM custom_guides WHERE id=?", (gid,)).fetchone():
+                raise KeyError(gid)
+            existing = {r[0] for r in c.execute("SELECT id FROM custom_guide_steps WHERE guide_id=?", (gid,))}
+            self._write_steps(c, gid, steps, utcnow(), existing)
+        return self.get(gid)
+
+    @staticmethod
+    def _write_steps(c, gid: str, steps: list, now: str, existing: set[str]) -> None:
+        """Write steps inside the caller's transaction; do not commit a partial list."""
         if not isinstance(steps, list) or len(steps) > 2000:
             raise LibraryError("A guide can have at most 2000 steps")
-        existing = {r["id"] for r in self.db.query("SELECT id FROM custom_guide_steps WHERE guide_id=?", (gid,))}
-        now = utcnow()
-        keep: list[str] = []
-        with self.db.tx() as c:
-            for pos, s in enumerate(steps):
-                kind = s.get("kind") or "check"
-                if kind not in STEP_KINDS:
-                    raise LibraryError("Unknown step kind")
-                depth = _opt_int(s.get("depth", 0), "indent", 0, 3) or 0
-                text = _text(s.get("text"), "step text", 4000)
-                links = json.dumps(_links(s.get("links")))
-                media = str(s["media_id"])[:24] if s.get("media_id") else None
-                sid = s.get("id") if s.get("id") in existing else _id()
-                keep.append(sid)
-                if sid in existing:
-                    c.execute("UPDATE custom_guide_steps SET position=?, depth=?, kind=?, text=?, links=?, media_id=?, updated_at=? WHERE id=?",
-                              (pos, depth, kind, text, links, media, now, sid))
-                else:
-                    c.execute("INSERT INTO custom_guide_steps(id, guide_id, position, depth, kind, text, links, media_id, created_at, updated_at) "
-                              "VALUES(?,?,?,?,?,?,?,?,?,?)", (sid, gid, pos, depth, kind, text, links, media, now, now))
-            gone = existing - set(keep)
-            for sid in gone:
-                c.execute("DELETE FROM custom_guide_steps WHERE id=?", (sid,))
-                c.execute("DELETE FROM guide_cycle_marks WHERE step_id=?", (sid,))
-            c.execute("UPDATE custom_guides SET updated_at=? WHERE id=?", (now, gid))
-        return self.get(gid)
+        keep: set[str] = set()
+        for pos, s in enumerate(steps):
+            if not isinstance(s, dict):
+                raise LibraryError("Unknown step kind")
+            kind = s.get("kind") or "check"
+            if kind not in STEP_KINDS:
+                raise LibraryError("Unknown step kind")
+            depth = _opt_int(s.get("depth", 0), "indent", 0, 3) or 0
+            text = _text(s.get("text"), "step text", 4000)
+            links = json.dumps(_links(s.get("links")))
+            media = str(s["media_id"])[:24] if s.get("media_id") else None
+            requested = s.get("id")
+            sid = requested if isinstance(requested, str) and requested in existing else _id()
+            if sid in keep:
+                raise LibraryError("Duplicate guide step")
+            keep.add(sid)
+            if sid in existing:
+                c.execute("UPDATE custom_guide_steps SET position=?, depth=?, kind=?, text=?, links=?, media_id=?, updated_at=? WHERE id=?",
+                          (pos, depth, kind, text, links, media, now, sid))
+            else:
+                c.execute("INSERT INTO custom_guide_steps(id, guide_id, position, depth, kind, text, links, media_id, created_at, updated_at) "
+                          "VALUES(?,?,?,?,?,?,?,?,?,?)", (sid, gid, pos, depth, kind, text, links, media, now, now))
+        for sid in existing - keep:
+            c.execute("DELETE FROM custom_guide_steps WHERE id=?", (sid,))
+            c.execute("DELETE FROM guide_cycle_marks WHERE step_id=?", (sid,))
+        c.execute("UPDATE custom_guides SET updated_at=? WHERE id=?", (now, gid))
 
     def active_cycle(self, gid: str, create: bool = True) -> dict | None:
         c = self.db.query_one("SELECT * FROM guide_cycles WHERE guide_id=? AND completed_at IS NULL ORDER BY number DESC LIMIT 1", (gid,))

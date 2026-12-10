@@ -321,3 +321,31 @@ def test_profile_appearance_uses_existing_media_and_valid_crop(client, ctx):
     for invalid in ({**crop,"id":"../secret"},{**crop,"zoom":301},{**crop,"x":False},{**crop,"mime":"image/svg+xml"}):
         assert client.call("PATCH","/api/settings",{"profile.appearance":{"banner":invalid}})[0]==400
     assert ctx.settings.get("profile.appearance")["banner"]==crop
+
+
+def test_custom_guide_import_limit_is_explicit_and_creation_atomic(client, ctx):
+    exact = "\n".join(f"- Step {n}" for n in range(2000))
+    code, preview = client.call("POST", "/api/cguides/import/preview", {"text": exact})
+    assert code == 200 and preview["count"] == 2000
+    code, _ = client.call("POST", "/api/cguides/import/preview", {"text": exact + "\n- Overflow"})
+    assert code == 400
+    before = {g["id"] for g in ctx.cguides.list(True)}
+    code, _ = client.call("POST", "/api/cguides", {"title": "Invalid import", "steps": [
+        {"kind": "check", "text": "valid first step"}, {"kind": "bogus", "text": "invalid second step"}]})
+    assert code == 400
+    assert {g["id"] for g in ctx.cguides.list(True)} == before
+    code, _ = client.call("POST", "/api/cguides", {"title": "Over limit", "steps": preview["steps"] + [{"text": "overflow"}]})
+    assert code == 400
+    assert {g["id"] for g in ctx.cguides.list(True)} == before
+
+
+def test_custom_guide_invalid_edit_preserves_progress(client, ctx):
+    guide = ctx.cguides.create({"title": "Keep checklist", "steps": [{"kind": "check", "text": "Before"}]})
+    sid = guide["steps"][0]["id"]
+    ctx.cguides.mark(guide["id"], sid, True)
+    code, _ = client.call("PUT", f"/api/cguides/{guide['id']}/steps", {"steps": [
+        {"id": sid, "kind": "check", "text": "Changed"}, {"id": sid, "kind": "check", "text": "Duplicate"}]})
+    assert code == 400
+    after = ctx.cguides.get(guide["id"])
+    assert len(after["steps"]) == 1 and after["steps"][0]["text"] == "Before"
+    assert after["steps"][0]["id"] == sid and after["done"] == 1
