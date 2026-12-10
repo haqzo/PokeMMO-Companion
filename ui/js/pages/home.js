@@ -3,14 +3,14 @@ import { locale, number, uiLabel } from '../i18n.js';
 import { plural, t as translateUI } from '../i18n.js';
 import { gameTerm, speciesLabel } from '../game-locale.js';
 // Home + in-app official news / changelog / event reader (docs/design/03).
-import { h, mount, icon, get, post, apiErrorText, badge, notice, relTime, fmtDate, extLink, setting, saveSettings, state, on, cap, typeChips, toast, spriteOrFallback, sizedSprite, seg, pad3, sourceInfo, sourceText } from '../core.js';
+import { h, mount, icon, get, post, apiErrorText, badge, notice, relTime, fmtDate, extLink, setting, saveSettings, state, on, cap, typeChips, toast, spriteOrFallback, sizedSprite, seg, pad3, sourceInfo, sourceText, SHELL } from '../core.js';
 import { go, qaInfo, openPopout } from '../shell.js';
 import { LANGS, lang } from '../i18n.js';
 import { walkthroughReader } from '../walkthrough-loader.js';
 import { scaled } from '../sprites.js';
 import { currentEncounters, reportViaAlphapedia, roamerArt } from './live.js';
 import { homePhenomena } from './phenomena.js';
-import { personalCard, regionalHomeCard } from './profile.js';
+import { personalCard, regionalHomeCard, stateText as boardStateText } from './profile.js';
 import { homeEventRows } from './events.js';
 import { fmt as timerFormat, timerStateLabel } from './timers.js';
 
@@ -478,11 +478,13 @@ async function renderHome(el) {
   const sections = homeSections();
   const on_ = (k) => sections.includes(k);
   // Named runs are only needed for onboarding or the optional Storyline card.
-  const needsRuns = !setting('app.onboarded') || on_('run') || on_('personal') || on_('progress');
-  const [n, cur, leg, runs, data, species] = await Promise.all([news(), get('/api/live/current'), get('/api/live/legendaries'),
+  const welcoming = !setting('app.onboarded');
+  const needsRuns = on_('run') || on_('personal') || on_('progress');
+  const [n, cur, leg, runs, data, species, board] = await Promise.all([news(), get('/api/live/current'), get('/api/live/legendaries'),
     needsRuns ? get('/api/guides/runs') : Promise.resolve({ runs: [], active: null }),
     get('/api/data/status'),
-    on_('favourites') ? import('./pokedex.js').then(m => m.loadList()).catch(() => []) : Promise.resolve([])]);
+    on_('favourites') ? import('./pokedex.js').then(m => m.loadList()).catch(() => []) : Promise.resolve([]),
+    welcoming ? get('/api/shinyboard').catch(() => null) : Promise.resolve(null)]);
   if (!current()) return;
   const active = cur.current.filter((g) => g.status.state === 'recent').length;
   const status = [
@@ -491,7 +493,7 @@ async function renderHome(el) {
     n.latest ? translateUI('ui.home_last_update', { date: fmtDate(n.latest.published) }) : null].filter(Boolean).join(' · ');
   page.append(h('div', { class: 'page-head home-head home-welcome' }, h('div', {class:'home-welcome-copy'}, h('h1', null, greeting()), h('div', { class: 'sub' }, status)),
     h('div', { class: 'actions' }, communityLink(), h('button', { class: 'btn ghost small', onclick: () => go('#/settings/home') }, icon('gear'), translateUI('ui.customize_home')))));
-  if (!setting('app.onboarded')) page.append(getStarted(data, runs, rerender));
+  if (!setting('app.onboarded')) page.append(getStarted(board, cur.source, rerender));
   else if (data.update_available) page.append(installBanner(data, rerender, true));
   const seasonal = h('section', { class: 'stack tight', hidden: true });
   page.append(seasonal);
@@ -765,32 +767,36 @@ function favouritesCard(species) {
     h('div', { class: 'small muted' }, translateUI('ui.b272_favorite_help')));
 }
 
-function getStarted(data, runs, rerender) {
+function getStarted(board, live, rerender) {
   // A short, skippable welcome: everything here is optional and already works without it.
   const step = (done, title, body, ...action) => h('div', { class: 'gs-step' + (done ? ' done' : '') }, h('span', { class: 'gs-dot' }, done ? icon('check') : null),
     h('div', { class: 'grow' }, h('div', { style: { fontWeight: 600 } }, title), h('div', { class: 'small muted' }, body), action.length ? h('div', { class: 'row wrap tight', style: { marginTop: '6px' } }, action) : null));
   const steps = h('div', { class: 'gs-steps' });
-  const live = { enabled: !!setting('live.ntfy.enabled') };
+  const connected = !!(board?.identity && board.authorized && !board.error);
+  const boardStatus = board ? boardStateText(board) : translateUI('profile.error.unavailable');
   const draw = (game) => mount(steps,
     step(true, translateUI('ui.b272_ready'), translateUI('ui.b272_ready_desc')),
-    step(false, 'ShinyBoard', translateUI('profile.optional'), h('button', { class: 'btn small', onclick: () => go('#/profile') }, translateUI('profile.connect'))),
+    step(connected, 'ShinyBoard', h('span', { dataset: { welcomeBoard: connected ? 'connected' : board?.identity ? 'cached' : board ? 'local' : 'unavailable' } },
+      board?.identity?.name ? board.identity.name + ' · ' : '', boardStatus, ' — ', translateUI('profile.optional')),
+      h('button', { class: 'btn small', onclick: () => go('#/profile') }, translateUI(board?.identity ? 'nav.profile' : 'profile.connect'))),
     step(false, translateUI('ui.language'), translateUI('ui.b272_language_desc'),
       h('select', { class: 'input', style: { width: 'auto', minHeight: '28px' }, 'aria-label': translateUI('ui.language'), onchange: async (e) => { await saveSettings({ 'app.language': e.target.value }); location.reload(); } },
         LANGS.map((l) => h('option', { value: l.id, selected: setting('app.language') === l.id ? 'selected' : null }, l.native)))),
     step(!!(game && game.chosen), 'PokeMMO', game && game.chosen ? translateUI('ui.b272_game_found', { game: game.chosen.label }) : translateUI('ui.b272_game_not_found'),
       game && game.chosen ? h('button', { class: 'btn small', onclick: async () => { try { const r = await post('/api/game/launch'); toast(r.already_running ? translateUI('ui.b272_game_running') : r.already_starting ? translateUI('ui.b272_game_starting') : translateUI('ui.b272_game_start')); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, icon('play'), translateUI('ui.b272_game_launch')) : null,
       h('button', { class: 'btn small ghost', onclick: () => go('#/settings/startup') }, translateUI('ui.b272_startup_settings'))),
-    step(!!live.enabled, translateUI('ui.b272_alpha_alerts'), translateUI('ui.b272_alpha_optional'),
+    step(!!live.enabled, 'Alphapedia · ' + translateUI('ui.b272_alpha_alerts'), translateUI('ui.b272_alpha_optional'),
       h('button', { class: 'btn small', onclick: () => go('#/live') }, live.enabled ? translateUI('ui.open_live') : translateUI('ui.b272_live_enable')),
       h('button', { class: 'btn small ghost', onclick: async () => { try { await post('/api/live/test', { kind: 'alpha' }); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.b272_test_notice'))),
-    step(false, translateUI('ui.b272_floating_tools'), translateUI('ui.b272_floating_help'),
+    step(false, translateUI('ui.b272_floating_tools'), translateUI(SHELL === 'qt' ? 'ui.welcome_workspace_help' : 'ui.b272_floating_help'),
+      SHELL === 'qt' ? h('button', { class: 'btn small', dataset: { welcomeWorkspace: '1' }, onclick: async () => { try { await post('/api/shell/command', { action: 'open_workspace' }); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, icon('layout'), translateUI('workspace.title')) : null,
       h('button', { class: 'btn small', onclick: () => openPopout('timers') }, icon('popout'), translateUI('ui.b272_timer_try'))),
     step(true, translateUI('ui.b272_up_to_date'), translateUI('ui.b272_up_to_date_desc'),
       h('button', { class: 'btn small ghost', onclick: () => go('#/settings/updates') }, translateUI('ui.b272_update_settings'))));
   draw(null);
-  get('/api/game/status').then(draw).catch(() => {});
+  get('/api/game/status').then(game => { if (steps.isConnected) draw(game); }).catch(() => {});
   return h('section', { class: 'card get-started' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.b272_welcome')), h('div', { class: 'right' },
-    h('button', { class: 'btn ghost small', onclick: async () => { await saveSettings({ 'app.onboarded': true }); rerender(); } }, translateUI('ui.b272_skip_welcome')))), steps);
+    h('button', { class: 'btn ghost small', onclick: async () => { try { await saveSettings({ 'app.onboarded': true }); rerender(); } catch (e) { state.settings['app.onboarded'] = false; toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.welcome_finish')))), steps);
 }
 
 function installBanner(data, rerender, update) {

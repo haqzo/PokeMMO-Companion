@@ -617,6 +617,8 @@ export const UI_STRINGS = {
   'ui.b272_up_to_date_desc': ["Official news, PokeMMO data and Companion releases are checked in the background. Nothing installs or restarts without you.","Las noticias oficiales, los datos de PokeMMO y las versiones de Companion se comprueban en segundo plano. Nada se instala ni reinicia sin tu intervención.","后台检查官方新闻、PokeMMO 数据与 Companion 版本，未经你确认不会安装或重启。"],
   'ui.b272_update_settings': ["Update settings","Ajustes de actualización","更新设置"],
   'ui.b272_welcome': ["Welcome","Bienvenido","欢迎"],
+  'ui.welcome_finish': ["Done — hide setup","Listo — ocultar configuración","完成 — 隐藏设置"],
+  'ui.welcome_workspace_help': ["The main window and floating workspace open together. Use the workspace independently over the game; you can open or hide either surface without changing your data.","La ventana principal y el espacio flotante se abren juntos. Usa el espacio de trabajo de forma independiente sobre el juego; puedes abrir u ocultar cualquiera sin cambiar tus datos.","主窗口与浮动工作区一起打开。可在游戏上方独立使用工作区，打开或隐藏任一界面都不会改变数据。"],
   'ui.b272_skip_welcome': ["Skip — hide this","Omitir — ocultar","跳过并隐藏"],
   'ui.b272_client_changed': ["Your optional PokeMMO client import changed. ","Han cambiado los archivos opcionales importados de PokeMMO. ","可选导入的 PokeMMO 客户端文件已更改。"],
   'ui.b272_client_found': ["Optional: PokeMMO client files found. ","Opcional: se encontraron archivos del cliente de PokeMMO. ","可选：已找到 PokeMMO 客户端文件。"],

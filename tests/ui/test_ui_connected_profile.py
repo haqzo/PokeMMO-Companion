@@ -74,3 +74,40 @@ def test_provider_community_links_use_original_public_services(app, page):
                 "https://www.shinyboard.net/shiny-wars"}
     assert set(card.locator("a").evaluate_all("(links) => links.map(a => a.href)")) == expected
     assert card.locator("a[target=_blank][rel='noopener noreferrer']").count() == 3
+
+
+def test_first_run_uses_canonical_connections_and_persists_dismissal(app, page, monkeypatch):
+    from playwright.sync_api import expect
+    monkeypatch.setattr(sb, "request_json", provider)
+    app.ctx.shinyboard.disconnect()
+    app.ctx.settings.update({"app.onboarded": False, "live.ntfy.enabled": False})
+    try:
+        go(page, app, "#/home")
+        welcome = page.locator(".get-started")
+        expect(welcome.locator("[data-welcome-board]")).to_have_attribute("data-welcome-board", "local")
+        expect(welcome.get_by_text("Alphapedia · Alpha & Swarm alerts", exact=True)).to_be_visible()
+        welcome.get_by_role("button", name="Connect ShinyBoard").click()
+        expect(page.locator(".profile-connection")).to_be_visible()
+        app.ctx.shinyboard.connect("test-key-not-real")
+        go(page, app, "#/home")
+        expect(welcome.locator("[data-welcome-board]")).to_have_attribute("data-welcome-board", "connected")
+        expect(welcome.locator("[data-welcome-board]")).to_contain_text("QA Trainer")
+        def revoked(*args):
+            raise sb.BoardError("invalid_key")
+        monkeypatch.setattr(sb, "request_json", revoked)
+        try:
+            app.ctx.shinyboard.refresh()
+        except sb.BoardError as exc:
+            assert str(exc) == "invalid_key"
+        go(page, app, "#/home")
+        expect(welcome.locator("[data-welcome-board]")).to_have_attribute("data-welcome-board", "cached")
+        welcome.get_by_role("button", name="Done — hide setup").click()
+        expect(welcome).to_have_count(0)
+        assert app.ctx.settings.get("app.onboarded") is True
+        go(page, app, "#/home")
+        expect(page.locator(".home-v3")).to_be_visible()
+        expect(welcome).to_have_count(0)
+        assert app.ctx.settings.get("live.ntfy.enabled") is False
+    finally:
+        app.ctx.shinyboard.disconnect()
+        app.ctx.settings.update({"app.onboarded": True})

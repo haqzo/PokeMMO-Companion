@@ -18,7 +18,7 @@ function communityLinks(){
 }
 const section=(board,k)=>board.sections?.[k];
 const count=n=>typeof n==='number'?number(n):'—';
-const stateText=b=>b.identity?(b.authorized&&!b.error?t('profile.connected'):b.remembered?t('profile.saved_cached'):t('profile.cached')):t('profile.local');
+export const stateText=b=>b.identity?(b.authorized&&!b.error?t('profile.connected'):b.remembered?t('profile.saved_cached'):t('profile.cached')):t('profile.local');
 const error=code=>t('profile.error.'+(code||'unavailable'));
 function metrics(b) {
   const hunts=section(b,'hunts')?.data, goals=section(b,'goals')?.data;

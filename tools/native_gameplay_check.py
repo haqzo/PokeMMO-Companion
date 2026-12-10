@@ -17,6 +17,8 @@ from companion import APP_NAME,__version__
 from companion.app import AppContext
 from companion.server import CompanionServer
 from companion.shell.qt_shell import QtShell,QSS
+from companion.services import shinyboard as sb
+from tests.test_shinyboard import provider
 
 
 def main():
@@ -29,11 +31,11 @@ def main():
     app.setApplicationVersion(__version__)
     app.setStyleSheet(QSS)
     app.setQuitOnLastWindowClosed(False)
-    report={"fixture":"Synthetic event reward, isolated profile","qt_platform":app.platformName(),"status":"incomplete","checks":[]}
+    report={"fixture":"Synthetic event reward and ShinyBoard, isolated profile","qt_platform":app.platformName(),"status":"incomplete","checks":[]}
     with tempfile.TemporaryDirectory(prefix="gameplay-qa-") as tmp:
         ctx=AppContext(tmp)
         initial=["live","events","roamers","quick","notes"]
-        ctx.settings.update({"app.onboarded":True,"app.last_route":"#/home","app.language":"en",
+        ctx.settings.update({"app.onboarded":False,"app.last_route":"#/home","app.language":"en",
             "appearance.sidebar":"full","home.sections":initial,"home.sections_schema":2,
             "live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,
             "reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False})
@@ -83,6 +85,31 @@ def main():
             assert (yield from js("(()=>{const a=[...document.querySelectorAll('.home-v3 > [data-section]')],b=[...a].sort((u,v)=>{const x=u.getBoundingClientRect(),y=v.getBoundingClientRect();return Math.abs(x.top-y.top)>2?x.top-y.top:x.left-y.left;});return a.every((e,i)=>e===b[i])&&document.querySelector('.home-page').scrollWidth<=document.querySelector('.home-page').clientWidth+1;})()"))
 
         def workload():
+            yield from ready("document.querySelector(\'[data-welcome-board=local]\')")
+            yield from capture("00a-first-run-local")
+            yield from js("document.querySelector(\'[data-welcome-workspace]\').click();true")
+            deadline=time.monotonic()+15
+            while shell.workspace is None or not shell.workspace.isVisible():
+                if time.monotonic()>deadline: raise RuntimeError("Welcome workspace did not open")
+                yield 100
+            yield 400
+            yield from capture("00b-first-run-workspace")
+            shell.workspace.hide()
+            yield from js("document.querySelector(\'.get-started [data-welcome-board]\').closest(\'.gs-step\').querySelector(\'button\').click();true")
+            yield from ready("document.querySelector(\'.profile-connection\')")
+            original=sb.request_json
+            try:
+                sb.request_json=provider
+                ctx.shinyboard.connect("test-key-not-real")
+            finally:
+                sb.request_json=original
+            yield from route("#/home","[data-welcome-board=connected]")
+            yield from capture("00c-first-run-connected")
+            yield from js("document.querySelector(\'.get-started .card-head button\').click();true")
+            yield from ready("!document.querySelector(\'.get-started\') && document.querySelector(\'.home-v3\')")
+            assert ctx.settings.get("app.onboarded") is True
+            assert ctx.settings.get("live.ntfy.enabled") is False
+            ctx.shinyboard.disconnect()
             yield from order(initial)
             yield from capture("01-independent-home-wide")
             shell.main.resize(820,840)
