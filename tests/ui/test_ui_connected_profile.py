@@ -1,0 +1,65 @@
+"""Read-only connected account interactions through real browser-mode UI; provider boundary is synthetic."""
+import pytest
+from tests.ui.test_ui_flows import app, browser, data_dir, go, page  # noqa: F401
+from companion.services import shinyboard as sb
+from tests.test_shinyboard import provider
+pytestmark = pytest.mark.ui
+
+
+def test_connected_character_and_goal_context(app, page, monkeypatch):
+    def fixture(key, suffix):
+        data = provider(key, suffix)
+        if suffix == "/goals":
+            data["data"][0]["targets"] = [{"pokemon": "Eevee", "completed": False}]
+            data["data"].append({"id": 7, "name": "Unknown progress", "targets": []})
+        if suffix == "/hunts":
+            data["data"] += [{"id": n, "pokemon": "Pikachu", "status": "active", "encounters": n} for n in range(10, 70)]
+        return data
+    monkeypatch.setattr(sb, "request_json", fixture)
+    app.ctx.shinyboard.connect("test-key-not-real")
+    try:
+        go(page, app, "#/collection/shinies?character=99999")
+        select = page.locator("[data-board-character-filter]")
+        select.wait_for()
+        assert select.input_value() == "99999"
+        assert page.locator(".board-catch").count() == 0
+        select.select_option("5")
+        assert page.locator(".board-catch").count() == 2
+        go(page, app, "#/collection/hunts")
+        rows = page.locator(".board-hunt-row")
+        rows.first.wait_for()
+        assert rows.count() == 48
+        page.locator(".board-hunt-pager").get_by_role("button", name="Next").click()
+        assert rows.count() == 13
+        page.locator(".board-hunt-filters input").fill("Eevee")
+        assert rows.count() == 1
+        assert page.locator(".board-goal-row").count() == 2
+        assert page.get_by_text("Progress unavailable", exact=True).count() == 1
+        go(page, app, "#/pokedex/133?tab=summary")
+        page.locator(".board-summary").get_by_role("button", name="Goals").click()
+        page.locator(".board-goal-target").wait_for()
+        assert "goalSpecies=Eevee" in page.url
+        assert page.locator(".board-goal-row").count() == 1
+        page.locator(".board-goal-target").get_by_role("button", name="Pokédex").click()
+        page.wait_for_selector(".board-summary")
+        assert "#/pokedex/133" in page.url
+    finally:
+        app.ctx.shinyboard.disconnect()
+
+
+def test_failed_refresh_redraws_connected_state(app, page, monkeypatch):
+    monkeypatch.setattr(sb, "request_json", provider)
+    app.ctx.shinyboard.connect("test-key-not-real")
+    try:
+        go(page, app, "#/profile")
+        page.locator(".profile-connection").get_by_role("button", name="Refresh", exact=True).wait_for()
+        def revoked(*args):
+            raise sb.BoardError("invalid_key")
+        monkeypatch.setattr(sb, "request_json", revoked)
+        page.locator(".profile-connection").get_by_role("button", name="Refresh", exact=True).click()
+        page.locator(".profile-connection").get_by_text("Invalid or expired API key.", exact=False).first.wait_for()
+        assert not app.ctx.shinyboard.snapshot()["authorized"]
+        assert "Cached" in page.locator(".profile-hero").inner_text()
+        assert page.locator(".profile-connection").get_by_role("button", name="Refresh", exact=True).count() == 0
+    finally:
+        app.ctx.shinyboard.disconnect()

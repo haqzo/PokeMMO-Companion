@@ -31,17 +31,17 @@ export async function personalCard(runs) {
     b.identity?[metrics(b),freshness(b)]:h('div',{class:'row wrap'},h('div',{class:'grow small muted'},t('profile.optional')),link(t('profile.connect'),'#/profile')),
     run?h('div',{class:'row wrap small'},h('span',{class:'grow muted'},run.display),link(t('nav.guides'),'#/guides/storyline?jump=1','btn ghost small')):null);
 }
-function connection(b,redraw) {
+function connection(b,redraw,message='') {
   const field=h('input',{class:'input',type:'password',autocomplete:'off',spellcheck:'false',maxlength:1024,'aria-label':t('profile.key')});
   const remember=h('input',{type:'checkbox',class:'check',checked:b.remembered||!b.identity,'aria-label':t('profile.remember')});
-  const result=h('div',{class:'small muted',role:'status'});
+  const result=h('div',{class:'small muted',role:'status'},message);
   const actions=h('div',{class:'row wrap'});
   async function perform(action,body) {
     for(const x of actions.querySelectorAll('button'))x.disabled=true;
     field.disabled=true;remember.disabled=true;
     result.textContent=t('common.loading');
     try { await post('/api/shinyboard/'+action,body); await redraw(); }
-    catch(e){result.textContent=error(e.message);}
+    catch(e){result.textContent=error(e.message);await redraw(error(e.message));}
     finally{field.value='';field.disabled=false;remember.disabled=false;for(const x of actions.querySelectorAll('button'))x.disabled=false;}
   }
   mount(actions,h('button',{class:'btn primary',onclick:()=>{const key=field.value;field.value='';perform('connect',{key,remember:remember.checked});}},t('profile.connect')),
@@ -153,9 +153,9 @@ function characterProgress(active) {
   get(endpoint).then(d=>{if(panel.isConnected){data=d;draw();}}).catch(e=>{if(panel.isConnected)mount(body,notice('warn',e.message));});
   return panel;
 }
-export async function render(el) {
+export async function render(el,route={}) {
   const page=h('div',{class:'page connected-profile'});mount(el,page);
-  const redraw=()=>page.isConnected?render(el):undefined;
+  const redraw=(message='')=>page.isConnected?render(el,{connectionMessage:message}):undefined;
   const [b,runs]=await Promise.all([get('/api/shinyboard'),get('/api/guides/runs')]);
   if(!page.isConnected)return;
   const active=runs.runs.find(x=>x.id===runs.active);
@@ -176,13 +176,17 @@ export async function render(el) {
         h('div',{class:'row wrap'},link(t('nav.guides'),'#/guides/storyline'),link(t('collection.mine'),'#/collection')),
         characterLinks(b,runs,redraw),
         chars?.error?notice('info',error(chars.error)):null),
-      h('section',{class:'card stack'},h('h2',null,t('nav.collection')),link(t('profile.shinies'),'#/collection/shinies'),link(t('profile.hunts_goals'),'#/collection/hunts'),link(t('collection.showcases'),'#/collection/showcases'))),connection(b,redraw)));
+      h('section',{class:'card stack'},h('h2',null,t('nav.collection')),link(t('profile.shinies'),'#/collection/shinies'),link(t('profile.hunts_goals'),'#/collection/hunts'),link(t('collection.showcases'),'#/collection/showcases'))),connection(b,redraw,route.connectionMessage||'')));
 }
 function tabs(active) {
   return h('div',{class:'tabs collection-tabs',role:'tablist','aria-label':t('collection.title')},
     [['pokemon',t('collection.mine'),'#/collection'],['shinies',t('profile.shinies'),'#/collection/shinies'],['hunts',t('profile.hunts_goals'),'#/collection/hunts'],['showcases',t('collection.showcases'),'#/collection/showcases']].map(([id,label,route])=>h('button',{role:'tab',class:'tab'+(active===id?' active':''),'aria-selected':String(active===id),onclick:()=>go(route)},label)));
 }
-function sectionState(s) {return s?.error?notice('info',error(s.error)+(s.data?' · '+t('profile.cached'):'')):null;}
+function sectionState(s) {
+  if(!s?.data)return notice('info',error(s?.error));
+  if(s.error)return notice('info',error(s.error)+' · '+t('profile.context_cached')+(s.updated_at?' · '+fmtDate(s.updated_at):''));
+  return s.updated_at?h('div',{class:'tiny muted'},fmtDate(s.updated_at)):null;
+}
 async function boardSpecies() {
   const species=new Map(),catalog=await get('/api/dex/species?run=none').catch(()=>({species:[]}));
   for(const sp of catalog.species||[]){
@@ -192,22 +196,21 @@ async function boardSpecies() {
   return species;
 }
 function providerSpecies(r,species) {
-  const base=!r.variant||['normal','default','base'].includes(String(r.variant).toLowerCase());
+  const base=r.variant==null||(typeof r.variant==='string'&&['','normal','default','base'].includes(r.variant.trim().toLowerCase()));
   return base?species.get(String(r.pokemon||'').trim().toLowerCase()):null;
 }
-function catchCard(r, species) {
+function catchCard(r, species, characters) {
   // Provider IDs are not assumed to be National Dex IDs. Use an exact unique
   // name match; never substitute base artwork for a named alternate form.
-  const sp = species.get(String(r.pokemon || '').trim().toLowerCase());
-  const base = !r.variant || ['normal','default','base'].includes(String(r.variant).toLowerCase());
-  const art = sp && base && sp.still_shiny ? sizedSprite(sp,80,{still:sp.still_shiny,tier:sp.size||'m'}) : null;
+  const sp = providerSpecies(r,species);
+  const art = sp && sp.still_shiny ? sizedSprite(sp,80,{still:sp.still_shiny,tier:sp.size||'m'}) : null;
   return h('article',{class:'card stack tight board-catch'},h('div',{class:'board-catch-art'},art||icon('sparkle')),
     h('div',{class:'row wrap'},h('strong',null,r.pokemon||'—'),h('span',{class:'small muted'},r.variant||'')),
     r.secret_shiny===true||r.is_alpha===true?h('div',{class:'row wrap'},r.secret_shiny===true?h('span',{class:'chip'},t('profile.secret')):null,r.is_alpha===true?h('span',{class:'chip'},'Alpha'):null):null,
-    sp&&base?link(t('nav.pokedex'),'#/pokedex/'+sp.id,'btn ghost small'):null,
+    sp?link(t('nav.pokedex'),'#/pokedex/'+sp.id,'btn ghost small'):null,
     r.nickname?h('div',{class:'small'},r.nickname):null,h('div',{class:'small muted'},[r.location,r.date_caught,r.status].filter(Boolean).join(' · ')),
     h('details',null,h('summary',null,t('profile.details')),h('dl',{class:'kv'},[
-      ['profile.encounters',r.encounter_count],['profile.method',r.encounter_method],['profile.nature',r.nature],['profile.ivs',r.ivs],['profile.ball',r.pokeball],['profile.character_id',r.character_id]
+      ['profile.encounters',r.encounter_count],['profile.method',r.encounter_method],['profile.nature',r.nature],['profile.ivs',r.ivs],['profile.ball',r.pokeball],['profile.characters',characters.get(String(r.character_id))||r.character_id]
     ].filter(([,v])=>v!=null).map(([k,v])=>[h('dt',null,t(k)),h('dd',null,String(v))]))));
 }
 export async function renderBoardCollection(el,route) {
@@ -224,33 +227,48 @@ export async function renderBoardCollection(el,route) {
     const query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),value:route.query.get('species')||route.query.get('q')||'',oninput:()=>{index=0;draw();}});
     const status=h('select',{class:'input','aria-label':t('profile.status'),onchange:()=>{index=0;draw();}},['all','owned','sold','fled','died','bred'].map(v=>h('option',{value:v},v==='all'?t('common.all'):t('profile.status.'+v))));
     const chars=section(b,'characters')?.data||[];
-    const charFilter=h('select',{class:'input','aria-label':t('profile.characters'),dataset:{boardCharacterFilter:'true'},onchange:()=>{index=0;draw();}},
-      h('option',{value:'all'},t('common.all')),chars.map(c=>h('option',{value:String(c.id)},c.name)));
+    const characters=new Map(chars.map(c=>[String(c.id),c.name||String(c.id)]));
     const requested=route.query.get('character');
-    if(chars.some(c=>String(c.id)===requested))charFilter.value=requested;
+    for(const id of [...rows.map(r=>r.character_id),requested]){
+      if(id!=null&&/^-?\d+$/.test(String(id))&&!characters.has(String(id)))characters.set(String(id),t('profile.character_id')+' '+String(id));
+    }
+    const charFilter=h('select',{class:'input','aria-label':t('profile.characters'),dataset:{boardCharacterFilter:'true'},onchange:()=>{index=0;draw();}},
+      h('option',{value:'all'},t('common.all')),[...characters].map(([id,name])=>h('option',{value:id},name)));
+    if(requested!==null&&characters.has(requested))charFilter.value=requested;
+    else if(requested!==null&&requested!=='all'){charFilter.append(h('option',{value:requested},t('profile.error.invalid_character_link')));charFilter.value=requested;}
     function draw(){
       const q=query.value.trim().toLowerCase(), exact=route.query.get('species');
       const list=rows.filter(r=>(exact && query.value===exact ? String(r.pokemon||'').trim().toLowerCase()===q : !q||[r.pokemon,r.nickname,r.location,r.variant].some(v=>String(v||'').toLowerCase().includes(q)))&&(status.value==='all'||status.value===r.status)&&(charFilter.value==='all'||String(r.character_id)===charFilter.value));
       const size=48,max=Math.max(0,Math.ceil(list.length/size)-1);index=Math.min(max,index);
-      mount(output,list.length?list.slice(index*size,(index+1)*size).map(r=>catchCard(r,species)):h('div',{class:'small muted'},s?.data?t('common.empty'):t('profile.error.unavailable')));
+      mount(output,list.length?list.slice(index*size,(index+1)*size).map(r=>catchCard(r,species,characters)):h('div',{class:'small muted'},s?.data?t('common.empty'):t('profile.error.unavailable')));
       mount(pager,h('span',{class:'grow small muted'},count(list.length)+' · '+count(index+1)+' / '+count(max+1)),
         h('button',{class:'btn small',disabled:index===0,onclick:()=>{index--;draw();}},icon('back')),
         h('button',{class:'btn small',disabled:index===max,onclick:()=>{index++;draw();}},icon('chev')));
     }
     const warning=sectionState(s);if(warning)page.append(warning);
-    page.append(h('div',{class:'row wrap board-filters'},query,status,chars.length?charFilter:null),pager,output);draw();
+    page.append(h('div',{class:'row wrap board-filters'},query,status,characters.size||requested!==null?charFilter:null),pager,output);draw();
   } else {
     const hunts=section(b,'hunts'),goals=section(b,'goals');
     const species=(hunts?.data?.length||goals?.data?.length)?await boardSpecies():new Map();
     if(!page.isConnected)return;
     const output=h('div',{class:'stack tight board-hunt-list'}),exact=route.query.get('species')||'';
-    const query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),value:exact,oninput:drawHunts});
+    const huntPager=h('div',{class:'row wrap board-hunt-pager'});
+    let huntPage=0,goalPage=0;
+    const query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),value:exact,oninput:()=>{huntPage=0;drawHunts();}});
     const statuses=[...new Set((hunts?.data||[]).map(r=>r.status).filter(x=>typeof x==='string'&&x))];
-    const status=h('select',{class:'input','aria-label':t('profile.status'),onchange:drawHunts},h('option',{value:'all'},t('common.all')),statuses.map(s=>h('option',{value:s},s)));
+    const status=h('select',{class:'input','aria-label':t('profile.status'),onchange:()=>{huntPage=0;drawHunts();}},h('option',{value:'all'},t('common.all')),statuses.map(s=>h('option',{value:s},s)));
+    function pager(el,length,index,size,change){
+      const max=Math.max(0,Math.ceil(length/size)-1);
+      mount(el,h('span',{class:'grow small muted',role:'status'},count(length)+' · '+count(index+1)+' / '+count(max+1)),
+        h('button',{class:'btn small','aria-label':t('ui.previous'),disabled:index===0,onclick:()=>change(index-1)},icon('back')),
+        h('button',{class:'btn small','aria-label':t('ui.next'),disabled:index>=max,onclick:()=>change(index+1)},icon('chev')));
+    }
     function drawHunts(){
       const q=query.value.trim().toLowerCase();
       const rows=(hunts?.data||[]).filter(r=>(status.value==='all'||r.status===status.value)&&(!q||(exact&&query.value===exact?String(r.pokemon||'').trim().toLowerCase()===q:[r.pokemon,r.variant,r.location,r.method].some(v=>String(v||'').toLowerCase().includes(q)))));
-      mount(output,rows.length?rows.map(r=>{
+      const size=48;
+      huntPage=Math.min(huntPage,Math.max(0,Math.ceil(rows.length/size)-1));
+      mount(output,rows.length?rows.slice(huntPage*size,(huntPage+1)*size).map(r=>{
         const sp=providerSpecies(r,species);
         return h('div',{class:'list-row board-hunt-row',dataset:{huntSpecies:r.pokemon||''}},
           sp?.still?h('span',{class:'board-hunt-art'},sizedSprite(sp,40,{still:sp.still,url:sp.icon,tier:sp.size||'m'})):icon('target'),
@@ -258,13 +276,33 @@ export async function renderBoardCollection(el,route) {
           h('span',{class:'small nowrap'},count(r.encounters),' ',t('profile.encounters')),
           sp?link(t('nav.pokedex'),'#/pokedex/'+sp.id,'btn ghost small'):null);
       }):h('div',{class:'small muted'},hunts?.data?t('common.empty'):t('profile.error.unavailable')));
+      pager(huntPager,rows.length,huntPage,size,n=>{huntPage=n;drawHunts();});
     }
-    page.append(h('section',{class:'card stack'},h('h2',null,t('profile.hunts')),sectionState(hunts),h('div',{class:'row wrap board-hunt-filters'},query,status),output),
-      h('section',{class:'card stack'},h('h2',null,t('profile.goals')),sectionState(goals),
-        (goals?.data||[]).map(r=>h('div',{class:'stack tight'},h('div',{class:'row'},h('strong',{class:'grow'},r.name||'—'),count(r.completed),' / ',count(r.total)),
-          h('progress',{max:100,value:Math.max(0,Math.min(100,Number(r.percent)||0)),'aria-label':r.name||t('profile.goals')}),
-          h('details',null,h('summary',null,t('profile.details')),(r.targets||[]).map(x=>h('div',{class:'row small'},x.completed?icon('check'):icon('target'),x.pokemon||'—',x.variant||''))))),
-        goals?.data?.length===0?h('div',{class:'small muted'},t('common.empty')):null));
+    const goalExact=route.query.get('goalSpecies')||'';
+    const goalQuery=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('profile.search_goals'),value:goalExact,oninput:()=>{goalPage=0;drawGoals();}});
+    const goalStatus=h('select',{class:'input','aria-label':t('profile.goal_status'),onchange:()=>{goalPage=0;drawGoals();}},
+      h('option',{value:'all'},t('common.all')),h('option',{value:'open'},t('profile.goal_open')),h('option',{value:'complete'},t('profile.goal_complete')));
+    const goalOutput=h('div',{class:'stack tight board-goal-list'}),goalPager=h('div',{class:'row wrap board-goal-pager'});
+    function drawGoals(){
+      const q=goalQuery.value.trim().toLowerCase(),size=24;
+      const rows=(goals?.data||[]).filter(r=>(goalStatus.value==='all'||r.is_complete===(goalStatus.value==='complete'))&&
+        (!q||(goalExact&&goalQuery.value===goalExact?(r.targets||[]).some(x=>providerSpecies(x,species)&&String(x.pokemon||'').trim().toLowerCase()===q):
+          [r.name,...(r.targets||[]).flatMap(x=>[x.pokemon,x.variant])].some(v=>String(v||'').toLowerCase().includes(q)))));
+      goalPage=Math.min(goalPage,Math.max(0,Math.ceil(rows.length/size)-1));
+      mount(goalOutput,rows.length?rows.slice(goalPage*size,(goalPage+1)*size).map(r=>h('div',{class:'stack tight board-goal-row'},
+        h('div',{class:'row wrap'},h('strong',{class:'grow'},r.name||'—'),count(r.completed),' / ',count(r.total)),
+        typeof r.percent==='number'&&Number.isFinite(r.percent)&&r.percent>=0&&r.percent<=100?
+          h('progress',{max:100,value:r.percent,'aria-label':r.name||t('profile.goals')}):h('div',{class:'small muted'},t('profile.progress_unknown')),
+        h('details',{open:!!goalExact},h('summary',null,t('profile.details')),(r.targets||[]).map(x=>{
+          const sp=providerSpecies(x,species);
+          return h('div',{class:'row wrap small board-goal-target'},x.completed===true||x.manually_completed===true?icon('check'):icon('target'),
+            h('span',{class:'grow'},x.pokemon||'—',' ',x.variant||''),sp?link(t('nav.pokedex'),'#/pokedex/'+sp.id,'btn ghost small'):null);
+        })))):h('div',{class:'small muted'},goals?.data?t('common.empty'):t('profile.error.unavailable')));
+      pager(goalPager,rows.length,goalPage,size,n=>{goalPage=n;drawGoals();});
+    }
+    page.append(h('section',{class:'card stack'},h('h2',null,t('profile.hunts')),sectionState(hunts),h('div',{class:'row wrap board-hunt-filters'},query,status),huntPager,output),
+      h('section',{class:'card stack board-goals'},h('h2',null,t('profile.goals')),sectionState(goals),h('div',{class:'row wrap board-goal-filters'},goalQuery,goalStatus),goalPager,goalOutput));
+    drawGoals();
     drawHunts();
   }
 }

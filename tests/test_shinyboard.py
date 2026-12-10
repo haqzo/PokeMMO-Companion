@@ -255,3 +255,33 @@ def test_normal_backup_has_no_wallet_key_or_connected_records(tmp_path,monkeypat
         assert "shinyboard-vault" not in payload
     finally:
         ctx.shutdown()
+
+
+def test_goal_context_only_counts_explicit_remaining_base_targets(tmp_path, monkeypatch):
+    def fixture(key, suffix):
+        if suffix == "/goals":
+            return {"data": [
+                {"id": 4, "name": "Incomplete", "is_complete": False, "targets": [
+                    {"pokemon": "Eevee", "completed": False},
+                    {"pokemon": "Eevee", "completed": False},
+                    {"pokemon": "Pikachu", "completed": False, "manually_completed": True},
+                    {"pokemon": "Unown", "completed": False, "variant": "A"},
+                    {"pokemon": "Charmander", "completed": None},
+                    {"pokemon": "Squirtle", "completed": True}]},
+                {"id": 5, "name": "Complete", "is_complete": True, "targets": [{"pokemon": "Bulbasaur", "completed": False}]},
+                {"id": 6, "name": "Unknown", "targets": [{"pokemon": "Caterpie", "completed": False}]}]}
+        return provider(key, suffix)
+    monkeypatch.setattr(sb, "request_json", fixture)
+    service = sb.ShinyBoard(tmp_path)
+    service.connect("test-key-not-real")
+    context = service.context()
+    assert context["species"] == {"pikachu": {"owned": 2, "hunts": 0}, "eevee": {"owned": 0, "hunts": 1, "goals": 1}}
+    assert context["sections"]["goals"]["updated_at"]
+    def offline(key, suffix):
+        if suffix == "/goals":
+            raise sb.BoardError("offline")
+        return fixture(key, suffix)
+    monkeypatch.setattr(sb, "request_json", offline)
+    service.refresh()
+    assert service.context()["species"]["eevee"]["goals"] == 1
+    assert service.context()["sections"]["goals"]["error"] == "offline"

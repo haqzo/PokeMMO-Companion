@@ -26,7 +26,12 @@ def main():
     out=Path(sys.argv[1]).resolve()
     out.mkdir(parents=True,exist_ok=True)
     fixture=runpy.run_path(str(ROOT/"tests/test_shinyboard.py"))
-    shinyboard.request_json=fixture["provider"]
+    def provider(key, suffix):
+        data=fixture["provider"](key,suffix)
+        if suffix=="/goals":
+            data["data"][0]["targets"]=[{"pokemon":"Eevee","completed":False}]
+        return data
+    shinyboard.request_json=provider
     QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app=QApplication([sys.argv[0]])
@@ -128,6 +133,14 @@ def main():
             yield from ready("document.querySelector('.board-hunt-row')")
             assert (yield from js("document.body.innerText.includes('Eevee') && document.querySelector('progress').value===50"))
             yield from capture("06-hunts-goals-fixture")
+            yield from route("#/pokedex/133?tab=summary",".board-summary")
+            yield from ready("Array.from(document.querySelectorAll('.board-summary button')).some(b=>b.innerText.trim()==='Goals')")
+            yield from js("Array.from(document.querySelectorAll('.board-summary button')).find(b=>b.innerText.trim()==='Goals').click();true")
+            yield from ready("location.hash.includes('goalSpecies=Eevee') && document.querySelector('.board-goal-target button')")
+            yield from capture("06a-goal-species-context")
+            yield from route("#/collection/shinies?character=99999","[data-board-character-filter]")
+            yield from ready("document.querySelector('[data-board-character-filter]').value==='99999' && !document.querySelector('.board-catch')")
+            yield from capture("06b-missing-character-filter")
             yield from route("#/pokedex",".dex-card .board-context-mark")
             yield from capture("10-dex-context")
             yield from route("#/pokedex/25?tab=summary",".board-summary")

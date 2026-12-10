@@ -323,10 +323,19 @@ class ShinyBoard:
                         continue
                     entry=result.setdefault(name,{"owned":0,"hunts":0})
                     entry[field]+=1
+            # Count a species once per explicitly incomplete goal.
+            for goal in sections.get("goals", {}).get("data") or []:
+                if goal.get("is_complete") is not False:
+                    continue
+                names = {base_name(target) for target in goal.get("targets", [])
+                         if target.get("completed") is False and target.get("manually_completed") is not True}
+                for name in names - {None}:
+                    entry = result.setdefault(name, {"owned": 0, "hunts": 0})
+                    entry["goals"] = entry.get("goals", 0) + 1
             return {"species":result,"authorized":self.key is not None,
                     "account":data.get("identity",{}).get("name"),
                     "sections":{k:{"updated_at":sections.get(k,{}).get("updated_at"),
-                                   "error":sections.get(k,{}).get("error")} for k in ("shinies","hunts")},
+                                   "error":sections.get(k,{}).get("error")} for k in ("shinies","hunts","goals")},
                     "error":self.error}
 
     def disconnect(self):
