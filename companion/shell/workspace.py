@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWin
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
 from .geometry import fit_window
+from ..data.window_presets import workspace_size
 from ..services.themes import catalog as theme_catalog
 
 
@@ -388,6 +389,35 @@ class Workspace(QMainWindow):
         if rid:
             self.open_tool("reports", "standard", "#/report/"+str(rid))
 
+    def natural_size(self, tool, mode, use_saved=True):
+        settings = self.shell.ctx.settings
+        mode = mode or settings.get(f"window.{tool}.mode") or "standard"
+        sizes = settings.get(f"window.{tool}.sizes") if use_saved else None
+        count = len(self.shell.ctx.timers.list()["timers"]) if tool == "timers" else 0
+        screen = self.screen()
+        available = None
+        if screen is not None:
+            area = screen.availableGeometry()
+            available = (area.width(), area.height())
+        return workspace_size(tool, mode, sizes, count, available)
+
+    def fit_single_tool(self):
+        if self.pref("locked") or self._alert_payload or self._alert_extra or len(self.shell.popouts) != 1:
+            return
+        pane = next(iter(self.shell.popouts.values()))
+        self.expand()
+        self.resize(*self.natural_size(pane.tool, pane.mode, use_saved=False))
+        self.schedule_save()
+
+    def remember_single_tool(self):
+        if self.collapsed or self.pref("locked") or self._alert_payload or self._alert_extra or len(self.shell.popouts) != 1:
+            return
+        pane = next(iter(self.shell.popouts.values()))
+        key = f"window.{pane.tool}.sizes"
+        sizes = dict(self.shell.ctx.settings.get(key) or {})
+        sizes[pane.mode] = {"w":self.width(), "h":self.height()}
+        _settings_set(self.shell.ctx,{key:sizes})
+
     def open_tool(self, tool, mode, route=""):
         pane = self.shell.popouts.get(tool)
         if self.collapsed:
@@ -395,11 +425,7 @@ class Workspace(QMainWindow):
             # workspace, a restored layout, or a locked/manual-size tool.
             if (not self.shell.popouts and not self._restoring and self.pref('adaptive_size')
                     and not self.pref('locked') and not self.shell.ctx.settings.get(f'window.{tool}.keep_size')):
-                if tool == 'timers':
-                    count = len(self.shell.ctx.timers.list()['timers'])
-                    self.expanded_size = (430, min(520, max(260, 200 + 64 * count)))
-                elif tool == 'calculator':
-                    self.expanded_size = (430, 390)
+                self.expanded_size = self.natural_size(tool, mode)
             self.expand()
         if pane is None:
             previous = next(iter(self.shell.popouts.values()), None)
@@ -491,6 +517,10 @@ class Workspace(QMainWindow):
             lock.setCheckable(True)
             lock.setChecked(bool(self.pref("locked")))
             lock.toggled.connect(lambda v:_settings_set(self.shell.ctx,{"window.workspace.locked":v}))
+            if len(self.shell.popouts)==1 and not self.pref("locked") and not self._alert_payload and not self._alert_extra:
+                menu.addAction(self.shell.tr_ui("Fit to tool"),self.fit_single_tool)
+                if not self.collapsed:
+                    menu.addAction(self.shell.tr_ui("Remember tool size"),self.remember_single_tool)
             if len(self.shell.popouts)>1:
                 menu.addAction(self.shell.tr_ui("Tile tools horizontally"),lambda:self.tile(Qt.Horizontal))
                 menu.addAction(self.shell.tr_ui("Tile tools vertically"),lambda:self.tile(Qt.Vertical))

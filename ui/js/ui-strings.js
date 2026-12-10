@@ -3245,7 +3245,7 @@ export const UI_STRINGS = {
   "timerui.more": ["More timer actions","Más acciones","更多计时器操作"],
   "timerui.new_timer": ["New timer","Nuevo temporizador","新建计时器"],
   "workspace.adaptive_size": ["Adaptive initial tool size","Tamaño inicial adaptable","自适应初始工具尺寸"],
-  "workspace.adaptive_size_help": ["Compact tools open at a suitable size when the workspace is empty. Manual resizing and existing dock layouts stay under your control.","Las herramientas compactas se abren con un tamaño adecuado si el espacio está vacío. El tamaño manual y los diseños existentes se conservan.","工作区为空时，小工具以适当尺寸打开。手动调整和已有布局不受影响。"],
+  "workspace.adaptive_size_help": ["Open a single tool at a suitable size. Use workspace controls to fit or remember a size; existing multi-tool layouts stay unchanged.","Abre una herramienta con un tamaño adecuado. Ajusta o guarda el tamaño desde los controles; los diseños con varias herramientas no cambian.","单工具以合适尺寸打开，可通过工作区控制调整或记住尺寸；多工具布局保持不变。"],
   "workspace.unified_startup": ["The main Companion and workspace open together. Collapse or close either surface as needed while playing.","La aplicación y el espacio flotante se abren juntos. Contrae o cierra cualquiera mientras juegas.","主程序和浮动工作区同时打开。游戏时可按需折叠或关闭任一界面。"],
   "notify.companion_channel": ["Companion toast","Aviso de Companion","Companion 弹窗"],
   "notify.system_channel": ["System notification","Notificación del sistema","系统通知"],

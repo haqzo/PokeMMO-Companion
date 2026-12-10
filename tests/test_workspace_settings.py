@@ -54,5 +54,21 @@ def test_island_appearance_preferences():
     assert DEFAULTS["window.workspace.launcher_width"] == 430
     assert validate("window.workspace.launcher_width", 620) == 620
     assert validate("window.workspace.timer_activity", False) is False
-    with pytest.raises(SettingsError):
-        validate("window.workspace.launcher_width", 100)
+    assert validate("window.workspace.launcher_width", 100) == 380
+    assert validate("window.workspace.launcher_width", 1000) == 760
+
+
+
+def test_natural_workspace_sizes():
+    from companion.data.window_presets import PRESETS, WORKSPACE_STANDARD, workspace_size
+    assert set(WORKSPACE_STANDARD) == set(PRESETS)
+    assert workspace_size("timers","standard",timer_count=1) == (430,264)
+    assert workspace_size("timers","standard",timer_count=20) == (430,520)
+    assert workspace_size("timers","expanded") == PRESETS["timers"]["expanded"]
+    assert workspace_size("calculator","standard") == (430,390)
+    assert workspace_size("notes","standard",{"standard":{"w":510,"h":400}}) == (510,400)
+    assert workspace_size("breeding","expanded",available=(800,600)) == (800,600)
+    for tool in PRESETS:
+        for mode in ("compact","standard","expanded"):
+            w,h=workspace_size(tool,mode)
+            assert w>=380 and h>=180

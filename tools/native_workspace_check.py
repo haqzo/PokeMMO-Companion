@@ -82,6 +82,8 @@ def main():
             yield from ready(w.toolbar,"document.querySelector('[data-tool=pokedex]').classList.contains('on')")
             dex=shell.popouts["pokedex"]
             yield from ready(dex.view,"document.querySelector('.dex-card')")
+            # User-chosen large layout, not automatic resizing of populated docks.
+            w.resize(720,520)
             yield from js(w.toolbar,"document.querySelector('[data-tool=typechart]').click();true")
             chart=shell.popouts.get("typechart")
             deadline=time.monotonic()+10
@@ -146,6 +148,15 @@ def main():
             yield 200
             assert (yield from js(timer.view,"(()=>{const body=document.querySelector('.popout-body').getBoundingClientRect();return [...document.querySelectorAll('.tm-card .tm-actions > button')].every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.top>=body.top-1&&r.bottom<=body.bottom+1&&r.right<=body.right+1;});})()")), "timer actions clipped"
             yield from capture("08-adaptive-timer")
+            w.resize(510,330)
+            yield 200
+            w.remember_single_tool()
+            assert ctx.settings.get("window.timers.sizes")["standard"]=={"w":510,"h":330}
+            assert w.natural_size("timers","standard")== (510,330)
+            w.fit_single_tool()
+            yield 200
+            assert w.width()==430 and w.height()<=300
+            result["checks"].append("remember and fit single-tool size")
             w.resize(720,w.height())
             yield from ready(w.toolbar,"!document.querySelector('.ws-timer-activity').hidden && document.querySelector('.ws-timer-time').textContent.length>0")
             yield from capture("13-wide-live-timer")

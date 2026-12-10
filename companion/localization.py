@@ -12,6 +12,8 @@ MESSAGES = {
     "Open report in workspace": ("Abrir aviso en el espacio de trabajo", "在工作区打开报告"),
     "Local notification test": ("Prueba de notificación local", "本地通知测试"),
     "Dismiss notification": ("Cerrar notificación", "关闭通知"),
+    "Fit to tool": ("Ajustar a la herramienta", "适应工具大小"),
+    "Remember tool size": ("Recordar tamaño", "记住工具大小"),
     "Show Companion": ("Mostrar Companion", "显示 Companion"),
     "Open Storyline popout": ("Abrir la ventana de historia", "打开剧情浮动窗口"),
     "Quit (stops alerts)": ("Salir (detiene los avisos)", "退出（停止提醒）"),

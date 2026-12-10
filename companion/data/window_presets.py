@@ -40,3 +40,36 @@ def target_size(tool: str, mode: str, sizes: dict | None) -> tuple[int, int]:
 
 def clamp(w: int, h: int, avail_w: int, avail_h: int, margin: int = 24) -> tuple[int, int]:
     return max(220, min(w, avail_w - margin)), max(160, min(h, avail_h - margin))
+
+
+# Natural outer dimensions for single-tool workspaces, including launcher.
+WORKSPACE_STANDARD = {
+    "pokedex": (460, 530), "storyline": (430, 340),
+    "phenomena": (430, 420), "reports": (430, 360),
+    "typechart": (600, 540), "breeding": (520, 610),
+    "legendaries": (430, 300), "cave": (430, 300),
+    "natures": (430, 460), "notes": (430, 350),
+    "items": (460, 530), "showcase": (520, 420),
+    "customguide": (430, 420), "locations": (480, 540),
+    "timers": (430, 264), "box": (480, 530),
+    "calculator": (430, 390),
+}
+
+
+def workspace_size(tool: str, mode: str, sizes: dict | None = None,
+                   timer_count: int = 0, available: tuple[int, int] | None = None) -> tuple[int, int]:
+    """Resolve a one-time opening size; explicit user sizes take precedence."""
+    mode = mode if mode in ("compact", "standard", "expanded") else "standard"
+    custom = (sizes or {}).get(mode)
+    if isinstance(custom, dict) and "w" in custom and "h" in custom:
+        w, h = target_size(tool, mode, sizes)
+    elif tool == "timers" and mode != "expanded":
+        w, h = 430, min(520, max(260, 200 + 64 * max(0, timer_count)))
+    elif mode == "standard":
+        w, h = WORKSPACE_STANDARD.get(tool, (430, 500))
+    else:
+        w, h = preset(tool, mode)
+    w, h = max(380, w), max(180, h)
+    if available:
+        w, h = min(w, max(310, available[0])), min(h, max(180, available[1]))
+    return w, h
