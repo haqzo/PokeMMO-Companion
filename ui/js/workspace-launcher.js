@@ -28,7 +28,7 @@ export function startWorkspace(root){
   const collapse=btn('down',t('workspace.collapse'),'workspace_collapse');
   function fitTools(){
     const width=root.clientWidth;
-    const count=Math.max(0,Math.floor((width-320)/24)-1);
+    const count=Math.max(width>=335?1:0,Math.floor((width-320)/24)-1);
     controls.querySelectorAll('[data-tool]').forEach((b,i)=>{b.style.display=i<count?'grid':'none';});
   }
   function drawTools(){

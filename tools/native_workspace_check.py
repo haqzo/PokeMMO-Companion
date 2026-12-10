@@ -104,6 +104,8 @@ def main():
             assert "typechart" not in shell.popouts
             w.resize(360,440)
             yield from capture("04-narrow-panel")
+            assert (yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool=pokedex]').getBoundingClientRect().width>0"))
+            assert (yield from js(w.toolbar,"document.querySelector('.ws-name').getBoundingClientRect().width>=35"))
             result["checks"]=["32px collapsed launcher","three synthetic concurrent reports","focused and matrix Type Matchups with cell selection","two real docked tool views","close main preserves workspace","collapse retains tools","layout stored","close individual tool"]
             result["status"]="passed"
         steps=workload()

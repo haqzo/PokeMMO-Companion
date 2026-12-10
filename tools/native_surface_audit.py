@@ -93,6 +93,18 @@ def main():
                         yield from js(view,"document.querySelector('.workspace-overrides > summary').click();true")
                         yield from ready(view,"document.querySelector('.workspace-overrides[open] select')")
                         entry["actions"].append("expand individual tool settings")
+                        yield from js(view,"document.querySelector('.workspace-toolbar-customization > summary').click();true")
+                        yield from ready(view,"document.querySelector('.workspace-toolbar-customization[open] [data-toolbar-tool=typechart]')")
+                        yield from js(view,"document.querySelector('[data-toolbar-tool=typechart] button').click();true")
+                        yield from ready(view,"document.querySelector('.workspace-toolbar-prefs [data-toolbar-tool]')?.dataset.toolbarTool==='typechart'")
+                        yield from js(view,"(()=>{const e=document.querySelector('.workspace-toolbar-prefs select');e.value='reports';e.nextElementSibling.click();return true;})()")
+                        yield from ready(view,"document.querySelector('[data-toolbar-tool=reports]')")
+                        yield from js(view,"document.querySelector('[data-toolbar-tool=reports] button:last-child').click();true")
+                        yield from ready(view,"!document.querySelector('[data-toolbar-tool=reports]')")
+                        yield from js(view,"document.querySelector('.workspace-toolbar-prefs > button:last-child').click();true")
+                        yield from ready(view,"document.querySelector('.workspace-toolbar-prefs [data-toolbar-tool]')?.dataset.toolbarTool==='pokedex'")
+                        assert ctx.settings.get("window.workspace.toolbar")==["pokedex","typechart","storyline","notes","timers","calculator"]
+                        entry["actions"].append("reorder, add, remove and reset toolbar shortcuts")
                     if route=="#/settings/about":
                         yield from js(view,"document.querySelector('[data-settings-group=appearance]').click();true")
                         yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==='#/settings/appearance'")
