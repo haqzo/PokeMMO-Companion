@@ -249,11 +249,13 @@ def main():
             second=w.pages["active"]
             assert first!=second and not shell.popouts and w.collapsed
             w.rename_page("Research")
+            yield from ready(w.toolbar,"!document.querySelector('.ws-page-button').hidden && document.querySelector('.ws-page-button').textContent==='2'")
             newdex=shell.open_popout("pokedex","standard","#/species/25")
             yield from ready(newdex.view,"document.querySelector('.detail-head')")
             w.save_layout()
             yield from capture("14-research-page")
             w.switch_page(first)
+            yield from ready(w.toolbar,"document.querySelector('.ws-page-button').textContent==='1'")
             yield from ready(shell.popouts["timers"].view,"document.querySelector('.tm-card[data-state=running]')")
             assert "reports" in shell.popouts and "pokedex" not in shell.popouts
             w.switch_page(second)
@@ -264,6 +266,7 @@ def main():
             assert ctx.settings.get("window.workspace.pages")["active"]==second
             w.remove_page()
             assert w.pages["active"]==first and len(w.pages["pages"])==1
+            yield from ready(w.toolbar,"document.querySelector('.ws-page-button').hidden")
             yield from ready(shell.popouts["timers"].view,"document.querySelector('.tm-card[data-state=running]')")
             result["checks"].extend(["independent workspace page layouts","page rename and reorder","remove page preserves shared timers"])
             w.close()

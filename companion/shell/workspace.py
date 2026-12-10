@@ -505,6 +505,8 @@ class Workspace(QMainWindow):
 
     def toggle(self):
         if self.collapsed:
+            if not self._page_loaded:
+                self.restore_tools()
             if self.shell.popouts:
                 self.expand()
             else:
