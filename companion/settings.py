@@ -47,6 +47,7 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.pages": {},
     "window.workspace.adaptive_size": True,
     "window.workspace.rounded": True,
+    "window.workspace.glass": True,
     "window.workspace.launcher_width": 430,
     "window.workspace.timer_activity": True,
     "calculator.saved": [],

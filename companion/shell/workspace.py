@@ -9,13 +9,44 @@ import uuid
 from datetime import datetime, timezone
 
 from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize, QVariantAnimation, QEasingCurve, QRectF, QEvent, QRect
-from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QPainterPath, QRegion
+from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QPainterPath, QRegion, QPainter, QPen, QColor, QLinearGradient
 from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton, QInputDialog, QMessageBox, QApplication
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
 from .geometry import fit_window
 from ..data.window_presets import workspace_size
 from ..services.themes import catalog as theme_catalog
+
+
+class GlassEdge(QWidget):
+    """Lightweight specular edge; no screen capture, blur or input interception."""
+    def __init__(self, workspace):
+        super().__init__(workspace)
+        self.workspace = workspace
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.NoFocus)
+
+    def paintEvent(self, event):
+        w = self.workspace
+        if not w.glass_enabled():
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1.0, 1.0, -1.0, -1.0)
+        if r.width() <= 0 or r.height() <= 0:
+            return
+        radius = w.shape_radius() if w.pref("rounded") and w.shell.caps["position"] else 0
+        edge = QPainterPath()
+        edge.addRoundedRect(r, max(0, radius-1), max(0, radius-1))
+        gradient = QLinearGradient(r.topLeft(), r.bottomRight())
+        gradient.setColorAt(0, QColor(255,255,255,105))
+        gradient.setColorAt(.22, QColor(255,255,255,38))
+        gradient.setColorAt(.60, QColor(255,255,255,16))
+        gradient.setColorAt(1, QColor(255,255,255,62))
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(gradient,1.15))
+        painter.drawPath(edge)
 
 
 class ActivityLabel(QLabel):
@@ -161,6 +192,8 @@ class Workspace(QMainWindow):
         self.alert_frame.hide()
         header_layout.addWidget(self.alert_frame)
         self.setMenuWidget(header)
+        self.glass_edge = GlassEdge(self)
+        self.glass_edge.hide()
         self.toolbar.loadFinished.connect(lambda _: self.publish())
         self.toolbar.loadFinished.connect(lambda _: self.update_drag_region())
         QApplication.instance().installEventFilter(self)
@@ -202,7 +235,7 @@ class Workspace(QMainWindow):
         settings = self.shell.ctx.settings
         theme = settings.get("appearance.theme") or {}
         high = bool(settings.get("appearance.high_contrast"))
-        key = (json.dumps(theme, sort_keys=True), high, bool(self.pref("rounded")))
+        key = (json.dumps(theme, sort_keys=True), high, bool(self.pref("rounded")), self.glass_enabled())
         if key == self._chrome_key:
             return
         cat = theme_catalog()
@@ -217,9 +250,14 @@ class Workspace(QMainWindow):
             value = colors.get(name, default[name])
             return value[:7] if isinstance(value,str) and re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?",value) else default[name]
         panel, card, text, secondary, border, selected = map(color,("panel","card","text","text2","border_strong","selected"))
+        glass = self.glass_enabled()
+        c = QColor(card)
+        upper = c.lighter(116).name()
+        lower = c.darker(110).name()
+        surface = f"qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {upper},stop:0.5 {card},stop:1 {lower})" if glass else card
         self.setStyleSheet(f"""QMainWindow {{ background:{card}; }}
-          QWidget#workspace-header {{ background:{card}; }}
-          QFrame#workspace-live-activity {{ background:{card}; border:0; border-top:1px solid {border}; margin:1px 9px 3px 9px; }}
+          QWidget#workspace-header {{ background:{surface}; }}
+          QFrame#workspace-live-activity {{ background:{surface}; border:0; border-top:1px solid {border}; border-radius:12px; margin:1px 9px 3px 9px; }}
           QLabel#workspace-alert-kind {{ color:{secondary}; font-size:10px; font-weight:700; }}
           QLabel#workspace-alert-title {{ color:{text}; font-size:14px; font-weight:650; }}
           QLabel#workspace-alert-location {{ color:{secondary}; font-size:11px; }}
@@ -231,6 +269,20 @@ class Workspace(QMainWindow):
           QTabBar::tab {{ background:{card}; color:{secondary}; padding:4px 8px; }}
           QTabBar::tab:selected {{ background:{selected}; color:{text}; }}""")
         self._chrome_key = key
+        self.sync_glass_edge()
+
+    def glass_enabled(self):
+        return bool(self.pref("glass")) and not self.shell.ctx.settings.get("appearance.high_contrast")
+
+    def shape_radius(self):
+        return min(self.height()/2, 17 if self.collapsed and not self._alert_extra else 14)
+
+    def sync_glass_edge(self):
+        self.glass_edge.setGeometry(self.rect())
+        self.glass_edge.setVisible(self.glass_enabled())
+        if self.glass_enabled():
+            self.glass_edge.raise_()
+            self.glass_edge.update()
 
     def apply_prefs(self):
         self.apply_theme()
@@ -263,6 +315,7 @@ class Workspace(QMainWindow):
                 self.resize(launcher_width,self.height())
         self._last_launcher_width = launcher_width
         self._apply_shape()
+        self.sync_glass_edge()
 
     def _apply_shape(self):
         # True rounded native silhouette on Windows and X11/XWayland.
@@ -272,7 +325,7 @@ class Workspace(QMainWindow):
             return
         if self.width() <= 0 or self.height() <= 0:
             return
-        radius = min(self.height()/2, 17 if self.collapsed and not self._alert_extra else 14)
+        radius = self.shape_radius()
         path = QPainterPath()
         path.addRoundedRect(QRectF(0,0,self.width(),self.height()),radius,radius)
         mask = QRegion(path.toFillPolygon().toPolygon())
@@ -474,6 +527,7 @@ class Workspace(QMainWindow):
             pane.view.page().runJavaScript("location.hash = "+json.dumps(route)+";")
         pane.show()
         pane.raise_()
+        self.sync_glass_edge()
         self.show()
         self.raise_()
         self.publish()
@@ -808,6 +862,8 @@ class Workspace(QMainWindow):
         super().resizeEvent(e)
         if hasattr(self,"_alert_extra"):
             self._apply_shape()
+            if hasattr(self,"glass_edge"):
+                self.sync_glass_edge()
             QTimer.singleShot(100,self.update_drag_region)
         if hasattr(self,"_save_timer"):
             self.schedule_save()

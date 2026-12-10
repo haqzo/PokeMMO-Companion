@@ -85,3 +85,9 @@ def test_workspace_pages_validation():
                 {"active":p["id"],"pages":[dict(p,size={"w":"bad","h":300})]}):
         with pytest.raises(SettingsError):
             validate("window.workspace.pages",bad)
+
+
+def test_workspace_glass_preference():
+    from companion.settings import DEFAULTS
+    assert DEFAULTS['window.workspace.glass'] is True
+    assert validate('window.workspace.glass',False) is False
