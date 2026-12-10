@@ -53,7 +53,14 @@ def main():
                 assert (yield from js(w.toolbar,expr)),selector+" clipped"
             assert (yield from js(w.toolbar,"document.querySelector('.ws-name').getBoundingClientRect().width>=35"))
             assert (yield from js(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().left>=document.querySelector('.ws-live').getBoundingClientRect().right"))
+            assert not w.mask().isEmpty() and not w.mask().contains(w.rect().topLeft())
             yield from capture("01-slim-launcher")
+            _settings_set(ctx,{"window.workspace.rounded":False,"window.workspace.launcher_width":660})
+            yield 300
+            assert w.mask().isEmpty() and w.width()==660
+            _settings_set(ctx,{"window.workspace.rounded":True,"window.workspace.launcher_width":430})
+            yield 300
+            assert not w.mask().isEmpty() and w.width()==430
             _settings_set(ctx,{"window.workspace.toolbar":["calculator","pokedex","typechart"]})
             yield from ready(w.toolbar,"document.querySelector('.ws-tools [data-tool]')?.dataset.tool==='calculator'")
             assert (yield from js(w.toolbar,"document.querySelector('[data-tool=calculator]').getBoundingClientRect().width>0"))
@@ -139,6 +146,15 @@ def main():
             yield 200
             assert (yield from js(timer.view,"(()=>{const body=document.querySelector('.popout-body').getBoundingClientRect();return [...document.querySelectorAll('.tm-card .tm-actions > button')].every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.top>=body.top-1&&r.bottom<=body.bottom+1&&r.right<=body.right+1;});})()")), "timer actions clipped"
             yield from capture("08-adaptive-timer")
+            w.resize(720,w.height())
+            yield from ready(w.toolbar,"!document.querySelector('.ws-timer-activity').hidden && document.querySelector('.ws-timer-time').textContent.length>0")
+            yield from capture("13-wide-live-timer")
+            _settings_set(ctx,{"window.workspace.timer_activity":False})
+            yield from ready(w.toolbar,"document.querySelector('.ws-timer-activity').hidden")
+            _settings_set(ctx,{"window.workspace.timer_activity":True})
+            w.resize(430,w.height())
+            yield from ready(w.toolbar,"document.querySelector('.ws-timer-activity').hidden")
+            result["checks"].extend(["rounded native silhouette and square opt-out","custom collapsed width","responsive active timer activity"])
             result["checks"].extend(["adaptive timer initial geometry","save existing timer as preset","independent main navigation while workspace timer runs"])
             # Independent native toast does not navigate either surface.
             ctx.settings.update({"notify.test":"toast","notify.toast_style":"compact","notify.toast_screen":"workspace","notify.live_presentation":"standalone"})

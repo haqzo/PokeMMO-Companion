@@ -6,8 +6,8 @@ import json
 import re
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize, QVariantAnimation, QEasingCurve
-from PySide6.QtGui import QCursor, QGuiApplication, QPixmap
+from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize, QVariantAnimation, QEasingCurve, QRectF
+from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QPainterPath, QRegion
 from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
@@ -187,13 +187,15 @@ class Workspace(QMainWindow):
         self.toolbar.loadFinished.connect(lambda _: self.publish())
         self.statusBar().hide()
         self._chrome_key = None
+        self._last_launcher_width = None
         self.apply_theme()
         g = self.pref("geometry") or {}
         self.expanded_size = (max(310, int(g.get("w",720))), max(180,int(g.get("h",520))))
-        self.resize(430,32)
+        launcher_width = int(self.pref("launcher_width") or 430)
+        self.resize(launcher_width,32)
         if shell.caps["position"] and "x" in g and "y" in g:
             screens = [(s.availableGeometry().x(),s.availableGeometry().y(),s.availableGeometry().width(),s.availableGeometry().height()) for s in QGuiApplication.screens()]
-            x,y,_,_=fit_window((int(g["x"]),int(g["y"]),430,32),screens)
+            x,y,_,_=fit_window((int(g["x"]),int(g["y"]),launcher_width,32),screens)
             self.move(x,y)
         self.apply_prefs()
         self._restoring = False
@@ -212,7 +214,7 @@ class Workspace(QMainWindow):
         settings = self.shell.ctx.settings
         theme = settings.get("appearance.theme") or {}
         high = bool(settings.get("appearance.high_contrast"))
-        key = (json.dumps(theme, sort_keys=True), high)
+        key = (json.dumps(theme, sort_keys=True), high, bool(self.pref("rounded")))
         if key == self._chrome_key:
             return
         cat = theme_catalog()
@@ -227,16 +229,17 @@ class Workspace(QMainWindow):
             value = colors.get(name, default[name])
             return value[:7] if isinstance(value,str) and re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?",value) else default[name]
         panel, card, text, secondary, border, selected = map(color,("panel","card","text","text2","border_strong","selected"))
-        self.setStyleSheet(f"""QMainWindow {{ background:{panel}; }}
+        self.setStyleSheet(f"""QMainWindow {{ background:{card}; }}
           QWidget#workspace-header {{ background:{card}; }}
-          QFrame#workspace-live-activity {{ background:{panel}; border:1px solid {border}; border-radius:14px; margin:2px 4px; }}
+          QFrame#workspace-live-activity {{ background:{card}; border:0; border-top:1px solid {border}; margin:1px 9px 3px 9px; }}
           QLabel#workspace-alert-kind {{ color:{secondary}; font-size:10px; font-weight:700; }}
           QLabel#workspace-alert-title {{ color:{text}; font-size:14px; font-weight:650; }}
           QLabel#workspace-alert-location {{ color:{secondary}; font-size:11px; }}
           QToolButton {{ color:{text}; }}
           QDockWidget {{ color:{text}; font-size:11px; }}
-          QDockWidget::title {{ background:{card}; padding:3px 6px; }}
-          QMainWindow::separator {{ background:{border}; width:4px; height:4px; }}
+          QDockWidget::title {{ background:{card}; padding:4px 8px; border-bottom:1px solid {border}; }}
+          QMainWindow::separator {{ background:{card}; width:5px; height:5px; }}
+          QMainWindow::separator:hover {{ background:{selected}; }}
           QTabBar::tab {{ background:{card}; color:{secondary}; padding:4px 8px; }}
           QTabBar::tab:selected {{ background:{selected}; color:{text}; }}""")
         self.handle.setStyleSheet(f"color:{secondary};background:transparent;")
@@ -248,7 +251,7 @@ class Workspace(QMainWindow):
         scale = max(1, (self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
         zoom = _ui_zoom(self.shell.ctx.settings)
         self.toolbar.setZoomFactor(zoom)
-        height = round(32 * zoom * scale)
+        height = round(34 * zoom * scale)
         self.toolbar.setFixedHeight(height)
         self._update_header_height()
         self.handle.setCursor(Qt.ArrowCursor if self.pref("locked") else Qt.SizeAllCursor)
@@ -266,8 +269,28 @@ class Workspace(QMainWindow):
             pane.setFeatures(QDockWidget.DockWidgetClosable |
                 (QDockWidget.NoDockWidgetFeatures if self.pref("locked") else QDockWidget.DockWidgetMovable))
         self.statusBar().setSizeGripEnabled(not self.pref("locked"))
+        launcher_width = int(self.pref("launcher_width") or 430)
         if self.collapsed:
             self.setFixedHeight(self.menuWidget().height())
+            if self._last_launcher_width != launcher_width:
+                self.resize(launcher_width,self.height())
+        self._last_launcher_width = launcher_width
+        self._apply_shape()
+
+    def _apply_shape(self):
+        # True rounded native silhouette on Windows and X11/XWayland.
+        # Native Wayland retains the compositor-compatible rectangular fallback.
+        if not self.pref("rounded") or not self.shell.caps["position"]:
+            if not self.mask().isEmpty(): self.clearMask()
+            return
+        if self.width() <= 0 or self.height() <= 0:
+            return
+        radius = min(self.height()/2, 17 if self.collapsed and not self._alert_extra else 14)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0,0,self.width(),self.height()),radius,radius)
+        mask = QRegion(path.toFillPolygon().toPolygon())
+        if self.mask() != mask:
+            self.setMask(mask)
 
     def _set_alert_height(self, value):
         extra = max(0, int(value))
@@ -409,6 +432,7 @@ class Workspace(QMainWindow):
         self.statusBar().show()
         self.statusBar().setSizeGripEnabled(not self.pref("locked"))
         self.resize(*self.expanded_size)
+        self._apply_shape()
         for pane in self.shell.popouts.values():
             pane.show()
         if not self.saved_docks.isEmpty():
@@ -433,7 +457,8 @@ class Workspace(QMainWindow):
             pane.hide()
         self.statusBar().hide()
         self.setFixedHeight(self.menuWidget().height())
-        self.resize(min(self.width(),430),self.menuWidget().height())
+        self.resize(int(self.pref("launcher_width") or 430),self.menuWidget().height())
+        self._apply_shape()
         self.publish()
         self.schedule_save()
 
@@ -554,6 +579,8 @@ class Workspace(QMainWindow):
 
     def resizeEvent(self,e):
         super().resizeEvent(e)
+        if hasattr(self,"_alert_extra"):
+            self._apply_shape()
         if hasattr(self,"_save_timer"):
             self.schedule_save()
 

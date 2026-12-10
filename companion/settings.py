@@ -45,6 +45,9 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.geometry": None,
     "window.workspace.layout": {},
     "window.workspace.adaptive_size": True,
+    "window.workspace.rounded": True,
+    "window.workspace.launcher_width": 430,
+    "window.workspace.timer_activity": True,
     "calculator.saved": [],
     "window.workspace.toolbar": ["pokedex", "typechart", "storyline", "notes", "timers", "calculator"],
     "app.restore_popouts": False,            # reopen the floating tools that were open when Companion quit
@@ -179,6 +182,7 @@ _ENUMS = {
 }
 _RANGES = {
     "window.workspace.window_opacity": (40,100),
+    "window.workspace.launcher_width": (380,760),
     "live.swarm_estimate_minutes": (5, 120),
     "appearance.text_scale": (60, 200),
     "appearance.ui_scale": (75, 150),

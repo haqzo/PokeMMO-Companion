@@ -25,10 +25,31 @@ export function startWorkspace(root){
   const phase=h('span',{class:'ws-phase'}),clock=h('strong',{class:'ws-time'}),season=h('span',{class:'ws-season'}),next=h('span',{class:'ws-next'});
   const clockBox=h('div',{class:'ws-clock'},h('div',{class:'ws-clock-line'},phase,clock,season),next);
   const btn=(ico,label,action,extra={})=>h('button',{class:'ws-btn',type:'button',title:label,'aria-label':label,onclick:()=>command(action,extra)},icon(ico));
+  let timers=[],timerSynced=performance.now(),timerPending=false;
+  const timerName=h("span",{class:"ws-timer-name"}),timerTime=h("strong",{class:"ws-timer-time"});
+  const timerActivity=h("button",{class:"ws-timer-activity",type:"button",hidden:true,onclick:()=>command("open_popout",{tool:"timers"})},icon("clock"),h("span",{class:"ws-timer-copy"},timerName,timerTime));
+  function updateTimer(){
+    const running=timers.filter(t=>t.state==="running").map(t=>({...t,left:Math.max(0,t.remaining-(performance.now()-timerSynced)/1000)})).filter(t=>t.left>0).sort((a,b)=>a.left-b.left);
+    const timer=running[0];
+    const visible=!!timer&&root.clientWidth>=630&&setting("window.workspace.timer_activity")!==false;
+    if(timerActivity.hidden===visible){timerActivity.hidden=!visible;fitTools();}
+    if(!timer)return;
+    const sec=Math.ceil(timer.left), value=sec>=3600?hms(sec):Math.floor(sec/60)+":"+pad(sec%60);
+    timerName.textContent=timer.name+(running.length>1?" +"+(running.length-1):"");
+    timerTime.textContent=value;
+    timerActivity.title=t("workspace.running_timer",{name:timer.name,time:value});
+    timerActivity.setAttribute("aria-label",timerActivity.title);
+  }
+  async function refreshTimers(){
+    if(timerPending)return;
+    timerPending=true;
+    try{const data=await get("/api/timers");timers=data.timers||[];timerSynced=performance.now();}
+    catch(_){timers=[];}finally{timerPending=false;updateTimer();}
+  }
   const collapse=btn('down',t('workspace.collapse'),'workspace_collapse');
   function fitTools(){
     const width=root.clientWidth;
-    const count=Math.max(width>=335?1:0,Math.floor((width-320)/24)-1);
+    const count=Math.max(width>=335?1:0,Math.floor((width-320-(timerActivity.hidden?0:105))/24)-1);
     controls.querySelectorAll('[data-tool]').forEach((b,i)=>{b.style.display=i<count?'grid':'none';});
   }
   function drawTools(){
@@ -43,9 +64,9 @@ export function startWorkspace(root){
     collapse.classList.toggle('expanded',!collapsed);
     fitTools();
   }
-  mount(root,h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse));
+  mount(root,h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse));
   drawTools();
-  new ResizeObserver(fitTools).observe(root);
+  new ResizeObserver(()=>{updateTimer();fitTools();}).observe(root);
   on('workspace.changed',d=>{activeTools=d?.tools||[];collapsed=d?.collapsed!==false;drawTools();});
   async function refresh(){
     if(refreshing)return;
@@ -55,6 +76,7 @@ export function startWorkspace(root){
   }
   let shown=null;
   function tick(){
+    updateTimer();
     const now=Date.now(),g=gameClock(now),rows=activeReports(snapshot,now+offset);
     clock.textContent=pad(g.hour)+':'+pad(g.minute);
     phase.textContent=g.phase==='night'?'☾':'☀';
@@ -107,5 +129,6 @@ export function startWorkspace(root){
   for(const event of ['live.report','live.source','live.community'])on(event,refresh);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
   document.addEventListener('settings-changed',()=>{drawTools();tick();});
-  setInterval(tick,1000);setInterval(refresh,30000);refresh();tick();
+  on("timers",refreshTimers);on("timers.done",refreshTimers);
+  setInterval(tick,1000);setInterval(refresh,30000);setInterval(refreshTimers,30000);refreshTimers();refresh();tick();
 }

@@ -46,3 +46,13 @@ def test_live_activity_presentation():
     assert validate("notify.live_presentation", "standalone") == "standalone"
     with pytest.raises(SettingsError):
         validate("notify.live_presentation", "invalid")
+
+
+def test_island_appearance_preferences():
+    from companion.settings import DEFAULTS
+    assert DEFAULTS["window.workspace.rounded"] is True
+    assert DEFAULTS["window.workspace.launcher_width"] == 430
+    assert validate("window.workspace.launcher_width", 620) == 620
+    assert validate("window.workspace.timer_activity", False) is False
+    with pytest.raises(SettingsError):
+        validate("window.workspace.launcher_width", 100)
