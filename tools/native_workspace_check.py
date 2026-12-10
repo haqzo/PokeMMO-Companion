@@ -124,7 +124,7 @@ def main():
             yield from ready(shell.main.view,"location.hash==='#/home'")
             timer=shell.open_popout("timers","standard","")
             yield from ready(timer.view,"document.querySelector('.tm-slim')")
-            assert w.height()<=260,(w.width(),w.height())
+            assert w.height()<=300,(w.width(),w.height())
             assert (yield from js(shell.main.view,"location.hash==='#/home'"))
             yield from js(timer.view,"document.querySelector('.tm-more > summary').click();true")
             yield from js(timer.view,"document.querySelector('.tm-more-actions button').click();true")
@@ -135,6 +135,9 @@ def main():
             shell.navigate_main("#/pokedex")
             yield from ready(shell.main.view,"location.hash==='#/pokedex'")
             assert (yield from js(timer.view,"document.querySelector('.tm-card[data-state=running]')!==null"))
+            yield from js(timer.view,"document.querySelectorAll('.tm-more[open] > summary').forEach(e=>e.click());document.querySelectorAll('.toast .icon-btn').forEach(e=>e.click());true")
+            yield 200
+            assert (yield from js(timer.view,"(()=>{const body=document.querySelector('.popout-body').getBoundingClientRect();return [...document.querySelectorAll('.tm-card .tm-actions > button')].every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.top>=body.top-1&&r.bottom<=body.bottom+1&&r.right<=body.right+1;});})()")), "timer actions clipped"
             yield from capture("08-adaptive-timer")
             result["checks"].extend(["adaptive timer initial geometry","save existing timer as preset","independent main navigation while workspace timer runs"])
             # Independent native toast does not navigate either surface.

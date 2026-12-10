@@ -203,7 +203,7 @@ class Workspace(QMainWindow):
                     and not self.pref('locked') and not self.shell.ctx.settings.get(f'window.{tool}.keep_size')):
                 if tool == 'timers':
                     count = len(self.shell.ctx.timers.list()['timers'])
-                    self.expanded_size = (430, min(520, max(220, 150 + 64 * count)))
+                    self.expanded_size = (430, min(520, max(260, 200 + 64 * count)))
                 elif tool == 'calculator':
                     self.expanded_size = (430, 390)
             self.expand()

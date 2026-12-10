@@ -164,9 +164,10 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
 
   const showForm = variant !== 'compact' || workspace;
   const formSection=workspace&&variant!=='expanded'?h('details',{class:'tm-new'},h('summary',null,icon('plus'),translateUI('timerui.new_timer')),form):form;
+  const top=h('div',{class:'tm-top'},presets,showForm?formSection:null);
+  const quick=workspace&&variant!=='expanded';
   mount(el, h('div', { class: 'tm-wrap ' + variant },
-    h('div', { class: 'tm-top' }, presets, showForm ? formSection : null),
-    listEl, live,
+    quick?listEl:top,quick?top:listEl,live,
     variant === 'page' ? h('details', { class: 'tm-help small muted' }, h('summary', null, translateUI('ui.b272_timer_help')),
       h('p', null, translateUI('ui.b272_timer_help_bg'),
         translateUI('ui.b272_timer_help_sleep')),

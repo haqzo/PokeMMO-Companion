@@ -215,7 +215,20 @@ def main():
                                     yield 100
                                 yield from ready(view,"!document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].disabled")
                                 entry["actions"].append(key+" "+channel+" toggle → "+wanted)
-                            ctx.settings.update({"notify."+key:previous})
+                            # Reverse both toggles through the UI as well so
+                            # the captured preferences and stored values agree.
+                            for index,channel in ((0,"toast"),(1,"os")):
+                                current=ctx.settings.get("notify."+key)
+                                channels=set(("toast","os")) if current=="both" else set() if current=="off" else {current}
+                                channels.symmetric_difference_update({channel})
+                                wanted="both" if len(channels)==2 else next(iter(channels),"off")
+                                yield from js(view,"document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].click();true")
+                                deadline=time.monotonic()+10
+                                while ctx.settings.get("notify."+key)!=wanted:
+                                    if time.monotonic()>deadline:raise RuntimeError("notification channel not restored")
+                                    yield 100
+                                yield from ready(view,"!document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].disabled")
+                            assert ctx.settings.get("notify."+key)==previous
                         entry["actions"].append("Alpha and Swarm channel preferences independently persisted")
                     if route=="#/settings/windows":
                         yield from js(view,"document.querySelector('.workspace-overrides > summary').click();true")
