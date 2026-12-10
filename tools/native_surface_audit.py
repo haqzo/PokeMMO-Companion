@@ -263,6 +263,11 @@ def main():
                                 yield from ready(view,"!document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].disabled")
                             assert ctx.settings.get("notify."+key)==previous
                         entry["actions"].append("Alpha and Swarm channel preferences independently persisted")
+                    if route=="#/profile":
+                        yield from ready(view,"document.querySelector('.profile-progression') && document.querySelector('.profile-columns')")
+                        gap=yield from js(view,"document.querySelector('.profile-columns').getBoundingClientRect().top-document.querySelector('.profile-progression').getBoundingClientRect().bottom")
+                        assert gap>=6,("profile section gap",gap)
+                        entry["actions"].append("profile progression and lower sections have a visible gap")
                     if route=="#/settings/windows":
                         yield from js(view,"document.querySelector('.workspace-overrides > summary').click();true")
                         yield from ready(view,"document.querySelector('.workspace-overrides[open] select')")
@@ -389,7 +394,7 @@ def main():
                     assert pane.isFloating() and pane.minimumSize()==pane.maximumSize()==pane.size()
                     assert w.height()<=36
                     assert w.width()==pane.width(),(tool,w.width(),pane.width())
-                    if tool in ("timers","events") and shell.caps["position"]:
+                    if tool in ("timers","events","legendaries","cave") and shell.caps["position"]:
                         yield from ready(pane.view,"document.body.classList.contains('workspace-widget-stack')")
                         deadline=time.monotonic()+3
                         while pane.mask().isEmpty() and time.monotonic()<deadline:yield 100
@@ -401,6 +406,9 @@ def main():
                     entry["opening_size"]={"w":pane.width(),"h":pane.height()}
                     entry["opening_viewport"]=viewport
                     entry["opening_scroll"]={"vertical":viewport["contentHeight"]>viewport["height"]+2,"horizontal":viewport["contentWidth"]>viewport["width"]+2}
+                    assert not entry["opening_scroll"]["horizontal"],(tool,viewport)
+                    if tool in ("timers","events","legendaries","cave","typechart","calculator"):
+                        assert not entry["opening_scroll"]["vertical"],(tool,viewport)
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
                     entry["actions"].append("default fixed independent panel; toolbar width matches; measure viewport")
                     # Size is chosen by the app; do not resize during this tour.

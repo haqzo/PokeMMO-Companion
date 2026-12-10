@@ -20,7 +20,7 @@ from ..services.themes import catalog as theme_catalog
 # Intrinsic-flow tools only; large grids/editors keep their scrollable viewport.
 FIT_SELECTORS = {"timers": ".tm-wrap", "calculator": ".calc", "events": ".eventhub-compact", "legendaries": ".ws-roamer-widget", "cave": ".ws-cave-widget"}
 FIT_LIMITS = {"timers": 520, "calculator": 640, "events": 440, "legendaries": 420, "cave": 360}
-WIDGET_STACKS = {"timers", "events"}
+WIDGET_STACKS = {"timers", "events", "legendaries", "cave"}
 
 
 class ClockDragSurface(QWidget):
@@ -145,10 +145,12 @@ class ToolPane(QDockWidget):
         # The fixed native size is unchanged. Only the visible widget rows
         # receive input; the empty part and the gaps expose the game below.
         expr="""(()=>{const b=document.querySelector('.popout-body[data-render-status=ready]');
-        if(!b||!document.body.classList.contains('workspace-widget-stack'))return null;
+        if(!b||!document.body.classList.contains('workspace-widget-stack'))return {full:true};
         if(document.querySelector('[role=dialog],.modal'))return {full:true};
         const br=b.getBoundingClientRect();
-        const els=[...b.querySelectorAll('.tm-card,.tm-quick-actions,.tm-list>.empty,.eventhub-compact-row,.eventhub-widget-meta,.eventhub-widget-empty'),document.querySelector('.popout-foot')].filter(Boolean);
+        const rows=[...b.querySelectorAll('.tm-card,.tm-quick-actions,.tm-list>.empty,.eventhub-compact-row,.eventhub-widget-meta,.eventhub-widget-empty,.ws-roamer-widget > *, .ws-cave-widget')];
+        if(!rows.length)return {full:true};
+        const els=[...rows,document.querySelector('.popout-foot')].filter(Boolean);
         const rects=els.map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom];})
         .filter(r=>r[2]>r[0]&&r[3]>r[1]);
         if(b.scrollHeight>b.clientHeight+2)return {full:true};
@@ -182,12 +184,20 @@ class ToolPane(QDockWidget):
             # Unhandled mouse events propagate to Qt's dock drag handler.
             title=QWidget(self)
             title.setObjectName("workspace-panel-title")
+            if self.tool in WIDGET_STACKS:
+                # Widget stacks use their own accessible close control. An
+                # empty title widget avoids Qt laying out hidden 22px buttons.
+                title.setFixedHeight(0)
+                title.setMinimumWidth(0)
+                self.setTitleBarWidget(title)
+                return
             row=QHBoxLayout(title)
             row.setContentsMargins(8,0,5,0)
             row.setSpacing(4)
             label=QLabel(self.windowTitle(),title)
             label.setAttribute(Qt.WA_TransparentForMouseEvents,True)
             label.setStyleSheet("font-size:11px")
+            label.setObjectName("workspace-panel-label")
             row.addWidget(label,1)
             close=QToolButton(title)
             close.setText("×")
@@ -196,7 +206,7 @@ class ToolPane(QDockWidget):
             close.setStyleSheet("QToolButton { border:0; background:transparent; font-size:16px; }")
             close.clicked.connect(self.close)
             row.addWidget(close)
-            title.setFixedHeight(0 if self.tool in WIDGET_STACKS else 24)
+            title.setFixedHeight(24)
             self.windowTitleChanged.connect(label.setText)
             self.setTitleBarWidget(title)
         elif not enabled and self.titleBarWidget() is not None:
@@ -400,7 +410,7 @@ class Workspace(QMainWindow):
         surface = QColor(*(round(a*.82+b*.18) for a,b in zip(c.getRgb()[:3],p.getRgb()[:3]))).name() if glass else card
         quiet_border = QColor(*(round(a*.8+b*.2) for a,b in zip(QColor(surface).getRgb()[:3],QColor(border).getRgb()[:3]))).name() if glass else border
         backing = "transparent" if showcase_only and not self.separate else surface
-        panel_rules = (f"QDockWidget {{ background:{surface}; border:0; }} QWidget#workspace-panel-title {{ background:{surface}; border:0; }}" if self.separate else "")
+        panel_rules = (f"QDockWidget {{ background:{surface}; border:0; }} QWidget#workspace-panel-title {{ background:{surface}; border:0; }} QLabel#workspace-panel-label {{ color:{text}; background:transparent; }}" if self.separate else "")
         self.setStyleSheet(f"""QMainWindow {{ background:{backing}; }}
           QDockWidget#workspace-tool-showcase {{ background:transparent; }}
           QStatusBar {{ background:{backing}; }}
@@ -644,7 +654,7 @@ class Workspace(QMainWindow):
                 f=other.frameGeometry()
                 occupied.append((f.x(),f.y(),f.width(),f.height()))
         bounds=(a.x(),a.y(),a.width(),a.height())
-        x,y,w,h=anchored_tool((g.x(),g.y(),g.width(),g.height()),size,bounds,occupied,12)
+        x,y,w,h=anchored_tool((g.x(),g.y(),g.width(),g.height()),size,bounds,occupied,6)
         pane.move(x,y)
 
     def panel_size(self,pane,screen=None):

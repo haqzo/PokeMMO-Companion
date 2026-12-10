@@ -1951,3 +1951,46 @@ body.workspace-widget-stack .tm-card .tm-ringwrap {align-self:center}
 .workspace-setting-section > details {margin:5px 0;border:0;padding:5px 0;background:transparent}
 .workspace-setting-section > details > summary {cursor:pointer;font-weight:600;padding:5px 0}
 .workspace-setting-section .set-row:last-child {border-bottom:0}
+
+/* Widget language: content is the surface, and larger interactive tools
+   retain one quiet frame. Keep spacing tied to the user's density settings. */
+body.workspace-widget-stack .popout-root {border:0!important;padding:0!important;background:transparent}
+body.workspace-widget-stack .popout-body {padding:0!important}
+body.workspace-widget-stack .popout-foot {padding-inline:7px;min-height:26px}
+body.workspace-widget-stack .ws-roamer-widget {gap:6px;padding:0}
+body.workspace-widget-stack .ws-roamer-widget > *,
+body.workspace-widget-stack .ws-cave-widget {background:rgba(var(--bg-popout-rgb),var(--panel-alpha));border-radius:10px;padding:6px 9px}
+body.workspace-widget-stack .ws-roamer-widget > .ws-roamer-row {padding:5px 9px;min-height:58px}
+body.workspace-widget-stack .ws-cave-widget {gap:6px}
+body.workspace-widget-stack .tm-card.tm-slim,body.workspace-widget-stack .tm-card.tm-slim.running,
+body.workspace-widget-stack .tm-quick-actions,body.workspace-widget-stack .eventhub-compact-row,
+body.workspace-widget-stack .eventhub-widget-meta,body.workspace-widget-stack .eventhub-widget-empty,
+body.workspace-widget-stack .popout-foot {background:rgba(var(--bg-popout-rgb),var(--panel-alpha))}
+html.high-contrast body.workspace-widget-stack .popout-root {background:var(--bg-window)}
+html.high-contrast body.workspace-widget-stack .tm-card.tm-slim,
+html.high-contrast body.workspace-widget-stack .eventhub-compact-row,
+html.high-contrast body.workspace-widget-stack .ws-roamer-widget > *,
+html.high-contrast body.workspace-widget-stack .ws-cave-widget {background:var(--bg-card);border:1px solid var(--border-strong)}
+/* Full 17-type matrix fits the normal preset rather than consuming the
+   additional height with larger rows. Higher text scaling may still scroll. */
+body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100vh - 242px)/17),28px)}
+body.workspace-fixed-panel .tc-popout .tc-readout {height:calc(2.5em + 4px);padding-block:1px}
+body.workspace-fixed-panel .tc-popout .tc-scroll {max-height:none}
+/* Main window uses the same clear separation of meaningful sections.
+   Do not add a blanket margin to every nested card or list item. */
+#main .connected-profile > .profile-columns {margin-top:var(--sp-3)}
+#main .profile-columns {gap:var(--grid-gap)}
+#main .profile-progress-totals {margin-block:2px}
+#main .profile-badge-grid {gap:var(--sp-2)}
+#main .profile-region-tabs {margin-bottom:var(--sp-2)}
+#main .eventhub-filters {margin-block:var(--sp-3);gap:var(--sp-2)}
+#main .eventhub-grid {gap:var(--grid-gap)}
+#main .eventhub-placements {gap:var(--sp-3)}
+#main .settings-group-content {gap:var(--sp-3)}
+#main .settings-subsections {gap:var(--sp-2)}
+#main .workspace-setting-section {padding-block:var(--sp-3)}
+#main .workspace-setting-heading {margin-block:0 var(--sp-2)}
+#main .workspace-setting-section .set-row {padding-block:var(--sp-3)}
+#main .team-slots-balanced {gap:var(--grid-gap)}
+#main .page > .card + :is(.grid-2,.grid-3,.stack,.profile-columns):not(.profile-columns) {margin-top:var(--sp-3)}
+#main .page > :is(.grid-2,.grid-3) + .card {margin-top:var(--sp-3)}

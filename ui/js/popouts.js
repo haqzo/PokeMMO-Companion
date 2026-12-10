@@ -82,7 +82,7 @@ export function startPopout(el) {
 function syncPanelClasses(){
   const fixed=document.body.classList.contains('workspace-panel')&&!!setting('window.workspace.separate_tools');
   document.body.classList.toggle('workspace-fixed-panel',fixed);
-  document.body.classList.toggle('workspace-widget-stack',fixed&&['timers','events'].includes(POPOUT));
+  document.body.classList.toggle('workspace-widget-stack',fixed&&['timers','events','legendaries','cave'].includes(POPOUT));
 }
 let barEl, footEl, resizingByUs = false;
 function switchMode(m) {
