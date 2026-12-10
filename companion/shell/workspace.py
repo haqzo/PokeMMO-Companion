@@ -21,6 +21,7 @@ from ..services.themes import catalog as theme_catalog
 FIT_SELECTORS = {"timers": ".tm-wrap", "calculator": ".calc", "events": ".eventhub-compact", "legendaries": ".ws-roamer-widget", "cave": ".ws-cave-widget"}
 FIT_LIMITS = {"timers": 520, "calculator": 640, "events": 440, "legendaries": 420, "cave": 360}
 WIDGET_STACKS = {"timers", "events", "legendaries", "cave"}
+PREVIEW_TOOLS = {"timers", "events", "legendaries", "cave", "reports"}
 
 
 class ClockDragSurface(QWidget):
@@ -109,6 +110,65 @@ class ActivityLabel(QLabel):
         self._elide()
 
 
+class WidgetDragSurface(QWidget):
+    """Move a fixed widget independently; never move or resize its launcher."""
+    def __init__(self,pane):
+        super().__init__(pane)
+        self.pane=pane
+        self.offset=None
+        self.setAttribute(Qt.WA_NoSystemBackground)
+        self.setCursor(Qt.SizeAllCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleName(pane.workspace.shell.tr_ui("Move widget"))
+        self.setToolTip(pane.workspace.shell.tr_ui("Drag to move; right-click to return to toolbar"))
+        self.hide()
+
+    def mousePressEvent(self,e):
+        p=self.pane
+        w=p.workspace
+        if e.button()==Qt.LeftButton and w.separate and not w.pref("locked"):
+            if w.shell.caps["position"]:
+                self.offset=e.globalPosition().toPoint()-p.pos()
+            else:
+                handle=p.windowHandle()
+                if handle is not None:handle.startSystemMove()
+            e.accept()
+            return
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self,e):
+        if self.offset is not None and e.buttons() & Qt.LeftButton and not self.pane.workspace.pref("locked"):
+            self.pane.move(e.globalPosition().toPoint()-self.offset)
+            e.accept()
+            return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self,e):
+        self.offset=None
+        self.pane.workspace.schedule_save()
+        super().mouseReleaseEvent(e)
+
+    def contextMenuEvent(self,e):
+        w=self.pane.workspace
+        if w.separate and not w.pref("locked") and w.shell.caps["position"]:
+            menu=QMenu(self)
+            menu.addAction(w.shell.tr_ui("Return widget to toolbar"),lambda:w.reanchor_widget(self.pane))
+            menu.exec(e.globalPos())
+            menu.deleteLater()
+
+    def keyPressEvent(self,e):
+        w=self.pane.workspace
+        if not w.separate or w.pref("locked") or not w.shell.caps["position"]:
+            return super().keyPressEvent(e)
+        if e.key() in (Qt.Key_Return,Qt.Key_Enter):
+            w.reanchor_widget(self.pane);e.accept();return
+        delta={Qt.Key_Left:QPoint(-12,0),Qt.Key_Right:QPoint(12,0),
+               Qt.Key_Up:QPoint(0,-12),Qt.Key_Down:QPoint(0,12)}.get(e.key())
+        if delta is not None:
+            self.pane.move(self.pane.pos()+delta);e.accept();return
+        super().keyPressEvent(e)
+
+
 class ToolPane(QDockWidget):
     def __init__(self, workspace, tool, mode, route):
         super().__init__(workspace.shell.tr_ui(TOOL_TITLES[tool]), workspace)
@@ -130,6 +190,7 @@ class ToolPane(QDockWidget):
         self.view = _make_view(workspace.shell, url, transparent=True)
         self.view.setMinimumSize(140, 100)
         self.setWidget(self.view)
+        self.drag_handle=WidgetDragSurface(self)
         self.view.titleChanged.connect(self.update_title)
         self.topLevelChanged.connect(self.prevent_float)
         self.dockLocationChanged.connect(lambda *_: workspace.schedule_save())
@@ -137,7 +198,8 @@ class ToolPane(QDockWidget):
 
     def update_widget_mask(self):
         w=self.workspace
-        if not w.separate or self.tool not in WIDGET_STACKS or not w.shell.caps["position"]:
+        if not w.separate:
+            self.drag_handle.hide()
             if not self.mask().isEmpty(): self.clearMask()
             return
         if not self.isVisible() or w.shell.popouts.get(self.tool) is not self:
@@ -145,28 +207,39 @@ class ToolPane(QDockWidget):
         # The fixed native size is unchanged. Only the visible widget rows
         # receive input; the empty part and the gaps expose the game below.
         expr="""(()=>{const b=document.querySelector('.popout-body[data-render-status=ready]');
-        if(!b||!document.body.classList.contains('workspace-widget-stack'))return {full:true};
-        if(document.querySelector('[role=dialog],.modal'))return {full:true};
+        const d=document.querySelector('.ws-widget-drag-area');
+        const rect=d?.getBoundingClientRect();
+        const dialog=!!document.querySelector('[role=dialog],.modal');
+        const drag=rect&&!dialog?[rect.x,rect.y,rect.width,rect.height]:null;
+        if(!b||!document.body.classList.contains('workspace-widget-stack')||dialog)return {full:true,drag};
         const br=b.getBoundingClientRect();
         const rows=[...b.querySelectorAll('.tm-card,.tm-quick-actions,.tm-list>.empty,.eventhub-compact-row,.eventhub-widget-meta,.eventhub-widget-empty,.ws-roamer-widget > *, .ws-cave-widget')];
-        if(!rows.length)return {full:true};
+        if(!rows.length)return {full:true,drag};
         const els=[...rows,document.querySelector('.popout-foot')].filter(Boolean);
         const rects=els.map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom];})
         .filter(r=>r[2]>r[0]&&r[3]>r[1]);
-        if(b.scrollHeight>b.clientHeight+2)return {full:true};
-        return {rects};})()"""
+        if(b.scrollHeight>b.clientHeight+2)return {full:true,drag};
+        return {rects,drag};})()"""
         # Qt WebEngine's QVariant transport is reliable for JSON strings.
         def measured(raw):
             if w.shell.popouts.get(self.tool) is not self or not w.separate or not self.isVisible():
                 return
             try: result=json.loads(raw)
             except (TypeError,ValueError): return
-            if not result or result.get("full"):
+            origin=self.view.mapTo(self,QPoint(0,0))
+            zoom=self.view.zoomFactor()
+            drag=(result or {}).get("drag")
+            if drag and not w.pref("locked"):
+                x,y,width,height=[round(v*zoom) for v in drag]
+                self.drag_handle.setGeometry(QRect(origin.x()+x,origin.y()+y,width,height).intersected(self.rect()))
+                self.drag_handle.setVisible(not self.drag_handle.geometry().isEmpty())
+                self.drag_handle.raise_()
+            else:
+                self.drag_handle.hide()
+            if not result or result.get("full") or self.tool not in WIDGET_STACKS or not w.shell.caps["position"]:
                 self.clearMask()
                 return
             mask=QRegion()
-            origin=self.view.mapTo(self,QPoint(0,0))
-            zoom=self.view.zoomFactor()
             for rect in result.get("rects",[])[:200]:
                 x,y,r,b=rect
                 x,y,r,b=[round(v*zoom) for v in (x,y,r,b)]
@@ -215,6 +288,7 @@ class ToolPane(QDockWidget):
             title.deleteLater()
         if not enabled:
             self.widget_mask_timer.stop()
+            self.drag_handle.hide()
             self.clearMask()
 
     def remember_route(self, url):
@@ -237,6 +311,7 @@ class ToolPane(QDockWidget):
         super().resizeEvent(e)
         if hasattr(self,"workspace") and self.workspace.separate and self.isFloating():
             self.workspace.schedule_save()
+            if hasattr(self,"widget_mask_timer"):self.widget_mask_timer.start(100)
 
     def update_title(self, title):
         if title.endswith(" — PokeMMO Companion"):
@@ -472,6 +547,7 @@ class Workspace(QMainWindow):
             if self.separate:
                 self.apply_floating_pin(pane)
                 self.apply_panel_size(pane)
+                pane.widget_mask_timer.start(150)
         self.statusBar().setSizeGripEnabled(not self.pref("locked"))
         launcher_width = int(self.pref("launcher_width") or 430)
         if self.separate:
@@ -657,6 +733,11 @@ class Workspace(QMainWindow):
         x,y,w,h=anchored_tool((g.x(),g.y(),g.width(),g.height()),size,bounds,occupied,6)
         pane.move(x,y)
 
+    def reanchor_widget(self,pane):
+        if self.separate and not self.pref("locked") and self.shell.caps["position"] and self.shell.popouts.get(pane.tool) is pane:
+            self.position_floating(pane,(pane.width(),pane.height()))
+            self.schedule_save()
+
     def panel_size(self,pane,screen=None):
         choice=self.shell.ctx.settings.get(f"window.{pane.tool}.panel_size")
         if choice not in ("small","medium","large"):
@@ -769,7 +850,7 @@ class Workspace(QMainWindow):
         # stale/different views and debounce changes on the Qt thread.
         if self.separate:
             pane=self.shell.popouts.get(tool)
-            if pane is not None and pane.fit_id==fit_id and tool in WIDGET_STACKS:
+            if pane is not None and pane.fit_id==fit_id:
                 pane.widget_mask_timer.start(100)
             return  # fixed panels never resize on content changes
         pane = self._fit_pane
@@ -1040,7 +1121,68 @@ class Workspace(QMainWindow):
             self.resizeDocks(panes,[1]*len(panes),orientation)
         self.schedule_save()
 
+    def preview_menu(self,tool):
+        """Short read-only snapshot; never creates or changes a persistent widget."""
+        menu=QMenu(self)
+        ctx=self.shell.ctx
+        tr=self.shell.tr_ui
+        def info(label):
+            action=menu.addAction(str(label).replace("&","&&"));action.setEnabled(False)
+        def open_widget(route="#/"):
+            self.shell.open_popout(tool,ctx.settings.get(f"window.{tool}.mode"),route)
+        try:
+            if tool=="legendaries":
+                data=ctx.live.legendaries(ctx.settings.get("guides.active_run"))
+                for region in ("kanto","johto"):
+                    info(f"{region.title()} · {data['current'][region]['name']}")
+                info(tr("Community rotation estimate"))
+            elif tool=="cave":
+                data=ctx.live.cave()
+                info(tr(data["current"]["label"]))
+            elif tool=="events":
+                rows=[e for e in ctx.news.listing()["events"] if e.get("status",{}).get("code") in ("upcoming","window_open")]
+                for e in sorted(rows,key=lambda x:x.get("starts") or "")[:4]:
+                    action=menu.addAction(str(e["title"]).replace("&","&&"))
+                    action.triggered.connect(lambda _=False,eid=e["id"]:self.shell.navigate_main("#/events/"+eid))
+                if not rows:info(tr("No ongoing or upcoming official events"))
+            elif tool=="timers":
+                rows=ctx.timers.list()["timers"]
+                for timer in rows[:6]:
+                    remaining=max(0,int(timer["remaining"]))
+                    info(f"{timer['name']} · {remaining//60}:{remaining%60:02d}")
+                if not rows:info(tr("No timers"))
+            elif tool=="reports":
+                rows=[r for r in ctx.live.current(datetime.now(timezone.utc))["current"] if r["kind"] in ("alpha","swarm") and r["status"]["state"]=="recent" and not r.get("is_test")]
+                for r in rows[:8]:
+                    label=f"{r['kind'].title()} · {r.get('species_name') or r.get('title') or '?'} · {r.get('location') or '—'}"
+                    action=menu.addAction(label.replace("&","&&"))
+                    action.triggered.connect(lambda _=False,rid=r["id"]:open_widget("#/report/"+rid))
+                if not rows:info(tr("No recent reports"))
+        except (KeyError,ValueError,TypeError):
+            info(tr("Preview unavailable"))
+        menu.addSeparator()
+        menu.addAction(tr("Open widget"),lambda:open_widget())
+        return menu
+
+    def show_preview(self,tool):
+        if tool not in PREVIEW_TOOLS:return
+        menu=self.preview_menu(tool)
+        # Native transient menu anchors to the toolbar, unlike movable widgets.
+        pos=self.mapToGlobal(QPoint(0,self.height()+6))
+        if self.screen():
+            a=self.screen().availableGeometry()
+            size=menu.sizeHint()
+            x=min(max(pos.x(),a.left()),max(a.left(),a.right()-size.width()+1))
+            y=pos.y()
+            if y+size.height()>a.bottom():y=max(a.top(),self.y()-size.height()-6)
+            pos=QPoint(x,y)
+        menu.exec(pos)
+        menu.deleteLater()
+
     def active_menu(self):
+        if self.separate:
+            self.show_preview("reports")
+            return
         menu=QMenu(self)
         now=datetime.now(timezone.utc)
         try:

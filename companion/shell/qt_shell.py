@@ -408,6 +408,8 @@ class QtShell:
                 p.close()
             else:
                 self.open_popout(tool, self.ctx.settings.get(f"window.{tool}.mode"), cmd.get("hash") or "")
+        elif a == "workspace_preview" and tool in ("timers","events","legendaries","cave","reports"):
+            self.ensure_workspace().show_preview(tool)
         elif a == "workspace_content_size" and self.workspace is not None:
             self.workspace.content_size_hint(tool, cmd.get("fit_id"))
         elif a == "open_workspace":

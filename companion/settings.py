@@ -145,6 +145,8 @@ DEFAULTS: dict[str, Any] = {
 for _tool in TOOLS:
     DEFAULTS[f"window.{_tool}.mode"] = "standard"
     DEFAULTS[f"window.{_tool}.panel_size"] = "inherit"
+    if _tool in ("timers","events","legendaries","cave","reports"):
+        DEFAULTS[f"window.{_tool}.toolbar_action"] = "preview" if _tool in ("legendaries","cave") else "widget"
     DEFAULTS[f"window.{_tool}.pinned"] = False
     DEFAULTS[f"window.{_tool}.bg_opacity"] = 50 if _tool == "showcase" else 78 if _tool == "storyline" else 92
     DEFAULTS[f"window.{_tool}.window_opacity"] = 100
@@ -203,6 +205,8 @@ _RANGES = {
 for _tool in TOOLS:
     _ENUMS[f"window.{_tool}.mode"] = MODES
     _ENUMS[f"window.{_tool}.panel_size"] = ("inherit","small","medium","large")
+    if _tool in ("timers","events","legendaries","cave","reports"):
+        _ENUMS[f"window.{_tool}.toolbar_action"] = ("widget","preview")
     _ENUMS[f"window.{_tool}.sprite_motion"] = ("inherit", "static", "animated")
     _RANGES[f"window.{_tool}.bg_opacity"] = (20, 100)      # below ~45 % the text outline is suggested
     _RANGES[f"window.{_tool}.window_opacity"] = (40, 100)

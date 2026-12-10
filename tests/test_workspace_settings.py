@@ -139,3 +139,14 @@ def test_fixed_panel_size_presets():
     with pytest.raises(SettingsError):
         validate("window.workspace.panel_size","inherit")
     assert fixed_panel_size("typechart","large",(640,480))==(624,464)
+
+
+def test_toolbar_preview_preferences():
+    from companion.settings import DEFAULTS
+    for tool in ("legendaries","cave"):
+        assert DEFAULTS[f"window.{tool}.toolbar_action"]=="preview"
+    for tool in ("timers","events","reports"):
+        assert DEFAULTS[f"window.{tool}.toolbar_action"]=="widget"
+    assert validate("window.legendaries.toolbar_action","widget")=="widget"
+    with pytest.raises(SettingsError):
+        validate("window.legendaries.toolbar_action","other")

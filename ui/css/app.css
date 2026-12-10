@@ -1994,3 +1994,8 @@ body.workspace-fixed-panel .tc-popout .tc-scroll {max-height:none}
 #main .team-slots-balanced {gap:var(--grid-gap)}
 #main .page > .card + :is(.grid-2,.grid-3,.stack,.profile-columns):not(.profile-columns) {margin-top:var(--sp-3)}
 #main .page > :is(.grid-2,.grid-3) + .card {margin-top:var(--sp-3)}
+
+/* Native pointer surface overlays this quiet text-only footer region.
+   The toolbar and widget keep separate positions and fixed dimensions. */
+.ws-widget-drag-area {min-width:36px;min-height:22px;display:flex;align-items:center;justify-content:center;cursor:move;color:var(--text-muted);font-size:.72rem;user-select:none}
+.ws-widget-drag-area:hover {color:var(--text-primary)}

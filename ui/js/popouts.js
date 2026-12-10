@@ -55,6 +55,8 @@ export function startPopout(el) {
     const wasWidget=document.body.classList.contains('workspace-widget-stack');
     syncPanelClasses();
     if(wasWidget!==document.body.classList.contains('workspace-widget-stack')) { draw(); return; }
+    if(keys.includes('window.workspace.separate_tools')){drawBar();observeFitContent();}
+    if(keys.includes('window.workspace.locked'))widgetMaskHint();
     if (lang() !== lastLanguage) { lastLanguage = lang(); draw(); return; }
     const impact = popoutSettingsImpact(POPOUT, keys, location.hash.startsWith('#/species/'));
     if (impact.filters) import('./pages/pokedex.js').then(m => m.currentFilters(true));
@@ -138,7 +140,8 @@ function drawBar() {
   if(document.body.classList.contains('workspace-panel')){
     const prefs=textSizeButton(ts);
     prefs.title=t('workspace.tool_appearance');prefs.setAttribute('aria-label',prefs.title);
-    mount(footEl,prefs,h('span',{class:'grow'}),h('button',{class:'btn ghost small',title:translateUI('ui.open_main'),'aria-label':translateUI('ui.open_main'),onclick:()=>openInMain(mainRoute())},icon(POPOUT === 'showcase' ? 'plus' : 'popout')),document.body.classList.contains('workspace-widget-stack')?h('button',{class:'icon-btn',title:translateUI('ui.close'),'aria-label':translateUI('ui.close'),onclick:()=>post('/api/shell/command',{action:'close_popout',tool:POPOUT})},icon('close')):null);
+    const move=document.body.classList.contains('workspace-fixed-panel')?h('span',{class:'grow ws-widget-drag-area',title:t('workspace.move_widget_help')},t('workspace.move_widget')):h('span',{class:'grow'});
+    mount(footEl,prefs,move,h('button',{class:'btn ghost small',title:translateUI('ui.open_main'),'aria-label':translateUI('ui.open_main'),onclick:()=>openInMain(mainRoute())},icon(POPOUT === 'showcase' ? 'plus' : 'popout')),document.body.classList.contains('workspace-widget-stack')?h('button',{class:'icon-btn',title:translateUI('ui.close'),'aria-label':translateUI('ui.close'),onclick:()=>post('/api/shell/command',{action:'close_popout',tool:POPOUT})},icon('close')):null);
     return;
   }
   const story = POPOUT === 'storyline';
@@ -219,7 +222,7 @@ const fitSelector={timers:'.tm-wrap',calculator:'.calc',events:'.eventhub-compac
 const fitId=new URLSearchParams(location.search).get('workspace_fit_id');
 let contentObserver=null,widgetObserver=null,fitHeight=null,widgetHintPending=false;
 function widgetMaskHint(){
-  if(!fitId||!document.body.classList.contains('workspace-widget-stack')||widgetHintPending)return;
+  if(!fitId||!document.body.classList.contains('workspace-fixed-panel')||widgetHintPending)return;
   widgetHintPending=true;
   requestAnimationFrame(()=>{widgetHintPending=false;post('/api/shell/command',{action:'workspace_content_size',tool:POPOUT,fit_id:fitId}).catch(()=>{});});
 }
@@ -227,7 +230,7 @@ function observeFitContent(){
   contentObserver?.disconnect();
   widgetObserver?.disconnect();
   contentObserver=null;
-  if(document.body.classList.contains('workspace-widget-stack')){
+  if(document.body.classList.contains('workspace-fixed-panel')){
     widgetObserver=new MutationObserver(records=>{
       // Countdown text changes once a second; only structural changes matter.
       if(records.some(r=>r.type==='attributes'||[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1)))widgetMaskHint();

@@ -410,6 +410,28 @@ def main():
             assert independent.isFloating() and independent.isVisible()
             assert independent.titleBarWidget() is not None
             assert w.width()==independent.width()
+            deadline=time.monotonic()+5
+            while not independent.drag_handle.isVisible() and time.monotonic()<deadline:yield 100
+            assert independent.drag_handle.isVisible()
+            if shell.caps["position"]:
+                from PySide6.QtTest import QTest
+                from PySide6.QtCore import QPoint
+                anchor=w.pos()
+                original=independent.pos()
+                fixed=independent.size()
+                independent.drag_handle.setFocus()
+                QTest.keyClick(independent.drag_handle,Qt.Key_Right)
+                assert independent.pos()==original+QPoint(12,0)
+                assert w.pos()==anchor and independent.size()==fixed
+                w.reanchor_widget(independent)
+                assert w.pos()==anchor and independent.size()==fixed
+                result["checks"].append("move fixed widget independently and return to toolbar")
+            menu=w.preview_menu("legendaries")
+            labels=[a.text() for a in menu.actions()]
+            assert any("Kanto" in x for x in labels) and any("Johto" in x for x in labels)
+            assert "legendaries" not in shell.popouts
+            menu.deleteLater()
+            result["checks"].append("temporary legendary preview does not open a persistent widget")
             before_size=independent.size()
             assert independent.minimumSize()==before_size==independent.maximumSize()
             independent.resize(900,900)

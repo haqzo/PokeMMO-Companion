@@ -236,12 +236,12 @@ def test_storyline_popout_shares_state_with_main(app, page, browser):
     pop.goto(app.srv.base_url + f"?token={app.ctx.token}&popout=storyline&mode=compact&shell=browser")
     pop.wait_for_selector(".objective")
     before = pop.locator(".objective").inner_text()
-    pop.locator(".step input.check").first.check()
-    pop.wait_for_timeout(700)
+    pop.locator(".step.current input.check").check()
+    # Wait for the authoritative shared state, not a fixed SSE delay.
+    pop.wait_for_function("(before) => document.querySelector('.objective')?.textContent.trim() !== before && !!document.querySelector('.objective')",arg=before.strip())
     after = pop.locator(".objective").inner_text()
-    assert before != after  # advanced to the next step
-    page.wait_for_timeout(800)  # main window re-renders via SSE
-    assert page.locator(".step.current .s-text").inner_text() == after
+    assert before != after
+    page.wait_for_function("(after) => document.querySelector('.step.current .s-text')?.textContent.trim() === after",arg=after.strip())
     pop.context.close()
 
 

@@ -165,6 +165,7 @@ async function windows(b) {
     function drawOverride(){
       const id=selected.value, key='window.'+id+'.';
       mount(override,
+        ['timers','events','legendaries','cave','reports'].includes(id)?row(t('workspace.toolbar_action'),t('workspace.toolbar_action_help'),seg([['widget',t('workspace.widget')],['preview',t('workspace.preview')]],setting(key+'toolbar_action'),set(key+'toolbar_action'))):null,
         row(t('workspace.panel_size'),t('workspace.panel_size_help'),seg([['inherit',t('workspace.size_inherit')],...panelSizes],setting(key+'panel_size'),set(key+'panel_size'))),
         row(t('settings.mode'),null,seg([['compact',t('ui.compact')],['standard',t('ui.standard')],['expanded',t('ui.expanded')]],setting(key+'mode'),set(key+'mode'))),
         row(t('ui.text_size'),null,rangeCell(key+'text_scale',60,200,false,t('ui.text_size'))),

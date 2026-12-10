@@ -7,6 +7,7 @@ import {gameClock,pad,hms,activeReports,timeLeft} from './workspace-time.js';
 const defaultPinned=['pokedex','typechart','storyline','notes','timers','calculator'];
 const toolIcons={events:'calendar',pokedex:'dex',typechart:'shield',storyline:'guides',notes:'note',timers:'clock',calculator:'calc',reports:'live',phenomena:'live',breeding:'egg',legendaries:'crown',cave:'crystal',natures:'leaf',items:'bag',showcase:'sparkle',customguide:'guides',locations:'map',box:'box'};
 const command=(action,extra={})=>post('/api/shell/command',{action,...extra}).catch(()=>{});
+const previewTools=new Set(['timers','events','legendaries','cave','reports']);
 export function startWorkspace(root){
   document.body.classList.add('workspace-launcher-body');
   let snapshot=null,offset=0,selected=null,lastRotation=0,hover=false,activeTools=[],collapsed=true,failed=false,refreshing=false;
@@ -27,7 +28,7 @@ export function startWorkspace(root){
   const btn=(ico,label,action,extra={})=>h('button',{class:'ws-btn',type:'button',title:label,'aria-label':label,onclick:()=>command(action,extra)},icon(ico));
   let timers=[],timerSynced=performance.now(),timerPending=false;
   const timerName=h("span",{class:"ws-timer-name"}),timerTime=h("strong",{class:"ws-timer-time"});
-  const timerActivity=h("button",{class:"ws-timer-activity",type:"button",hidden:true,onclick:()=>command("open_popout",{tool:"timers"})},icon("clock"),h("span",{class:"ws-timer-copy"},timerName,timerTime));
+  const timerActivity=h("button",{class:"ws-timer-activity",type:"button",hidden:true,onclick:()=>command(setting('window.workspace.separate_tools')?'workspace_preview':'open_popout',{tool:'timers'})},icon("clock"),h("span",{class:"ws-timer-copy"},timerName,timerTime));
   function updateTimer(){
     const running=timers.filter(t=>t.state==="running").map(t=>({...t,left:Math.max(0,t.remaining-(performance.now()-timerSynced)/1000)})).filter(t=>t.left>0).sort((a,b)=>a.left-b.left);
     const timer=running[0];
@@ -69,8 +70,12 @@ export function startWorkspace(root){
     const pinned=setting('window.workspace.toolbar')??defaultPinned;
     mount(controls,pinned.filter(tool=>Object.hasOwn(POPOUT_TOOLS,tool)).map(tool=>{
       const def=POPOUT_TOOLS[tool];
-      const b=btn(toolIcons[tool]||'tools',def.i18n?t(def.i18n):uiLabel(def.title),'open_popout',{tool});
-      b.dataset.tool=tool;b.classList.toggle('on',activeTools.includes(tool));return b;
+      const label=def.i18n?t(def.i18n):uiLabel(def.title);
+      const preview=setting('window.workspace.separate_tools')&&previewTools.has(tool)&&setting('window.'+tool+'.toolbar_action')==='preview';
+      const b=btn(toolIcons[tool]||'tools',label+(preview?' · '+t('workspace.preview'):''),
+        preview?'workspace_preview':'open_popout',{tool});
+      if(previewTools.has(tool))b.addEventListener('contextmenu',e=>{e.preventDefault();command(preview?'open_popout':'workspace_preview',{tool});});
+      b.dataset.tool=tool;b.dataset.presentation=preview?'preview':'widget';b.classList.toggle('on',activeTools.includes(tool));return b;
     }),btn('dots',t('workspace.all_tools'),'workspace_menu'));
     collapse.setAttribute('aria-label',t(collapsed?'workspace.expand':'workspace.collapse'));
     collapse.title=collapse.getAttribute('aria-label');
