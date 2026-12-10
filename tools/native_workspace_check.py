@@ -140,6 +140,23 @@ def main():
             yield from js(timer.view,"document.querySelector('.tm-more-actions button').click();true")
             yield from ready(timer.view,"document.querySelector('.tm-upreset')")
             assert any(p["label"]=="QA reusable" for p in ctx.timers.presets())
+            yield from js(timer.view,"document.querySelectorAll('.tm-more[open] > summary').forEach(e=>e.click());true")
+            assert (yield from js(timer.view,"!document.querySelector('.tm-preset-library').open"))
+            yield from js(timer.view,"document.querySelector('.tm-preset-library > summary').click();true")
+            yield from ready(timer.view,"document.querySelector('.tm-preset-library[open] .tm-upreset button')?.getBoundingClientRect().height>0")
+            existing={t["id"] for t in ctx.timers.list()["timers"]}
+            yield from js(timer.view,"document.querySelector('.tm-upreset button').click();true")
+            deadline=time.monotonic()+10
+            while True:
+                reused=[t for t in ctx.timers.list()["timers"] if t["id"] not in existing]
+                if reused:break
+                if time.monotonic()>deadline:raise RuntimeError("saved timer was not reused")
+                yield 100
+            assert len(reused)==1 and reused[0]["name"]=="QA reusable" and reused[0]["state"]=="running"
+            ctx.timers.delete(reused[0]["id"])
+            yield from ready(timer.view,"document.querySelectorAll('.tm-card').length===1")
+            yield from js(timer.view,"document.querySelector('.tm-preset-library > summary').click();true")
+            result["checks"].append("collapsed preset library and reusable timer launch")
             yield from js(timer.view,"document.querySelector('.tm-card .tm-actions > button').click();true")
             yield from ready(timer.view,"document.querySelector('.tm-card[data-state=running]')")
             shell.navigate_main("#/pokedex")

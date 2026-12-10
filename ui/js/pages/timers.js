@@ -163,9 +163,14 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
         catch (e) { toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.b272_timer_preset_save'))));
 
   const showForm = variant !== 'compact' || workspace;
-  const formSection=workspace&&variant!=='expanded'?h('details',{class:'tm-new'},h('summary',null,icon('plus'),translateUI('timerui.new_timer')),form):form;
-  const top=h('div',{class:'tm-top'},presets,showForm?formSection:null);
   const quick=workspace&&variant!=='expanded';
+  const presetCount=h('span',{class:'tm-preset-count tiny muted','aria-hidden':'true'});
+  const presetSection=quick?h('details',{class:'tm-preset-library'},
+    h('summary',null,icon('star'),translateUI('ui.presets'),presetCount),presets):presets;
+  const formSection=quick?h('details',{class:'tm-new'},h('summary',null,icon('plus'),translateUI('timerui.new_timer')),form):form;
+  // Keep the active timer list dominant; management remains one click away.
+  const top=h('div',{class:'tm-top'+(quick?' tm-quick-actions':'')},
+    ...(quick?[showForm?formSection:null,presetSection]:[presetSection,showForm?formSection:null]));
   mount(el, h('div', { class: 'tm-wrap ' + variant },
     quick?listEl:top,quick?top:listEl,live,
     variant === 'page' ? h('details', { class: 'tm-help small muted' }, h('summary', null, translateUI('ui.b272_timer_help')),
@@ -177,6 +182,7 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
   syncedAt = performance.now();
   function drawPresets(list) {
     const up = list || data.user_presets || [];
+    presetCount.textContent=String(data.presets.length+up.length);
     mount(presets, data.presets.map((p) => h('button', { class: 'btn small', type: 'button', onclick: async () => {
       await post('/api/timers', { name: builtinPresetLabel(p), seconds: p.seconds, start: true }); refresh(); } }, builtinPresetLabel(p))),
     up.map((p) => h('span', { class: 'tm-upreset' }, h('button', { class: 'btn small', type: 'button', title: translateUI('ui.b272_timer_preset_start', { name: p.label, duration: fmt(p.seconds) }), onclick: async () => {

@@ -64,3 +64,6 @@ The bb34c7d corrective revision passed its backend and native workspace interact
 
 ## Content fitting without new controls
 Extend the existing Fit to tool action: for the timer and arithmetic calculator only, measure intrinsic rendered content after restoring natural width, convert the CSS height delta to native logical pixels, and bound the height by screen room and a tool-specific maximum. Ignore stale callbacks if the layout/page/geometry changes or a live alert appears. Long content remains scrollable. Native test opens the timer creation form, explicitly fits, closes it and fits back. No permanent button, automatic tick-based resizing, or change to multi-tool layouts. New native verification required.
+
+## Quiet timer workspace
+Keep active timers first. In compact and standard workspace modes, collapse presets behind a count-bearing disclosure alongside New timer; expanded/main views retain the existing full management layout. No new launcher controls. Preserve existing saved presets and verify actual reuse from the collapsed library, then clean up the synthetic timer. This is a targeted visual/workflow refinement; new native verification and screenshot review are required. No release or candidate promotion.

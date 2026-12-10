@@ -1763,3 +1763,18 @@ body.workspace-panel .popout-foot {background:var(--bg-card);border-top:1px soli
 
 .ws-page-button {font-size:11px;font-weight:700;background:var(--bg-selected);font-variant-numeric:tabular-nums}
 .ws-page-button[hidden] {display:none!important}
+
+/* Quiet timer utilities: no permanent preset wall in the dynamic workspace. */
+body.workspace-panel .tm-quick-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:6px}
+body.workspace-panel .tm-quick-actions > details {min-width:0;margin:0}
+body.workspace-panel .tm-quick-actions > details[open] {grid-column:1/-1}
+body.workspace-panel .tm-preset-library {border:1px solid var(--border-subtle);border-radius:8px;background:var(--bg-inset)}
+body.workspace-panel .tm-quick-actions > details > summary {display:flex;align-items:center;gap:5px;padding:5px 8px;cursor:pointer;list-style:none;color:var(--text-secondary);font-size:.8rem;min-height:26px}
+body.workspace-panel .tm-quick-actions > details > summary::after {content:"";width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg);margin-left:auto;flex:none}
+body.workspace-panel .tm-quick-actions > details[open] > summary::after {transform:rotate(225deg)}
+body.workspace-panel .tm-quick-actions > details > summary svg {width:13px;height:13px;flex:none}
+body.workspace-panel .tm-preset-library .tm-presets {padding:5px 8px 8px;gap:5px}
+body.workspace-panel .tm-preset-count {font-variant-numeric:tabular-nums}
+body.workspace-panel .tm-slim .tm-ring-bg {stroke:var(--border-subtle)}
+body.workspace-panel .tm-slim .tm-time {letter-spacing:.015em}
+@container page (max-width:290px) {body.workspace-panel .tm-quick-actions {grid-template-columns:minmax(0,1fr)}}
