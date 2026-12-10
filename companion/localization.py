@@ -2,6 +2,11 @@
 from __future__ import annotations
 
 MESSAGES = {
+    "Prepare the signed update? Companion may download the current release for recovery. Nothing is installed until you confirm restart.": ("¿Preparar la actualización firmada? Companion puede descargar la versión actual para recuperarla. No se instalará nada hasta que confirmes el reinicio.", "准备已签名更新？Companion 可能会下载当前版本以便恢复。确认重启前不会安装。"),
+    "Preparing verified update…": ("Preparando actualización verificada…", "正在准备已验证的更新…"),
+    "Update preparation failed. Your installation is unchanged. You can use the verified package and manual release instructions.": ("No se pudo preparar la actualización. Tu instalación no ha cambiado. Puedes usar el paquete verificado y las instrucciones manuales.", "更新准备失败。现有安装未改变。可使用已验证的软件包和手动安装说明。"),
+    "Install and restart Companion now? Your current package and database will be backed up. PokeMMO will not be closed.": ("¿Instalar y reiniciar Companion ahora? Se respaldarán el paquete actual y la base de datos. PokeMMO no se cerrará.", "立即安装并重启 Companion？当前软件包和数据库将备份。PokeMMO 不会关闭。"),
+    "Could not start the update helper. Your installation is unchanged.": ("No se pudo iniciar el asistente de actualización. Tu instalación no ha cambiado.", "无法启动更新助手。现有安装未改变。"),
     "A new Companion update is available": ("Hay una nueva actualización de Companion", "Companion 有新版本可用"),
     "Installed version": ("Versión instalada", "已安装版本"),
     "Available version": ("Versión disponible", "可用版本"),

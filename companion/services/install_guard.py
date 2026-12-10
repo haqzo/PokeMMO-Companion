@@ -22,9 +22,9 @@ def packaged_location() -> Path | None:
     if not getattr(sys, "frozen", False):
         return None
     if sys.platform == "win32":
-        return Path(sys.executable).absolute().parent
+        return Path(sys.executable).resolve().parent
     if sys.platform.startswith("linux") and os.environ.get("APPIMAGE"):
-        return Path(os.environ["APPIMAGE"]).absolute()
+        return Path(os.environ["APPIMAGE"]).resolve()
     return None
 
 

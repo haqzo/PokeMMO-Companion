@@ -13,6 +13,7 @@ import argparse
 import base64
 import json
 import hashlib
+import os
 import re
 import sys
 from pathlib import Path
@@ -55,9 +56,21 @@ def main() -> int:
         key = Ed25519PrivateKey.generate()
         raw = key.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
         pub = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-        Path(a.out + ".private").write_text(base64.b64encode(raw).decode())
-        Path(a.out + ".private").chmod(0o600)
-        Path(a.out + ".public").write_text(base64.b64encode(pub).decode())
+        private, public = Path(a.out + ".private"), Path(a.out + ".public")
+        if os.path.lexists(private) or os.path.lexists(public):
+            ap.error("refusing to overwrite an existing signing key")
+        fd = os.open(private, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(base64.b64encode(raw))
+                stream.flush()
+                os.fsync(stream.fileno())
+            with public.open("xb") as stream:
+                stream.write(base64.b64encode(pub))
+        except Exception:
+            # Preserve the private key rather than accidentally deleting or
+            # regenerating a maintainer identity after a partial failure.
+            raise
         print("public key (REFERENCE_PUBLIC_KEY):", base64.b64encode(pub).decode())
         return 0
     if a.cmd == "build":

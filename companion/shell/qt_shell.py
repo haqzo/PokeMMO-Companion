@@ -19,6 +19,7 @@ import os
 import queue
 import sys
 import time
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QPoint, QRect, QSize, Qt, QTimer, QUrl
@@ -26,7 +27,7 @@ from PySide6.QtGui import QAction, QCursor, QDesktopServices, QGuiApplication, Q
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QMessageBox,
-                               QPushButton, QSizeGrip, QSlider, QSystemTrayIcon, QToolButton, QVBoxLayout,
+                               QPushButton, QProgressDialog, QSizeGrip, QSlider, QSystemTrayIcon, QToolButton, QVBoxLayout,
                                QWidget, QWidgetAction)
 
 from .. import APP_NAME, __version__
@@ -317,6 +318,8 @@ class QtShell:
         self.toasts: list[Toast] = []
         self.quitting = False
         self.update_dialog = None
+        self.install_progress = None
+        self.install_cancel = None
         platform = QGuiApplication.platformName()
         wayland = platform.startswith("wayland")
         tray_ok = QSystemTrayIcon.isSystemTrayAvailable()
@@ -379,6 +382,65 @@ class QtShell:
         dialog.finished.connect(closed)
         dialog.setWindowModality(Qt.WindowModality.NonModal)
         dialog.show()
+
+    def begin_update_install(self):
+        from ..services.update_launch import install_supported, prepare_launch
+        from ..services.install_guard import packaged_location
+        if self.quitting or self.install_cancel is not None or not install_supported():
+            return
+        answer = QMessageBox.question(self.main, APP_NAME,
+            self.tr_ui("Prepare the signed update? Companion may download the current release for recovery. Nothing is installed until you confirm restart."),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        cancel = threading.Event()
+        self.install_cancel = cancel
+        dialog = QProgressDialog(self.tr_ui("Preparing verified update…"), self.tr_ui("Cancel"), 0, 0, self.main)
+        dialog.setWindowTitle(APP_NAME)
+        dialog.setWindowModality(Qt.WindowModality.NonModal)
+        dialog.setMinimumDuration(0)
+        dialog.setAutoClose(False)
+        dialog.canceled.connect(cancel.set)
+        self.install_progress = dialog
+        dialog.show()
+        def worker():
+            try:
+                plan = prepare_launch(self.ctx.app_updates, self.ctx.paths.root, packaged_location(),
+                    "windows" if sys.platform == "win32" else "linux", cancel,
+                    lambda got, total: self.ctx.shell.queue.put({"action": "_update_install_progress", "bytes": got, "total": total}))
+                self.ctx.shell.queue.put({"action": "_update_install_ready", "plan": plan})
+            except Exception:
+                self.ctx.shell.queue.put({"action": "_update_install_ready", "plan": None})
+        threading.Thread(target=worker, name="update-helper-prepare", daemon=True).start()
+
+    def finish_update_install(self, plan):
+        cancel, dialog = self.install_cancel, self.install_progress
+        self.install_cancel = self.install_progress = None
+        if dialog is not None:
+            dialog.hide()
+            dialog.deleteLater()
+        if self.quitting or cancel is None or cancel.is_set():
+            return
+        if not plan:
+            QMessageBox.warning(self.main, APP_NAME,
+                self.tr_ui("Update preparation failed. Your installation is unchanged. You can use the verified package and manual release instructions."))
+            return
+        status = self.ctx.app_updates.status()
+        if status["channel"] != plan["channel"] or (status.get("latest") or {}).get("version") != plan["target"]:
+            return
+        answer = QMessageBox.question(self.main, APP_NAME,
+            self.tr_ui("Install and restart Companion now? Your current package and database will be backed up. PokeMMO will not be closed."),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes or self.quitting:
+            return
+        from ..services.update_coordinator import start_detached
+        try:
+            start_detached(plan["argv"], Path(plan["argv"][0]).parent)
+        except OSError:
+            QMessageBox.warning(self.main, APP_NAME,
+                self.tr_ui("Could not start the update helper. Your installation is unchanged."))
+            return
+        self.quit()
 
     # ---------------------------------------------------------- threading
     def _queue_toast(self, payload: dict) -> bool:
@@ -505,6 +567,13 @@ class QtShell:
             path, _ = QFileDialog.getOpenFileName(self.main, self.tr_ui("Choose your ROM file (opened read-only)"), str(Path.home()),
                                                   self.tr_ui("Game Boy Advance / Nintendo DS ROMs") + " (*.gba *.nds);;" + self.tr_ui("All files") + " (*)")
             self.ctx.bus.publish("shell.file", {"purpose": cmd.get("purpose"), "path": path or None})
+        elif a == "prepare_app_install":
+            self.begin_update_install()
+        elif a == "_update_install_progress":
+            if self.install_progress is not None:
+                self.install_progress.setLabelText(self.tr_ui("Preparing verified update…") + f" {cmd.get('bytes', 0) / 1048576:.1f} MB")
+        elif a == "_update_install_ready":
+            self.finish_update_install(cmd.get("plan"))
         elif a == "open_update_folder":
             # User-initiated local directory only; never execute downloaded code.
             folder = self.ctx.paths.root / "updates"
@@ -649,6 +718,10 @@ class QtShell:
         if self.quitting:
             return
         self.quitting = True
+        if self.install_cancel is not None:
+            self.install_cancel.set()
+        if self.install_progress is not None:
+            self.install_progress.hide()
         if self.update_dialog is not None:
             self.update_dialog.close()
         try:

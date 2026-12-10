@@ -1,5 +1,6 @@
 // Application UI messages, with English source and translated values kept together.
 export const UI_STRINGS = {
+  "update.install_restart": ["Install & restart","Instalar y reiniciar","安装并重启"],
   "update.download_progress": ["Downloading update","Descargando actualización","正在下载更新"],
   "update.verifying": ["Checking signature and preparing download…","Comprobando la firma y preparando la descarga…","正在验证签名并准备下载…"],
   "update.download_verified": ["Download verified package","Descargar paquete verificado","下载已验证的软件包"],

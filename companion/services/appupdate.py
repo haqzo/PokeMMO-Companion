@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import urllib.request
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Callable
 
@@ -32,6 +33,17 @@ APP_UPDATE_PUBLIC_KEY = "q+mdnoWnEGwc8i/o8g4Pg5Lx3QiudlOQdut70y+vecs="  # base64
 CHECK_HOURS = 24
 MAX_RELEASES_BYTES = 2_000_000
 MAX_DOWNLOAD_BYTES = 600_000_000
+
+
+def validate_response_url(response) -> None:
+    """Only trusted HTTPS GitHub hosts may serve release metadata or assets."""
+    if not hasattr(response, "geturl"):
+        return  # injected test response
+    url = urlsplit(response.geturl())
+    allowed = {"github.com", "api.github.com", "release-assets.githubusercontent.com",
+               "objects.githubusercontent.com", "github-releases.githubusercontent.com"}
+    if url.scheme != "https" or url.hostname not in allowed or url.username or url.password or url.port not in (None, 443):
+        raise ValueError("Release response redirected outside approved HTTPS hosts")
 
 
 def newer(a: str, b: str) -> bool:
@@ -77,7 +89,9 @@ class AppUpdateChecker:
             latest = {**latest, "packages": platform_assets(latest["assets"], platform, latest["version"])}
         names = {a["name"] for a in latest["assets"]} if latest else set()
         ready = bool(self.public_key and latest and latest["packages"] and {"SHA256SUMS", "SHA256SUMS.sig"} <= names)
+        from .update_launch import install_supported
         return {"current": self.current, "channel": channel, "download_ready": ready,
+                "install_supported": install_supported(),
                 "auto": bool(self.settings.get("app_updates.auto_check")), "verified_downloads": bool(self.public_key),
                 **{k: v for k, v in st.items() if not k.startswith("_")},
                 "latest": latest, "available": bool(latest and newer(latest["version"], self.current)),
@@ -100,6 +114,7 @@ class AppUpdateChecker:
         res: dict = {"checked_at": _now(), "channel": channel}
         try:
             with self.opener(RELEASES_URL, timeout) as resp:
+                validate_response_url(resp)
                 body = resp.read(MAX_RELEASES_BYTES + 1)
             if len(body) > MAX_RELEASES_BYTES:
                 raise ValueError("release list too large")
@@ -178,6 +193,7 @@ class AppUpdateChecker:
         self.progress = {"asset": asset_name, "bytes": 0, "total": total, "state": "downloading"}
         try:
             with self.opener(a["url"], timeout) as resp, open(part, "wb") as f:
+                validate_response_url(resp)
                 while True:
                     chunk = resp.read(1 << 20)
                     if not chunk:
@@ -213,6 +229,7 @@ class AppUpdateChecker:
 
     def _get(self, url: str, limit: int, timeout: float) -> bytes:
         with self.opener(url, timeout) as resp:
+            validate_response_url(resp)
             body = resp.read(limit + 1)
         if len(body) > limit:
             raise ValueError("download larger than allowed")

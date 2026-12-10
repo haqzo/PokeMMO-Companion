@@ -14,6 +14,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from .. import __version__
@@ -26,17 +27,59 @@ from .update_swap import inventory, prepare_swap, PackageSwap, PREFIX
 from .update_transaction import prepare_offline, _write_journal, _sync_directory, _regular, _directory
 
 
-def _probe_installed(install: Path, platform: str, job: Path) -> None:
-    exe = install if platform == "linux" else install / "pokemmo-companion.exe"
+def child_environment() -> dict:
     env = os.environ.copy()
-    # Do not let a frozen helper's runtime or profile environment leak into
-    # a different packaged executable.
     for key in ("APPIMAGE", "APPDIR", "ARGV0", "OWD", "LD_LIBRARY_PATH", "LD_PRELOAD",
                 "PYTHONPATH", "PYTHONHOME", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH",
                 "QTWEBENGINEPROCESS_PATH", "POKEMMO_COMPANION_DATA", "POKEMMO_DUMPS_DIR",
                 "COMPANION_LIVE_HTTPS_REPORT"):
         env.pop(key, None)
     env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+    return env
+
+
+def start_detached(argv: list[str], cwd: Path):
+    options = {"start_new_session": True} if os.name != "nt" else {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS}
+    return subprocess.Popen(argv, cwd=cwd, env=child_environment(), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
+
+
+def wait_for_parent(pid: int, timeout: float = 90.0) -> None:
+    if pid <= 1 or pid == os.getpid():
+        raise ValueError("Invalid update parent process")
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel.OpenProcess.restype = wintypes.HANDLE
+        kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel.WaitForSingleObject.restype = wintypes.DWORD
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        handle = kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+        if not handle:
+            if ctypes.get_last_error() == 87:  # no such process
+                return
+            raise ValueError("Could not verify that Companion has exited")
+        try:
+            if kernel.WaitForSingleObject(handle, int(timeout * 1000)) != 0:
+                raise ValueError("Companion did not exit; update was not installed")
+        finally:
+            kernel.CloseHandle(handle)
+    else:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)  # existence check only, never terminate
+            except ProcessLookupError:
+                return
+            time.sleep(0.25)
+        raise ValueError("Companion did not exit; update was not installed")
+
+
+def _probe_installed(install: Path, platform: str, job: Path) -> None:
+    exe = install if platform == "linux" else install / "pokemmo-companion.exe"
+    env = child_environment()
     env["COMPANION_NO_SPAWN"] = "1"
     run = subprocess.run([str(exe), "--internal-update-health", str(job)], cwd=job, env=env,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -152,15 +195,23 @@ def helper_main(argv: list[str]) -> int:
         parser.add_argument("--" + option, required=True)
     parser.add_argument("--channel", choices=("stable", "prerelease"), required=True)
     parser.add_argument("--recover", action="store_true")
+    parser.add_argument("--wait-for-pid", type=int)
+    parser.add_argument("--restart", action="store_true")
     parser.add_argument("--confirm-offline-update", action="store_true", required=True)
     args = parser.parse_args(argv)
     helper = packaged_location()
     if helper is None:
         raise ValueError("An independent signed packaged helper is required")
     platform = "windows" if sys.platform == "win32" else "linux"
+    if args.wait_for_pid is not None:
+        wait_for_parent(args.wait_for_pid)
     result = run_offline(profile=Path(args.profile), install=Path(args.install), helper=helper,
         old_package=Path(args.old_package), new_package=Path(args.new_package),
         current=__version__, target=args.target, platform=platform, channel=args.channel,
         public_key=APP_UPDATE_PUBLIC_KEY, recover=args.recover)
     print(result["state"])
+    if args.restart and not args.recover and result["state"] == "installed_health_confirmed":
+        install = Path(args.install).resolve()
+        exe = install if platform == "linux" else install / "pokemmo-companion.exe"
+        start_detached([str(exe), "--data-dir", str(Path(args.profile).resolve())], exe.parent)
     return 0

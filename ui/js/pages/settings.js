@@ -615,12 +615,14 @@ async function updatesSec(b) {
   const result=h('div',{class:'small muted',role:'status'});
   const folder=h('button',{class:'btn ghost small',hidden:SHELL!=='qt',onclick:()=>post('/api/shell/command',{action:'open_update_folder'})},icon('download'),t('update.open_folder'));
   folder.hidden=true;
+  const install=h('button',{class:'btn primary small',hidden:true,onclick:()=>post('/api/shell/command',{action:'prepare_app_install'})},icon('refresh'),t('update.install_restart'));
   const controls=h('div',{class:'row wrap'});
   let active=app.download?.state==='downloading';
   function drawProgress(d){
     if(d?.state==='verified'){
-      progress.hidden=true;result.textContent=t('update.verified_saved')+' '+(d.path||'');folder.hidden=SHELL!=='qt';return;
+      progress.hidden=true;result.textContent=t('update.verified_saved')+' '+(d.path||'');folder.hidden=SHELL!=='qt';install.hidden=SHELL!=='qt'||!app.install_supported;return;
     }
+    install.hidden=true;
     if(d?.state==='failed'){progress.hidden=true;result.textContent=t('update.download_failed');return;}
     if(d?.state==='downloading'){
       progress.hidden=false;
@@ -641,7 +643,7 @@ async function updatesSec(b) {
   if(app.available&&latest){
     if(app.download_ready){
       mount(controls,latest.packages.map(p=>h('button',{class:'btn primary small',disabled:active,dataset:{updateAsset:p.name},onclick:()=>downloadPackage(p)},icon('download'),t('update.download_verified')+(p.bytes?' · '+(p.bytes/1048576).toFixed(1)+' MB':''))));
-      downloadBox.append(controls,progress,result,folder,h('div',{class:'tiny muted'},t('update.manual_install')));
+      downloadBox.append(controls,progress,result,folder,install,h('div',{class:'tiny muted'},t('update.manual_install')));
       drawProgress(app.download);
       unsub.push(on('app_update',d=>{
         if(!b.isConnected)return;
