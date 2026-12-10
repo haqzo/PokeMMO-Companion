@@ -41,7 +41,7 @@ DEFAULTS: dict[str, Any] = {
     "app.workspace_mode": "both",       # legacy import compatibility; native startup now opens both
     "window.workspace.pinned": True,
     "window.workspace.locked": False,
-    "window.workspace.window_opacity": 95,
+    "window.workspace.window_opacity": 88,
     "window.workspace.geometry": None,
     "window.workspace.layout": {},
     "window.workspace.pages": {},

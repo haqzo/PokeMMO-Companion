@@ -31,7 +31,7 @@ def test_saved_calculation_validation():
 def test_unified_workspace_and_toast_preferences():
     from companion.settings import DEFAULTS
     assert DEFAULTS["app.workspace_mode"]=="both"
-    assert DEFAULTS["window.workspace.window_opacity"]==95
+    assert DEFAULTS["window.workspace.window_opacity"]==88
     assert DEFAULTS["notify.toast_screen"]=="workspace"
     assert validate("notify.toast_style","detailed")=="detailed"
     assert validate("notify.toast_art",False) is False

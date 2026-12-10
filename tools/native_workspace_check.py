@@ -74,7 +74,7 @@ def main():
                 try:
                     w.move(shell.main.geometry().center()-w.rect().center())
                     w.raise_()
-                    for opacity in (100,95,82):
+                    for opacity in (100,95,88,82):
                         _settings_set(ctx,{"window.workspace.window_opacity":opacity})
                         yield 1800
                         assert abs(w.windowOpacity()-opacity/100)<0.02, ("opacity property",opacity,w.windowOpacity())

@@ -75,12 +75,12 @@ class GlassEdge(QWidget):
         edge = QPainterPath()
         edge.addRoundedRect(r, max(0, radius-1), max(0, radius-1))
         gradient = QLinearGradient(r.topLeft(), r.bottomRight())
-        gradient.setColorAt(0, QColor(255,255,255,105))
-        gradient.setColorAt(.22, QColor(255,255,255,38))
-        gradient.setColorAt(.60, QColor(255,255,255,16))
-        gradient.setColorAt(1, QColor(255,255,255,62))
+        gradient.setColorAt(0, QColor(255,255,255,78))
+        gradient.setColorAt(.28, QColor(255,255,255,26))
+        gradient.setColorAt(.76, QColor(255,255,255,10))
+        gradient.setColorAt(1, QColor(255,255,255,40))
         painter.setBrush(Qt.NoBrush)
-        painter.setPen(QPen(QBrush(gradient),1.15))
+        painter.setPen(QPen(QBrush(gradient),1.0))
         painter.drawPath(edge)
 
 
@@ -289,20 +289,21 @@ class Workspace(QMainWindow):
             return value[:7] if isinstance(value,str) and re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?",value) else default[name]
         panel, card, text, secondary, border, selected = map(color,("panel","card","text","text2","border_strong","selected"))
         glass = self.glass_enabled()
-        c = QColor(card)
-        upper = c.lighter(116).name()
-        lower = c.darker(110).name()
-        surface = f"qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {upper},stop:0.5 {card},stop:1 {lower})" if glass else card
-        self.setStyleSheet(f"""QMainWindow {{ background:{card}; }}
+        # A continuous dark (or light-theme equivalent) capsule, not a
+        # metallic title-bar gradient. Native window opacity is still user-owned.
+        c, p = QColor(panel), QColor(card)
+        surface = QColor(*(round(a*.82+b*.18) for a,b in zip(c.getRgb()[:3],p.getRgb()[:3]))).name() if glass else card
+        quiet_border = QColor(*(round(a*.8+b*.2) for a,b in zip(QColor(surface).getRgb()[:3],QColor(border).getRgb()[:3]))).name() if glass else border
+        self.setStyleSheet(f"""QMainWindow {{ background:{surface}; }}
           QWidget#workspace-header {{ background:{surface}; }}
-          QFrame#workspace-live-activity {{ background:{surface}; border:0; border-top:1px solid {border}; border-radius:12px; margin:1px 9px 3px 9px; }}
+          QFrame#workspace-live-activity {{ background:{surface}; border:0; border-top:1px solid {quiet_border}; border-radius:16px; margin:1px 10px 4px 10px; }}
           QLabel#workspace-alert-kind {{ color:{secondary}; font-size:10px; font-weight:700; }}
           QLabel#workspace-alert-title {{ color:{text}; font-size:14px; font-weight:650; }}
           QLabel#workspace-alert-location {{ color:{secondary}; font-size:11px; }}
           QToolButton {{ color:{text}; }}
           QDockWidget {{ color:{text}; font-size:11px; }}
-          QDockWidget::title {{ background:{card}; padding:4px 8px; border-bottom:1px solid {border}; }}
-          QMainWindow::separator {{ background:{card}; width:5px; height:5px; }}
+          QDockWidget::title {{ background:{surface}; padding:4px 9px; border-bottom:1px solid {quiet_border}; }}
+          QMainWindow::separator {{ background:{surface}; width:5px; height:5px; }}
           QMainWindow::separator:hover {{ background:{selected}; }}
           QTabBar::tab {{ background:{card}; color:{secondary}; padding:4px 8px; }}
           QTabBar::tab:selected {{ background:{selected}; color:{text}; }}""")
@@ -313,7 +314,9 @@ class Workspace(QMainWindow):
         return bool(self.pref("glass")) and not self.shell.ctx.settings.get("appearance.high_contrast")
 
     def shape_radius(self):
-        return min(self.height()/2, 17 if self.collapsed and not self._alert_extra else 14)
+        if self.collapsed:
+            return min(self.height()/2, self.toolbar.height()/2 + min(self._alert_extra/8, 7))
+        return min(self.height()/2, 19 if self.glass_enabled() else 14)
 
     def sync_glass_edge(self):
         self.glass_edge.setGeometry(self.rect())

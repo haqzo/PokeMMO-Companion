@@ -1811,16 +1811,21 @@ body.workspace-panel .tm-card.tm-slim.running .tm-ring-fg {stroke:var(--good)}
 
 /* Subtle glass-inspired material, not desktop blur. All colors follow the
    active theme; the native opacity slider remains the only translucency control. */
+/* Island material: one quiet surface. Native compositor supplies desktop
+   transparency; these colours do not pretend to blur the game behind Qt. */
 html.workspace-glass body.workspace-launcher-body,
 html.workspace-glass body.workspace-launcher-body #app {
-  background:linear-gradient(180deg,
-    color-mix(in srgb,var(--bg-card) 89%,white) 0%,
-    var(--bg-card) 44%,
-    color-mix(in srgb,var(--bg-card) 94%,black) 100%);
+  --island-surface:color-mix(in srgb,var(--bg-window) 82%,var(--bg-card));
+  background:var(--island-surface);
 }
-html.workspace-glass .ws-bar {background:linear-gradient(110deg,rgba(255,255,255,.025),transparent 40%,rgba(255,255,255,.025))}
-html.workspace-glass .ws-btn.on {background:linear-gradient(180deg,var(--bg-hover),var(--bg-selected));box-shadow:inset 0 1px 0 rgba(255,255,255,.13)}
-html.workspace-glass .ws-btn:hover,html.workspace-glass .ws-clock:hover {background:color-mix(in srgb,var(--bg-selected) 84%,white)}
-html.workspace-glass .ws-timer-activity {background:color-mix(in srgb,var(--bg-card) 65%,var(--bg-inset));box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
-html.workspace-glass body.workspace-panel .popout-foot {background:linear-gradient(180deg,color-mix(in srgb,var(--bg-card) 96%,white),var(--bg-card))}
-html.workspace-glass body.workspace-panel .tm-card.tm-slim {box-shadow:inset 0 1px 0 rgba(255,255,255,.055)}
+html.workspace-glass .ws-bar {background:transparent}
+html.workspace-glass .ws-tools {gap:1px}
+html.workspace-glass .ws-btn {color:var(--text-primary)}
+html.workspace-glass .ws-btn.on {background:color-mix(in srgb,var(--text-primary) 13%,transparent);box-shadow:none;color:var(--link)}
+html.workspace-glass .ws-btn:hover,html.workspace-glass .ws-clock:hover {background:color-mix(in srgb,var(--text-primary) 9%,transparent)}
+html.workspace-glass .ws-clock {border-color:color-mix(in srgb,var(--text-primary) 9%,transparent);border-radius:0 12px 12px 0}
+html.workspace-glass .ws-counts {border-color:color-mix(in srgb,var(--text-primary) 9%,transparent)}
+html.workspace-glass .ws-ring > span {background:var(--island-surface)}
+html.workspace-glass .ws-timer-activity {background:color-mix(in srgb,var(--text-primary) 7%,transparent);border-radius:14px;box-shadow:none}
+html.workspace-glass body.workspace-panel .popout-foot {background:color-mix(in srgb,var(--bg-window) 82%,var(--bg-card))}
+html.workspace-glass body.workspace-panel .tm-card.tm-slim {box-shadow:none}
