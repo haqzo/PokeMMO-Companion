@@ -98,7 +98,7 @@ def main():
             # Check the footer command actually navigates the main application.
             yield from js(shell.main.view,"location.hash='#/home';true")
             yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderedRoute==='#/home'")
-            yield from js(view,"document.querySelector('.popout-foot button[aria-label=\\"Open in main\\"]').click();true")
+            yield from js(view,"document.querySelector("+json.dumps('.popout-foot button[aria-label="Open in main"]')+").click();true")
             yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderStatus==='ready' && location.hash==="+json.dumps(routes[tool]),30)
             entry["actions"].append("Open in main → "+routes[tool])
 
