@@ -74,12 +74,25 @@ def build(work, sha):
         serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode("ascii")
     key_file = ROOT / "companion/services/appupdate.py"
     version_file = ROOT / "companion/__init__.py"
-    original = {p: p.read_bytes() for p in (key_file, version_file)}
+    shell_file = ROOT / "companion/shell/qt_shell.py"
+    original = {p: p.read_bytes() for p in (key_file, version_file, shell_file)}
     try:
         updated, count = re.subn(r'^APP_UPDATE_PUBLIC_KEY = "[^"]+"', f'APP_UPDATE_PUBLIC_KEY = "{pub}"',
                                  original[key_file].decode("utf-8"), flags=re.M)
         require(count == 1, "Expected exactly one compiled application key")
         key_file.write_text(updated, encoding="utf-8")
+        # Install the automation only into the disposable fixture build. The
+        # normal source and any production package remain free of QA hooks.
+        shell_source = original[shell_file].decode("utf-8")
+        anchor = "    ctx.start_background()\n    if spike:"
+        require(shell_source.count(anchor) == 1, "Unexpected native shell fixture hook")
+        shell_source = shell_source.replace(anchor,
+            '    if os.environ.get("COMPANION_PACKAGED_GUI_QA"):\n'
+            '        _packaged_gui_qa(shell)\n'
+            '    else:\n'
+            '        ctx.start_background()\n    if spike:')
+        driver = (ROOT / "tools/packaged_update_gui_fixture.py").read_text(encoding="utf-8")
+        shell_file.write_text(shell_source + "\n\n" + driver, encoding="utf-8")
         env = dict(os.environ, COMPANION_BUILD_PYTHON=sys.executable)
         for version in (OLD, NEW):
             updated, count = re.subn(r'^__version__ = "[^"]+"', f'__version__ = "{version}"',
@@ -270,6 +283,89 @@ def exercise(work, sha, evidence):
             require(digest(profile / "companion.sqlite3") == before, "Failed probe changed live profile")
             require(not (guard.guard_root(install) / guard.PENDING).exists(), "Rollback marker retained")
             report["checks"]["source_coordinator_real_frozen_health_failure_rollback"] = "pass"
+        # Actual GUI consent, cancellation, prepared independent helper, old
+        # shutdown and restart through the production Qt path. Transport is
+        # local signed fixture bytes; no published releases or owner profile.
+        with tempfile.TemporaryDirectory(prefix="native-gui-", dir=work, ignore_cleanup_errors=True) as folder:
+            import time
+            root = Path(folder)
+            install, profile = setup_case(root, old_payload)
+            from companion.settings import DEFAULTS
+            storage = Storage(profile / "companion.sqlite3", profile / "backups")
+            try:
+                settings = {"app.onboarded": True, "app.last_route": "#/home",
+                            "app.language": "en", "app.restore_popouts": False,
+                            "app.start_minimized": False, "app_updates.auto_check": False,
+                            "app_updates.channel": "prerelease", "live.ntfy.enabled": False,
+                            "live.phenomena.enabled": False, "reference.auto_update": False,
+                            "updates.auto_check": False, "backup.auto_hours": 0, "game.watch": False}
+                storage.set_settings({k: v for k, v in settings.items() if k in DEFAULTS})
+            finally:
+                storage.close()
+            gui_evidence = evidence / "native-gui"
+            gui_evidence.mkdir()
+            config = root / "gui-case.json"
+            write_json(config, {"packages": str(packages), "evidence": str(gui_evidence),
+                                "profile": str(profile)})
+            gui_env = dict(env, COMPANION_PACKAGED_GUI_QA=str(config),
+                           COMPANION_UPDATE_INSTALL_TEST="1")
+
+            def await_file(path, timeout, proc=None):
+                deadline = time.monotonic() + timeout
+                while time.monotonic() < deadline:
+                    if path.is_file():
+                        return
+                    if proc is not None and proc.poll() is not None:
+                        raise RuntimeError("Packaged GUI closed before readiness")
+                    time.sleep(0.25)
+                raise RuntimeError("Native GUI evidence deadline: " + path.name)
+
+            parent = subprocess.Popen([str(executable(install)), "--data-dir", str(profile)],
+                                      cwd=work, env=gui_env)
+            try:
+                await_file(gui_evidence / "old-native-ready.json", 180, parent)
+                # Prove a second process cannot take the install-wide lock
+                # while a real native packaged application owns it.
+                try:
+                    with guard.installation_guard(install, exclusive=True):
+                        raise RuntimeError("Native packaged runtime did not hold the installation lock")
+                except ValueError as exc:
+                    require("using this installation" in str(exc), "Unexpected lock rejection")
+                (root / "installation-lock-checked").touch()
+                report["checks"]["native_runtime_holds_installation_lock"] = "pass"
+                require(parent.wait(timeout=540) == 0, "Old native GUI did not close normally")
+                previous = json.loads((gui_evidence / "gui-0.8.2.json").read_text(encoding="utf-8"))
+                expected = {"signed_download_via_real_checker", "decline_initial_no_unused_helper",
+                            "cancel_preparation_no_unused_helper", "decline_restart_no_unused_helper",
+                            "restart_consent_confirmed"}
+                require(previous["result"] == "pass" and set(previous["checks"]) == expected,
+                        "Native consent sequence failed")
+                report["checks"]["native_consent_and_cancel"] = "pass"
+                await_file(gui_evidence / "gui-0.9.0.json", 480)
+                restarted = json.loads((gui_evidence / "gui-0.9.0.json").read_text(encoding="utf-8"))
+                require(restarted["result"] == "pass" and restarted["checks"] == ["new_native_home_loaded"],
+                        "New native GUI did not reopen")
+                deadline = time.monotonic() + 90
+                while time.monotonic() < deadline:
+                    if not InstanceLock(profile).is_held_elsewhere():
+                        try:
+                            with guard.installation_guard(install, exclusive=True):
+                                break
+                        except ValueError:
+                            pass
+                    time.sleep(0.5)
+                else:
+                    raise RuntimeError("Restarted native application did not close")
+                require(inventory(install, PLATFORM)[0] == new_id, "Native restart did not install signed target")
+                require(not (guard.guard_root(install) / guard.PENDING).exists(), "Native restart left pending marker")
+                require(len(list((profile / "updates/transactions").glob("transaction-*"))) == 1,
+                        "Native consent produced unexpected transactions")
+                read_sentinel(profile)
+                report["checks"]["native_gui_restart_profile_preserved"] = "pass"
+            finally:
+                if parent.poll() is None:
+                    parent.kill()  # isolated test fixture only, never production app
+                    parent.wait(timeout=30)
         report["result"] = "pass"
     finally:
         report.setdefault("result", "incomplete_or_failed")
