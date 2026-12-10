@@ -1,8 +1,11 @@
 """Disposable offline update preparation; never modify a real installation."""
+import base64
 import hashlib
 import json
 import os
 import sqlite3
+import zipfile
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -11,18 +14,34 @@ from companion.instance import InstanceLock
 from companion.services import update_transaction as tx
 from companion.services.update_stage import prepare_package
 from companion.release import package_names
-from tests.test_update_stage import proof, windows
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+
+def proof(p):
+    key = Ed25519PrivateKey.generate()
+    sums = (hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n").encode()
+    public = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    return dict(sums=sums, signature=base64.b64encode(key.sign(sums)),
+                public_key=base64.b64encode(public).decode())
+
+
+def windows(p):
+    with zipfile.ZipFile(p, "w") as archive:
+        archive.writestr("pokemmo-companion/pokemmo-companion.exe", b"fixture, not executable")
+        archive.writestr("pokemmo-companion/_internal/runtime.dll", b"fixture")
 
 
 @pytest.fixture
 def prepared_inputs(tmp_path):
     profile = tmp_path / "profile"
     profile.mkdir()
-    with sqlite3.connect(profile / "companion.sqlite3") as db:
+    with closing(sqlite3.connect(profile / "companion.sqlite3")) as db:
         db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
         db.execute("INSERT INTO meta VALUES ('schema_version', '3')")
         db.execute("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)")
         db.execute("INSERT INTO settings VALUES ('theme', 'synthetic')")
+        db.commit()
     platform = "windows" if os.name == "nt" else "linux"
     install = tmp_path / "install"
     if platform == "windows":
@@ -48,7 +67,7 @@ def prepared_inputs(tmp_path):
 
 
 def _read_theme(path):
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db:
         return db.execute("SELECT value FROM settings WHERE key='theme'").fetchone()[0]
 
 
