@@ -53,6 +53,7 @@ def main():
             yield 200
             assert not w._drag_rect.isEmpty() and w._drag_rect.width()>60
             assert not hasattr(w,"handle")
+            assert w.clock_drag.isVisible() and w.clock_drag.geometry()==w._drag_rect
             # Verify actual rendered bounds, not only the native window size.
             for selector in (".ws-live", ".ws-counts", ".ws-ring", ".ws-clock", ".ws-next", ".ws-bar > .ws-btn:last-child"):
                 expr="(()=>{const e=document.querySelector("+json.dumps(selector)+");if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;})()"

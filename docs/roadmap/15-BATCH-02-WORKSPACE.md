@@ -76,3 +76,6 @@ Reviewed all 17 native tool captures from bb34c7d. The old surface audit always 
 
 ## Subtle glass material for the Dynamic Workspace
 Owner requests a restrained Liquid Glass/Dynamic Island-inspired material. Add a theme-derived native header gradient, matching web launcher finish, a single non-interactive antialiased outer highlight and quiet surface highlights on active controls, alerts and timer utilities. Existing 95% opacity default and personal opacity preferences remain intact; no compositor blur, framebuffer capture, shader or extra launcher button. Glass is enabled by default, individually switchable in existing workspace settings and automatically disabled in high contrast. Rounded masking and native Wayland fallback remain unchanged. Test the switch and accessibility behavior and capture real native comparison; new verification pending. No candidate promotion.
+
+## Native drag safety correction
+The earlier 54bb50f native audit crashed (exit 139) in both native stages after the application-wide mouse filter was introduced. Remove that filter entirely as a precaution; use an invisible child drag surface limited to the clock bounds, a parent-owned resize debounce timer, and an explicit QBrush constructor for the glass outline. The root crash cause has not been conclusively isolated. New native verification is required; no release promotion.
