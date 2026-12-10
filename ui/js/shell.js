@@ -321,7 +321,7 @@ export function qaInfo(item) {
   if (item.kind === 'guide') return { label: t('ui.home_current_guide'), icon: 'guides', route: '#/guides/storyline?jump=1', popout: 'storyline' };
   if (item.kind === 'pokemon') {
     const sp = (state.dexCache || []).find((s) => s.id === Number(item.id));
-    return { label: sp ? speciesLabel(sp.id, sp.name) : '#' + pad3(item.id), icon: 'dex', route: '#/pokedex/' + item.id, popout: 'pokedex',
+    return { label: speciesLabel(item.id, sp?.name) || '#' + pad3(item.id), icon: 'dex', route: '#/pokedex/' + item.id, popout: 'pokedex',
       popoutHash: '#/species/' + item.id, sprite: sp && sp.icon };
   }
   return null;

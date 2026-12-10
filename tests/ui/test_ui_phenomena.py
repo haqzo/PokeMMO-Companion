@@ -78,10 +78,11 @@ def test_verified_provider_links_and_no_relay_setup(app, page):
     go(page, app, "#/settings/sources")
     page.get_by_text("Alpha/Swarm report feed", exact=True).wait_for()
     assert page.get_by_role("checkbox", name="Enable Phenomenon reports").count() == 0
-    page.get_by_role("button", name="Advanced", exact=True).click()
+    page.locator("[data-settings-group=system]").click()
+    page.get_by_role("tab", name="Advanced", exact=True).click()
     page.get_by_role("heading", name="Advanced", exact=True).wait_for()
     assert page.get_by_label("Phenomenon relay override").count() == 0
-    page.get_by_role("button", name="About & credits", exact=True).click()
+    page.get_by_role("tab", name="About & credits", exact=True).click()
     page.get_by_role("heading", name="About the Developer").wait_for()
     assert page.get_by_text(f"{__version__} Alpha", exact=True).is_visible()
     assert page.get_by_role("link", name="GitHub", exact=True).get_attribute("href") == "https://github.com/haqzo"

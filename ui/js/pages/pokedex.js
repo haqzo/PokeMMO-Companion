@@ -7,7 +7,7 @@ import { compareLabels, formLabel, gameTerm, matchesTerm, searchText, speciesCat
 import { animatedIn, motionGlobal, spriteScale } from '../sprites.js';
 import { h, mount, clear, icon, get, api, post, state, setting, saveSettings, on, badge, notice, typeChip, typeChips, pad3, cap,
   spriteOrFallback, silhouette, sizedSprite, fitSprite, debounce, tabs, seg, toast, extLink, modal, relTime, fmtDate, WINDOW_ID, sourceInfo } from '../core.js';
-import { go, popoutButton, openPopout, pinButton, makePinDraggable } from '../shell.js';
+import { go, popoutButton, openPopout, pinButton, makePinDraggable, renderQuick } from '../shell.js';
 import { downloadJson } from '../components.js';
 import { linkedNotes, openRoute } from '../links.js';
 import { loadBoardContext, boardMark, boardSummary } from '../board-context.js';
@@ -47,6 +47,7 @@ export async function loadList(force) {
     state.dexCache = res.species; state.dexCacheRun = res.progress_run || 'none';
     state.dexForms = (res.forms || []).map((f) => ({ ...f, abilities: f.abilities || [] }));
     meta = res;
+    renderQuick(); // Restore pinned Pokémon artwork after the shared dex loads.
   }
   // Even if a previous build saved pokedex.catalog='forms', always show one species tile.
   // Form details are still available in the per-species form selector.

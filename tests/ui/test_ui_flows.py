@@ -464,7 +464,7 @@ def test_quick_access_pin_reorder_unpin_and_persist(app, page):
     page.wait_for_selector(".dex-summary .detail-head h2")  # the reloaded route reopens the Summary (it takes focus)
     page.keyboard.press("Escape")
     page.wait_for_selector(".quick .qa-item")
-    assert page.locator(".quick .qa-item .label").all_inner_texts() == dropped + ["Pikachu"]
+    pw.expect(page.locator(".quick .qa-item .label")).to_have_text(dropped + ["Pikachu"])
     page.locator(".quick .qa-item", has_text="Type matchups").focus()
     page.keyboard.press("Delete")
     page.wait_for_timeout(500)
