@@ -1760,3 +1760,8 @@ body.workspace-panel .popout-root {border-radius:10px}
 body.workspace-panel .popout-foot {background:var(--bg-card);border-top:1px solid var(--border-subtle);border-radius:0 0 10px 10px}
 @media (max-width:390px){.ws-bar{padding-right:7px}.ws-clock{min-width:84px;padding-left:4px}.ws-counts{padding-left:3px}}
 @media (prefers-reduced-motion:reduce){.ws-btn{transition:none}}
+
+.ws-page-button {font-size:11px;font-weight:700;background:var(--bg-selected);font-variant-numeric:tabular-nums}
+.ws-page-button[hidden],.ws-page-add[hidden] {display:none!important}
+.ws-page-add {opacity:0;pointer-events:none}
+.ws-bar:hover .ws-page-add,.ws-bar:focus-within .ws-page-add {opacity:1;pointer-events:auto}

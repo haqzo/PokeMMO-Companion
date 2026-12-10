@@ -412,11 +412,13 @@ class QtShell:
             self.ensure_workspace().show()
             self.workspace.raise_()
             self.workspace.publish()
-        elif a in ("workspace_menu","workspace_controls","workspace_active","workspace_collapse"):
+        elif a in ("workspace_menu","workspace_controls","workspace_active","workspace_collapse","workspace_pages","workspace_page_add"):
             w=self.ensure_workspace()
             if a=="workspace_menu": w.menu()
             elif a=="workspace_controls": w.menu(controls=True)
             elif a=="workspace_active": w.active_menu()
+            elif a=="workspace_pages": w.pages_menu()
+            elif a=="workspace_page_add": w.add_page()
             else: w.toggle()
         elif a == "open_url":
             from ..services.bookmarks import BookmarkError, normalize_url

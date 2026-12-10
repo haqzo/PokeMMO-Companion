@@ -72,3 +72,14 @@ def test_natural_workspace_sizes():
         for mode in ("compact","standard","expanded"):
             w,h=workspace_size(tool,mode)
             assert w>=380 and h>=180
+
+
+
+def test_workspace_pages_validation():
+    p={"id":"abcdef123456","name":"Hunting","size":{"w":430,"h":264},"layout":{"tools":[],"collapsed":True}}
+    value={"active":p["id"],"pages":[p]}
+    assert validate("window.workspace.pages",value)["pages"][0]["name"]=="Hunting"
+    for bad in ({"active":"missing","pages":[p]}, {"active":p["id"],"pages":[p,p]}, {"active":p["id"],"pages":[]},
+                {"active":p["id"],"pages":[dict(p,size={"w":"bad","h":300})]}):
+        with pytest.raises(SettingsError):
+            validate("window.workspace.pages",bad)

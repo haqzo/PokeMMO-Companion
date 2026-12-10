@@ -239,6 +239,33 @@ def main():
             w.alert_open.click()
             yield from ready(shell.popouts["reports"].view,"document.querySelector('.rep-detail-head')")
             assert (yield from js(shell.main.view,"location.hash==='#/pokedex'"))
+            # Two independent arrangements and shared running timer data.
+            w.dismiss_live_alert()
+            yield 260
+            w.save_layout()
+            first=w.pages["active"]
+            w.rename_page("Hunting")
+            w.add_page()
+            second=w.pages["active"]
+            assert first!=second and not shell.popouts and w.collapsed
+            w.rename_page("Research")
+            newdex=shell.open_popout("pokedex","standard","#/species/25")
+            yield from ready(newdex.view,"document.querySelector('.detail-head')")
+            w.save_layout()
+            yield from capture("14-research-page")
+            w.switch_page(first)
+            yield from ready(shell.popouts["timers"].view,"document.querySelector('.tm-card[data-state=running]')")
+            assert "reports" in shell.popouts and "pokedex" not in shell.popouts
+            w.switch_page(second)
+            yield from ready(shell.popouts["pokedex"].view,"document.querySelector('.detail-head')")
+            assert "timers" not in shell.popouts
+            w.move_page(-1)
+            assert w.pages["pages"][0]["id"]==second
+            assert ctx.settings.get("window.workspace.pages")["active"]==second
+            w.remove_page()
+            assert w.pages["active"]==first and len(w.pages["pages"])==1
+            yield from ready(shell.popouts["timers"].view,"document.querySelector('.tm-card[data-state=running]')")
+            result["checks"].extend(["independent workspace page layouts","page rename and reorder","remove page preserves shared timers"])
             w.close()
             ctx.live.create_test("swarm")
             deadline=time.monotonic()+10

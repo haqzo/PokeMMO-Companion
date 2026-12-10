@@ -4,11 +4,13 @@ from __future__ import annotations
 import base64
 import json
 import re
+import copy
+import uuid
 from datetime import datetime, timezone
 
 from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize, QVariantAnimation, QEasingCurve, QRectF
 from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QPainterPath, QRegion
-from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton
+from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton, QInputDialog, QMessageBox
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
 from .geometry import fit_window
@@ -121,6 +123,7 @@ class Workspace(QMainWindow):
         self.expanded_size = (720, 520)
         self.saved_docks = QByteArray()
         self._restoring = True
+        self._page_loaded = True
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.timeout.connect(self.save_layout)
@@ -192,6 +195,14 @@ class Workspace(QMainWindow):
         self.apply_theme()
         g = self.pref("geometry") or {}
         self.expanded_size = (max(310, int(g.get("w",720))), max(180,int(g.get("h",520))))
+        self.pages = copy.deepcopy(self.pref("pages") or {})
+        if not self.pages:
+            pid = uuid.uuid4().hex[:12]
+            self.pages = {"active":pid,"pages":[{"id":pid,"name":"","size":{"w":self.expanded_size[0],"h":self.expanded_size[1]},"layout":self.pref("layout") or {}}]}
+        initial = self.active_page()
+        self.expanded_size = (initial["size"]["w"], initial["size"]["h"])
+        # Startup with restoration disabled must not erase saved layouts.
+        self._page_loaded = not bool(initial["layout"].get("tools"))
         launcher_width = int(self.pref("launcher_width") or 430)
         self.resize(launcher_width,32)
         if shell.caps["position"] and "x" in g and "y" in g:
@@ -207,7 +218,8 @@ class Workspace(QMainWindow):
     def publish(self):
         if not self.shell.quitting:
             self.shell.ctx.bus.publish("workspace.changed", {
-                "tools":list(self.shell.popouts), "collapsed":self.collapsed})
+                "tools":list(self.shell.popouts), "collapsed":self.collapsed,
+                "pages":[{"id":p["id"],"name":p["name"]} for p in self.pages["pages"]], "active_page":self.pages["active"]})
 
     def apply_theme(self):
         # Resolve the same validated palette used by the web UI. No arbitrary
@@ -419,6 +431,9 @@ class Workspace(QMainWindow):
         _settings_set(self.shell.ctx,{key:sizes})
 
     def open_tool(self, tool, mode, route=""):
+        if not self._restoring and not self._page_loaded:
+            self.restore_tools()
+        self._page_loaded = True
         pane = self.shell.popouts.get(tool)
         if self.collapsed:
             # Natural sizes on first opening only; never resize a populated
@@ -508,6 +523,7 @@ class Workspace(QMainWindow):
         if controls:
             menu.addAction(self.shell.tr_ui("Show Companion"),lambda:self.shell.navigate_main(None))
             menu.addAction(self.shell.tr_ui("Settings"),lambda:self.shell.navigate_main("#/settings/windows"))
+            self.populate_pages_menu(menu.addMenu(self.shell.tr_ui("Workspace pages")))
             pin=menu.addAction(self.shell.tr_ui("Always on top"))
             pin.setCheckable(True)
             pin.setChecked(bool(self.pref("pinned")))
@@ -569,6 +585,121 @@ class Workspace(QMainWindow):
         menu.exec(QCursor.pos())
         menu.deleteLater()
 
+    def active_page(self):
+        return next(p for p in self.pages["pages"] if p["id"] == self.pages["active"])
+
+    def pages_editable(self):
+        return not self.pref("locked") and not self._alert_payload and not self._alert_extra and not self._restoring
+
+    def persist_pages(self):
+        active=self.active_page()
+        g={"w":active["size"]["w"],"h":active["size"]["h"]}
+        if self.shell.caps["position"]:
+            g.update(x=self.x(),y=self.y())
+        _settings_set(self.shell.ctx,{"window.workspace.pages":copy.deepcopy(self.pages),
+                                     "window.workspace.geometry":g,
+                                     "window.workspace.layout":active["layout"]})
+
+    def add_page(self):
+        if not self.pages_editable() or len(self.pages["pages"]) >= 6:
+            return
+        self.save_layout()
+        pid=uuid.uuid4().hex[:12]
+        self.pages["pages"].append({"id":pid,"name":"","size":{"w":720,"h":520},"layout":{"tools":[],"dock":"","collapsed":True}})
+        self.switch_page(pid,save=False)
+
+    def switch_page(self,pid,save=True):
+        if not self.pages_editable() or pid not in [p["id"] for p in self.pages["pages"]]:
+            return
+        if pid == self.pages["active"]:
+            if not self._page_loaded:
+                self.restore_tools()
+            return
+        if save:
+            self.save_layout()
+        self._save_timer.stop()
+        self._restoring=True
+        try:
+            # Remove old views without their close callbacks racing the next page.
+            for pane in list(self.shell.popouts.values()):
+                pane.hide()
+                self.removeDockWidget(pane)
+                pane.deleteLater()
+            self.shell.popouts.clear()
+            self.saved_docks=QByteArray()
+            self.collapse()
+            self.saved_docks=QByteArray()
+            self.pages["active"]=pid
+            self._page_loaded=False
+        finally:
+            self._restoring=False
+        self.restore_tools()
+        self.persist_pages()
+        self.publish()
+
+    def rename_page(self,name):
+        if not self.pages_editable() or not isinstance(name,str) or len(name)>40 or any(ord(c)<32 for c in name):
+            return
+        self.active_page()["name"]=name.strip()
+        self.save_layout()
+        self.persist_pages()
+        self.publish()
+
+    def move_page(self,delta):
+        if not self.pages_editable():
+            return
+        rows=self.pages["pages"]
+        i=rows.index(self.active_page())
+        j=i+delta
+        if 0<=j<len(rows):
+            rows[i],rows[j]=rows[j],rows[i]
+            self.save_layout()
+            self.persist_pages()
+            self.publish()
+
+    def remove_page(self):
+        if not self.pages_editable() or len(self.pages["pages"])<=1:
+            return
+        old=self.active_page()
+        rows=self.pages["pages"]
+        index=rows.index(old)
+        other=rows[index-1] if index else rows[1]
+        self.switch_page(other["id"])
+        rows.remove(old)
+        self.persist_pages()
+        self.publish()
+
+    def populate_pages_menu(self,menu):
+        tr=self.shell.tr_ui
+        allowed=self.pages_editable()
+        rows=self.pages["pages"]
+        for i,p in enumerate(rows):
+            action=menu.addAction(str(i+1)+(f" · {p['name']}" if p["name"] else ""))
+            action.setCheckable(True)
+            action.setChecked(p["id"]==self.pages["active"])
+            action.setEnabled(allowed)
+            action.triggered.connect(lambda _=False,pid=p["id"]:self.switch_page(pid))
+        menu.addSeparator()
+        add=menu.addAction(tr("Add workspace page"),self.add_page)
+        add.setEnabled(allowed and len(rows)<6)
+        def rename():
+            value,ok=QInputDialog.getText(self,tr("Rename workspace page"),tr("Page name"),text=self.active_page()["name"])
+            if ok:self.rename_page(value)
+        menu.addAction(tr("Rename workspace page"),rename).setEnabled(allowed)
+        index=rows.index(self.active_page())
+        menu.addAction(tr("Move page left"),lambda:self.move_page(-1)).setEnabled(allowed and index>0)
+        menu.addAction(tr("Move page right"),lambda:self.move_page(1)).setEnabled(allowed and index<len(rows)-1)
+        def remove():
+            if QMessageBox.question(self,tr("Remove workspace page"),tr("Remove this layout? Shared timers, notes and collection data are kept."))==QMessageBox.Yes:
+                self.remove_page()
+        menu.addAction(tr("Remove workspace page"),remove).setEnabled(allowed and len(rows)>1)
+
+    def pages_menu(self):
+        menu=QMenu(self)
+        self.populate_pages_menu(menu)
+        menu.exec(QCursor.pos())
+        menu.deleteLater()
+
     def schedule_save(self):
         if not self._restoring and not self.shell.quitting:
             self._save_timer.start(500)
@@ -576,20 +707,23 @@ class Workspace(QMainWindow):
     def save_layout(self):
         if self._restoring or self._alert_payload is not None or self._alert_extra:
             return
-        if not self.collapsed:
-            self.expanded_size=(self.width(),self.height())
-            self.saved_docks=self.saveState(1)
-        g={"w":self.expanded_size[0],"h":self.expanded_size[1]}
-        if self.shell.caps["position"]:
-            g.update(x=self.x(),y=self.y())
-        tools=[{"tool":t,"mode":p.mode,"route":"#"+p.view.url().fragment() if p.view.url().fragment() else "#/"} for t,p in self.shell.popouts.items()]
-        _settings_set(self.shell.ctx,{
-            "window.workspace.geometry":g,
-            "window.workspace.layout":{"tools":tools,"dock":base64.b64encode(bytes(self.saved_docks)).decode("ascii"),
-                                       "collapsed":self.collapsed}})
+        if self._page_loaded:
+            if not self.collapsed:
+                self.expanded_size=(self.width(),self.height())
+                self.saved_docks=self.saveState(1)
+            tools=[{"tool":t,"mode":p.mode,"route":"#"+p.view.url().fragment() if p.view.url().fragment() else "#/"} for t,p in self.shell.popouts.items()]
+            page=self.active_page()
+            page["size"]={"w":self.expanded_size[0],"h":self.expanded_size[1]}
+            page["layout"]={"tools":tools,"dock":base64.b64encode(bytes(self.saved_docks)).decode("ascii"),"collapsed":self.collapsed}
+        self.persist_pages()
 
     def restore_tools(self):
-        layout=self.pref("layout") or {}
+        if self.shell.popouts:
+            return
+        page=self.active_page()
+        layout=page["layout"]
+        self.expanded_size=(page["size"]["w"],page["size"]["h"])
+        self._page_loaded=True
         self._restoring=True
         try:
             for row in layout.get("tools",[]):

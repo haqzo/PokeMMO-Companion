@@ -3266,6 +3266,8 @@ export const UI_STRINGS = {
   "workspace.timer_activity": ["Active timer in launcher","Temporizador activo en la barra","启动栏显示活动计时器"],
   "workspace.timer_activity_help": ["Show the next running timer when there is enough room. Click to open Timers.","Muestra el próximo temporizador si hay espacio. Pulsa para abrir Temporizadores.","空间足够时显示即将结束的计时器。点击打开计时器。"],
   "workspace.running_timer": ["{name} · {time} remaining","{name} · quedan {time}","{name} · 剩余 {time}"],
+  "workspace.pages": ["Workspace pages","Páginas del espacio","工作区页面"],
+  "workspace.add_page": ["Add workspace page","Añadir página","添加工作区页面"],
   "workspace.title": ["Workspace","Espacio de trabajo","工作区"],
   "workspace.shortcuts": ["Toolbar shortcuts","Accesos de la barra","工具栏快捷方式"],
   "workspace.shortcuts_help": ["Choose and order your favorite tools. The first shortcuts stay visible as space permits; every tool remains in the overflow menu.","Elige y ordena tus herramientas favoritas. Los primeros accesos se muestran según el espacio; todas las herramientas siguen en el menú.","选择并排列常用工具。空间不足时优先显示前面的快捷方式；所有工具仍可从菜单打开。"],

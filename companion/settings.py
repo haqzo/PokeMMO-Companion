@@ -44,6 +44,7 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.window_opacity": 95,
     "window.workspace.geometry": None,
     "window.workspace.layout": {},
+    "window.workspace.pages": {},
     "window.workspace.adaptive_size": True,
     "window.workspace.rounded": True,
     "window.workspace.launcher_width": 430,
@@ -255,6 +256,27 @@ def validate(key: str, value: Any) -> Any:
         if len(set(value)) != len(value):
             raise SettingsError("duplicate workspace toolbar tool")
         return list(value)
+    if key == "window.workspace.pages":
+        if value == {}:
+            return {}
+        if not isinstance(value, dict) or not isinstance(value.get("pages"), list) or not 1 <= len(value["pages"]) <= 6:
+            raise SettingsError("invalid workspace pages")
+        pages, seen = [], set()
+        for p in value["pages"]:
+            if not isinstance(p, dict):
+                raise SettingsError("invalid workspace page")
+            pid, name = p.get("id"), p.get("name", "")
+            if not isinstance(pid,str) or not re.fullmatch(r"[a-f0-9]{12}",pid) or pid in seen or not isinstance(name,str) or len(name)>40 or any(ord(c)<32 for c in name):
+                raise SettingsError("invalid workspace page identity")
+            seen.add(pid)
+            g=p.get("size",{})
+            if not isinstance(g,dict) or any(type(g.get(k)) is not int for k in ("w","h")):
+                raise SettingsError("invalid workspace page size")
+            pages.append({"id":pid,"name":name.strip(),"size":{"w":max(310,min(4000,g["w"])),"h":max(180,min(3000,g["h"]))},
+                          "layout":validate("window.workspace.layout",p.get("layout",{}))})
+        if not isinstance(value.get("active"),str) or value["active"] not in seen:
+            raise SettingsError("invalid active workspace page")
+        return {"active":value["active"],"pages":pages}
     if key == "window.workspace.layout":
         if not isinstance(value,dict):
             raise SettingsError("invalid workspace layout")
