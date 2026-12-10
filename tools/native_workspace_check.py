@@ -66,6 +66,22 @@ def main():
             assert w.glass_edge.isVisible() and w.glass_edge.testAttribute(Qt.WA_TransparentForMouseEvents)
             yield from ready(w.toolbar,"document.documentElement.classList.contains('workspace-glass')")
             yield from capture("01-slim-launcher")
+            # Full-screen composited comparisons over the actual main app.
+            # Window-only grabs cannot establish visible desktop transparency.
+            if video and shell.caps["position"] and shell.caps["window_opacity"]:
+                old_pos=w.pos()
+                old_opacity=ctx.settings.get("window.workspace.window_opacity")
+                try:
+                    w.move(shell.main.geometry().center()-w.rect().center())
+                    w.raise_()
+                    for opacity in (100,95,82):
+                        _settings_set(ctx,{"window.workspace.window_opacity":opacity})
+                        yield 1800
+                        assert abs(w.windowOpacity()-opacity/100)<0.02, ("opacity property",opacity,w.windowOpacity())
+                        w.screen().grabWindow(0).save(str(out/("composited-opacity-"+str(opacity)+".png")))
+                finally:
+                    _settings_set(ctx,{"window.workspace.window_opacity":old_opacity})
+                    w.move(old_pos)
             _settings_set(ctx,{"window.workspace.glass":False})
             yield from ready(w.toolbar,"!document.documentElement.classList.contains('workspace-glass')")
             assert not w.glass_edge.isVisible()

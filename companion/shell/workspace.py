@@ -865,15 +865,22 @@ class Workspace(QMainWindow):
         # DOM bounds, including locale and zoom, as the native drag surface.
         if not hasattr(self,"toolbar"):
             return
-        def received(rect):
-            if not isinstance(rect,list) or len(rect)!=4 or self.shell.workspace is not self:
+        def received(raw):
+            if self.shell.workspace is not self or not isinstance(raw,str):
                 return
-            zoom=self.toolbar.zoomFactor()
-            self._drag_rect=QRect(*(round(n*zoom) for n in rect))
+            try:
+                rect=json.loads(raw)
+                if not isinstance(rect,list) or len(rect)!=4:
+                    return
+                zoom=self.toolbar.zoomFactor()
+                bounds=QRect(*(round(float(n)*zoom) for n in rect))
+            except (TypeError,ValueError,OverflowError):
+                return
+            self._drag_rect=bounds.intersected(self.toolbar.rect())
             self.clock_drag.setGeometry(self._drag_rect.intersected(self.toolbar.rect()))
             self.clock_drag.setVisible(not self.pref('locked') and not self.clock_drag.geometry().isEmpty())
             self.clock_drag.raise_()
-        self.toolbar.page().runJavaScript("(()=>{const e=document.querySelector('.ws-clock');if(!e)return null;const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height];})()",received)
+        self.toolbar.page().runJavaScript("(()=>{const e=document.querySelector('.ws-clock');if(!e)return null;const r=e.getBoundingClientRect();return JSON.stringify([r.x,r.y,r.width,r.height]);})()",received)
 
     def resizeEvent(self,e):
         super().resizeEvent(e)
