@@ -189,8 +189,10 @@ def native_smoke(job: Path) -> bool:
 
 
 def probe(job: Path) -> int:
-    request = load_request(job, __version__)
     try:
+        # Invalid or stale requests are normal probe failures, not unhandled
+        # exceptions (which can display a blocking frozen Windows error dialog).
+        request = load_request(job, __version__)
         schema = migrate_copy(job, request)
         ok = native_smoke(job)
         if ok:

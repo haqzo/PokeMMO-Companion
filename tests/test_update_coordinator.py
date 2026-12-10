@@ -166,3 +166,14 @@ def test_health_migrates_previous_schema_without_touching_snapshot(tmp_path):
     assert health.migrate_copy(job, req) == SCHEMA_VERSION
     assert (job / health.SNAPSHOT).read_bytes() == before
     assert db.read_bytes() == before
+
+def test_invalid_health_request_returns_failure_without_native_start(tmp_path, monkeypatch):
+    # A frozen windowed executable must exit cleanly rather than display an
+    # unhandled Python traceback dialog and hold the installation open.
+    def unexpected_native(*args):
+        pytest.fail("Native startup attempted for invalid request")
+    monkeypatch.setattr(health, "native_smoke", unexpected_native)
+    job = tmp_path / "health-invalid"
+    job.mkdir()
+    assert health.probe(job) == 2
+    assert not (job / health.REPORT).exists()
