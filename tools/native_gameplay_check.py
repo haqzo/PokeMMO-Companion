@@ -3,6 +3,7 @@ Uses disposable local profile and synthetic reward fixture; no real user data.""
 from __future__ import annotations
 from copy import deepcopy
 import json
+import runpy
 import sys
 import tempfile
 import time
@@ -18,10 +19,10 @@ from companion.app import AppContext
 from companion.server import CompanionServer
 from companion.shell.qt_shell import QtShell,QSS
 from companion.services import shinyboard as sb
-from tests.test_shinyboard import provider
 
 
 def main():
+    provider=runpy.run_path(str(ROOT/"tests/test_shinyboard.py"))["provider"]
     out=Path(sys.argv[1]).resolve()
     out.mkdir(parents=True,exist_ok=True)
     QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
@@ -67,9 +68,9 @@ def main():
                 yield 150
             raise RuntimeError("Content not ready: "+expr)
 
-        def capture(name):
+        def capture(name, desktop=False):
             yield 400
-            pix=shell.main.screen().grabWindow(int(shell.main.winId()))
+            pix=shell.main.screen().grabWindow(0 if desktop else int(shell.main.winId()))
             if pix.isNull() or not pix.save(str(out/(name+".png"))):
                 raise RuntimeError("Native capture failed: "+name)
             report["checks"].append(name)
@@ -93,7 +94,7 @@ def main():
                 if time.monotonic()>deadline: raise RuntimeError("Welcome workspace did not open")
                 yield 100
             yield 400
-            yield from capture("00b-first-run-workspace")
+            yield from capture("00b-first-run-workspace", desktop=True)
             shell.workspace.hide()
             yield from js("document.querySelector(\'.get-started [data-welcome-board]\').closest(\'.gs-step\').querySelector(\'button\').click();true")
             yield from ready("document.querySelector(\'.profile-connection\')")

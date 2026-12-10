@@ -10,6 +10,7 @@ import re
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from typing import Any
 from urllib.parse import unquote
 
@@ -17,6 +18,36 @@ from .services import importer
 from .services.external_links import open_external_url
 from .services.library import LibraryError, parse_guide_text, validate_observation
 from .storage import utcnow
+
+
+MAX_GUIDE_XML_BYTES = 8_000_000
+
+
+class _GuideXMLBuilder(ET.TreeBuilder):
+    def doctype(self, name, pubid, system):
+        # Office paragraph text needs no DTD or custom entity declarations.
+        raise LibraryError("Guide documents cannot contain XML document type declarations")
+
+
+def _guide_document_xml(data: bytes, member: str) -> ET.Element:
+    """Read only the required, bounded XML member; never extract the archive."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = [info for info in archive.infolist() if info.filename == member]
+            if len(entries) != 1:
+                raise LibraryError("Guide document must contain exactly one content XML file")
+            info = entries[0]
+            if info.flag_bits & 1 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise LibraryError("Unsupported or encrypted guide document")
+            if info.file_size > MAX_GUIDE_XML_BYTES:
+                raise LibraryError("Guide document XML can be at most 8 MB when decompressed")
+            with archive.open(info) as stream:
+                raw = stream.read(MAX_GUIDE_XML_BYTES + 1)
+            if len(raw) != info.file_size or len(raw) > MAX_GUIDE_XML_BYTES:
+                raise LibraryError("Guide document XML size is invalid")
+        return ET.fromstring(raw, parser=ET.XMLParser(target=_GuideXMLBuilder()))
+    except (zipfile.BadZipFile, KeyError, ET.ParseError, RuntimeError, NotImplementedError, OSError, EOFError, zlib.error):
+        raise LibraryError("The file could not be read as a document") from None
 
 
 def doc_to_text(filename: str, data: bytes) -> tuple[str, list[str]]:
@@ -35,8 +66,7 @@ def doc_to_text(filename: str, data: bytes) -> tuple[str, list[str]]:
         warnings.append("HTML was converted to plain text; scripts, styles and images were removed.")
         return html.unescape(re.sub(r"<[^>]+>", "", raw)), warnings
     if name.endswith(".odt"):
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            root = ET.fromstring(z.read("content.xml"))
+        root = _guide_document_xml(data, "content.xml")
         T = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
         lines = []
         for p in root.iter():
@@ -51,8 +81,7 @@ def doc_to_text(filename: str, data: bytes) -> tuple[str, list[str]]:
         warnings.append("Embedded pictures in the document are not imported; attach your own images to steps.")
         return "\n".join(lines), warnings
     if name.endswith(".docx"):
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            root = ET.fromstring(z.read("word/document.xml"))
+        root = _guide_document_xml(data, "word/document.xml")
         W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
         lines = []
         for p in root.iter(W + "p"):

@@ -349,3 +349,45 @@ def test_custom_guide_invalid_edit_preserves_progress(client, ctx):
     after = ctx.cguides.get(guide["id"])
     assert len(after["steps"]) == 1 and after["steps"][0]["text"] == "Before"
     assert after["steps"][0]["id"] == sid and after["done"] == 1
+
+
+@pytest.mark.parametrize("filename,member", [("g.docx", "word/document.xml"), ("g.odt", "content.xml")])
+def test_guide_document_preview_rejects_expansion_duplicate_and_dtd(client, filename, member):
+    import io
+    from companion.routes_library import MAX_GUIDE_XML_BYTES
+
+    def preview(payload):
+        return client.call("POST", "/api/cguides/import/preview", {
+            "filename": filename, "content_b64": base64.b64encode(payload).decode()
+        })[0]
+
+    def archive(xml, duplicate=False):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr(member, xml)
+            if duplicate:
+                with pytest.warns(UserWarning, match="Duplicate name"):
+                    z.writestr(member, xml)
+        return buf.getvalue()
+
+    oversized = archive(b"<root>" + b" " * MAX_GUIDE_XML_BYTES + b"</root>")
+    assert len(oversized) < 8_000_000  # compressed upload passes the existing upload limit
+    assert preview(oversized) == 400
+    assert preview(archive(b"<root/>", duplicate=True)) == 400
+    assert preview(archive(b'<!DOCTYPE root [<!ENTITY x "expanded">]><root>&x;</root>')) == 400
+    assert preview(archive('<!DOCTYPE root><root/>'.encode("utf-16"))) == 400
+    assert preview(archive(b"<broken>")) == 400
+    assert preview(b"not a zip") == 400
+
+
+def test_guide_document_preview_reads_valid_odt(client):
+    import io
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("content.xml", '<root xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">'
+                   '<text:h>Route one</text:h><text:p>Catch Rattata</text:p></root>')
+    code, r = client.call("POST", "/api/cguides/import/preview", {
+        "filename": "g.odt", "content_b64": base64.b64encode(buf.getvalue()).decode()
+    })
+    assert code == 200 and [s["kind"] for s in r["steps"]] == ["heading", "check"]
+    assert r["steps"][1]["text"] == "Catch Rattata"
