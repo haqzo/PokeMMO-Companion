@@ -309,3 +309,15 @@ def test_manifest_agrees_with_users_client_form_records(dex):
             assert e["in_client"] and e["stats_source"] == "PokeMMO game data", key
             checked += 1
     assert checked == 18
+
+def test_profile_appearance_uses_existing_media_and_valid_crop(client, ctx):
+    gif="R0lGODlhEAAIAIEAAGQotAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAHgAAACwAAAAAEAAIAAAIFQABCBxIsKDBgwgTKlzIsKHDhwgDAgAh+QQBHgABACwAAAAAEAAIAIEotHgAAAAAAAAAAAAIFQABCBxIsKDBgwgTKlzIsKHDhwgDAgA7"
+    code,m=client.call("POST","/api/media",{"filename":"qa.gif","data_b64":gif,"label":"Profile banner"})
+    assert code==200 and m["mime"]=="image/gif"
+    crop={"id":m["id"],"mime":m["mime"],"x":25,"y":70,"zoom":175}
+    assert client.call("PATCH","/api/settings",{"profile.appearance":{"avatar":None,"banner":crop}})[0]==200
+    assert ctx.settings.get("profile.appearance")["banner"]==crop
+    assert (ctx.paths.media/(m["id"]+".gif")).read_bytes()==base64.b64decode(gif)
+    for invalid in ({**crop,"id":"../secret"},{**crop,"zoom":301},{**crop,"x":False},{**crop,"mime":"image/svg+xml"}):
+        assert client.call("PATCH","/api/settings",{"profile.appearance":{"banner":invalid}})[0]==400
+    assert ctx.settings.get("profile.appearance")["banner"]==crop

@@ -2117,3 +2117,25 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
 .eventhub-dex-link {flex:none}
 .eventhub-target {min-width:0}
 @media (max-width:600px) {.home-region-row .profile-region-segments {width:64px}}
+
+/* Local profile gallery: one crop model for preview and displayed image. */
+.profile-art-frame {position:relative;overflow:hidden;isolation:isolate;display:grid;place-items:center;background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 22%,var(--bg-card)),var(--bg-card) 80%);border-radius:var(--radius-lg)}
+.profile-art-frame.banner {width:100%;aspect-ratio:4/1}
+.profile-art-frame.avatar {width:100%;aspect-ratio:1;border-radius:50%}
+.profile-art-frame img {position:absolute;max-width:none;max-height:none;object-fit:fill;display:block;user-select:none;pointer-events:none}
+.profile-art-fallback {display:grid;place-items:center;color:var(--text-secondary)}
+.profile-art-fallback[hidden] {display:none}
+.profile-art-fallback svg {width:36px;height:36px}
+.profile-banner-wrap {position:relative}
+.profile-banner-edit {position:absolute;right:9px;top:9px;background:var(--bg-card);border:1px solid var(--border-strong)}
+.profile-identity-row {display:flex;align-items:center;gap:12px;padding:3px 8px;flex-wrap:wrap}
+.profile-avatar-wrap {position:relative;width:88px;flex:none;margin-top:-30px;border:3px solid var(--bg-card);border-radius:50%;box-shadow:0 2px 9px rgba(0,0,0,.2)}
+.profile-avatar-edit {position:absolute;right:-4px;bottom:-4px;background:var(--bg-card);border:1px solid var(--border-strong);border-radius:50%}
+.home-profile-avatar {width:30px;flex:none}
+.home-profile-avatar svg {width:17px;height:17px}
+.profile-crop-preview {display:flex;justify-content:center;align-items:center;background:var(--bg-inset);padding:10px;border-radius:var(--radius)}
+.profile-crop-preview .avatar {width:min(220px,100%)}
+.profile-crop-preview .profile-art-frame {cursor:move;touch-action:none}
+.profile-crop-control {display:grid;grid-template-columns:minmax(105px,1fr) minmax(100px,2fr);align-items:center;gap:8px;font-size:.85rem}
+.profile-crop-control input {width:100%;min-width:0}
+@media (max-width:550px) {.profile-avatar-wrap {width:64px;margin-top:-16px}.profile-identity-row {gap:8px}.profile-banner-edit {font-size:.75rem}}

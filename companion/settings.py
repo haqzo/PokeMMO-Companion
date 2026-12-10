@@ -25,6 +25,7 @@ DEFAULTS: dict[str, Any] = {
     "appearance.sidebar": "icons",            # auto | icons | full — sidebar labels (auto: icons in narrow windows)
     "appearance.text_scale": 100,            # percent, 60..200 (text only)
     "appearance.ui_scale": 100,              # percent, 75..150 (whole interface: zoom; separate from text size and OS scaling)
+    "profile.appearance": {"avatar": None, "banner": None},  # local media IDs and non-destructive crop
     "home.community_link": True,             # show the optional community Discord link on Home
     "appearance.theme": None,                # active theme (validated, see services/themes.py); None = Companion Default
     "appearance.theme_id": "companion",      # preset id or personal theme id the active theme came from
@@ -223,6 +224,23 @@ def validate(key: str, value: Any) -> Any:
     if key not in DEFAULTS:
         raise SettingsError(f"Unknown setting: {key}")
     default = DEFAULTS[key]
+    if key == "profile.appearance":
+        if not isinstance(value, dict) or set(value) - {"avatar", "banner"}:
+            raise SettingsError("Invalid profile appearance")
+        clean = {}
+        for slot in ("avatar", "banner"):
+            item = value.get(slot)
+            if item is None:
+                clean[slot] = None
+                continue
+            if (not isinstance(item, dict) or not isinstance(item.get("id"), str)
+                    or not re.fullmatch(r"[0-9a-f]{12}", item["id"])
+                    or item.get("mime") not in ("image/png", "image/jpeg", "image/gif", "image/webp")
+                    or any(type(item.get(k)) is not int or not lo <= item[k] <= hi
+                           for k, lo, hi in (("x", 0, 100), ("y", 0, 100), ("zoom", 100, 300)))):
+                raise SettingsError("Invalid profile image crop")
+            clean[slot] = {k: item[k] for k in ("id", "mime", "x", "y", "zoom")}
+        return clean
     if key in _ENUMS:
         if value not in _ENUMS[key]:
             raise SettingsError(f"{key} must be one of {_ENUMS[key]}")

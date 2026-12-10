@@ -1,5 +1,14 @@
 // Application UI messages, with English source and translated values kept together.
 export const UI_STRINGS = {
+  "profile.art_avatar": ["Edit avatar","Editar avatar","编辑头像"],
+  "profile.art_banner": ["Edit banner","Editar banner","编辑横幅"],
+  "profile.art_choose": ["Choose image","Elegir imagen","选择图像"],
+  "profile.art_help": ["Choose PNG, JPEG, GIF or WebP (up to 5 MB). Drag the image or adjust zoom and position; the preview uses the same crop as your profile.","Elige PNG, JPEG, GIF o WebP (hasta 5 MB). Arrastra la imagen o ajusta el zoom y la posición; la vista previa usa el mismo recorte que tu perfil.","选择 PNG、JPEG、GIF 或 WebP（最多 5 MB）。拖动图像或调整缩放和位置；预览与个人资料使用相同裁剪。"],
+  "profile.art_file": ["Choose a valid image up to 5 MB, 8192 pixels per side and 32 megapixels.","Elige una imagen válida de hasta 5 MB, 8192 píxeles por lado y 32 megapíxeles.","请选择有效图像，最多 5 MB，单边不超过 8192 像素，总计不超过 3200 万像素。"],
+  "profile.art_zoom": ["Zoom","Zoom","缩放"],
+  "profile.art_x": ["Horizontal position","Posición horizontal","水平位置"],
+  "profile.art_y": ["Vertical position","Posición vertical","垂直位置"],
+  "profile.art_local": ["Local Companion appearance · not uploaded to ShinyBoard","Apariencia local de Companion · no se sube a ShinyBoard","Companion 本地外观 · 不上传至 ShinyBoard"],
   "nav.events": ["Event Hub","Eventos","活动中心"],
   "eventhub.catch": ["Catch events","Eventos de captura","捕捉活动"],
   "eventhub.pvp": ["PvP tournaments","Torneos JcJ","对战锦标赛"],

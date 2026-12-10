@@ -3,6 +3,7 @@ import { h, mount, icon, get, post, saveSettings, extLink, fmtDate, toast, notic
 import { t, number } from '../i18n.js';
 import { gameTerm } from '../game-locale.js';
 import { go } from '../shell.js';
+import { profileArt, editProfileArt } from '../profile-appearance.js';
 const link = (label,route,cls='btn small') => h('button',{class:cls,onclick:()=>go(route)},label,icon('chev'));
 const source=()=>extLink('https://shinyboard.net/','ShinyBoard');
 const section=(board,k)=>board.sections?.[k];
@@ -25,7 +26,7 @@ export async function personalCard(runs) {
   const b=await get('/api/shinyboard').catch(()=>({}));
   const run=runs.runs.find(x=>x.id===runs.active);
   return h('section',{class:'card home-personal'},
-    h('div',{class:'card-head'},icon('profile'),h('h2',null,b.identity?.name||run?.character_name||t('profile.overview')),
+    h('div',{class:'card-head'},h('span',{class:'home-profile-avatar'},profileArt('avatar')),h('h2',null,b.identity?.name||run?.character_name||t('profile.overview')),
       h('div',{class:'right'},link(t('nav.profile'),'#/profile','btn ghost small'))),
     b.identity?[metrics(b),freshness(b)]:h('div',{class:'row wrap'},h('div',{class:'grow small muted'},t('profile.optional')),link(t('profile.connect'),'#/profile')),
     run?h('div',{class:'row wrap small'},h('span',{class:'grow muted'},run.display),link(t('nav.guides'),'#/guides/storyline?jump=1','btn ghost small')):null);
@@ -73,6 +74,7 @@ function characterLinks(b,runs,redraw) {
       return h('div',{class:'board-character-row'},h('div',{class:'row'},icon('profile'),h('strong',{class:'grow'},c.name),
         matched?h('span',{class:'chip'},t('profile.linked')):null),
         h('div',{class:'row wrap'},select,save),
+        h('button',{class:'btn ghost small',onclick:()=>go('#/collection/shinies?character='+encodeURIComponent(c.id))},t('profile.shinies'),icon('chev')),
         matched?h('button',{class:'btn ghost small',onclick:async()=>{
           try{await saveSettings({'guides.active_run':matched.id});go('#/guides/storyline');}
           catch(e){toast(e.message,{kind:'warn'});}
@@ -162,8 +164,12 @@ export async function render(el) {
     try{await saveSettings({'guides.active_run':e.target.value||null});redraw();}catch(e){toast(e.message,{kind:'warn'});}
   }},h('option',{value:'',selected:!active},t('common.none')),runs.runs.map(r=>h('option',{value:r.id,selected:r.id===runs.active},r.display)));
   mount(page,h('div',{class:'page-head'},h('div',null,h('h1',null,t('nav.profile')),h('div',{class:'sub'},t('profile.optional')))),
-    h('section',{class:'card profile-hero stack'},h('div',{class:'row wrap'},h('span',{class:'profile-avatar'},icon('profile')),
-      h('div',{class:'grow'},h('h2',null,b.identity?.name||active?.character_name||t('nav.profile')),h('div',{class:'small muted'},stateText(b)))),metrics(b)),
+    h('section',{class:'card profile-hero stack'},
+      h('div',{class:'profile-banner-wrap'},profileArt('banner'),h('button',{class:'btn small profile-banner-edit',dataset:{editProfileArt:'banner'},onclick:()=>editProfileArt('banner',redraw)},icon('note'),t('profile.art_banner'))),
+      h('div',{class:'profile-identity-row'},h('div',{class:'profile-avatar-wrap'},profileArt('avatar'),h('button',{class:'icon-btn profile-avatar-edit',dataset:{editProfileArt:'avatar'},'aria-label':t('profile.art_avatar'),title:t('profile.art_avatar'),onclick:()=>editProfileArt('avatar',redraw)},icon('note'))),
+        h('div',{class:'grow'},h('h2',null,b.identity?.name||active?.character_name||t('nav.profile')),h('div',{class:'small muted'},stateText(b)),active?h('div',{class:'small'},active.display):null),
+        b.identity?source():null),
+      h('div',{class:'tiny muted'},t('profile.art_local')),metrics(b),b.identity?freshness(b):null),
     characterProgress(active),
     h('div',{class:'profile-columns'},h('div',{class:'stack'},
       h('section',{class:'card stack'},h('h2',null,t('profile.characters')),h('div',{class:'small muted'},t('profile.local_character')),select,
@@ -217,9 +223,14 @@ export async function renderBoardCollection(el,route) {
     let index=0;
     const query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),value:route.query.get('species')||route.query.get('q')||'',oninput:()=>{index=0;draw();}});
     const status=h('select',{class:'input','aria-label':t('profile.status'),onchange:()=>{index=0;draw();}},['all','owned','sold','fled','died','bred'].map(v=>h('option',{value:v},v==='all'?t('common.all'):t('profile.status.'+v))));
+    const chars=section(b,'characters')?.data||[];
+    const charFilter=h('select',{class:'input','aria-label':t('profile.characters'),dataset:{boardCharacterFilter:'true'},onchange:()=>{index=0;draw();}},
+      h('option',{value:'all'},t('common.all')),chars.map(c=>h('option',{value:String(c.id)},c.name)));
+    const requested=route.query.get('character');
+    if(chars.some(c=>String(c.id)===requested))charFilter.value=requested;
     function draw(){
       const q=query.value.trim().toLowerCase(), exact=route.query.get('species');
-      const list=rows.filter(r=>(exact && query.value===exact ? String(r.pokemon||'').trim().toLowerCase()===q : !q||[r.pokemon,r.nickname,r.location,r.variant].some(v=>String(v||'').toLowerCase().includes(q)))&&(status.value==='all'||status.value===r.status));
+      const list=rows.filter(r=>(exact && query.value===exact ? String(r.pokemon||'').trim().toLowerCase()===q : !q||[r.pokemon,r.nickname,r.location,r.variant].some(v=>String(v||'').toLowerCase().includes(q)))&&(status.value==='all'||status.value===r.status)&&(charFilter.value==='all'||String(r.character_id)===charFilter.value));
       const size=48,max=Math.max(0,Math.ceil(list.length/size)-1);index=Math.min(max,index);
       mount(output,list.length?list.slice(index*size,(index+1)*size).map(r=>catchCard(r,species)):h('div',{class:'small muted'},s?.data?t('common.empty'):t('profile.error.unavailable')));
       mount(pager,h('span',{class:'grow small muted'},count(list.length)+' · '+count(index+1)+' / '+count(max+1)),
@@ -227,7 +238,7 @@ export async function renderBoardCollection(el,route) {
         h('button',{class:'btn small',disabled:index===max,onclick:()=>{index++;draw();}},icon('chev')));
     }
     const warning=sectionState(s);if(warning)page.append(warning);
-    page.append(h('div',{class:'row wrap board-filters'},query,status),pager,output);draw();
+    page.append(h('div',{class:'row wrap board-filters'},query,status,chars.length?charFilter:null),pager,output);draw();
   } else {
     const hunts=section(b,'hunts'),goals=section(b,'goals');
     const species=(hunts?.data?.length||goals?.data?.length)?await boardSpecies():new Map();

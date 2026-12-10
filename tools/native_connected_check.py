@@ -84,6 +84,18 @@ def main():
             yield from js("document.querySelector('.profile-nav').click();true")
             yield from ready("location.hash==='#/profile' && document.querySelector('.profile-connection input')")
             yield from capture("02-profile-local")
+            # Two-frame generated QA GIF; use the actual picker and crop editor.
+            yield from js("document.querySelector('[data-edit-profile-art=banner]').click();true")
+            yield from ready("document.querySelector('[data-profile-art-file=banner]')")
+            gif="R0lGODlhEAAIAIEAAGQotAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAHgAAACwAAAAAEAAIAAAIFQABCBxIsKDBgwgTKlzIsKHDhwgDAgAh+QQBHgABACwAAAAAEAAIAIEotHgAAAAAAAAAAAAIFQABCBxIsKDBgwgTKlzIsKHDhwgDAgA7"
+            yield from js("(()=>{const dt=new DataTransfer();dt.items.add(new File([Uint8Array.from(atob("+json.dumps(gif)+"),c=>c.charCodeAt(0))],'qa.gif',{type:'image/gif'}));const e=document.querySelector('[data-profile-art-file=banner]');e.files=dt.files;e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
+            yield from ready("document.querySelector('.profile-crop-preview img')?.naturalWidth===16")
+            yield from js("(()=>{const e=document.querySelector('[data-crop-control=zoom]');e.value='175';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+            yield from capture("02a-profile-crop-preview")
+            yield from js("document.querySelector('.modal-back .m-foot .btn.primary').click();true")
+            yield from ready("!document.querySelector('.modal-back') && document.querySelector('.profile-banner-wrap img')?.naturalWidth===16")
+            assert ctx.settings.get("profile.appearance")["banner"]["zoom"]==175
+            yield from capture("02b-profile-custom-banner")
             # Exercise the actual connection UI; only the network boundary is mocked.
             yield from js("document.querySelector('.profile-connection input').value='test-key-not-real';document.querySelector('.profile-connection .btn.primary').click();true")
             yield from ready("document.querySelector('.profile-hero')?.innerText.includes('QA Trainer') && document.querySelector('.profile-connection')?.innerText.includes('Disconnect')")
