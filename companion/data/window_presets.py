@@ -44,15 +44,15 @@ def clamp(w: int, h: int, avail_w: int, avail_h: int, margin: int = 24) -> tuple
 
 # Natural outer dimensions for single-tool workspaces, including launcher.
 WORKSPACE_STANDARD = {
-    "pokedex": (460, 530), "storyline": (430, 340),
-    "phenomena": (430, 420), "reports": (430, 360),
+    "pokedex": (460, 560), "storyline": (430, 390),
+    "phenomena": (430, 440), "reports": (430, 290),
     "typechart": (600, 540), "breeding": (520, 610),
-    "legendaries": (430, 300), "cave": (430, 300),
-    "natures": (430, 460), "notes": (430, 350),
-    "items": (460, 530), "showcase": (520, 420),
-    "customguide": (430, 420), "locations": (480, 540),
-    "timers": (430, 264), "box": (480, 530),
-    "calculator": (430, 390),
+    "legendaries": (430, 330), "cave": (430, 220),
+    "natures": (430, 460), "notes": (430, 440),
+    "items": (460, 530), "showcase": (430, 300),
+    "customguide": (430, 300), "locations": (480, 540),
+    "timers": (430, 264), "box": (430, 340),
+    "calculator": (390, 480),
 }
 
 

@@ -271,10 +271,14 @@ def main():
                 try:
                     stage(name)
                     pane=shell.open_popout(tool,"standard","")
-                    w.resize(470,600)
-                    if video:w.move(1090,80)
+                    if video:w.move(1580-w.width(),80)
                     yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && document.querySelector('.popout-body').innerText.trim().length>0",25)
                     assert pane.window()==w and not pane.isFloating()
+                    natural=(w.width(),w.height())
+                    entry["opening_size"]={"w":natural[0],"h":natural[1]}
+                    entry["opening_viewport"]=yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return {width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth};})()")
+                    yield from capture(w,name+"-opening")
+                    entry["actions"].append(f"natural opening at {natural[0]}×{natural[1]}")
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
                     yield from common_tool_controls(pane,tool,entry)
                     if tool=="calculator":
@@ -304,8 +308,8 @@ def main():
                         yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')")
                         entry["actions"].append(f"render at {width}×{height}")
                         if video:stage(name+f"  {width}×{height}");yield 900
-                    w.resize(470,600)
-                    if video:w.move(1090,80)
+                    w.resize(*natural)
+                    if video:w.move(1580-w.width(),80)
                     entry["status"]="passed"
                 except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                 yield from capture(w,name)
