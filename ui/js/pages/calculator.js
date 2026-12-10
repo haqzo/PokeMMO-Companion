@@ -1,10 +1,10 @@
 // General-purpose calculator (Tools › Calculator and its popout). Not a Pokémon calculator.
-import { h, mount } from '../core.js';
+import { h, mount, icon, get, post, api, on, toast } from '../core.js';
 import { t as translateUI } from '../i18n.js';
 import { createCalc, keyFor } from '../calcengine.js';
 
-let keyHandler = null;
-export function dispose() { if (keyHandler) document.removeEventListener('keydown', keyHandler); keyHandler = null; }
+let keyHandler = null, savedUnsub = null;
+export function dispose() { if (keyHandler) document.removeEventListener('keydown', keyHandler); keyHandler = null; savedUnsub?.(); savedUnsub = null; }
 
 const KEYS = [
   ['C', 'clear', 'ui.b272_calc_clear'], ['⌫', 'fn', 'ui.b272_calc_backspace'], ['%', 'fn', 'ui.b272_calc_percent'], ['/', 'op', 'ui.b272_calc_divide'],
@@ -18,27 +18,52 @@ const SHOW = { '*': '×', '/': '÷', '-': '−' };
 export function renderCalculator(el, { compact = false } = {}) {
   dispose();
   const calc = createCalc();
+  let lastKey = '', busy = false;
+  const savedList = h('div',{class:'calc-saved-list'});
+  const savedSummary = h('summary',null,translateUI('calculator.saved'));
+  const saved = h('details',{class:'calc-saved'},savedSummary,savedList);
+  async function refreshSaved(){
+    try {const r=await get('/api/calculator/saved');if(box.isConnected)drawSaved(r.saved);} catch(e){if(box.isConnected)toast(e.message,{kind:'warn'});}
+  }
+  function drawSaved(rows){
+    mount(savedSummary,translateUI('calculator.saved'),' · '+rows.length);
+    mount(savedList,rows.length?rows.map(row=>h('div',{class:'calc-saved-row'},
+      h('button',{class:'btn ghost calc-recall',title:translateUI('calculator.reuse'),onclick:()=>{
+        calc.input('C');calc.state.entry=row.result;calc.state.fresh=true;lastKey='';draw();
+      }},h('span',{class:'tiny muted'},row.expression||translateUI('calculator.result')),h('strong',null,row.result)),
+      h('button',{class:'icon-btn',title:translateUI('calculator.remove'),'aria-label':translateUI('calculator.remove'),onclick:async()=>{
+        try{drawSaved((await api('DELETE','/api/calculator/saved/'+row.id)).saved);}catch(e){toast(e.message,{kind:'warn'});}
+      }},icon('close')))):h('div',{class:'tiny muted'},translateUI('calculator.empty')));
+  }
+  const saveButton=h('button',{class:'btn ghost small calc-save',onclick:async()=>{
+    if(busy||calc.state.error||calc.state.op)return;
+    busy=true;draw();
+    try{drawSaved((await post('/api/calculator/saved',{expression:lastKey==='='?calc.state.expr:'',result:calc.display().replace(/ /g,'')})).saved);saved.open=true;}
+    catch(e){toast(e.message,{kind:'warn'});}finally{busy=false;draw();}
+  }},icon('star'),translateUI('calculator.save'));
   const expr = h('div', { class: 'calc-expr', 'aria-hidden': 'true' });
   const out = h('output', { class: 'calc-out', 'aria-live': 'polite', 'aria-label': translateUI('ui.b272_calc_result') }, '0');
   const draw = () => {
     out.textContent = calc.state.error ? translateUI('ui.b272_calc_div0') : calc.display();
     out.classList.toggle('err', !!calc.state.error);
     expr.textContent = calc.state.expr || ' ';
+    saveButton.disabled=busy||!!calc.state.error||!!calc.state.op;
     pad.querySelectorAll('[data-op]').forEach((b) => b.classList.toggle('pending', calc.state.op === b.dataset.op && calc.state.fresh));
   };
-  const press = (k) => { calc.input(k); draw(); };
+  const press = (k) => { calc.input(k); lastKey=k; draw(); };
   const pad = h('div', { class: 'calc-pad', role: 'group', 'aria-label': translateUI('ui.b272_calc_keys') }, KEYS.map(([k, kind = 'num', label]) =>
     h('button', { class: `calc-key ${kind}`, type: 'button', 'aria-label': label ? translateUI(label) : k, title: label ? translateUI(label) : null, dataset: kind === 'op' ? { op: k } : {},
       onclick: () => press(k) }, SHOW[k] || k)));
   const box = h('div', { class: 'calc' + (compact ? ' compact' : ''), tabindex: '-1' },
     h('div', { class: 'calc-screen' }, expr, out), pad,
+    h('div',{class:'calc-library'},saveButton,saved),
     compact ? null : h('div', { class: 'tiny muted' }, translateUI('ui.b272_calc_help')));
   mount(el, box);
   keyHandler = (e) => {
     if (!box.isConnected) { dispose(); return; }
     const t = e.target;
     if (t && t !== document.body && !box.contains(t) && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    if (document.querySelector('.modal-back')) return;
+    if (document.querySelector('.modal-back') || (t?.closest('.calc-library') && ['Enter',' ','Escape'].includes(e.key))) return;
     const k = keyFor(e);
     if (!k) return;
     e.preventDefault();
@@ -47,6 +72,8 @@ export function renderCalculator(el, { compact = false } = {}) {
     if (btn) { btn.classList.add('hit'); setTimeout(() => btn.classList.remove('hit'), 90); }
   };
   document.addEventListener('keydown', keyHandler);
+  savedUnsub=on('settings',data=>{if(data&&Object.hasOwn(data,'calculator.saved'))drawSaved(data['calculator.saved']);});
+  refreshSaved();
   draw();
   return box;
 }

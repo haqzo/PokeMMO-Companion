@@ -174,6 +174,7 @@ async function windows(b) {
       h('p',{class:'small muted'},t('settings.workspace_intro')),
       h('button',{class:'btn primary',onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),t('workspace.title')),
       row(t('settings.workspace_startup'),t('settings.workspace_startup_help'),seg([['main',t('settings.workspace_main')],['workspace',t('workspace.title')],['both',t('settings.both')]],s['app.workspace_mode'],set('app.workspace_mode'))),
+      row(t('workspace.adaptive_size'),t('workspace.adaptive_size_help'),switchEl(!!s['window.workspace.adaptive_size'],set('window.workspace.adaptive_size'))),
       row(t('settings.workspace_restore'),null,switchEl(!!s['app.restore_popouts'],set('app.restore_popouts'))),
       row(t('settings.workspace_pin'),caps.pin?null:t('settings.not_available'),switchEl(!!s['window.workspace.pinned'],v=>caps.pin?set('window.workspace.pinned')(v):toast(t('settings.not_available'),{kind:'warn'}))),
       row(t('settings.workspace_lock'),null,switchEl(!!s['window.workspace.locked'],set('window.workspace.locked'))),

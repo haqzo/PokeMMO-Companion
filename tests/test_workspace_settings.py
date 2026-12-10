@@ -17,3 +17,12 @@ def test_workspace_toolbar_validation():
     for bad in (["pokedex", "pokedex"], ["invalid"], [{}], "pokedex", None):
         with pytest.raises(SettingsError):
             validate("window.workspace.toolbar", bad)
+
+
+def test_saved_calculation_validation():
+    row={"id":"abcdef123456","expression":"2 + 3 =","result":"5"}
+    assert validate("calculator.saved",[row])==[row]
+    for bad in ([row,row],[dict(row,result="NaN")],[dict(row,expression="<script>")],[dict(row,id="bad")]):
+        with pytest.raises(SettingsError):
+            validate("calculator.saved",bad)
+    assert validate("window.workspace.adaptive_size",False) is False

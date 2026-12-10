@@ -4,6 +4,7 @@ import { t as translateUI } from '../i18n.js';
 // separate from Live's estimates.
 import { h, mount, icon, get, post, api, on, toast, confirmDialog } from '../core.js';
 import { go, popoutButton, pinButton } from '../shell.js';
+import { openRoute } from '../links.js';
 
 let unsub = [];
 let frame = null;
@@ -50,39 +51,48 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
   const remainingOf = (t) => (t.state === 'running' ? Math.max(0, t.remaining - (performance.now() - syncedAt) / 1000) : t.remaining);
   const act = async (t, a) => { try { await post(`/api/timers/${t.id}/${a}`); await refresh(); } catch (e) { toast(e.message, { kind: 'warn' }); } };
   const views = new Map();
+  const workspace = document.body.classList.contains('workspace-panel');
+  const openedDetails = new Set();
+  const saveTimer = async t => {
+    try {await post('/api/timers/presets',{label:t.name,seconds:t.duration,repeat:t.repeat,sound:t.sound,notify:t.notify});toast(translateUI('ui.b272_timer_preset_saved'));await refresh();}
+    catch(e){toast(e.message,{kind:'warn'});}
+  };
 
   function card(t) {
     const compact = variant === 'compact';
+    const slim = workspace && variant !== 'expanded';
     const timeEl = h('div', { class: 'tm-time', role: 'timer', 'aria-label': translateUI('ui.b272_timer_remaining') }, fmt(t.remaining));
-    const rg = compact ? null : ring(t.progress, variant === 'expanded' || variant === 'page' ? 92 : 64);
+    const rg = compact && !slim ? null : ring(t.progress, slim ? 40 : variant === 'expanded' || variant === 'page' ? 92 : 64);
     const toggle = t.state === 'running' ? [translateUI('ui.pause'), 'pause'] : t.state === 'paused' ? [translateUI('ui.resume'), 'resume'] : [translateUI('ui.start'), 'start'];
     const name = h('div', { class: 'tm-name' }, t.name);
     const rename = async () => {
       const inp = h('input', { class: 'input', value: t.name, 'aria-label': translateUI('ui.b272_timer_name'), maxlength: '60' });
       name.replaceWith(inp); inp.focus(); inp.select();
-      const done = async (save) => { if (save && inp.value.trim() !== t.name) await api('PATCH', `/api/timers/${t.id}`, { name: inp.value }); await refresh(); };
+      let finished=false;
+      const done = async (save) => { if(finished)return;finished=true; if (save && inp.value.trim() !== t.name) await api('PATCH', `/api/timers/${t.id}`, { name: inp.value }); await refresh(); };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') { e.stopPropagation(); done(false); } });
       inp.addEventListener('blur', () => done(true));
     };
-    const bar = compact ? h('div', { class: 'tm-bar' }, h('span', { style: { width: (t.progress * 100).toFixed(1) + '%' } })) : null;
-    const c = h('div', { class: 'tm-card ' + t.state, role: 'listitem', tabindex: '0', dataset: { id: t.id, state: t.state },
+    const bar = compact && !slim ? h('div', { class: 'tm-bar' }, h('span', { style: { width: (t.progress * 100).toFixed(1) + '%' } })) : null;
+    const c = h('div', { class: 'tm-card ' + t.state + (slim?' tm-slim':''), role: 'listitem', tabindex: '0', dataset: { id: t.id, state: t.state },
       'aria-label': `${t.name}: ${timerStateLabel(t.state)}`,
       onkeydown: (e) => {
         if (e.target !== c) return;
         if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); act(t, toggle[1]); }
         else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); act(t, 'reset'); }
       } },
-    rg ? h('div', { class: 'tm-ringwrap' }, rg, timeEl) : null,
+    rg ? h('div', { class: 'tm-ringwrap' }, rg, slim?null:timeEl) : null,
     h('div', { class: 'tm-main' },
       h('div', { class: 'row tight' }, name, t.owner && t.owner.label ? h('button', { class: 'chip tiny btnlike tm-owner', title: translateUI('ui.b272_timer_guide'),
-        onclick: () => go(ownerRoute(t.owner)) }, icon('guides'), t.owner.label) : null, t.repeat ? h('span', { class: 'chip tiny', title: translateUI('ui.b272_timer_repeat_auto') }, translateUI('ui.b272_timer_repeat_chip')) : null,
+        onclick: () => openRoute(ownerRoute(t.owner)) }, icon('guides'), t.owner.label) : null, t.repeat ? h('span', { class: 'chip tiny', title: translateUI('ui.b272_timer_repeat_auto') }, translateUI('ui.b272_timer_repeat_chip')) : null,
         t.pinned ? h('span', { class: 'chip tiny' }, translateUI('ui.b272_timer_quick')) : null),
-      compact ? h('div', { class: 'row tight' }, timeEl, bar) : null,
+      slim ? timeEl : compact ? h('div', { class: 'row tight' }, timeEl, bar) : null,
       h('div', { class: 'tiny muted tm-state' }, timerStateLabel(t.state), t.state === 'done' && t.late_by >= 5 ? translateUI('ui.b272_timer_late') : '',
         t.state !== 'done' ? translateUI('ui.b272_timer_of', { duration: fmt(t.duration) }) : ''),
       h('div', { class: 'row tight tm-actions' },
         h('button', { class: 'btn small' + (t.state === 'running' ? '' : ' primary'), onclick: () => act(t, toggle[1]) }, toggle[0]),
         h('button', { class: 'btn small ghost', onclick: () => act(t, 'reset'), title: translateUI('ui.b272_timer_reset_key') }, translateUI('ui.reset')),
+        !slim && !compact ? h('button',{class:'btn small ghost',onclick:()=>saveTimer(t)},icon('star'),translateUI('timerui.save_timer')) : null,
         compact ? null : h('button', { class: 'btn small ghost', onclick: () => act(t, 'duplicate') }, translateUI('ui.duplicate')),
         compact ? null : h('button', { class: 'icon-btn', 'aria-label': translateUI('ui.b272_timer_rename', { name: t.name }), title: translateUI('ui.rename'), onclick: rename }, icon('note')),
         compact ? null : h('button', { class: 'icon-btn', 'aria-pressed': String(t.repeat), 'aria-label': translateUI('ui.repeat'), title: t.repeat ? translateUI('ui.b272_timer_repeat_on') : translateUI('ui.b272_timer_repeat_off'),
@@ -91,6 +101,14 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
           onclick: async () => { await api('PATCH', `/api/timers/${t.id}`, { sound: !t.sound }); refresh(); } }, icon('bell')),
         compact ? null : h('button', { class: 'icon-btn', 'aria-label': translateUI('ui.b272_timer_delete_name', { name: t.name }), title: translateUI('ui.delete'),
           onclick: async () => { if (await confirmDialog(translateUI('ui.b272_timer_delete'), translateUI('ui.b272_timer_delete_confirm', { name: t.name }), translateUI('common.delete'), true)) { await api('DELETE', `/api/timers/${t.id}`); refresh(); } } }, icon('trash')))));
+    if(slim){
+      const actions=c.querySelector('.tm-actions');
+      const more=h('details',{class:'tm-more',open:openedDetails.has(t.id),ontoggle:e=>{if(e.currentTarget.open)openedDetails.add(t.id);else openedDetails.delete(t.id);}},h('summary',{'aria-label':translateUI('timerui.more')},icon('dots')));
+      const options=h('div',{class:'tm-more-actions'});
+      [...actions.children].slice(2).forEach(b=>options.append(b));
+      options.prepend(h('button',{class:'btn small ghost',onclick:()=>saveTimer(t)},icon('star'),translateUI('timerui.save_timer')));
+      more.append(options);actions.append(more);
+    }
     views.set(t.id, { t, timeEl, rg, bar });
     return c;
   }
@@ -104,6 +122,7 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
     const fid = keepFocus && keepFocus.dataset.id;
     data = await get('/api/timers');
     syncedAt = performance.now();
+    drawPresets(data.user_presets);
     draw();
     if (fid) { const n = listEl.querySelector(`.tm-card[data-id="${fid}"]`); if (n) n.focus(); }
   }
@@ -133,19 +152,20 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
   };
   const presets = h('div', { class: 'row tight tm-presets', role: 'group', 'aria-label': translateUI('ui.presets') });
   const form = h('form', { class: 'tm-form', onsubmit: (e) => { e.preventDefault(); add(true); } },
-    variant === 'compact' ? null : nameIn,
+    variant === 'compact' && !workspace ? null : nameIn,
     h('div', { class: 'row tight' }, hh, h('span', null, translateUI('timerui.hour')), mm, h('span', null, translateUI('timerui.minute')), ss, h('span', null, translateUI('timerui.second')),
       h('label', { class: 'row tight small' }, repeat, translateUI('ui.repeat')), h('label', { class: 'row tight small' }, sound, translateUI('ui.sound'))),
     h('div', { class: 'row tight' }, h('button', { class: 'btn primary small', type: 'submit' }, icon('plus'), translateUI('ui.b272_timer_add_start')),
       h('button', { class: 'btn small', type: 'button', onclick: () => add(false) }, translateUI('ui.add')),
       h('button', { class: 'btn small ghost', type: 'button', title: translateUI('ui.b272_timer_preset_help'), onclick: async () => {
         const secs = (Number(hh.value) || 0) * 3600 + (Number(mm.value) || 0) * 60 + (Number(ss.value) || 0);
-        try { await post('/api/timers/presets', { label: nameIn.value || fmt(secs), seconds: secs, repeat: repeat.checked, sound: sound.checked }); toast(translateUI('ui.b272_timer_preset_saved')); drawPresets(); }
+        try { await post('/api/timers/presets', { label: nameIn.value || fmt(secs), seconds: secs, repeat: repeat.checked, sound: sound.checked }); toast(translateUI('ui.b272_timer_preset_saved')); await refresh(); }
         catch (e) { toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.b272_timer_preset_save'))));
 
-  const showForm = variant !== 'compact';
+  const showForm = variant !== 'compact' || workspace;
+  const formSection=workspace&&variant!=='expanded'?h('details',{class:'tm-new'},h('summary',null,icon('plus'),translateUI('timerui.new_timer')),form):form;
   mount(el, h('div', { class: 'tm-wrap ' + variant },
-    h('div', { class: 'tm-top' }, presets, showForm ? form : null),
+    h('div', { class: 'tm-top' }, presets, showForm ? formSection : null),
     listEl, live,
     variant === 'page' ? h('details', { class: 'tm-help small muted' }, h('summary', null, translateUI('ui.b272_timer_help')),
       h('p', null, translateUI('ui.b272_timer_help_bg'),
@@ -161,12 +181,12 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
     up.map((p) => h('span', { class: 'tm-upreset' }, h('button', { class: 'btn small', type: 'button', title: translateUI('ui.b272_timer_preset_start', { name: p.label, duration: fmt(p.seconds) }), onclick: async () => {
       await post('/api/timers', { name: p.label, seconds: p.seconds, repeat: p.repeat, sound: p.sound, notify: p.notify, start: true }); refresh(); } }, icon('star'), p.label),
     variant === 'compact' ? null : h('button', { class: 'icon-btn tiny', 'aria-label': translateUI('ui.b272_timer_preset_delete_name', { name: p.label }), title: translateUI('ui.b272_timer_preset_delete_title'), onclick: async () => {
-      if (await confirmDialog(translateUI('ui.b272_timer_preset_delete'), translateUI('ui.b272_timer_preset_delete_confirm', { name: p.label }), translateUI('common.delete'), true)) { await api('DELETE', `/api/timers/presets/${p.id}`); drawPresets(); } } }, icon('close')))));
+      if (await confirmDialog(translateUI('ui.b272_timer_preset_delete'), translateUI('ui.b272_timer_preset_delete_confirm', { name: p.label }), translateUI('common.delete'), true)) { await api('DELETE', `/api/timers/presets/${p.id}`); await refresh(); } } }, icon('close')))));
     if (!list) get('/api/timers/presets').then((r) => { data.user_presets = r.presets; drawPresets(r.presets); }).catch(() => {});
   }
   drawPresets(data.user_presets);
   draw();
-  unsub.push(on('timers', (p) => { if (p && p.what === 'presets') drawPresets(); else refresh(); }));
+  unsub.push(on('timers', (p) => { refresh(); }));
   unsub.push(on('timers.done', (p) => { live.textContent = p.title; refresh(); }));
   frame = requestAnimationFrame(loop);
   return { refresh };

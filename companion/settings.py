@@ -44,6 +44,8 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.window_opacity": 100,
     "window.workspace.geometry": None,
     "window.workspace.layout": {},
+    "window.workspace.adaptive_size": True,
+    "calculator.saved": [],
     "window.workspace.toolbar": ["pokedex", "typechart", "storyline", "notes", "timers", "calculator"],
     "app.restore_popouts": False,            # reopen the floating tools that were open when Companion quit
     "window.open_popouts": [],               # remembered for app.restore_popouts
@@ -219,6 +221,24 @@ def validate(key: str, value: Any) -> Any:
     if key.endswith(".geometry") and value is not None:
         if not (isinstance(value, dict) and all(k in value for k in ("w", "h"))):
             raise SettingsError("geometry must be {x?, y?, w, h}")
+    if key == "calculator.saved":
+        if not isinstance(value, list) or len(value) > 100:
+            raise SettingsError("invalid saved calculations")
+        clean = []
+        ids = set()
+        for row in value:
+            if not isinstance(row, dict):
+                raise SettingsError("invalid saved calculation")
+            rid, expression, result = row.get("id"), row.get("expression"), row.get("result")
+            if not isinstance(rid, str) or not re.fullmatch(r"[a-f0-9]{12}", rid) or rid in ids:
+                raise SettingsError("invalid calculation id")
+            if not isinstance(expression, str) or len(expression) > 200 or not re.fullmatch(r"[0-9 .+−×÷=\-]*", expression):
+                raise SettingsError("invalid calculation expression")
+            if not isinstance(result, str) or len(result) > 100 or not re.fullmatch(r"-?\d+(?:\.\d+)?", result):
+                raise SettingsError("invalid calculation result")
+            ids.add(rid)
+            clean.append({"id": rid, "expression": expression, "result": result})
+        return clean
     if key == "window.workspace.toolbar":
         if not isinstance(value, list) or len(value) > len(TOOLS) or any(not isinstance(tool, str) or tool not in TOOLS for tool in value):
             raise SettingsError("invalid workspace toolbar")

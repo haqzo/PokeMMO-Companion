@@ -1698,3 +1698,35 @@ body.workspace-panel .popout-foot .ts-btn { gap:0; }
 .showcase .sc-sprite { max-width:100%; }
 .showcase .sc-sprite img { max-width:100%;height:auto;object-fit:contain; }
 .showcase .sc-line,.showcase .sc-name { overflow-wrap:anywhere; }
+
+/* Experience pass: compact, content-led timer and saved-calculation surfaces. */
+body.workspace-panel .tm-wrap {gap:6px}
+body.workspace-panel .tm-top {gap:5px}
+body.workspace-panel .tm-presets {flex-wrap:wrap}
+body.workspace-panel .tm-presets .btn {padding:3px 7px;min-height:24px}
+body.workspace-panel .tm-new,body.workspace-panel .tm-more {border:1px solid var(--border-subtle);border-radius:8px;background:var(--bg-inset)}
+body.workspace-panel .tm-new > summary {cursor:pointer;padding:5px 8px;display:flex;align-items:center;gap:5px;color:var(--text-secondary)}
+body.workspace-panel .tm-new .tm-form {padding:7px}
+body.workspace-panel .tm-form .row {flex-wrap:wrap}
+body.workspace-panel .tm-num {width:44px}
+body.workspace-panel .tm-list {gap:5px}
+body.workspace-panel .tm-card.tm-slim {position:relative;padding:6px 8px;gap:8px;border-radius:12px;align-items:flex-start}
+.tm-slim .tm-main {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:center}
+.tm-slim .tm-main > .row:first-child {grid-column:1;min-width:0}
+.tm-slim .tm-time {font-size:1.35rem;grid-column:2;grid-row:1;line-height:1.1;min-width:0}
+.tm-slim .tm-state {grid-column:1;grid-row:2}
+.tm-slim .tm-actions {grid-column:2;grid-row:2;justify-content:flex-end;gap:3px}
+.tm-slim .tm-actions > button {min-height:23px;padding:2px 5px}
+.tm-slim .tm-more {grid-column:1/-1}
+.tm-more > summary {cursor:pointer;list-style:none;padding:3px;display:flex;align-items:center}
+.tm-more-actions {display:flex;flex-wrap:wrap;gap:4px;padding:4px}
+.tm-slim:has(.tm-more[open]) .tm-actions {grid-column:1/-1;grid-row:3;justify-content:flex-start}
+.tm-slim:has(.tm-more[open]) .tm-more {flex:1}
+.tm-slim .tm-ring-fg {stroke-width:4}
+.tm-slim .tm-ring-bg {stroke-width:4}
+.calc-library {display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.calc-saved {border:1px solid var(--border-subtle);border-radius:9px;padding:6px 8px;background:var(--bg-inset)}
+.calc-saved summary {cursor:pointer;color:var(--text-secondary)}
+.calc-saved-list {display:grid;gap:4px;padding-top:5px}
+.calc-saved-row {display:flex;align-items:center;gap:4px;min-width:0}
+.calc-recall {display:flex;flex:1;flex-direction:column;align-items:flex-start;min-width:0;overflow-wrap:anywhere;white-space:normal}

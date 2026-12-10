@@ -143,6 +143,26 @@ def build_router(ctx: AppContext) -> Router:
     r.add("GET", "/api/settings", settings_get)
     r.add("PATCH", "/api/settings", settings_patch)
 
+    # Named collection of explicitly saved arithmetic results. The lock prevents
+    # a save/delete from one view overwriting a simultaneous action in another.
+    calc_lock = threading.Lock()
+    def saved_calculation(req: Request) -> dict:
+        with calc_lock:
+            rows = list(S.get("calculator.saved"))
+            if req.method == "POST":
+                if len(rows) >= 100:
+                    raise ApiError(400, "Saved calculation limit reached")
+                rows.insert(0, {"id": uuid.uuid4().hex[:12],
+                    "expression": req.json("expression", ""), "result": req.json("result")})
+            else:
+                rows = [row for row in rows if row["id"] != req.params["id"]]
+            clean = S.update({"calculator.saved": rows})
+            ctx.bus.publish("settings", clean, origin=req.q("origin"))
+            return {"saved": clean["calculator.saved"]}
+    r.add("GET", "/api/calculator/saved", lambda req: {"saved": S.get("calculator.saved")})
+    r.add("POST", "/api/calculator/saved", saved_calculation)
+    r.add("DELETE", "/api/calculator/saved/<id>", saved_calculation)
+
     def settings_reset(req: Request) -> dict:
         n = S.reset(req.json("prefix", ""))
         ctx.bus.publish("settings", {"reset": req.json("prefix")})

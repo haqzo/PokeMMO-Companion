@@ -117,6 +117,26 @@ def main():
             yield from capture("07-arctic-workspace")
             _settings_set(ctx,{"appearance.theme":None})
             result["checks"]=["32px collapsed launcher","three synthetic concurrent reports","focused and matrix Type Matchups with cell selection","two real docked tool views","close main preserves workspace","collapse retains tools","layout stored","close individual tool"]
+            dex.close()
+            yield 400
+            ctx.timers.create(name="QA reusable",seconds=300,sound=False,notify=False)
+            shell.navigate_main("#/home")
+            yield from ready(shell.main.view,"location.hash==='#/home'")
+            timer=shell.open_popout("timers","standard","")
+            yield from ready(timer.view,"document.querySelector('.tm-slim')")
+            assert w.height()<=260,(w.width(),w.height())
+            assert (yield from js(shell.main.view,"location.hash==='#/home'"))
+            yield from js(timer.view,"document.querySelector('.tm-more > summary').click();true")
+            yield from js(timer.view,"document.querySelector('.tm-more-actions button').click();true")
+            yield from ready(timer.view,"document.querySelector('.tm-upreset')")
+            assert any(p["label"]=="QA reusable" for p in ctx.timers.presets())
+            yield from js(timer.view,"document.querySelector('.tm-card .tm-actions > button').click();true")
+            yield from ready(timer.view,"document.querySelector('.tm-card[data-state=running]')")
+            shell.navigate_main("#/pokedex")
+            yield from ready(shell.main.view,"location.hash==='#/pokedex'")
+            assert (yield from js(timer.view,"document.querySelector('.tm-card[data-state=running]')!==null"))
+            yield from capture("08-adaptive-timer")
+            result["checks"].extend(["adaptive timer initial geometry","save existing timer as preset","independent main navigation while workspace timer runs"])
             result["status"]="passed"
         steps=workload()
         def advance():

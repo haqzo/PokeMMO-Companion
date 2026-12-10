@@ -197,6 +197,15 @@ class Workspace(QMainWindow):
     def open_tool(self, tool, mode, route=""):
         pane = self.shell.popouts.get(tool)
         if self.collapsed:
+            # Natural sizes on first opening only; never resize a populated
+            # workspace, a restored layout, or a locked/manual-size tool.
+            if (not self.shell.popouts and not self._restoring and self.pref('adaptive_size')
+                    and not self.pref('locked') and not self.shell.ctx.settings.get(f'window.{tool}.keep_size')):
+                if tool == 'timers':
+                    count = len(self.shell.ctx.timers.list()['timers'])
+                    self.expanded_size = (430, min(520, max(220, 150 + 64 * count)))
+                elif tool == 'calculator':
+                    self.expanded_size = (430, 390)
             self.expand()
         if pane is None:
             previous = next(iter(self.shell.popouts.values()), None)

@@ -98,3 +98,24 @@ def test_home_news_window_and_aligned_columns(app, page):
     a2, s2 = page.locator(".home-update").bounding_box(), page.locator(".home-side").bounding_box()
     assert s2["y"] >= a2["y"] + a2["height"] - 1
     assert not page.errors
+
+
+def test_saved_calculations_shared_and_reused(app, browser):
+    ctx = browser.new_context()
+    a, b = ctx.new_page(), ctx.new_page()
+    try:
+        a.goto(app.url("#/tools/calculator"))
+        b.goto(app.srv.base_url + f"?token={app.ctx.token}&popout=calculator&mode=standard&shell=browser#/")
+        b.wait_for_selector(".calc-save")
+        for key in ["C","2","+","3","="]:
+            a.locator(".calc-key").filter(has_text=__import__("re").compile("^"+__import__("re").escape(key)+"$")).click()
+        a.locator(".calc-save").click()
+        a.locator(".calc-saved[open] .calc-recall",has_text="2 + 3 =").wait_for()
+        b.locator(".calc-saved summary").click()
+        saved=b.locator(".calc-recall",has_text="2 + 3 =")
+        saved.wait_for(); saved.click()
+        assert b.locator(".calc-out").inner_text()=="5"
+        a.locator(".calc-saved-row",has_text="2 + 3 =").locator("button").last.click()
+        b.locator(".calc-recall",has_text="2 + 3 =").wait_for(state="detached")
+    finally:
+        ctx.close()
