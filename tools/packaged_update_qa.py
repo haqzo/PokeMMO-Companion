@@ -60,6 +60,22 @@ def sign(package, key):
     package.with_name(package.name + ".SHA256SUMS.sig").write_bytes(base64.b64encode(key.sign(sums)))
 
 
+def inject_gui_driver(shell_source: str, driver: str) -> str:
+    # Git Windows checkouts may use CRLF. Normalize for this temporary
+    # fixture only; the original tracked bytes are restored in build().
+    shell_source = shell_source.replace("\r\n", "\n")
+    anchor = "    ctx.start_background()\n    if spike:"
+    require(shell_source.count(anchor) == 1, "Unexpected native shell fixture hook")
+    shell_source = shell_source.replace(anchor,
+        '    if os.environ.get("COMPANION_PACKAGED_GUI_QA"):\n'
+        '        _packaged_gui_qa(shell)\n'
+        '    else:\n'
+        '        ctx.start_background()\n    if spike:')
+    result = shell_source + "\n\n" + driver
+    compile(result, "fixture-qt-shell.py", "exec")
+    return result
+
+
 def build(work, sha):
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -83,16 +99,9 @@ def build(work, sha):
         key_file.write_text(updated, encoding="utf-8")
         # Install the automation only into the disposable fixture build. The
         # normal source and any production package remain free of QA hooks.
-        shell_source = original[shell_file].decode("utf-8")
-        anchor = "    ctx.start_background()\n    if spike:"
-        require(shell_source.count(anchor) == 1, "Unexpected native shell fixture hook")
-        shell_source = shell_source.replace(anchor,
-            '    if os.environ.get("COMPANION_PACKAGED_GUI_QA"):\n'
-            '        _packaged_gui_qa(shell)\n'
-            '    else:\n'
-            '        ctx.start_background()\n    if spike:')
         driver = (ROOT / "tools/packaged_update_gui_fixture.py").read_text(encoding="utf-8")
-        shell_file.write_text(shell_source + "\n\n" + driver, encoding="utf-8")
+        shell_file.write_text(inject_gui_driver(original[shell_file].decode("utf-8"), driver),
+                              encoding="utf-8")
         env = dict(os.environ, COMPANION_BUILD_PYTHON=sys.executable)
         for version in (OLD, NEW):
             updated, count = re.subn(r'^__version__ = "[^"]+"', f'__version__ = "{version}"',

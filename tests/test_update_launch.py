@@ -136,3 +136,15 @@ def test_discard_unstarted_launch_refuses_unrelated_paths(ready):
     assert not launch.discard_unstarted_launch(profile, {**plan, "argv": [str(install)]})
     assert work.exists() and profile.exists() and install.exists()
     assert launch.discard_unstarted_launch(profile, plan)
+
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_packaged_gui_driver_fixture_injection(newline):
+    from tools.packaged_update_qa import ROOT, inject_gui_driver
+    shell = (ROOT / "companion/shell/qt_shell.py").read_text(encoding="utf-8")
+    driver = (ROOT / "tools/packaged_update_gui_fixture.py").read_text(encoding="utf-8")
+    source = inject_gui_driver(shell.replace("\n", newline), driver)
+    assert source.count("def _packaged_gui_qa(shell):") == 1
+    assert source.count('_packaged_gui_qa(shell)') == 2  # one call, one definition
+    assert "COMPANION_PACKAGED_GUI_QA" not in shell
