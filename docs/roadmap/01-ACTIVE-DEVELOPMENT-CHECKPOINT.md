@@ -174,3 +174,6 @@ Baseline 100febc confirmed; Linux backend, credentials, fixed panels and workspa
 
 ## Stage 1 update UX integration
 100febc Windows regression 48654462716 succeeded: 375 passed, 10 skipped (private dumps). Exact preceding 78f7f96 coordinated helper CI still in progress at inspection. Implemented current signed-release acquisition, independent helper preparation, cancellable native preparation, explicit install/restart consent, parent exit waiting, restart of successful target, release HTTPS redirect guard, safe signing-key generation. Added synthetic package launch-preparation tests to Linux and Windows. Public automatic install action stays gated pending real packaged QA, manual verified-download fallback remains. No owner key provisioned or reference package published. No new visual redesign, version bump, candidate promotion or public release.
+
+## Focused Stage 1 QA
+100febc native audit/showcase and Windows 375/10 passed. 78f7f96 backend failed before native health step; source review found positional dict access in migration probe. Correct access and add preceding schema regression, recovery warning/record, focused update/reference CI and fixture signing roundtrip. Exact CI pending; inspect any remaining failure logs. No release or candidate promotion.

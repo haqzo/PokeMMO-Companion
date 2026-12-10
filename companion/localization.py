@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 MESSAGES = {
+    "Companion update could not be completed": ("No se pudo completar la actualización de Companion", "无法完成 Companion 更新"),
+    "Keep all update backups. Close other Companion processes and review the recovery information before trying again.": ("Conserva todas las copias de seguridad de actualización. Cierra otros procesos de Companion y consulta la información de recuperación antes de intentarlo de nuevo.", "请保留所有更新备份。关闭其他 Companion 进程并查看恢复信息后重试。"),
     "Prepare the signed update? Companion may download the current release for recovery. Nothing is installed until you confirm restart.": ("¿Preparar la actualización firmada? Companion puede descargar la versión actual para recuperarla. No se instalará nada hasta que confirmes el reinicio.", "准备已签名更新？Companion 可能会下载当前版本以便恢复。确认重启前不会安装。"),
     "Preparing verified update…": ("Preparando actualización verificada…", "正在准备已验证的更新…"),
     "Update preparation failed. Your installation is unchanged. You can use the verified package and manual release instructions.": ("No se pudo preparar la actualización. Tu instalación no ha cambiado. Puedes usar el paquete verificado y las instrucciones manuales.", "更新准备失败。现有安装未改变。可使用已验证的软件包和手动安装说明。"),

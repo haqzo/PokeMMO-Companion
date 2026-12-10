@@ -62,6 +62,26 @@ def check_live_https(report):
         raise SystemExit(failure)
 
 
+def update_error(message: str):
+    """Visible failure for windowed packaged executables; no profile access."""
+    try:
+        from PySide6.QtCore import QLocale, Qt
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from companion.localization import native_text
+        app = QApplication.instance() or QApplication([sys.argv[0]])
+        lang = QLocale.system().name().split("_")[0]
+        dialog = QMessageBox()
+        dialog.setWindowTitle("PokeMMO Companion")
+        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(native_text("Companion update could not be completed", lang))
+        dialog.setInformativeText(native_text("Keep all update backups. Close other Companion processes and review the recovery information before trying again.", lang))
+        dialog.setDetailedText(str(message)[:2000])
+        dialog.exec()
+    except Exception:
+        print(str(message), file=sys.stderr)
+
+
 def packaged_main():
     configure_linux_ca_store()
     if sys.argv[1:] == ["--check-tls-trust"]:
@@ -91,7 +111,11 @@ def packaged_main():
         return probe(Path(sys.argv[2]))
     if len(sys.argv) > 1 and sys.argv[1] == "--internal-update-helper":
         from companion.services.update_coordinator import helper_main
-        return helper_main(sys.argv[2:])
+        try:
+            return helper_main(sys.argv[2:])
+        except Exception as exc:
+            update_error(str(exc))
+            return 2
     from companion.__main__ import main
     from companion.services.install_guard import packaged_location, installation_guard
 
@@ -101,13 +125,14 @@ def packaged_main():
     # All normal packaged processes, including --check and watcher, hold
     # a shared installation guard. No real profile is opened when an
     # exclusive helper or unresolved pending transaction exists.
-    try:
-        with installation_guard(install, exclusive=False):
-            return main()
-    except (OSError, ValueError) as exc:
-        # Do not catch failures from main() and retry unguarded.
-        print(str(exc), file=sys.stderr)
-        return 2
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(installation_guard(install, exclusive=False))
+        except (OSError, ValueError) as exc:
+            update_error(str(exc))
+            return 2
+        return main()
 
 
 if __name__ == "__main__":

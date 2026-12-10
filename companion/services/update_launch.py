@@ -173,6 +173,12 @@ def prepare_launch(checker, profile: Path, install: Path, platform: str,
                 "--install", str(install), "--old-package", str(old_package),
                 "--new-package", str(package), "--target", target, "--channel", channel,
                 "--confirm-offline-update", "--wait-for-pid", str(os.getpid()), "--restart"]
+        # Recovery information is local only, never executed from a journal automatically.
+        recovery = args[:-3] + ["--recover"]
+        with (work / "RECOVERY.json").open("x", encoding="utf-8") as stream:
+            json.dump({"format": 1, "instructions": "Close Companion. Run the independent verified helper with the listed recovery arguments only if an interrupted update marker exists. Keep all backups.", "argv": recovery}, stream, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
         return {"argv": args, "target": target, "work": str(work), "channel": channel}
     except BaseException:
         if work is not None:

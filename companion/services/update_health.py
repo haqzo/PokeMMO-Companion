@@ -91,10 +91,11 @@ def migrate_copy(job: Path, request: dict) -> int:
                 raise ValueError("Snapshot schema mismatch")
         storage = Storage(dest, Path(temp) / "backups")
         try:
-            actual = int(storage.query_one("SELECT value FROM meta WHERE key='schema_version'")[0])
+            row = storage.query_one("SELECT value FROM meta WHERE key='schema_version'")
+            actual = int(row["value"]) if row else 0
             if actual != SCHEMA_VERSION or actual < request["source_schema"]:
                 raise ValueError("Unexpected migrated schema")
-            if storage.query_one("PRAGMA integrity_check")[0] != "ok":
+            if storage.query("PRAGMA integrity_check") != [{"integrity_check": "ok"}]:
                 raise ValueError("Migrated database integrity check failed")
         finally:
             storage.close()

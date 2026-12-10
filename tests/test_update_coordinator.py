@@ -148,3 +148,21 @@ def test_health_report_rejects_stale_nonce_and_wrong_version(tmp_path):
         "version": __version__, "schema": SCHEMA_VERSION, "migration": True, "native": True})
     with pytest.raises(ValueError, match="handshake"):
         health.confirm_report(job, req)
+
+
+def test_health_migrates_previous_schema_without_touching_snapshot(tmp_path):
+    from companion.storage import MIGRATIONS
+    db = tmp_path / "profile.sqlite3"
+    old = SCHEMA_VERSION - 1
+    with closing(sqlite3.connect(db)) as conn:
+        for version in range(1, old + 1):
+            for statement in MIGRATIONS[version]:
+                conn.execute(statement)
+            conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES ('schema_version',?)", (str(version),))
+        conn.commit()
+    before = db.read_bytes()
+    backup = {"file": db.name, "schema": old, "sha256": hashlib.sha256(before).hexdigest()}
+    job, req = health.create_job(tmp_path, backup, __version__)
+    assert health.migrate_copy(job, req) == SCHEMA_VERSION
+    assert (job / health.SNAPSHOT).read_bytes() == before
+    assert db.read_bytes() == before
