@@ -388,3 +388,21 @@ def test_eventhub_structured_snapshot_and_unknown_end(ctx):
     assert events["forum-event-202099"]["targets"][0]["species_id"] == 594
     assert events["forum-event-202118"]["targets"][-1]["bonus"] is None
     assert listing["event_snapshot_checked_at"] == "2026-12-10"
+
+def test_event_discovery_from_existing_feed_is_separate_and_unverified(ctx):
+    svc=NewsService(ctx.storage)
+    base="https://forums.pokemmo.com/index.php?/topic/"
+    ctx.storage.set_settings({"news.feed_cache":{"ok":True,"items":[
+        {"title":"Synthetic tournament announcement","link":base+"990501-test/","published":"2026-12-10T12:00:00Z"},
+        {"title":"Synthetic PTS event","link":base+"990502-test/","published":"2026-12-10T12:00:00Z"},
+        {"title":"Synthetic event","link":base+"202099-test/","published":"2026-12-10T12:00:00Z"},
+        {"title":"Synthetic changelog","link":base+"990503-test/","published":"2026-12-10T12:00:00Z"},
+    ]}})
+    listing=svc.listing(datetime(2026,12,10,tzinfo=timezone.utc))
+    leads=listing["event_discoveries"]
+    assert [r["id"] for r in leads]==["event-discovery-990501"]
+    assert leads[0]["published"]=="2026-12-10T12:00:00Z"
+    assert leads[0]["status"]["code"]=="unknown"
+    assert not any(key in leads[0] for key in ("starts","ends","prizes"))
+    assert not any(e["id"]==leads[0]["id"] for e in listing["upcoming"])
+    assert svc.event(leads[0]["id"]) is None

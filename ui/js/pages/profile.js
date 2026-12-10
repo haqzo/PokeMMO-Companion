@@ -123,7 +123,8 @@ function characterProgress(active) {
       h('button',{class:'btn small profile-league'+(current.league?' on':''),dataset:{leagueComplete:'true'},
         'aria-pressed':String(current.league),disabled:busy,onclick:()=>mark(current.region,9,!current.league)},
         icon(current.league?'check':'star'),t('profile.league_complete')),
-      h('div',{class:'tiny muted'},t('profile.badges_source')));
+      h('div',{class:'row wrap'},link(regionName(current.region)+' · '+t('nav.guides'),'#/guides/storyline?region='+encodeURIComponent(current.region),'btn ghost small'),
+        h('span',{class:'grow tiny muted'},t('profile.badges_source'))));
   }
   get(endpoint).then(d=>{if(panel.isConnected){data=d;draw();}}).catch(e=>{if(panel.isConnected)mount(body,notice('warn',e.message));});
   return panel;

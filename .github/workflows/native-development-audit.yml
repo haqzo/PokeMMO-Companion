@@ -35,7 +35,7 @@ jobs:
           if grep -q 'not found' "$RUNNER_TEMP/qt-xcb-ldd.txt"; then exit 1; fi
           xvfb-run -a env QT_DEBUG_PLUGINS=1 python -c 'from PySide6.QtWidgets import QApplication; a=QApplication([]); print("Native platform:", a.platformName()); assert a.platformName()=="xcb"'
       - name: Backend regression
-        run: python -m pytest -q -rs tests/test_core.py tests/test_calcs.py tests/test_bundled.py tests/test_cli.py tests/test_shinyboard.py tests/test_backup_v2.py tests/test_live_provider.py tests/test_workspace_settings.py
+        run: python -m pytest -q -rs tests/test_core.py tests/test_calcs.py tests/test_bundled.py tests/test_cli.py tests/test_shinyboard.py tests/test_backup_v2.py tests/test_live_provider.py tests/test_workspace_settings.py tests/test_timers_news.py
       - name: Real isolated Linux credential wallet
         run: |
           timeout 90s dbus-run-session -- bash -ec '

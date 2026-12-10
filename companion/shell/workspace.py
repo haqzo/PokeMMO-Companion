@@ -61,9 +61,10 @@ class ClockDragSurface(QWidget):
 
 class GlassEdge(QWidget):
     """Lightweight specular edge; no screen capture, blur or input interception."""
-    def __init__(self, workspace):
-        super().__init__(workspace)
+    def __init__(self, workspace, target=None):
+        super().__init__(target if target is not None else workspace)
         self.workspace = workspace
+        self.target = target
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WA_NoSystemBackground)
         self.setFocusPolicy(Qt.NoFocus)
@@ -77,7 +78,7 @@ class GlassEdge(QWidget):
         r = QRectF(self.rect()).adjusted(1.0, 1.0, -1.0, -1.0)
         if r.width() <= 0 or r.height() <= 0:
             return
-        radius = w.shape_radius() if w.pref("rounded") and w.shell.caps["position"] else 0
+        radius = (self.target.panel_radius() if self.target is not None else w.shape_radius()) if w.pref("rounded") and w.shell.caps["position"] else 0
         edge = QPainterPath()
         edge.addRoundedRect(r, max(0, radius-1), max(0, radius-1))
         gradient = QLinearGradient(r.topLeft(), r.bottomRight())
@@ -191,15 +192,37 @@ class ToolPane(QDockWidget):
         self.view.setMinimumSize(140, 100)
         self.setWidget(self.view)
         self.drag_handle=WidgetDragSurface(self)
+        self.panel_edge=GlassEdge(workspace,self)
+        self.panel_edge.hide()
         self.view.titleChanged.connect(self.update_title)
         self.topLevelChanged.connect(self.prevent_float)
         self.dockLocationChanged.connect(lambda *_: workspace.schedule_save())
         self.view.urlChanged.connect(self.remember_route)
 
+    def panel_radius(self):
+        return min(18 if self.workspace.glass_enabled() else 12, self.width()/2, self.height()/2)
+
+    def apply_full_panel_shape(self):
+        w=self.workspace
+        if w.separate and w.pref("rounded") and w.shell.caps["position"]:
+            path=QPainterPath()
+            radius=self.panel_radius()
+            path.addRoundedRect(QRectF(self.rect()),radius,radius)
+            mask=QRegion(path.toFillPolygon().toPolygon())
+            if self.mask()!=mask:self.setMask(mask)
+        elif not self.mask().isEmpty():
+            self.clearMask()
+        self.panel_edge.setGeometry(self.rect())
+        self.panel_edge.setVisible(w.separate and w.glass_enabled())
+        if self.panel_edge.isVisible():
+            self.panel_edge.raise_()
+            self.panel_edge.update()
+
     def update_widget_mask(self):
         w=self.workspace
         if not w.separate:
             self.drag_handle.hide()
+            self.panel_edge.hide()
             if not self.mask().isEmpty(): self.clearMask()
             return
         if not self.isVisible() or w.shell.popouts.get(self.tool) is not self:
@@ -237,18 +260,20 @@ class ToolPane(QDockWidget):
             else:
                 self.drag_handle.hide()
             if not result or result.get("full") or self.tool not in WIDGET_STACKS or not w.shell.caps["position"]:
-                self.clearMask()
+                self.apply_full_panel_shape()
                 return
+            self.panel_edge.hide()
             mask=QRegion()
             for rect in result.get("rects",[])[:200]:
                 x,y,r,b=rect
                 x,y,r,b=[round(v*zoom) for v in (x,y,r,b)]
                 path=QPainterPath()
-                path.addRoundedRect(QRectF(origin.x()+x,origin.y()+y,max(1,r-x),max(1,b-y)),9,9)
+                radius= min(14, (r-x)/2, (b-y)/2) if w.pref("rounded") else 0
+                path.addRoundedRect(QRectF(origin.x()+x,origin.y()+y,max(1,r-x),max(1,b-y)),radius,radius)
                 mask=mask.united(QRegion(path.toFillPolygon().toPolygon()))
             mask=mask.intersected(QRegion(self.rect()))
             if not mask.isEmpty(): self.setMask(mask)
-            else: self.clearMask()
+            else: self.apply_full_panel_shape()
         self.view.page().runJavaScript("JSON.stringify("+expr+")",measured)
 
     def use_panel_chrome(self, enabled):
@@ -269,7 +294,7 @@ class ToolPane(QDockWidget):
             row.setSpacing(4)
             label=QLabel(self.windowTitle(),title)
             label.setAttribute(Qt.WA_TransparentForMouseEvents,True)
-            label.setStyleSheet("font-size:11px")
+            label.setStyleSheet("font-size:11px; font-weight:600;")
             label.setObjectName("workspace-panel-label")
             row.addWidget(label,1)
             close=QToolButton(title)
@@ -289,6 +314,8 @@ class ToolPane(QDockWidget):
         if not enabled:
             self.widget_mask_timer.stop()
             self.drag_handle.hide()
+            self.panel_edge.hide()
+            if self.workspace.shell.caps["window_opacity"]:self.setWindowOpacity(1.0)
             self.clearMask()
 
     def remember_route(self, url):
@@ -311,7 +338,9 @@ class ToolPane(QDockWidget):
         super().resizeEvent(e)
         if hasattr(self,"workspace") and self.workspace.separate and self.isFloating():
             self.workspace.schedule_save()
-            if hasattr(self,"widget_mask_timer"):self.widget_mask_timer.start(100)
+            if hasattr(self,"widget_mask_timer"):
+                if self.tool not in WIDGET_STACKS and hasattr(self,"panel_edge"):self.apply_full_panel_shape()
+                self.widget_mask_timer.start(100)
 
     def update_title(self, title):
         if title.endswith(" — PokeMMO Companion"):
@@ -485,7 +514,8 @@ class Workspace(QMainWindow):
         surface = QColor(*(round(a*.82+b*.18) for a,b in zip(c.getRgb()[:3],p.getRgb()[:3]))).name() if glass else card
         quiet_border = QColor(*(round(a*.8+b*.2) for a,b in zip(QColor(surface).getRgb()[:3],QColor(border).getRgb()[:3]))).name() if glass else border
         backing = "transparent" if showcase_only and not self.separate else surface
-        panel_rules = (f"QDockWidget {{ background:{surface}; border:0; }} QWidget#workspace-panel-title {{ background:{surface}; border:0; }} QLabel#workspace-panel-label {{ color:{text}; background:transparent; }}" if self.separate else "")
+        title_surface=f"qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {card},stop:1 {surface})" if glass else surface
+        panel_rules = (f"QDockWidget {{ background:{surface}; border:0; }} QWidget#workspace-panel-title {{ background:{title_surface}; border:0; }} QLabel#workspace-panel-label {{ color:{text}; background:transparent; }}" if self.separate else "")
         self.setStyleSheet(f"""QMainWindow {{ background:{backing}; }}
           QDockWidget#workspace-tool-showcase {{ background:transparent; }}
           QStatusBar {{ background:{backing}; }}
@@ -683,6 +713,14 @@ class Workspace(QMainWindow):
             pane.setGeometry(geo)
             if visible:
                 pane.show()
+
+        # Use the platform compositor for genuine whole-window translucency,
+        # without sampling the game or blurring/capturing its pixels. The
+        # shared workspace opacity remains user-controlled; Showcase retains
+        # its existing sprite/background treatment, and high contrast is opaque.
+        if self.shell.caps["window_opacity"]:
+            opacity=(self.pref("window_opacity") or 100)/100 if self.glass_enabled() and pane.tool!="showcase" else 1.0
+            pane.setWindowOpacity(opacity)
 
     def sync_panel_width(self, pane=None, width=None):
         if not self.separate:

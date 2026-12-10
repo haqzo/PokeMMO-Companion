@@ -111,6 +111,23 @@ class NewsService:
             return {"code": "window_open", "label": "Running (by schedule)"}
         return {"code": "unknown", "label": "Dates unconfirmed"}
 
+    def event_discoveries(self, records: list[dict]) -> list[dict]:
+        """Official Updates-feed leads, not verified event schedules.
+        No second poller, no inferred start/end/prizes, no PTS promotion.
+        Structured source topics always take precedence.
+        """
+        known={topic_id(e.get("source_url", "")) for e in self.snapshot["events"]}
+        return [
+            {"id":"event-discovery-"+r["topic_id"],"title":r["title"],
+             "source_url":r["source_url"],"published":r.get("published"),
+             "edited":bool(r.get("edited") or r.get("edited_upstream")),
+             "authority":"official","provenance":r.get("provenance"),
+             "status":{"code":"unknown","label":"Dates unconfirmed"}}
+            for r in records
+            if r.get("discovered") and r.get("kind")=="event" and r.get("channel")=="live"
+            and r.get("topic_id") and r["topic_id"] not in known
+        ]
+
     def listing(self, now: datetime | None = None) -> dict:
         now = now or datetime.now(timezone.utc)
         # Order by publication date only. An edit (updated) or a late discovery (first_seen_at) is shown as such
@@ -140,6 +157,7 @@ class NewsService:
                 "articles": [self._brief(a) for a in articles], "latest": latest_rec,
                 "records": records,
                 "events": events, "upcoming": upcoming, "feed": feed_info,
+                "event_discoveries": self.event_discoveries(records),
                 "event_snapshot_checked_at": self.snapshot.get("event_snapshot_checked_at", self.snapshot["snapshot_checked_at"]),
                 "auto_check": bool(self.db.get_setting("updates.auto_check", True)),
                 "check_hours": self.db.get_setting("updates.check_hours", 3),

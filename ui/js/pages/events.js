@@ -85,8 +85,20 @@ export async function render(el,route){
     if(!query.isConnected)mount(filters,buttons,sources,query);
     else {filters.querySelectorAll('[data-event-filter]').forEach((btn,i)=>{btn.className=buttons[i].className;btn.setAttribute('aria-pressed',buttons[i].getAttribute('aria-pressed'));});}
     mount(output,rows.length?rows.map(e=>summary(e,arts)):h('div',{class:'card small muted'},t('eventhub.empty')));
+    drawDiscoveries();
   }
-  page.append(h('div',{class:'page-head'},h('h1',null,t('nav.events')),h('div',{class:'row eventhub-actions'},pinButton({kind:'page',id:'events'}),popoutButton('events'))),freshness(n),filters,output);draw();
+  const discoveries=h('section',{class:'card stack eventhub-discoveries',hidden:true});
+  function drawDiscoveries(){
+    const q=query.value.trim().toLowerCase();
+    const rows=(n.event_discoveries||[]).filter(e=>!q||e.title.toLowerCase().includes(q));
+    discoveries.hidden=!rows.length||source==='community'||!['all','other'].includes(filter);
+    if(discoveries.hidden)return;
+    mount(discoveries,h('h2',null,uiLabel('Official event announcements')),h('p',{class:'small muted'},uiLabel('Discovered from official Updates. Event dates and rewards are not verified; open the source.')),
+      rows.map(e=>h('div',{class:'row wrap eventhub-discovery',dataset:{eventDiscovery:e.id}},
+        h('div',{class:'grow'},h('strong',null,e.title),h('div',{class:'tiny muted'},uiLabel('Published')+': '+when(e.published)+' · '+uiLabel(e.status.label))),
+        extLink(e.source_url,t('eventhub.source')))));
+  }
+  page.append(h('div',{class:'page-head'},h('h1',null,t('nav.events')),h('div',{class:'row eventhub-actions'},pinButton({kind:'page',id:'events'}),popoutButton('events'))),freshness(n),filters,output,discoveries);draw();
 }
 export async function renderCompact(el){
   const n=await get('/api/news'),rows=[...(n.events||[])].filter(active).sort(order).slice(0,4),arts=await loadArt(rows);

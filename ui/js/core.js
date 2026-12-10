@@ -416,6 +416,7 @@ export function applyAppearance() {
   root.style.setProperty('--scale', String(scale));
   root.classList.toggle('high-contrast', !!s['appearance.high_contrast']);
   root.classList.toggle('workspace-glass', s['window.workspace.glass'] !== false && !s['appearance.high_contrast']);
+  root.classList.toggle('workspace-square', s['window.workspace.rounded'] === false);
   applyTheme(s['appearance.theme'], root, { highContrast: !!s['appearance.high_contrast'] });
   // Interface scale: the native shell zooms the whole page (Qt zoom factor, applied once on top of the desktop's
   // scaling). Browser mode uses CSS zoom on the main window. Popouts keep their own per-window scale.

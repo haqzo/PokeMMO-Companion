@@ -410,6 +410,16 @@ def main():
                     assert pane.isFloating() and pane.minimumSize()==pane.maximumSize()==pane.size()
                     assert w.height()<=36
                     assert w.width()==pane.width(),(tool,w.width(),pane.width())
+                    if tool not in ("timers","events","legendaries","cave") and shell.caps["position"]:
+                        deadline=time.monotonic()+3
+                        while pane.mask().isEmpty() and time.monotonic()<deadline:yield 100
+                        assert not pane.mask().isEmpty(),tool+" rounded panel mask missing"
+                        assert not pane.mask().contains(pane.rect().topLeft()),tool+" square corner"
+                        assert pane.mask().contains(pane.rect().center()),tool+" center clipped"
+                        entry["rounded_native_panel"]=True
+                    if shell.caps["window_opacity"] and tool!="showcase":
+                        assert abs(pane.windowOpacity()-(w.pref("window_opacity") or 100)/100)<.02
+                        entry["native_window_opacity"]=pane.windowOpacity()
                     if tool in ("timers","events","legendaries","cave") and shell.caps["position"]:
                         yield from ready(pane.view,"document.body.classList.contains('workspace-widget-stack')")
                         deadline=time.monotonic()+3
