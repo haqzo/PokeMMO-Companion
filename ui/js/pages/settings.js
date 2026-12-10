@@ -267,6 +267,8 @@ async function notifications(b) {
     row(translateUI('ui.timers'), translateUI('settings.timer_alert_help'), channels('notify.timer')),
     row(translateUI('ui.b272_settings_053'), translateUI('ui.b272_settings_054'), switchEl(s['notify.quiet'], set('notify.quiet'))),
     h('h3',null,t('notify.toast_appearance')),
+    row(t('notify.live_presentation'),t('notify.live_presentation_help'),
+      seg([['workspace',t('workspace.title')],['standalone',t('notify.standalone')]],s['notify.live_presentation'],set('notify.live_presentation'))),
     row(t('notify.toast_style'),null,seg([['compact',t('ui.compact')],['detailed',t('notify.detailed')]],s['notify.toast_style'],set('notify.toast_style'))),
     row(t('notify.toast_art'),null,switchEl(s['notify.toast_art'],set('notify.toast_art'))),
     row(translateUI('ui.b272_settings_055'), translateUI('ui.b272_settings_056'), seg([['top-left', '↖'], ['top-right', '↗'], ['bottom-left', '↙'], ['bottom-right', '↘']], s['notify.toast_corner'], set('notify.toast_corner'))),

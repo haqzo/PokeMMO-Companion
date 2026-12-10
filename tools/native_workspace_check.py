@@ -141,7 +141,7 @@ def main():
             yield from capture("08-adaptive-timer")
             result["checks"].extend(["adaptive timer initial geometry","save existing timer as preset","independent main navigation while workspace timer runs"])
             # Independent native toast does not navigate either surface.
-            ctx.settings.update({"notify.test":"toast","notify.toast_style":"compact","notify.toast_screen":"workspace"})
+            ctx.settings.update({"notify.test":"toast","notify.toast_style":"compact","notify.toast_screen":"workspace","notify.live_presentation":"standalone"})
             ctx.live.create_test("alpha")
             deadline=time.monotonic()+10
             while not shell.toasts:
@@ -155,6 +155,53 @@ def main():
             if video:yield 2200
             alert.close()
             result["checks"].append("independent compact native notification")
+            # Integrated alerts use the same delivery channel, not a second
+            # notification subscription. The main route and open timer survive.
+            ctx.settings.update({"notify.live_presentation":"workspace","notify.toast_duration":3})
+            w.collapse()
+            yield 300
+            before=w.height()
+            ctx.live.create_test("alpha")
+            deadline=time.monotonic()+10
+            while w._alert_payload is None:
+                if time.monotonic()>deadline:raise RuntimeError("integrated alert not created")
+                yield 100
+            assert not shell.toasts and w.collapsed and w.height()>before
+            assert w._alert_payload["report_kind"]=="alpha" and w._alert_payload["is_test"]
+            assert "TEST" in w.alert_kind.text()
+            assert (yield from js(shell.main.view,"location.hash==='#/pokedex'"))
+            yield from capture("10-integrated-alpha")
+            ctx.live.create_test("swarm")
+            deadline=time.monotonic()+10
+            while not w._alert_payload or w._alert_payload["report_kind"]!="swarm":
+                if time.monotonic()>deadline:raise RuntimeError("queued swarm not presented")
+                yield 100
+            yield from capture("11-integrated-swarm")
+            deadline=time.monotonic()+10
+            while w._alert_payload is not None:
+                if time.monotonic()>deadline:raise RuntimeError("integrated alert did not expire")
+                yield 100
+            assert w.height()==before and w.collapsed and "timers" in shell.popouts
+            w.expand()
+            yield 250
+            assert (yield from js(timer.view,"document.querySelector('.tm-card[data-state=running]')!==null"))
+            ctx.live.create_test("alpha")
+            deadline=time.monotonic()+10
+            while w._alert_payload is None:
+                if time.monotonic()>deadline:raise RuntimeError("expanded workspace alert missing")
+                yield 100
+            yield from capture("12-integrated-expanded")
+            w.alert_open.click()
+            yield from ready(shell.popouts["reports"].view,"document.querySelector('.rep-detail-head')")
+            assert (yield from js(shell.main.view,"location.hash==='#/pokedex'"))
+            w.close()
+            ctx.live.create_test("swarm")
+            deadline=time.monotonic()+10
+            while not shell.toasts:
+                if time.monotonic()>deadline:raise RuntimeError("hidden workspace fallback missing")
+                yield 100
+            shell.toasts[-1].close()
+            result["checks"].extend(["integrated Alpha and Swarm activities","temporary expansion and return","preserved timer and main navigation","open report in workspace","hidden workspace standalone fallback"])
             result["status"]="passed"
         steps=workload()
         def advance():

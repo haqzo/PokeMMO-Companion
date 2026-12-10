@@ -473,6 +473,11 @@ class QtShell:
 
     # -------------------------------------------------------------- toasts
     def show_toast(self, payload: dict) -> None:
+        kind = payload.get("report_kind") or payload.get("kind")
+        if (kind in ("alpha", "swarm") and
+                self.ctx.settings.get("notify.live_presentation") == "workspace" and
+                self.workspace is not None and self.workspace.show_live_alert(payload)):
+            return
         t = Toast(self, payload)
         self.toasts.append(t)
         while len(self.toasts) > 4:  # stack limit; remove first so the loop never depends on closeEvent timing

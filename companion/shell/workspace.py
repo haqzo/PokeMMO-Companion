@@ -6,9 +6,9 @@ import json
 import re
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl
-from PySide6.QtGui import QCursor, QGuiApplication
-from PySide6.QtWidgets import QDockWidget, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget
+from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize
+from PySide6.QtGui import QCursor, QGuiApplication, QPixmap
+from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
 from .geometry import fit_window
@@ -105,7 +105,12 @@ class Workspace(QMainWindow):
         self._save_timer.timeout.connect(self.save_layout)
         header = QWidget(self)
         header.setObjectName("workspace-header")
-        row = QHBoxLayout(header)
+        header_layout = QVBoxLayout(header)
+        header_layout.setContentsMargins(0, 0, 0, 0)
+        header_layout.setSpacing(0)
+        strip = QWidget(header)
+        header_layout.addWidget(strip)
+        row = QHBoxLayout(strip)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(0)
         self.handle = DragHandle(self)
@@ -113,6 +118,45 @@ class Workspace(QMainWindow):
         self.toolbar = _make_view(shell, shell.server.url("#/workspace-launcher"), transparent=False)
         self.toolbar.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         row.addWidget(self.toolbar, 1)
+        self._alert_payload = None
+        self._alert_queue = []
+        self._alert_timer = QTimer(self)
+        self._alert_timer.setSingleShot(True)
+        self._alert_timer.timeout.connect(self.dismiss_live_alert)
+        self.alert_frame = QFrame(header)
+        self.alert_frame.setObjectName("workspace-live-activity")
+        alert_row = QHBoxLayout(self.alert_frame)
+        alert_row.setContentsMargins(8, 4, 6, 4)
+        alert_row.setSpacing(6)
+        self.alert_art = QLabel(self.alert_frame)
+        self.alert_art.setFixedSize(38, 38)
+        alert_row.addWidget(self.alert_art)
+        copy = QVBoxLayout()
+        copy.setSpacing(0)
+        self.alert_kind = QLabel()
+        self.alert_kind.setObjectName("workspace-alert-kind")
+        self.alert_title = QLabel()
+        self.alert_title.setObjectName("workspace-alert-title")
+        self.alert_location = QLabel()
+        self.alert_location.setObjectName("workspace-alert-location")
+        for label in (self.alert_kind, self.alert_title, self.alert_location):
+            label.setTextFormat(Qt.PlainText)
+            label.setMinimumWidth(0)
+            label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+            copy.addWidget(label)
+        alert_row.addLayout(copy, 1)
+        self.alert_open = QToolButton(self.alert_frame)
+        self.alert_open.setText("↗")
+        self.alert_open.setFocusPolicy(Qt.NoFocus)
+        self.alert_open.clicked.connect(self.open_live_alert)
+        alert_row.addWidget(self.alert_open)
+        self.alert_dismiss = QToolButton(self.alert_frame)
+        self.alert_dismiss.setText("×")
+        self.alert_dismiss.setFocusPolicy(Qt.NoFocus)
+        self.alert_dismiss.clicked.connect(self.dismiss_live_alert)
+        alert_row.addWidget(self.alert_dismiss)
+        self.alert_frame.hide()
+        header_layout.addWidget(self.alert_frame)
         self.setMenuWidget(header)
         self.toolbar.loadFinished.connect(lambda _: self.publish())
         self.statusBar().hide()
@@ -159,6 +203,11 @@ class Workspace(QMainWindow):
         panel, card, text, secondary, border, selected = map(color,("panel","card","text","text2","border_strong","selected"))
         self.setStyleSheet(f"""QMainWindow {{ background:{panel}; }}
           QWidget#workspace-header {{ background:{card}; }}
+          QFrame#workspace-live-activity {{ background:{panel}; border:1px solid {border}; border-radius:12px; margin:2px 4px; }}
+          QLabel#workspace-alert-kind {{ color:{secondary}; font-size:10px; font-weight:700; }}
+          QLabel#workspace-alert-title {{ color:{text}; font-size:14px; font-weight:650; }}
+          QLabel#workspace-alert-location {{ color:{secondary}; font-size:11px; }}
+          QToolButton {{ color:{text}; }}
           QDockWidget {{ color:{text}; font-size:11px; }}
           QDockWidget::title {{ background:{card}; padding:3px 6px; }}
           QMainWindow::separator {{ background:{border}; width:4px; height:4px; }}
@@ -175,7 +224,7 @@ class Workspace(QMainWindow):
         self.toolbar.setZoomFactor(zoom)
         height = round(32 * zoom * scale)
         self.toolbar.setFixedHeight(height)
-        self.menuWidget().setFixedHeight(height)
+        self._update_header_height()
         self.handle.setCursor(Qt.ArrowCursor if self.pref("locked") else Qt.SizeAllCursor)
         desired = bool(self.pref("pinned")) and self.shell.caps["pin"]
         if desired != bool(self.windowFlags() & Qt.WindowStaysOnTopHint):
@@ -192,7 +241,87 @@ class Workspace(QMainWindow):
                 (QDockWidget.NoDockWidgetFeatures if self.pref("locked") else QDockWidget.DockWidgetMovable))
         self.statusBar().setSizeGripEnabled(not self.pref("locked"))
         if self.collapsed:
+            self.setFixedHeight(self.menuWidget().height())
+
+    def _update_header_height(self):
+        height = self.toolbar.height()
+        if self._alert_payload is not None:
+            extra = max(60, self.alert_frame.sizeHint().height() + 4)
+            self.alert_frame.setFixedHeight(extra)
+            height += extra
+        self.menuWidget().setFixedHeight(height)
+        if self.collapsed:
             self.setFixedHeight(height)
+
+    def show_live_alert(self, payload):
+        """One activity attached to the existing workspace; never show or focus a hidden surface."""
+        if not self.isVisible() or self.isMinimized() or not self.toolbar.url().fragment():
+            return False
+        # Avoid moving the user's chosen launcher position or overflowing the
+        # bottom of a monitor. The caller uses the independent toast fallback.
+        if self.collapsed and self.shell.caps["position"]:
+            screen = self.screen()
+            if screen and self.y() + self.toolbar.height() + 72 > screen.availableGeometry().bottom():
+                return False
+        if self._alert_payload is not None:
+            if len(self._alert_queue) >= 4:
+                self._alert_queue.pop(0)
+            self._alert_queue.append(dict(payload))
+            return True
+        self._show_live_alert(payload)
+        return True
+
+    def _show_live_alert(self, payload):
+        self._alert_payload = dict(payload)
+        kind = payload.get("report_kind") or payload.get("kind")
+        tr = self.shell.tr_ui
+        label = tr("ALPHA" if kind == "alpha" else "SWARM")
+        if payload.get("is_test"):
+            label = tr("TEST · NOT A REAL REPORT") + " · " + label
+        self.alert_kind.setText(label)
+        # Theme-aware text for high contrast; otherwise use the established live colors.
+        high = self.shell.ctx.settings.get("appearance.high_contrast")
+        self.alert_kind.setStyleSheet("" if high else "color:" + ("#e7a3a8" if kind == "alpha" else "#92d2c5") + ";")
+        title = payload.get("compact_title") or payload.get("title") or ""
+        where = payload.get("compact_line") or payload.get("line") or ""
+        self.alert_title.setText(title)
+        self.alert_title.setToolTip(title)
+        self.alert_location.setText(where)
+        self.alert_location.setToolTip(where)
+        self.alert_art.clear()
+        self.alert_art.hide()
+        url = payload.get("species_icon") or ""
+        if payload.get("art", True) and url.startswith("/assets/private/"):
+            root = self.shell.ctx.paths.assets_dir.resolve()
+            path = (root / url[len("/assets/private/"):].split("?", 1)[0]).resolve()
+            if path.is_relative_to(root) and path.is_file():
+                pix = QPixmap(str(path))
+                if not pix.isNull():
+                    self.alert_art.setPixmap(pix.scaled(QSize(38,38), Qt.KeepAspectRatio, Qt.FastTransformation))
+                    self.alert_art.show()
+        self.alert_open.setAccessibleName(tr("Open report in workspace"))
+        self.alert_open.setToolTip(self.alert_open.accessibleName())
+        self.alert_dismiss.setAccessibleName(tr("Dismiss notification"))
+        self.alert_dismiss.setToolTip(self.alert_dismiss.accessibleName())
+        self.alert_frame.show()
+        self._update_header_height()
+        self._alert_timer.start(int(max(3,min(60,payload.get("duration") or 8))*1000))
+
+    def dismiss_live_alert(self):
+        self._alert_timer.stop()
+        self._alert_payload = None
+        if self._alert_queue and self.isVisible():
+            self._show_live_alert(self._alert_queue.pop(0))
+        else:
+            self.alert_frame.hide()
+            self._update_header_height()
+
+    def open_live_alert(self):
+        payload = self._alert_payload or {}
+        rid = payload.get("id")
+        self.dismiss_live_alert()
+        if rid:
+            self.open_tool("reports", "standard", "#/report/"+str(rid))
 
     def open_tool(self, tool, mode, route=""):
         pane = self.shell.popouts.get(tool)
@@ -252,8 +381,8 @@ class Workspace(QMainWindow):
         for pane in self.shell.popouts.values():
             pane.hide()
         self.statusBar().hide()
-        self.setFixedHeight(self.toolbar.height())
-        self.resize(min(self.width(),430),self.toolbar.height())
+        self.setFixedHeight(self.menuWidget().height())
+        self.resize(min(self.width(),430),self.menuWidget().height())
         self.publish()
         self.schedule_save()
 
@@ -383,6 +512,8 @@ class Workspace(QMainWindow):
             self.schedule_save()
 
     def closeEvent(self,e):
+        self._alert_queue.clear()
+        self.dismiss_live_alert()
         self.save_layout()
         e.accept()
         if not self.shell.quitting and not self.shell.main.isVisible() and self.shell.tray is None:

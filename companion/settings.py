@@ -85,6 +85,7 @@ DEFAULTS: dict[str, Any] = {
     "notify.toast_corner": "top-right",      # owner default (video review); all four corners remain selectable
     "notify.toast_screen": "workspace",       # workspace | primary | main-window
     "notify.toast_style": "compact",
+    "notify.live_presentation": "workspace",
     "notify.toast_art": True,
     "notify.toast_duration": 8,              # seconds
     "notify.toast_opacity": 94,              # percent
@@ -168,6 +169,7 @@ _ENUMS = {
     "notify.toast_corner": ("top-left", "top-right", "bottom-left", "bottom-right"),
     "notify.toast_screen": ("workspace", "primary", "main-window"),
     "notify.toast_style": ("compact", "detailed"),
+    "notify.live_presentation": ("workspace", "standalone"),
     "pokedex.scope": ("pokemmo", "reference"),
     "pokedex.density": ("compact", "standard", "large"),
     "app.language": LANGUAGES,

@@ -490,6 +490,7 @@ class LiveService:
         when = report.get("source_time") or report["received_at"]
         return {"id": report["id"], "kind": "test" if report["is_test"] else report["kind"], "title": title[:120],
                 "line": line[:200], "reported": when, "is_test": bool(report["is_test"]),
+                "report_kind": report["kind"],
                 "species_icon": report.get("species_icon"),
                 "compact_title": report.get("species_name") if not report["is_test"] and report["kind"] in ("alpha", "swarm") and where else None,
                 "compact_line": where if not report["is_test"] and report["kind"] in ("alpha", "swarm") and report.get("species_name") and where else None,

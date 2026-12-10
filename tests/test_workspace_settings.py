@@ -38,3 +38,11 @@ def test_unified_workspace_and_toast_preferences():
     for key in ("notify.toast_style","notify.toast_screen"):
         with pytest.raises(SettingsError):
             validate(key,"invalid")
+
+
+def test_live_activity_presentation():
+    from companion.settings import DEFAULTS
+    assert DEFAULTS["notify.live_presentation"] == "workspace"
+    assert validate("notify.live_presentation", "standalone") == "standalone"
+    with pytest.raises(SettingsError):
+        validate("notify.live_presentation", "invalid")
