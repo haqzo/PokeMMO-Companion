@@ -6,7 +6,7 @@ import { compareLabels, formLabel, gameTerm, matchesTerm, searchText, speciesCat
 // Reference catalog, in-game membership, acquisition and manual registration stay independent.
 import { animatedIn, motionGlobal, spriteScale } from '../sprites.js';
 import { h, mount, clear, icon, get, api, post, state, setting, saveSettings, on, badge, notice, typeChip, typeChips, pad3, cap,
-  spriteOrFallback, silhouette, sizedSprite, fitSprite, debounce, tabs, seg, toast, extLink, modal, relTime, fmtDate, WINDOW_ID, sourceInfo } from '../core.js';
+  spriteOrFallback, silhouette, sizedSprite, fitSprite, debounce, tabs, seg, toast, extLink, modal, relTime, fmtDate, WINDOW_ID, sourceInfo, POPOUT } from '../core.js';
 import { go, popoutButton, openPopout, pinButton, makePinDraggable, renderQuick } from '../shell.js';
 import { downloadJson } from '../components.js';
 import { linkedNotes, openRoute } from '../links.js';
@@ -672,10 +672,10 @@ export async function renderDetail(pane, id, { back, popout = false, mode = 'exp
   const run = setting('pokedex.progress_run');
   try { d = await get(`/api/dex/species/${id}?run=${encodeURIComponent(run || 'none')}${form ? '&form=' + encodeURIComponent(form) : ''}`); }
   catch (e) { mount(pane, h('div', { class: 'detail-body' }, notice('bad', e.message))); return; }
-  if (!popout) {
-    saveSettings({ 'pokedex.last_species': id }).catch(() => {});
-    d.boardContext = await loadBoardContext();
-  }
+  const unified = !popout || document.body.classList.contains('workspace-panel');
+  pane.classList.toggle('workspace-summary', popout && unified);
+  if (!popout) saveSettings({ 'pokedex.last_species': id }).catch(() => {});
+  if (unified) d.boardContext = await loadBoardContext();
   const fm = d.form;
   if (fm) { d = { ...d, base_name: d.name, base_types: d.types, name: fm.name, types: fm.types, type_matchups: d.form_matchups,
     stats: fm.stats && Object.keys(fm.stats).length ? fm.stats : d.stats, abilities: fm.abilities_source === 'same as base species' ? d.abilities : fm.abilities.map((n, i) => ({ name: n, slot: 'ability' + (i + 1) })) };
@@ -699,10 +699,10 @@ export async function renderDetail(pane, id, { back, popout = false, mode = 'exp
   const formNav = (k) => (popout ? (location.hash = '#/species/' + id + (k ? '/' + k : '')) : go('#/pokedex/' + id + (k ? '/' + k : '')));
   const av = d.availability;
   const avClass = av.permanent ? 'good' : av.permanent === false ? 'warn' : 'unknown';
-  const head = h('div', { class: 'detail-head' + (!popout ? ' summary-compact-head' : '') },
+  const head = h('div', { class: 'detail-head' + (unified ? ' summary-compact-head' : '') },
     h('div', { class: 'art-col' },
       h('div', { class: 'art' + (art.kind === 'ani' ? ' animated' : ''), style: { '--art-scale': spriteScale('summary') } }, artImage(art, d)),
-      popout ? artControls : null),
+      !unified ? artControls : null),
     h('div', { class: 'grow summary-identity', style: { minWidth: 0 } },
       h('div', { class: 'row' }, h('span', { class: 'muted nowrap' }, translateUI('dex.number', { number: pad3(d.id) })), h('span', { class: 'grow' }), favToggle(d),
         !popout ? pinButton({ kind: 'pokemon', id: d.id }) : null,
@@ -712,7 +712,7 @@ export async function renderDetail(pane, id, { back, popout = false, mode = 'exp
       h('div', { class: 'row wrap', style: { marginTop: '4px' } }, typeChips(d.types),
         fm && fm.kind !== 'cosmetic' && fm.kind !== 'season' ? h('span', { class: 'badge unknown', title: translateUI('dex.form_availability') }, translateUI('dex.form_unverified')) :
           h('span', { class: 'badge ' + avClass, title: uiLabel(av.evidence) }, availabilityLabel(av))),
-      !popout ? artControls : null));
+      unified ? artControls : null));
   pane.replaceChildren(head);
   if (d.catalog_forms && d.catalog_forms.length) {
     pane.append(h('div', { class: 'form-strip', role: 'group', 'aria-label': translateUI('dex.species_forms', { pokemon: speciesLabel(d.id, d.base_name || d.name) }) }, h('span', { class: 'label' }, translateUI('ui.form')),
@@ -728,17 +728,21 @@ export async function renderDetail(pane, id, { back, popout = false, mode = 'exp
     translateUI('dex.form_base_data'))));
   const body = h('div', { class: 'detail-body' });
   pane.append(body);
-  if (d.imported && popout) body.append(summaryFacts(d));
+  if (d.imported && !unified) body.append(summaryFacts(d));
   if (!d.imported) {
     body.append(notice('info', h('strong', null, translateUI('dex.bundled_summary')), translateUI('dex.install_summary')),
-      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => go('#/settings/data') }, translateUI('dex.install_data'))),
+      h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => openRoute('#/settings/data') }, translateUI('dex.install_data'))),
       availabilityBlock(d), typeMatchups(d), notesSection(d));
     return;
   }
+  if (unified) {
+    body.addEventListener('click', e => {
+      const link=e.target.closest('a[href^="#/"]');
+      if(popout && link){e.preventDefault();openRoute(link.getAttribute('href'));}
+    });
+    renderSummaryViews(body,d); return;
+  }
   if (popout && mode === 'compact') { body.append(statsSection(d, true), availabilityBlock(d, true)); return; }
-  // The main Summary consolidates the old views. Leave the established native
-  // floating modes intact until the workspace replacement batch.
-  if (!popout) { renderSummaryViews(body,d); return; }
   const setTab = (t, side) => { ui.tab = t; ui.side = side ? t : null; renderDetail(pane, id, { back, popout, mode, form }); };
   const active = ui.side || ui.tab;
   body.append(h('div', { class: 'detail-tabs' },
@@ -848,7 +852,7 @@ function summary(d) {
       h('div', null, h('div', { class: 'label', style: { marginBottom: '6px' } }, translateUI('ui.abilities')), summaryAbilities(d)),
       summaryInfo(d)),
     availabilityBlock(d),
-    !d.form && d.boardContext ? boardSummary(d.boardContext,d.name,go) : null,
+    !d.form && d.boardContext ? boardSummary(d.boardContext,d.name,openRoute) : null,
     h('div', { class: 'tiny muted' }, translateUI('dex.summary_data', { flag: d.obtainable_flag }), d.types_raw_duplicated ? translateUI('dex.duplicate_type') : ''));
 }
 
@@ -1096,6 +1100,7 @@ function moves(d, { preview = false } = {}) {
 // The service returns a depth-first traversal. For branching families,
  // retain each parent and its own transition method, rather than a detached
  // list of arrows and a long column of unrelated target cards.
+function navigateEvolution(id) { if(POPOUT)location.hash='#/species/'+id;else go('#/pokedex/'+id); }
 function overviewEvolution(d) {
   const chain=d.evolution_chain||[];
   const counts=new Map();
@@ -1113,7 +1118,7 @@ function overviewEvolution(d) {
     stack.push(n);
   }
   const node=(n,method)=>h('button',{class:'evo-branch-node'+(n.id===d.id?' selected':''),type:'button',
-    dataset:{evolutionId:n.id},'aria-current':n.id===d.id?'true':null,onclick:()=>go('#/pokedex/'+n.id)},
+    dataset:{evolutionId:n.id},'aria-current':n.id===d.id?'true':null,onclick:()=>navigateEvolution(n.id)},
     spriteOrFallback(n.icon,{id:n.id,name:n.name,types:[]},40),
     h('span',{class:'evo-branch-copy'},h('strong',{class:'small'},speciesLabel(n.id,n.name)),
       method?h('span',{class:'tiny muted evo-branch-method'},evoText(n.via)):null));
@@ -1131,7 +1136,7 @@ function evolution(d) {
   const row = h('div', { class: 'evo' });
   Object.keys(byDepth).sort().forEach((depth, i) => {
     if (i > 0) row.append(h('div', { class: 'arrow' }, byDepth[depth].map((n) => h('div', null, '→ ', evoText(n.via)))));
-    row.append(h('div', { class: 'stack tight' }, byDepth[depth].map((n) => h('div', { class: 'node', role: 'button', tabindex: '0', onclick: () => go('#/pokedex/' + n.id), onkeydown: e => { if(e.key==='Enter'||e.key===' '){e.preventDefault();go('#/pokedex/'+n.id);} },
+    row.append(h('div', { class: 'stack tight' }, byDepth[depth].map((n) => h('div', { class: 'node', role: 'button', tabindex: '0', onclick: () => navigateEvolution(n.id), onkeydown: e => { if(e.key==='Enter'||e.key===' '){e.preventDefault();navigateEvolution(n.id);} },
       style: n.id === d.id ? { borderColor: 'var(--accent)' } : null }, spriteOrFallback(n.icon, { id: n.id, name: n.name, types: [] }, 48), h('span', { class: 'small' }, speciesLabel(n.id, n.name))))));
   });
   return h('div', { class: 'stack' }, row, h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('dex.evolution_help')));
@@ -1153,8 +1158,8 @@ function breeding(d) {
     h('dl', { class: 'kv' }, h('dt', null, translateUI('ui.egg_groups')), h('dd', null, d.egg_groups.map((group) => gameTerm('egg', group)).join(', ')), h('dt', null, translateUI('ui.gender')), h('dd', null, genderText(d.gender))),
     cannot ? notice('warn', translateUI('dex.cannot_breed')) : null,
     h('div', { class: 'row wrap' },
-      h('button', { class: 'btn primary', disabled: cannot ? 'disabled' : null, onclick: () => go(`#/tools/breeding?a=${d.id}`) }, icon('egg'), translateUI('dex.parent_a')),
-      h('button', { class: 'btn', disabled: cannot ? 'disabled' : null, onclick: () => go(`#/tools/breeding?tab=eggmoves&species=${d.id}`) }, translateUI('dex.egg_candidates'))),
+      h('button', { class: 'btn primary', disabled: cannot ? 'disabled' : null, onclick: () => openRoute(`#/tools/breeding?a=${d.id}`) }, icon('egg'), translateUI('dex.parent_a')),
+      h('button', { class: 'btn', disabled: cannot ? 'disabled' : null, onclick: () => openRoute(`#/tools/breeding?tab=eggmoves&species=${d.id}`) }, translateUI('dex.egg_candidates'))),
     h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('dex.breeding_help')));
 }
 function notesSection(d) {

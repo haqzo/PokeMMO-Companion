@@ -356,6 +356,7 @@ async function storyline(el) {
 // Full filtered roster — no caps. Same scope/filters as the main Pokédex; own search box.
 let miniQuery = '';
 async function pokedex(el) {
+  el.classList.remove('workspace-summary');
   const { renderDetail, catalogFragment, applyFilters, loadList, currentFilters } = await import('./pages/pokedex.js');
   const m = location.hash.match(/^#\/species\/(\d+)(?:\/([a-z0-9-]+))?/);
   if (m) {
