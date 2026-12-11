@@ -1,6 +1,6 @@
 """One explicitly authorized development-only Hub contract/mapping check.
 
-No routine CI calls the market API. This command makes at most two bounded
+No routine CI calls the market API. This command makes one bounded
 requests, never retries, sends the actual application version, and retains
 only a sanitized report and locally derived identity fingerprints.
 """
@@ -39,7 +39,7 @@ def identity(name,description):
 def bounded_get(url):
     # curl is a QA runner dependency only, not a production client dependency.
     # No -k, redirects, retries, or arbitrary CLI-provided URL.
-    assert url in (BASE+"/items/5154",BASE+"/items",META_URL)
+    assert url in (BASE+"/items",META_URL)
     with tempfile.TemporaryDirectory(prefix="hub-contract-") as tmp:
         body=pathlib.Path(tmp)/"body"
         headers=pathlib.Path(tmp)/"headers"
@@ -98,10 +98,12 @@ def mapping_report(catalog,metadata,observations):
     examples=[]
     for g in groups:
         raw={r["id"] for r in g["records"] if type(r.get("id")) is int}
-        fingerprint=identity(g["name"],g["desc"])
+        name=g.get("name") or ""
+        desc=g.get("desc") or ""
+        fingerprint=identity(name,desc)
         semantic=sorted(set(by_fingerprint.get(fingerprint,[])))
         direct=sorted(raw.intersection(semantic))
-        eligible=g["category"]!="placeholder" and bool(norm(g["desc"])) and len(direct)==1 and raw_counts[direct[0]]==1
+        eligible=g.get("category")!="placeholder" and bool(norm(desc)) and bool(norm(name)) and len(direct)==1 and raw_counts[direct[0]]==1
         if eligible:
             pid=direct[0]
             row=observed.get(pid)
@@ -115,8 +117,10 @@ def mapping_report(catalog,metadata,observations):
                 else:counts["matched_unknown_price"]+=1
             else:counts["matched_absent_from_observation"]+=1
             status="direct_verified"
-        elif g["category"]=="placeholder":
+        elif g.get("category")=="placeholder":
             status="placeholder_excluded"
+        elif not norm(name) or not norm(desc):
+            status="incomplete_local_identity"
         elif len(direct)>1 or any(raw_counts[k]>1 for k in direct):
             status="ambiguous_raw_id"
         elif len(semantic)==1:
@@ -147,26 +151,21 @@ def main():
             meta=json.loads(raw)
         else:report["metadata_error"]="source blob unavailable or digest mismatch"
         observations=[]
-        raw,info=bounded_get(BASE+"/items/5154")
-        report["provider_requests"].append({"path":"/items/5154",**info})
+        # Previous one-time probe returned 404 for /items/5154 (run
+        # 48851368353). Do not repeat that endpoint; the provider's current
+        # website explicitly uses /items. This is one independent bulk check.
+        report["previous_single_item_status"]=404
+        raw,info=bounded_get(BASE+"/items")
+        report["provider_requests"].append({"path":"/items",**info})
         if raw is not None:
-            try:sample=json.loads(raw)
-            except ValueError:sample=None
-            report["single_item_schema"]=schema(sample)
-            if isinstance(sample,dict) and type(sample.get("item_id")) is int and sample["item_id"]==5154:
-                raw,info=bounded_get(BASE+"/items")
-                report["provider_requests"].append({"path":"/items",**info})
-                if raw is not None:
-                    try:bulk=json.loads(raw)
-                    except ValueError:bulk=None
-                    report["bulk_schema"]=schema(bulk)
-                    if isinstance(bulk,list) and bulk and all(isinstance(row,dict) for row in bulk):
-                        observations=bulk
-                        report["live_contract"]="sample_and_bulk_observed"
-                    else:report["live_contract"]="bulk_schema_unexpected"
-                else:report["live_contract"]="bulk_request_failed"
-            else:report["live_contract"]="single_item_schema_unexpected"
-        else:report["live_contract"]="single_item_request_failed"
+            try:bulk=json.loads(raw)
+            except ValueError:bulk=None
+            report["bulk_schema"]=schema(bulk)
+            if isinstance(bulk,list) and bulk and all(isinstance(row,dict) for row in bulk):
+                observations=bulk
+                report["live_contract"]="bulk_observed"
+            else:report["live_contract"]="bulk_schema_unexpected"
+        else:report["live_contract"]="bulk_request_failed"
         catalog=load_bundled_items()
         if catalog and isinstance(meta,dict):
             coverage,rows=mapping_report(catalog,meta,observations)
@@ -177,5 +176,5 @@ def main():
         (out/"contract-report.json").write_text(json.dumps(report,indent=2,ensure_ascii=False),encoding="utf-8")
         print(json.dumps({k:v for k,v in report.items() if k!="mapping_coverage"},ensure_ascii=False))
         if "mapping_coverage" in report:print(json.dumps({k:v for k,v in report["mapping_coverage"].items() if k!="examples"},ensure_ascii=False))
-    if report["live_contract"]!="sample_and_bulk_observed" or report["mapping"]=="unverified":raise SystemExit(1)
+    if report["live_contract"]!="bulk_observed" or report["mapping"]=="unverified":raise SystemExit(1)
 if __name__=="__main__":main()
