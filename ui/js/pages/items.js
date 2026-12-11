@@ -175,8 +175,15 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
     placeholder: '—', onchange: async (e) => { const v = e.target.value === '' ? null : Number(e.target.value);
       try { await api('PUT', `/api/items/${d.id}/user`, { qty: v }); cache = null; toast(t('common.saved')); } catch (err) { toast(err.message, { kind: 'warn' }); } } });
   const fav = h('button', { class: 'fav-btn' + (d.fav ? ' on' : ''), title: t('common.favourite'), 'aria-pressed': String(d.fav), onclick: async () => {
-    d.fav = !d.fav; fav.classList.toggle('on', d.fav); fav.querySelector('path').setAttribute('fill', d.fav ? 'currentColor' : 'none');
-    await api('PUT', `/api/items/${d.id}/user`, { favourite: d.fav }); cache = null; } }, icon('star'));
+    const next=!d.fav;
+    fav.disabled=true;
+    try {
+      await api('PUT', `/api/items/${d.id}/user`, { favourite: next });
+      d.fav=next; cache=null;
+      fav.classList.toggle('on',next); fav.setAttribute('aria-pressed',String(next));
+      fav.querySelector('path').setAttribute('fill',next?'currentColor':'none');
+    } catch (e) { toast(e.message,{kind:'warn'}); }
+    finally { fav.disabled=false; } } }, icon('star'));
   if (d.fav) fav.querySelector('path').setAttribute('fill', 'currentColor');
   const go_ = (r) => (popout ? openRoute(r) : go(r));
   const section=(key,label,...children)=>h('section',{class:'card stack tight summary-card',dataset:{summarySection:key}},h('h3',null,label),...children);

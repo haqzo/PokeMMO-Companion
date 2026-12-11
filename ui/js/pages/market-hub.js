@@ -44,6 +44,7 @@ async function drawHub(el,{popout=false,mode='standard',selected=null}={}){
   const refresh=h('button',{class:'btn small',onclick:async()=>{
     refresh.disabled=true;
     try{await refreshMarket(true);}catch{toast(t('market.action_failed'),{kind:'warn'});}
+    finally{refresh.disabled=!snapshot.status.can_refresh;}
   }},icon('refresh'),t('market.refresh'));
   const priced=h('strong',{class:'hub-dashboard-price-count'},'—'),old=h('strong',null,'—');
   const metrics=h('div',{class:'hub-stat-grid hub-dashboard-metrics'},

@@ -145,6 +145,7 @@ export function marketConnection(){
   const refresh=h('button',{class:'btn small',onclick:async()=>{
     refresh.disabled=true;
     try{await requestMarket(true);}catch{toast(t('market.action_failed'),{kind:'warn'});}
+    finally{refresh.disabled=!snapshot.status.can_refresh;}
   }},t('market.refresh'));
   const clear=h('button',{class:'btn ghost small',onclick:async()=>{
     try{await post('/api/market/hub/clear');await reload();}catch{toast(t('market.action_failed'),{kind:'warn'});}
