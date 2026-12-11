@@ -37,6 +37,12 @@ def main():
                     {"item_id":5003,"tradable":True,"price":600,"quantity":10,"listings":5,"last_updated":clock[0]-3600},
                     {"item_id":5215,"tradable":True,"price":3000,"quantity":10,"listings":5,"last_updated":[2024,2,13,0,0]},
                     *[{"item_id":i,"tradable":True,"price":4000,"quantity":30,"listings":5,"last_updated":[2024,2,13,0,0]} for i in range(5289,5295)]]
+        history_calls=[]
+        def history_fetch(pid,metric):
+            history_calls.append((pid,metric))
+            now=clock[0]
+            return [{"x":now-i*86400,"y":(650+i%27*9+(i//30)*4 if metric=="min" else 42000+i%19*2200)} for i in range(520,0,-1)]+[{"x":now-3600,"y":700 if metric=="min" else 41000},{"x":now-3600,"y":745 if metric=="min" else 46000}]
+        ctx.market.history._fetcher=history_fetch
         ctx.market._fetcher=fetch
         ctx.market._clock=lambda:clock[0]
         server=CompanionServer(ctx,0).start()
@@ -120,6 +126,15 @@ def main():
             yield from click(view,'.hub-dashboard-item[data-id="1138"]')
             yield from ready(view,"document.querySelector('.item-summary-dialog .hub-price')?.textContent.includes('1,250')")
             yield from capture(shell.main,"02c-market-hub-item-summary")
+            assert not history_calls
+            yield from click(view,".hub-history-load")
+            yield from ready(view,"document.querySelector('.hub-history-price-plot')?.width>100 && document.querySelector('.hub-history-readout')?.textContent.includes('2 distinct values')")
+            yield from js(view,"document.querySelector('.hub-history').scrollIntoView({block:'start'});true")
+            yield from capture(shell.main,"02d-price-supply-history")
+            yield from click(view,'[data-history-range="7d"]')
+            yield from ready(view,"document.querySelector('[data-history-range=7d]')?.getAttribute('aria-pressed')==='true'" .replace("=7d","=\\\"7d\\\""))
+            yield from capture(shell.main,"02e-history-seven-days")
+            assert history_calls==[(5154,"min"),(5154,"quantity")]
             yield from click(view,".item-summary-dialog .detail-head button[aria-label=Close]")
             yield from ready(view,"location.hash==='#/tools/market' && document.querySelector('.hub-dashboard-search')?.value==='Leppa'")
             assert len(calls)==1

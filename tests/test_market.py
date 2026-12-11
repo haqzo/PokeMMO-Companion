@@ -227,3 +227,74 @@ def test_held_item_links_require_unique_raw_and_local_relationship():
     second["records"].pop()
     first["category"]="placeholder"
     assert service.held_item_references(25,[11],["Example Berry"])==[]
+
+
+def test_history_preserves_conflicts_and_rejects_bad_rows():
+    from companion.services.market_history import normalize_history
+    rows=[{"x":NOW-2,"y":5},{"x":NOW-3,"y":0},{"x":NOW-2,"y":4},{"x":NOW-2,"y":5}]
+    assert normalize_history(rows,NOW)==[[NOW-3,0],[NOW-2,4],[NOW-2,5]]
+    assert normalize_history([],NOW)==[]
+    for bad in ({}, [{"x":NOW*1000,"y":1}], [{"x":NOW,"y":True}], [{"x":NOW,"y":-1}], [{"x":NOW,"y":"3"}]):
+        with pytest.raises(m.MarketError):normalize_history(bad,NOW)
+
+
+def test_history_explicit_shared_bounded_persistent_cache(tmp_path):
+    now=[NOW];calls=[]
+    catalog=load_bundled_items()
+    def fetch(pid,metric):
+        calls.append((pid,metric))
+        return [{"x":NOW-86400,"y":100},{"x":NOW-60,"y":200},{"x":NOW-60,"y":250}]
+    service=m.HubMarket(tmp_path,EventBus(),False,clock=lambda:now[0])
+    h=service.history
+    h._fetcher=fetch
+    assert h.request(catalog,1138)["state"]=="disabled"
+    service.configure(True)
+    assert h.read(catalog,1138)["state"]=="idle" and not calls
+    assert h.request(catalog,1132)["state"]=="unmapped"
+    h.request(catalog,1138);h.request(catalog,1138)
+    end=time.monotonic()+3
+    while h.busy():
+        assert time.monotonic()<end;time.sleep(.01)
+    assert calls==[(5154,"min"),(5154,"quantity")]
+    result=h.read(catalog,1138)
+    assert result["state"]=="ready" and result["price"][-2:]==[[NOW-60,200],[NOW-60,250]]
+    assert not h.request(catalog,1138)["can_load"]
+    assert not h.request(catalog,5004)["can_load"]
+    service.stop()
+    service=m.HubMarket(tmp_path,EventBus(),True,clock=lambda:now[0])
+    h=service.history
+    assert h.read(catalog,1138)["price"]==result["price"]
+    now[0]+=86401
+    assert h.read(catalog,1138)["state"]=="cached"
+    def fail(*args):raise m.MarketError("rate_limited",7200)
+    h._fetcher=fail;h.request(catalog,1138)
+    end=time.monotonic()+3
+    while h.busy():
+        assert time.monotonic()<end;time.sleep(.01)
+    assert h.read(catalog,1138)["price"]==result["price"]
+    assert not service.status()["can_refresh"]
+    service.configure(False)
+    assert h.read(catalog,1138)=={"state":"disabled","can_load":False}
+    service.clear_cache()
+    service.configure(True)
+    assert not h.read(catalog,1138)["price"] and not h.read(catalog,1138)["can_load"]
+    service.stop()
+
+
+def test_history_disable_suppresses_second_request(tmp_path):
+    entered=threading.Event();release=threading.Event();calls=[]
+    service=m.HubMarket(tmp_path,EventBus(),True,clock=lambda:NOW)
+    def fetch(pid,metric):
+        calls.append(metric);entered.set();release.wait(2)
+        return [{"x":NOW-60,"y":1}]
+    h=service.history;h._fetcher=fetch
+    catalog=load_bundled_items()
+    h.request(catalog,1138)
+    assert entered.wait(1)
+    service.configure(False);release.set()
+    end=time.monotonic()+3
+    while h.busy():
+        assert time.monotonic()<end;time.sleep(.01)
+    service.configure(True)
+    assert calls==["min"] and not h.read(catalog,1138)["price"]
+    service.stop()

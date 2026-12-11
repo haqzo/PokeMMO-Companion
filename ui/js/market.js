@@ -165,7 +165,7 @@ export function marketConnection(){
     if(s.enabled&&s.next_allowed_at>Date.now()/1000&&!s.can_refresh)bits.push(t('market.next_check',{date:date(s.next_allowed_at)}));
     detail.textContent=bits.join(' · ');
     refresh.hidden=!s.enabled;refresh.disabled=!s.can_refresh;
-    clear.hidden=!s.enabled||!s.provider_rows;
+    clear.hidden=!s.enabled;
     clear.disabled=!!s.checking;
     if(timer!==null)clearTimeout(timer);
     timer=null;

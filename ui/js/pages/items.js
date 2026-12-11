@@ -8,6 +8,7 @@ import { t, lang } from '../i18n.js';
 import { linkedNotes, openRoute } from '../links.js';
 import { itemBatchSize } from '../performance.js';
 import { marketPriceSlot, marketListHeader, itemMarketCard } from '../market.js';
+import { itemHistoryCard } from '../market-history.js';
 
 const SOURCE_KEYS = {"name is a placeholder":"itemui.basis_placeholder","name starts with TM/HM":"itemui.basis_tm","name ends with “Ball”":"itemui.basis_ball","name ends with “Berry”":"itemui.basis_berry","name ends with “Mail”":"itemui.basis_mail","description says cosmetic / dye / particle effect":"itemui.basis_cosmetic","description mentions an unknown reward / dated event item":"itemui.basis_reward","name contains “Fossil”":"itemui.basis_fossil","name/description mentions seeds or planting":"itemui.basis_farming","known breeding item":"itemui.basis_breeding","used by an evolution in the game data":"itemui.basis_evolution","evolution stone description":"itemui.basis_stone","description mentions stats / EVs / nature / level":"itemui.basis_training","description mentions use in battle":"itemui.basis_battle","description mentions use outside battle / lures":"itemui.basis_field","description mentions restoring / healing":"itemui.basis_medicine","description mentions holding":"itemui.basis_hold","name looks like a key item":"itemui.basis_key","no rule matched":"itemui.basis_other","PokeMMO game data. Region codes are the game data's raw values.":"itemui.provenance","Install (or re-install) your PokeMMO data to build the Item Library from your own dump.":"itemui.unavailable"};
 const itemSource = (value) => SOURCE_KEYS[value] ? translateUI(SOURCE_KEYS[value]) : uiLabel(value);
@@ -171,6 +172,7 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
   if(!pane.isConnected)return;
   const description = itemDescription(d);
   const marketCard=itemMarketCard(d,{popout:!!popout,compact:mode==='compact'});
+  const historyCard=itemHistoryCard(d.id);
   const qty = h('input', { class: 'input', id: 'qty-'+d.id, type: 'number', min: 0, max: 999999, value: d.qty ?? '', style: { width: '110px' }, 'aria-label': t('items.owned_qty'),
     placeholder: '—', onchange: async (e) => { const v = e.target.value === '' ? null : Number(e.target.value);
       try { await api('PUT', `/api/items/${d.id}/user`, { qty: v }); cache = null; toast(t('common.saved')); } catch (err) { toast(err.message, { kind: 'warn' }); } } });
@@ -209,6 +211,7 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
       h('div',{class:'summary-columns item-summary-columns'},
         h('div',{class:'stack summary-column'},information,personal),
         h('div',{class:'stack summary-column item-market-column'},marketCard.node)),
+      historyCard.node,
       h('div',{class:'stack item-summary-uses'},
       d.move ? section('item-move',translateUI('itemui.teaches'), h('div', null, h('strong', null, gameTerm('move', d.move.name)), translateUI('itemui.move_stats', { type: gameTerm('type', d.move.type), category: gameTerm('category_move', d.move.category), power: d.move.power || '—', accuracy: d.move.accuracy > 100 ? '—' : d.move.accuracy, pp: d.move.pp }))) : null,
       d.evolution_uses.length ? section('item-evolution',t('items.evolution'),
@@ -225,7 +228,7 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
         h('div', { class: 'tiny muted' }, itemSource(d.provenance))),
       disclosure('item-notes',t('notes.title'),linkedNotes('item', String(d.id), itemLabel(d))),
       !popout ? h('div', { class: 'row' }, popoutButton('items', `#/item/${d.id}`)) : null));
-  if(pane.isConnected){summaryOff?.();summaryOff=marketCard.bind();}
+  if(pane.isConnected){summaryOff?.();const off=[marketCard.bind(),historyCard.bind()];summaryOff=()=>off.forEach(fn=>fn());}
 }
 
 // ------------------------------------------------------------- popout

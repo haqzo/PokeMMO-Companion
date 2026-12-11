@@ -19,6 +19,11 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
                 {"item_id":5003,"tradable":True,"price":600,"listings":6,"quantity":30,"last_updated":now-3600},
                 {"item_id":5215,"tradable":True,"price":3000,"listings":6,"quantity":30,"last_updated":[2024,2,13,0,0]},
                 *[{"item_id":i,"tradable":True,"price":4000,"listings":5,"quantity":50,"last_updated":[2024,2,13,0,0]} for i in range(5289,5295)]]
+    history_calls=[]
+    def history_fetch(pid,metric):
+        history_calls.append((pid,metric))
+        return [{"x":now-i*86400,"y":(650+i%27*9+(i//30)*4 if metric=="min" else 42000+i%19*2200)} for i in range(520,0,-1)]+[{"x":now-3600,"y":700 if metric=="min" else 41000},{"x":now-3600,"y":745 if metric=="min" else 46000}]
+    ctx.market.history._fetcher=history_fetch
     ctx.market._fetcher=fetch
     entry={"name":"tour-hub-market-main","status":"failed","actions":[],"fixture":"synthetic market prices, real UI and shared local cache"}
     def route(path,selector):
@@ -59,6 +64,16 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
         yield from click('.hub-dashboard-item[data-id="1138"]')
         yield from ready(view,"document.querySelector('.item-summary-dialog .hub-price')?.textContent.includes('1,250')")
         yield from capture(shell.main,"hub-market-dashboard-summary")
+        stage("Hub • historical minimum reference price and units listed; synthetic observations")
+        assert not history_calls
+        yield from click(".hub-history-load")
+        yield from ready(view,"document.querySelector('.hub-history-price-plot')?.width>100 && document.querySelector('.hub-history-readout')?.textContent.includes('2 distinct values')")
+        yield from js(view,"document.querySelector('.hub-history').scrollIntoView({block:'start'});true")
+        yield from capture(shell.main,"hub-price-supply-history")
+        yield from click('[data-history-range="7d"]')
+        yield from capture(shell.main,"hub-history-seven-days")
+        assert history_calls==[(5154,"min"),(5154,"quantity")]
+        entry["actions"].append("explicit history request, price and supply plots, local date-range switch; two fixture graph calls")
         yield from click(".item-summary-dialog .detail-head button[aria-label=Close]")
         yield from ready(view,"location.hash==='#/tools/market' && document.querySelector('.hub-dashboard-search')?.value==='Leppa'")
         entry["actions"].append("dedicated market dashboard, item summary and preserved filter")

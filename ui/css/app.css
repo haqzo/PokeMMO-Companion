@@ -2337,3 +2337,24 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .market-hub-widget .hub-dashboard-filters .input{flex:1 1 110px}
 .market-hub-widget .hub-dashboard-filters .hub-dashboard-search{flex-basis:100%}
 .market-hub-widget .hub-dashboard-value{max-width:46%}
+
+/* Shared full-width historical reference, responsive in the native widget. */
+.hub-history{min-width:0;overflow-wrap:anywhere}
+.hub-history[hidden],.hub-history-load[hidden]{display:none!important}
+.hub-history-load{align-self:flex-start}
+.hub-history-graph,.hub-history-panel{min-width:0;max-width:100%}
+.hub-history-panel{background:var(--bg-inset);border-radius:var(--radius);padding:8px}
+.hub-history-panel canvas{display:block;width:100%;min-width:0;max-width:100%}
+.hub-history-price-plot{height:184px}
+.hub-history-quantity-plot{height:118px}
+.hub-history-overview{height:48px}
+.hub-history-price-label{color:var(--good);font-weight:600}
+.hub-history-quantity-label{color:var(--link);font-weight:600}
+.hub-history-readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;min-height:42px}
+.hub-history-ranges .btn{min-width:34px;padding:4px 8px}
+.hub-history-ranges .active{background:var(--bg-selected);border-color:var(--border-strong)}
+.hub-history-graph input[type=range]{flex:1;min-width:0;max-width:100%;accent-color:var(--link)}
+.hub-history-graph label>span{flex:0 0 auto}
+.popout-body .hub-history-price-plot{height:138px}
+.popout-body .hub-history-quantity-plot{height:96px}
+.popout-body .hub-history-ranges .btn{min-width:30px;padding:3px 5px}

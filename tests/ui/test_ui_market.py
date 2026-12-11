@@ -288,3 +288,44 @@ def test_dex_held_item_reference_opens_shared_summary(hub,page):
         assert not calls
     finally:
         popup.close()
+
+
+def test_history_shared_ranges_conflicts_and_disable(hub,page):
+    app,calls=hub
+    history_calls=[]
+    now=int(time.time())
+    def fetch(pid,metric):
+        history_calls.append((pid,metric))
+        return [{"x":now-i*86400,"y":(600+i%31*10 if metric=="min" else 30000+i%17*1000)} for i in range(400,0,-1)]+[
+            {"x":now-3600,"y":700 if metric=="min" else 34000},
+            {"x":now-3600,"y":750 if metric=="min" else 38000}]
+    app.ctx.market.history._fetcher=fetch
+    app.ctx.settings.update({"market.hub.enabled":True})
+    go(page,app,"#/tools/market/1138")
+    card=page.locator(".hub-history")
+    pw.expect(card.locator(".hub-history-load")).to_be_enabled()
+    assert not history_calls
+    card.locator(".hub-history-load").click()
+    pw.expect(card.locator(".hub-history-price-plot")).to_be_visible()
+    pw.expect(card.locator(".hub-history-quantity-plot")).to_be_visible()
+    pw.expect(card.locator(".hub-history-readout")).to_contain_text("2 distinct values")
+    pw.expect(card.locator('[data-history-range="6m"]')).to_have_attribute("aria-pressed","true")
+    card.locator('[data-history-range="7d"]').click()
+    date=card.locator(".hub-history-dates").inner_text()
+    card.locator('[data-history-range="all"]').click()
+    assert card.locator(".hub-history-dates").inner_text()!=date
+    assert history_calls==[(5154,"min"),(5154,"quantity")]
+    pop=page.context.new_page()
+    try:
+        pop.set_viewport_size({"width":390,"height":420})
+        pop.goto(app.srv.url("#/item/1138",popout="items",mode="standard"))
+        pw.expect(pop.locator(".hub-history-price-plot")).to_be_visible()
+        assert pop.locator(".hub-history").evaluate("e=>e.scrollWidth<=e.clientWidth+2")
+        assert len(history_calls)==2
+        go(page,app,"#/settings/sources")
+        page.get_by_role("checkbox",name="Enable PokeMMO Hub market references").uncheck()
+        pw.expect(pop.locator(".hub-history")).to_be_hidden()
+        assert len(history_calls)==2 and len(calls)==1
+        assert not page.errors
+    finally:
+        pop.close()

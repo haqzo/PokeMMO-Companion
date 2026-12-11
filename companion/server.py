@@ -155,6 +155,16 @@ def build_router(ctx: AppContext) -> Router:
         ctx.market.configure(S.get("market.hub.enabled"))
         return ctx.market.refresh(body.get("manual",False))
 
+    def market_history(req):
+        local_id=int_param(req.params["item_id"],"item id")
+        ctx.market.configure(S.get("market.hub.enabled"))
+        if req.method=="POST":
+            if req.body not in (None,{}):raise ApiError(400,"Invalid history request")
+            return ctx.market.history.request(ctx.items.catalog,local_id)
+        return ctx.market.history.read(ctx.items.catalog,local_id)
+
+    r.add("GET", "/api/market/hub/history/<item_id>", market_history)
+    r.add("POST", "/api/market/hub/history/<item_id>", market_history)
     r.add("GET", "/api/market/hub", market_snapshot)
     r.add("POST", "/api/market/hub/refresh", market_refresh)
     r.add("POST", "/api/market/hub/clear", lambda req: ctx.market.clear_cache())

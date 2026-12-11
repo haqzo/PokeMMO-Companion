@@ -64,7 +64,7 @@ async function drawHub(el,{popout=false,mode='standard',selected=null}={}){
   const next=h('button',{class:'btn small','aria-label':t('market.hub_next'),onclick:()=>{filters.page++;drawRows();}},icon('chev'));
   const pager=h('div',{class:'row'},count,prev,next);
   const browser=h('section',{class:'card stack tight'},h('div',{class:'row wrap hub-dashboard-filters'},search,cat,sort,fav),rows,pager);
-  const history=h('div',{class:'small muted hub-dashboard-history'},t('market.hub_history_pending'),' ',marketSourceLink());
+  const history=h('div',{class:'small muted hub-dashboard-history'},t('market.hub_history_open'),' ',marketSourceLink());
   mount(el,page);
   page.append(title,actions,summary,browser,history,h('div',{class:'tiny muted'},t('market.disclaimer')));
   let snapshot={status:{enabled:false,state:'disabled'},items:{}}, loaded=false;

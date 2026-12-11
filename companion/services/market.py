@@ -1,7 +1,7 @@
 """Optional read-only PokeMMO Hub market references, shared by every window.
 
-The only network endpoint is the provider's observed bulk /items route.
-No credentials, personal item records, external URL parameters or polling.
+Bulk snapshots and explicit per-item graph requests share the same fixed HTTPS origin.
+No credentials, personal item records or automatic history polling.
 """
 from __future__ import annotations
 import datetime as dt
@@ -82,7 +82,7 @@ def decode_json(raw):
     except (ValueError,UnicodeError,RecursionError) as exc:
         raise MarketError("invalid_json") from exc
 
-def fetch_snapshot():
+def _fetch_json(url):
     """Strict TLS and fixed HTTPS origin. Bound payload, individual reads and deadline.
 
     A service watchdog separately enforces a visible overall deadline, suppresses
@@ -91,10 +91,10 @@ def fetch_snapshot():
     deadline=time.monotonic()+REQUEST_DEADLINE
     context=live_https_context()
     opener=urllib.request.build_opener(NoRedirect(),urllib.request.HTTPSHandler(context=context))
-    req=urllib.request.Request(BASE_URL,headers={"User-Agent":USER_AGENT,"Accept":"application/json","Accept-Encoding":"identity"},method="GET")
+    req=urllib.request.Request(url,headers={"User-Agent":USER_AGENT,"Accept":"application/json","Accept-Encoding":"identity"},method="GET")
     try:
         with opener.open(req,timeout=5) as response:
-            if response.status!=200 or response.geturl()!=BASE_URL:raise MarketError("unexpected_http")
+            if response.status!=200 or response.geturl()!=url:raise MarketError("unexpected_http")
             if response.headers.get("Content-Encoding","identity").lower()!="identity":
                 raise MarketError("unexpected_encoding")
             content_type=response.headers.get("Content-Type","").split(";")[0].strip().lower()
@@ -128,6 +128,15 @@ def fetch_snapshot():
         raise MarketError("timeout") from None
     except (OSError,urllib.error.URLError):
         raise MarketError("network_error") from None
+
+def fetch_snapshot():
+    return _fetch_json(BASE_URL)
+
+def fetch_history(pid,metric):
+    from .market_mapping import approved_ids
+    if type(pid) is not int or pid not in approved_ids() or metric not in ("min","quantity"):
+        raise MarketError("invalid_history")
+    return _fetch_json(BASE_URL.removesuffix("/items")+f"/graph/items/{pid}/{metric}")
 
 def _integer(value):
     return value if type(value) is int and 0<=value<=MAX_NUMBER else None
@@ -215,6 +224,8 @@ class HubMarket:
         self._error=None
         self._disk_error=False
         self._load()
+        from .market_history import HubHistory
+        self.history=HubHistory(self,Path(root)/"hub-history-cache.json")
 
     def _load(self):
         try:
@@ -273,12 +284,13 @@ class HubMarket:
         now=self._clock()
         cached=bool(self._rows) and (bool(self._error) or self._success is None or now-self._success>=TTL)
         state="disabled" if not self._enabled else "checking" if self._pending else "cached" if cached else "available" if self._rows else "unavailable"
-        busy=self._thread is not None and self._thread.is_alive()
+        busy=(self._thread is not None and self._thread.is_alive()) or self.history.busy()
+        next_allowed=max(self._next_allowed,self.history.backoff_until)
         return {"source":"PokeMMO Hub","website":SOURCE_URL,"enabled":self._enabled,
                 "state":state,"checking":self._enabled and self._pending,"cached":self._enabled and cached,
                 "checked_at":self._checked if self._enabled else None,"success_at":self._success if self._enabled else None,
-                "next_allowed_at":self._next_allowed if self._enabled else None,
-                "can_refresh":self._enabled and not self._closed and not busy and not self._pending and now>=self._next_allowed,
+                "next_allowed_at":next_allowed if self._enabled else None,
+                "can_refresh":self._enabled and not self._closed and not busy and not self._pending and now>=next_allowed,
                 "error":self._error if self._enabled else None,"disk_error":self._disk_error if self._enabled else False,
                 "provider_rows":len(self._rows) if self._enabled else 0}
 
@@ -300,13 +312,14 @@ class HubMarket:
             if enabled==self._enabled:return
             self._cancel_locked()
             self._enabled=enabled
+            self.history.cancel()
             self._publish_locked()
 
     def refresh(self,manual=False):
         with self._lock:
             now=self._clock()
             if (self._closed or not self._enabled or self._pending or
-                (self._thread is not None and self._thread.is_alive()) or now<self._next_allowed or
+                (self._thread is not None and self._thread.is_alive()) or self.history.busy() or now<max(self._next_allowed,self.history.backoff_until) or
                 (not manual and self._rows and self._success is not None and now-self._success<TTL and not self._error)):
                 return self._status_locked()
             self._generation+=1
@@ -368,6 +381,7 @@ class HubMarket:
         with self._lock:
             if self._closed:return self._status_locked()
             self._cancel_locked()
+            self.history.clear()
             self._rows={}
             self._success=None
             # Keep provider cooldown and backoff even after explicit cache clear.
@@ -379,6 +393,7 @@ class HubMarket:
         with self._lock:
             self._closed=True
             self._cancel_locked()
+            self.history.cancel()
 
     def snapshot(self,catalog):
         with self._lock:
