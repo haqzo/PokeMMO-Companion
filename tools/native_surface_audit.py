@@ -31,6 +31,8 @@ def main():
     app=QApplication([]);app.setQuitOnLastWindowClosed(False);app.setStyleSheet(QSS)
     video=os.environ.get('PMC_AUDIT_VIDEO')=='1'
     stage4=os.environ.get('PMC_STAGE4_SCREENSHOTS')=='1'
+    capture_smoke=os.environ.get('PMC_STAGE4_CAPTURE_SMOKE')=='1'
+    assert not capture_smoke or stage4
     fixed_only=os.environ.get('PMC_FIXED_PANELS_ONLY')=='1'
     full_showcase=os.environ.get('PMC_FULL_SHOWCASE')=='1'
     assert not (fixed_only and full_showcase)
@@ -58,6 +60,10 @@ def main():
         ctx.timers.create(name="QA preparation",seconds=300,sound=False,notify=False)
         server=CompanionServer(ctx,0).start();shell=QtShell(ctx,server,app)
         shell.main.resize(1280,820);shell.main.show()
+        if stage4 and app.platformName()=="windows":
+            available=shell.main.screen().availableGeometry()
+            shell.main.resize(min(1280,available.width()-40),min(820,available.height()-65))
+        baseline_main_size=shell.main.size()
         if video: shell.main.move(12,40)
         caption=None
         if video:
@@ -110,10 +116,24 @@ def main():
                 report.setdefault("composited_attached_captures",[]).append(name+".png")
             else:
                 if stage4 and win is shell.main and app.platformName()=="windows":
-                    area=win.screen().availableGeometry()
-                    visible=area.contains(win.frameGeometry())
-                    report.setdefault("main_capture_geometry",[]).append({"file":name+".png","fully_on_screen":visible,"frame":str(win.frameGeometry()),"available":str(area)})
-                assert win.screen().grabWindow(win.winId()).save(str(out/(name+".png"))),name
+                    # HWND-based QScreen grabs returned a cached Home image on
+                    # the Windows runner. The desktop (window 0) grab is live.
+                    # Capture the actual visible window area, never a fake UI.
+                    from PySide6.QtCore import QRect,QPoint
+                    screen=win.screen()
+                    area=screen.availableGeometry()
+                    client=QRect(win.mapToGlobal(QPoint(0,0)),win.size())
+                    visible=area.contains(client)
+                    crop=client.intersected(area)
+                    route_now=yield from js(win.view,"location.hash")
+                    report.setdefault("main_capture_geometry",[]).append({"file":name+".png","route":route_now,"fully_on_screen":visible,"frame":str(client),"available":str(area),"method":"live desktop crop","active":win.isActiveWindow()})
+                    if not visible:report.setdefault("capture_gates",[]).append({"file":name+".png","reason":"requested native client exceeds available desktop","route":route_now})
+                    assert not crop.isEmpty(),(name,client,area)
+                    origin=screen.geometry().topLeft()
+                    pix=screen.grabWindow(0,crop.x()-origin.x(),crop.y()-origin.y(),crop.width(),crop.height())
+                    assert not pix.isNull() and pix.save(str(out/(name+".png"))),name
+                else:
+                    assert win.screen().grabWindow(win.winId()).save(str(out/(name+".png"))),name
         def record(entry):
             entry["elapsed_seconds"]=round(time.monotonic()-started,2)
             report["cases"].append(entry)
@@ -174,6 +194,20 @@ def main():
             nonlocal fixed_phase,chapter
             view=shell.main.view
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
+            if capture_smoke:
+                import hashlib
+                signatures=[]
+                for route,selector,label in (("#/home",".home-v3","home"),("#/tools/natures",".natures-main","natures"),("#/settings/appearance",".theme-grid","appearance")):
+                    yield from js(view,"location.hash="+json.dumps(route)+";true")
+                    yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==="+json.dumps(route)+" && document.querySelector("+json.dumps(selector)+")",30)
+                    filename="capture-smoke-"+label
+                    yield from capture(shell.main,filename)
+                    signatures.append(hashlib.sha256((out/(filename+".png")).read_bytes()).hexdigest())
+                    record({"name":filename,"status":"passed","route":route,"actions":["real route rendered before live native capture"]})
+                assert len(set(signatures))==3,("stale main screenshots",signatures)
+                assert not report.get("capture_gates"),report.get("capture_gates")
+                report["status"]="passed"
+                return
             if full_showcase:
                 w=shell.ensure_workspace();w.show()
                 if shell.caps["position"]:
@@ -456,7 +490,7 @@ def main():
                                 assert metrics["width"]>=metrics["pageWidth"]-100,(route,metrics)
                                 assert metrics["contentWidth"]<=metrics["clientWidth"]+3,(route,metrics)
                                 yield from capture(shell.main,name+"-width-"+str(width))
-                        finally:shell.main.resize(1280,820)
+                        finally:shell.main.resize(baseline_main_size)
                         entry["actions"].append("actual main content bounds at 900 and 1500 logical px")
                     entry["status"]="passed"
                 except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
@@ -777,7 +811,18 @@ def main():
             if stage4:
                 from stage4_extended_check import image_quality
                 report["screenshot_quality"]=image_quality(out)
-                if report["screenshot_quality"]["invalid"]:
+                import hashlib
+                hashes={}
+                for c in report["cases"]:
+                    name=c.get("name","")
+                    # Damage intentionally redirects to Tools. Do not equate
+                    # the intentional route alias with a stale capture.
+                    if not name.startswith("main-") or c.get("route")=="#/tools/damage":continue
+                    p=out/(name+".png")
+                    if p.is_file():hashes.setdefault(hashlib.sha256(p.read_bytes()).hexdigest(),[]).append(name)
+                duplicates=[names for names in hashes.values() if len(names)>1]
+                report["duplicate_main_route_captures"]=duplicates
+                if report["screenshot_quality"]["invalid"] or duplicates:
                     report["status"]="failed"
             (out/"report.json").write_text(json.dumps(report,indent=2))
             shell.quit()

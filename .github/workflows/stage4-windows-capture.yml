@@ -1,0 +1,53 @@
+name: Stage 4 Windows capture verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  native-capture:
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage4-capture]'))
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      COMPANION_NO_SPAWN: '1'
+      PMC_STAGE4_SCREENSHOTS: '1'
+      PMC_REAL_ALPHAPEDIA: '0'
+      PMC_AUDIT_VIDEO: '1'
+      QT_QPA_PLATFORM: windows
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu --disable-dev-shm-usage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+      - run: python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography
+      - run: python -m py_compile tools/native_surface_audit.py tools/stage4_windows_display.py
+      - run: python tools/stage4_windows_display.py
+      - name: Three distinct native pages — reject stale screen capture
+        env:
+          PMC_STAGE4_CAPTURE_SMOKE: '1'
+        run: python tools/native_surface_audit.py "$env:RUNNER_TEMP/capture-smoke"
+      - name: Upload smoke evidence
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-capture-smoke
+          path: ${{ runner.temp }}/capture-smoke
+          if-no-files-found: warn
+          retention-days: 7
+      - name: All native pages and workspace captures after smoke passes
+        env:
+          PMC_FULL_SHOWCASE: '1'
+        run: python tools/native_surface_audit.py "$env:RUNNER_TEMP/stage4-surface"
+      - name: Upload actual native captures and report
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-live-desktop-review
+          path: ${{ runner.temp }}/stage4-surface
+          if-no-files-found: warn
+          retention-days: 7
