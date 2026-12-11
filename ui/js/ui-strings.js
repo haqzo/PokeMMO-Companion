@@ -1,5 +1,14 @@
 // Application UI messages, with English source and translated values kept together.
 export const UI_STRINGS = {
+  "market.item_summary": ["Item summary","Resumen del objeto","道具详情"],
+  "market.source_calendar": ["Observed: {date} (source time; zone unspecified)","Observado: {date} (hora del proveedor; zona sin especificar)","观测时间：{date}（来源时间，时区未指定）"],
+  "market.old_short": ["old","antiguo","较旧"],
+  "market.breeding_compare": ["Compare GTL material references","Comparar referencias de materiales GTL","比较 GTL 培育材料参考价"],
+  "market.material_total": ["Reference material total","Total de referencia de materiales","材料参考总价"],
+  "market.material_partial": ["Partial material reference total","Total parcial de referencia de materiales","部分材料参考总价"],
+  "market.material_coverage": ["{covered} of {total} material types have a reference price.","{covered} de {total} tipos de materiales tienen precio de referencia.","{total} 种材料中有 {covered} 种具有参考价格。"],
+  "market.material_uncertain": ["Some observations are old or have an uncertain time. This is not a current purchase quote.","Algunas observaciones son antiguas o tienen una hora incierta. No es una cotización de compra actual.","部分观测较旧或时间不明确，并非当前购买报价。"],
+  "market.material_note": ["Comparison only. Your saved prices and fixed baseline remain unchanged. Vendor prices may be lower; breeder and gender fees are excluded.","Solo comparación. No modifica tus precios guardados ni los valores base. Los vendedores pueden ser más baratos; no incluye progenitores ni tasas de sexo.","仅供比较，不修改已保存价格和固定基准。商店价格可能更低；不包含亲代购买及性别费用。"],
   "market.title": ["GTL market reference","Referencia del mercado GTL","GTL 市场参考价"],
   "market.enable_hint": ["Market references · connect in Settings","Referencias de mercado · conectar en Ajustes","市场参考价 · 在设置中连接"],
   "market.enable": ["Enable PokeMMO Hub market references","Activar referencias de PokeMMO Hub","启用 PokeMMO Hub 市场参考价"],

@@ -162,7 +162,7 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
     h('div', { class: 'detail-head' },
       h('div', { class: 'art item-art' }, d.icon ? h('img', { class: 'pixel', src: d.icon, alt: '', width: 64, height: 64 }) : h('span', { class: 'item-noicon big' }, '?')),
       h('div', { class: 'grow', style: { minWidth: 0 } },
-        h('div', { class: 'row' }, h('span', { class: 'muted nowrap' }, translateUI('itemui.item_number', { id: d.id })), h('span', { class: 'grow' }), fav,
+        h('div', { class: 'row wrap' }, h('span', { class: 'tiny muted' }, t('market.item_summary')), h('span', { class: 'muted nowrap' }, translateUI('itemui.item_number', { id: d.id })), h('span', { class: 'grow' }), fav,
           back ? h('button', { class: 'icon-btn', title: t('common.close'), 'aria-label': t('common.close'), onclick: back }, icon('close')) : null),
         h('h2', null, itemLabel(d)), itemLabel(d) !== d.name ? h('div', { class: 'small muted' }, d.name) : null,
         h('div', { class: 'row wrap', style: { marginTop: '4px' } }, h('span', { class: 'chip' }, itemCategory(d.category, d.category_label)),

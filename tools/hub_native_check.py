@@ -32,7 +32,8 @@ def main():
             calls.append(1)
             if fail[0]:raise MarketError("network_error")
             return [{"item_id":5154,"tradable":True,"price":1250,"quantity":80,"listings":12,"last_updated":clock[0]-3600},
-                    {"item_id":5004,"tradable":True,"price":200,"quantity":10,"listings":5,"last_updated":clock[0]-3600}]
+                    {"item_id":5004,"tradable":True,"price":200,"quantity":10,"listings":5,"last_updated":clock[0]-3600},
+                    *[{"item_id":i,"tradable":True,"price":4000,"quantity":30,"listings":5,"last_updated":[2024,2,13,0,0]} for i in range(5289,5295)]]
         ctx.market._fetcher=fetch
         ctx.market._clock=lambda:clock[0]
         server=CompanionServer(ctx,0).start()
@@ -101,6 +102,15 @@ def main():
                 assert len(calls)==1
                 yield from capture(pane,"05-"+orientation+("-independent-" if separate else "-attached-")+mode)
                 pane.close();yield 300
+            shell.navigate_main("#/tools/breeding?tab=plan&plan=__new")
+            yield from ready(view,"document.querySelector('.hub-breeding') && !document.querySelector('.hub-breeding').hidden && document.querySelector('.table input[type=number]')")
+            yield from js(view,"(()=>{const e=document.querySelector('.table input[type=number]');e.value='12345';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+            yield from click(view,".hub-breeding > summary")
+            yield from ready(view,"document.querySelector('.hub-breeding-total')?.textContent.includes('¥') && document.querySelector('.hub-breeding').innerText.includes('2024-02-13')")
+            assert (yield from js(view,"document.querySelector('.table input[type=number]').value"))=="12345"
+            assert len(calls)==1
+            yield from js(view,"document.querySelector('.hub-breeding').scrollIntoView({block:'center'});true")
+            yield from capture(shell.main,"05b-breeding-market-comparison")
             # A failed check preserves the prior source observation and price.
         # The remaining sequence is kept separate for clarity of state transitions.
         def run():

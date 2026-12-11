@@ -17,7 +17,8 @@ def hub(tmp_path,monkeypatch):
         now=int(time.time())
         return [{"item_id":5154,"tradable":True,"price":1250,"listings":12,"quantity":80,"last_updated":now-3600},
                 {"item_id":5004,"tradable":True,"price":200,"listings":6,"quantity":30,"last_updated":now-3600},
-                {"item_id":5229,"tradable":False,"price":0,"listings":0,"quantity":0,"last_updated":now-3600}]
+                {"item_id":5229,"tradable":False,"price":0,"listings":0,"quantity":0,"last_updated":now-3600},
+                *[{"item_id":i,"tradable":True,"price":4000,"listings":5,"quantity":50,"last_updated":[2024,2,13,0,0]} for i in range(5289,5295)]]
     monkeypatch.setattr(market,"fetch_snapshot",fetch)
     app=Running(tmp_path)
     app.ctx.settings.update({"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,
@@ -68,3 +69,22 @@ def test_hub_item_library_connection_and_shared_views(hub,page,browser):
         assert len(calls)==1
         assert not page.errors
     finally:pop.close()
+
+
+def test_breeding_material_reference_does_not_change_plan(hub,page):
+    app,calls=hub
+    app.ctx.settings.update({"market.hub.enabled":True})
+    go(page,app,"#/tools/breeding?tab=plan&plan=__new")
+    comparison=page.locator(".hub-breeding")
+    pw.expect(comparison).to_be_visible()
+    assert not calls
+    price=page.locator(".table input[type=number]").first
+    pw.expect(price).to_be_visible()
+    price.fill("12345")
+    comparison.locator("summary").click()
+    pw.expect(comparison.locator(".hub-breeding-total")).to_contain_text("¥")
+    pw.expect(comparison).to_contain_text("2024-02-13")
+    pw.expect(comparison).to_contain_text("Some observations are old")
+    pw.expect(price).to_have_value("12345")
+    assert len(calls)==1
+    assert not page.errors

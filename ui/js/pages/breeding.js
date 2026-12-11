@@ -3,6 +3,7 @@ import { speciesLabel, speciesNameLabel, gameTerm } from '../game-locale.js';
 // Breeding planner (docs/design/08): Preview (A | Offspring | B), Plan tree, Egg moves.
 import { h, mount, icon, get, post, api, state, notice, typeChip, typeChips, tabs, toast, confirmDialog, on, spriteOrFallback, extLink, modal, WINDOW_ID, sourceInfo } from '../core.js';
 import { go } from '../shell.js';
+import { breedingMarketComparison } from '../market.js';
 import { speciesPicker, speciesIndex, natureSelect, downloadJson, pickJsonFile } from '../components.js';
 
 const STATS = [['hp', 'HP'], ['attack', 'Atk'], ['defense', 'Def'], ['sp_attack', 'SpA'], ['sp_defense', 'SpD'], ['speed', 'Spe']];
@@ -294,8 +295,9 @@ function renderPlanEditor(el, editor, editors, show, active) {
   const { plan } = editor;
   const treeBox = h('div'), summary = h('div'), steps = h('div'), notes = h('div', { class: 'small muted' });
   const priceBody = h('tbody'), cost = h('div', { style: { marginTop: '8px', fontWeight: 600 } });
+  const marketCompare=breedingMarketComparison({itemLabel:itemName,openItem:id=>go('#/tools/items/'+id)});
   const prices = h('div', { class: 'card', hidden: true }, h('div', { class: 'card-head' }, h('h3', null, translateUI('ui.b273_breeding_049'))),
-    h('table', { class: 'table compact' }, priceBody), cost, h('div', { class: 'tiny muted' }, translateUI('ui.b273_breeding_050')));
+    h('table', { class: 'table compact' }, priceBody), cost, h('div', { class: 'tiny muted' }, translateUI('ui.b273_breeding_050')),marketCompare.node);
   const saveStatus = h('span', { class: 'row tight small muted', 'aria-live': 'polite' });
   const saveButton = h('button', { class: 'btn primary', onclick: () => create() }, translateUI('ui.b273_breeding_059'));
   let selectedNode = null, calculation = 0, previousItems;
@@ -307,7 +309,7 @@ function renderPlanEditor(el, editor, editors, show, active) {
       ? [translateUI('breedui.save_failed', { error: editor.error }), h('button', { class: 'btn small', onclick: persist }, translateUI('breedui.retry_save'))]
       : translateUI(editor.saving ? 'breedui.saving' : 'ui.b273_breeding_060'));
   };
-  const clearDetails = () => { mount(summary); mount(steps); mount(notes); prices.hidden = true; };
+  const clearDetails = () => { mount(summary); mount(steps); mount(notes); prices.hidden = true; marketCompare.setCounts({}); };
   const compute = async () => {
     const request = ++calculation;
     let s;
@@ -345,6 +347,7 @@ function renderPlanEditor(el, editor, editors, show, active) {
           } })))));
     }
     prices.hidden = false;
+    marketCompare.setCounts(s.items);
     mount(cost, s.cost.total !== null ? translateUI('ui.b273_breeding_078', { total: s.cost.total.toLocaleString() }) :
       translateUI('ui.b273_breeding_079', { total: s.cost.partial_total.toLocaleString(), items: s.cost.missing_prices.map(itemName).join(', ') }));
     const sel = selectedNode && flat.find((f) => f.n.id === selectedNode);
@@ -472,6 +475,7 @@ function renderPlanEditor(el, editor, editors, show, active) {
     h('div', { class: 'tiny muted' }, translateUI('ui.b273_breeding_066'))),
     h('div', { class: 'grid-2', style: { gridTemplateColumns: 'minmax(0,1.4fr) minmax(260px,1fr)', alignItems: 'start' } }, h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, translateUI('ui.b273_breeding_067'))), treeBox),
       h('div', { class: 'stack' }, summary, prices, steps, notes))));
+  unsub.push(marketCompare.bind());
   editor.showSaveStatus();
   compute();
 }

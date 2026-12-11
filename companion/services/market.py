@@ -31,6 +31,10 @@ COOLDOWN=300
 STALE_AGE=24*3600
 REQUEST_DEADLINE=12
 CACHE_SCHEMA=1
+# Exact verified provider identities; only usable after the normal active
+# catalog identity check. These are NOT arbitrary name-to-ID lookups.
+BREEDING_REFERENCES={"Everstone":5229,"Power Bracer":5289,"Power Belt":5290,
+                     "Power Lens":5291,"Power Band":5292,"Power Anklet":5293,"Power Weight":5294}
 
 class MarketError(Exception):
     def __init__(self,code,retry_after=0):
@@ -120,8 +124,8 @@ def _integer(value):
     return value if type(value) is int and 0<=value<=MAX_NUMBER else None
 
 def observation_epoch(value,now):
-    # The actual provider bulk response uses arrays. Their exact encoding
-    # remains a live verification gate; unrecognized arrays stay unknown.
+    # Only use absolute times when an offset or Unix epoch is present.
+    # Hub's actual calendar-array values are handled separately below.
     try:
         if type(value) in (int,float) and math.isfinite(value):
             stamp=float(value)
@@ -134,6 +138,33 @@ def observation_epoch(value,now):
     except (ValueError,TypeError,OverflowError,OSError):
         return None
 
+def source_calendar(value,now):
+    """Observed Hub array: year, month, day, hour, minute[, second[, ns]].
+
+    The provider does not include an offset. Validate the calendar and preserve
+    its fields, never attach the machine's time zone or claim UTC. A generous
+    26-hour comparison bound avoids rejecting an otherwise valid local time.
+    """
+    if not isinstance(value,list) or len(value) not in (5,6,7) or any(type(x) is not int for x in value):
+        return None
+    try:
+        if len(value)==7 and not 0<=value[6]<10**9:return None
+        stamp=dt.datetime(*value[:6],tzinfo=dt.timezone.utc)
+        if not 1325376000<=stamp.timestamp()<=now+26*3600:return None
+        return list(value)
+    except (ValueError,TypeError,OverflowError,OSError):
+        return None
+
+def observation_fields(value,now):
+    if isinstance(value,list):
+        # The UTC attachment here is solely for a conservative age bound,
+        # not a conversion or timestamp asserted to the UI.
+        stamp=dt.datetime(*value[:6],tzinfo=dt.timezone.utc)
+        old=now-stamp.timestamp()>=STALE_AGE+26*3600
+        return {"observed_at":None,"source_time":stamp.strftime("%Y-%m-%d %H:%M"+(":%S" if len(value)>=6 else "")),
+                "observation_state":"stale" if old else "time_unzoned"}
+    return {"observed_at":value,"source_time":None,"observation_state":"unknown" if value is None else "stale" if now-value>=STALE_AGE else "observed"}
+
 def normalize_snapshot(data,now):
     if not isinstance(data,list) or not data or len(data)>MAX_ROWS:raise MarketError("invalid_snapshot")
     rows={}
@@ -144,7 +175,7 @@ def normalize_snapshot(data,now):
         iid=item["item_id"]
         row={"item_id":iid,"tradable":item.get("tradable") if type(item.get("tradable")) is bool else None,
              "price":_integer(item.get("price")),"listings":_integer(item.get("listings")),
-             "quantity":_integer(item.get("quantity")),"last_updated":observation_epoch(item.get("last_updated"),now)}
+             "quantity":_integer(item.get("quantity")),"last_updated":source_calendar(item.get("last_updated"),now) if isinstance(item.get("last_updated"),list) else observation_epoch(item.get("last_updated"),now)}
         if iid in raw_rows and raw_rows[iid]!=item:raise MarketError("conflicting_ids")
         raw_rows[iid]=item
         rows[iid]=row
@@ -358,12 +389,16 @@ class HubMarket:
             if tradable is False:state="not_tradable"
             elif tradable is not True or price is None or price==0 or row["listings"]==0 or row["quantity"]==0:state="no_price"
             else:state="price"
-            stamp=row["last_updated"]
             items[str(local)]={"state":state,"price":price if state=="price" else None,
-                "listings":row["listings"],"quantity":row["quantity"],"observed_at":stamp,
-                "observation_state":"unknown" if stamp is None else "stale" if now-stamp>=STALE_AGE else "observed"}
+                "listings":row["listings"],"quantity":row["quantity"],**observation_fields(row["last_updated"],now)}
         with self._lock:
             # A concurrent disable or clear cannot leak a late snapshot to UI.
             if not self._enabled or self._closed:return {"status":self._status_locked(),"items":{},"mapping_count":0}
             if rows!=self._rows:return {"status":self._status_locked(),"items":{},"mapping_count":len(mapped)}
-        return {"status":status,"items":items,"mapping_count":len(mapped),"mapping_error":self.mapping.error}
+        by_provider={pid:local for local,pid in mapped.items()}
+        materials={}
+        for name,pid in BREEDING_REFERENCES.items():
+            local=by_provider.get(pid)
+            if local is not None:
+                materials[name]={"local_id":local,**items[str(local)]}
+        return {"status":status,"items":items,"materials":materials,"mapping_count":len(mapped),"mapping_error":self.mapping.error}

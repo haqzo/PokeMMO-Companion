@@ -140,3 +140,28 @@ def test_transport_uses_fixed_https_origin_and_version(monkeypatch):
     assert req.get_header("User-agent")==f"PokeMMO-Companion/{__version__} (read-only market data)"
     assert not req.has_header("Authorization") and not req.has_header("Cookie")
     assert m.NoRedirect().redirect_request(None,None,None,None,None) is None
+
+
+def test_provider_calendar_dates_preserved_without_invented_timezone(tmp_path):
+    # Actual live response was [year,month,day,hour,minute] or seven
+    # integers (including nanoseconds); timezone is not in the contract.
+    old=[2022,10,16,0,0]
+    recent=[2026,12,11,12,0,25,693659000]
+    rows=m.normalize_snapshot([row(last_updated=old),row(5229,last_updated=recent)],NOW)
+    assert rows[5154]["last_updated"]==old
+    assert rows[5229]["last_updated"]==recent
+    assert m.observation_fields(old,NOW)=={"observed_at":None,"source_time":"2022-10-16 00:00","observation_state":"stale"}
+    for bad in ([2026,2,30,0,0],[2026,12,11,25,0],[2026,12,11,0,0,0,10**9],[True,1,1,0,0],[2099,1,1,0,0]):
+        assert m.source_calendar(bad,NOW) is None
+    s=m.HubMarket(tmp_path,EventBus(),True,fetcher=lambda: [row(last_updated=old),row(5229,last_updated=recent)],clock=lambda:NOW)
+    s.refresh();wait(s)
+    snap=s.snapshot(load_bundled_items())
+    assert snap["items"]["1138"]["source_time"]=="2022-10-16 00:00"
+    assert snap["materials"]["Everstone"]["price"]==1250
+    assert snap["materials"]["Everstone"]["observed_at"] is None
+    assert "Power Bracer" in snap["materials"] and snap["materials"]["Power Bracer"]["state"]=="not_observed"
+    s.stop()
+    restarted=m.HubMarket(tmp_path,EventBus(),True,clock=lambda:NOW)
+    assert restarted.snapshot(load_bundled_items())["items"]["1138"]["observation_state"]=="stale"
+    assert restarted.snapshot(load_bundled_items())["materials"]["Everstone"]["source_time"]=="2026-12-11 12:00:25"
+    restarted.stop()

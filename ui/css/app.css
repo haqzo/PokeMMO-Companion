@@ -2288,3 +2288,12 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .hub-price { font-size:1.13rem; font-variant-numeric:tabular-nums; }
 .hub-estimate-qty { width:100px; max-width:100%; }
 .hub-estimate-total { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+
+/* Item Summary and optional breeding comparison use existing detail tokens. */
+.hub-breeding[hidden]{display:none!important}
+.hub-breeding{margin-top:10px;min-width:0;overflow-wrap:anywhere}
+.hub-breeding summary{cursor:pointer}
+.hub-breeding[open]>summary{margin-bottom:8px}
+.hub-material-row{border-bottom:var(--bw) solid var(--border-subtle);padding:4px 0}
+.hub-material-name{min-width:0;text-align:left;justify-content:flex-start;white-space:normal}
+.hub-breeding-total{font-variant-numeric:tabular-nums}

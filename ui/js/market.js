@@ -43,17 +43,31 @@ const date=epoch=>epoch?new Intl.DateTimeFormat(locale(),{dateStyle:'medium',tim
 const stateText=status=>t('market.state_'+(status.state||'unavailable'));
 function sourceLink(){return extLink(SOURCE,'PokeMMO Hub');}
 function priceText(item){return item?.state==='price'&&Number.isSafeInteger(item.price)&&item.price>0?'≈ '+money(item.price):'';}
+function observationText(item){
+  if(!item)return t('market.unknown_time');
+  return item.observed_at?t('market.observed',{date:date(item.observed_at)}):
+    item.source_time?t('market.source_calendar',{date:item.source_time}):t('market.unknown_time');
+}
+function datedPriceText(item){
+  const price=priceText(item);
+  return price&&item.observation_state==='stale'?price+' · '+t('market.old_short'):price;
+}
 export function marketPriceSlot(id){
   const item=snapshot.status.enabled?snapshot.items[String(id)]:null;
-  return h('span',{class:'it-market tiny muted',dataset:{marketItem:id},title:t('market.reference_hint')},priceText(item));
+  return h('span',{class:'it-market tiny muted',dataset:{marketItem:id},title:t('market.reference_hint')},datedPriceText(item));
 }
 function paintGrid(grid,data){
   grid.classList.toggle('hub-market-enabled',!!data.status.enabled);
   for(const slot of grid.querySelectorAll('[data-market-item]')){
     const item=data.status.enabled?data.items[slot.dataset.marketItem]:null;
-    const value=priceText(item);
+    const value=datedPriceText(item);
     if(slot.textContent!==value)slot.textContent=value;
-    slot.title=value?t('market.reference_hint')+' · '+(item.observed_at?date(item.observed_at):t('market.unknown_time')):'';
+    slot.title=value?t('market.reference_hint')+' · '+observationText(item):'';
+    const tile=slot.closest('.item-tile');
+    if(tile){
+      const label=tile.dataset.marketBaseLabel||(tile.dataset.marketBaseLabel=tile.getAttribute('aria-label')||tile.title);
+      tile.setAttribute('aria-label',label+(value?' · '+value+' · '+observationText(item):''));
+    }
   }
 }
 export function marketListHeader(grid,{connect,compact=false}={}){
@@ -94,10 +108,10 @@ export function itemMarketCard(item,{compact=false,popout=false}={}){
     node.hidden=!data.status.enabled;
     current=data.status.enabled?data.items[String(item.id)]:null;
     const value=priceText(current);
-    price.textContent=value||t('market.item_'+(data.status.checking&&!value?'checking':current?.state||'unmapped'));
+    price.textContent=value||t('market.item_'+(data.status.checking&&!value?'checking':data.status.state==='unavailable'&&!data.status.provider_rows?'not_observed':current?.state||'unmapped'));
     const times=[];
     if(value){
-      times.push(current.observed_at?t('market.observed',{date:date(current.observed_at)}):t('market.unknown_time'));
+      times.push(observationText(current));
       if(current.observation_state==='stale')times.push(t('market.old_observation'));
       if(data.status.cached)times.push(t('market.state_cached'));
     }else if(data.mapping_error)times.push(t('market.mapping_unavailable'));
@@ -160,4 +174,47 @@ export function marketConnection(){
     const off=watch(node,paint,{fetch:false});
     return ()=>{off();if(timer!==null)clearTimeout(timer);};
   }};
+}
+
+/** Optional comparison alongside the existing plan costs. Does not write the
+ * plan, override vendor/manual estimates, or request data until expanded. */
+export function breedingMarketComparison({itemLabel,openItem}){
+  let counts={}, data=snapshot, off=null;
+  const body=h('div',{class:'stack tight'});
+  const node=h('details',{class:'hub-breeding card inset',hidden:true},
+    h('summary',{class:'small'},t('market.breeding_compare')),body);
+  function paint(next){
+    data=next;
+    const entries=Object.entries(counts).filter(([,n])=>Number.isSafeInteger(n)&&n>0);
+    node.hidden=!data.status.enabled||!entries.length;
+    if(node.hidden||!node.open)return;
+    let total=0n,covered=0,uncertain=false;
+    const rows=entries.map(([name,count])=>{
+      const item=data.materials?.[name], value=priceText(item);
+      if(value){total+=BigInt(item.price)*BigInt(count);covered++;}
+      if(value&&item.observation_state!=='observed')uncertain=true;
+      return h('div',{class:'hub-material-row stack tight'},
+        h('div',{class:'row wrap'},
+          item?.local_id?h('button',{class:'btn ghost small grow hub-material-name',onclick:()=>openItem(item.local_id)},itemLabel(name)):
+            h('span',{class:'grow small'},itemLabel(name)),
+          h('span',{class:'small muted'},'×'+number(count)),h('strong',{class:'small'},value?money(BigInt(item.price)*BigInt(count)):'—')),
+        h('div',{class:'tiny muted'},value?money(item.price)+' · '+observationText(item)+(item.observation_state==='stale'?' · '+t('market.old_observation'):''):
+          t('market.item_'+(item?.state||'unmapped'))));
+    });
+    mount(body,rows,h('div',{class:'row wrap'},h('span',{class:'grow small muted'},t(covered===entries.length?'market.material_total':'market.material_partial')),
+      h('strong',{class:'hub-breeding-total'},covered?money(total):'—')),
+      h('div',{class:'tiny muted'},t('market.material_coverage',{covered:number(covered),total:number(entries.length)})),
+      uncertain?h('div',{class:'tiny muted'},t('market.material_uncertain')):null,
+      data.status.cached?h('div',{class:'tiny muted'},t('market.state_cached')):null,
+      h('div',{class:'tiny muted'},t('market.material_note')),
+      h('div',{class:'small'},sourceLink(),' · ',t('market.disclaimer')));
+  }
+  node.addEventListener('toggle',()=>{
+    if(node.open&&node.isConnected&&!node.hidden){
+      paint(data);
+      requestMarket().catch(()=>{});
+    }
+  });
+  return {node,bind:()=>{off?.();off=watch(node,paint,{fetch:false});return ()=>{off?.();off=null;};},
+    setCounts:value=>{counts=value||{};paint(data);}};
 }
