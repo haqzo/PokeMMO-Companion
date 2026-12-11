@@ -185,8 +185,15 @@ def test_gameplay_market_references_are_lazy_and_preserve_calculator(hub,page):
     pw.expect(training.locator(".hub-gameplay-observation")).to_contain_text("2024-02-13")
     pw.expect(checkbox).to_be_checked()
     assert len(calls)==1
-    app.ctx.settings.update({"market.hub.enabled":False})
-    pw.expect(training).to_be_hidden()
-    pw.expect(checkbox).to_be_checked()
-    assert len(calls)==1
-    assert not page.errors
+    # Exercise the real settings PATCH and cross-window event, rather than
+    # mutating storage directly (which intentionally emits no runtime event).
+    settings=page.context.new_page()
+    try:
+        go(settings,app,"#/settings/sources")
+        settings.get_by_role("checkbox",name="Enable PokeMMO Hub market references").uncheck()
+        pw.expect(training).to_be_hidden()
+        pw.expect(checkbox).to_be_checked()
+        assert len(calls)==1
+        assert not page.errors
+    finally:
+        settings.close()
