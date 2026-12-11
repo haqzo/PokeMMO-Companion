@@ -276,7 +276,10 @@ def main():
             assert alert.width()==320 and not alert.isActiveWindow()
             assert (yield from js(shell.main.view,"location.hash==='#/pokedex'"))
             assert (yield from js(timer.view,"document.querySelector('.tm-card[data-state=running]')!==null"))
-            alert.screen().grabWindow(alert.winId()).save(str(out/"09-compact-test-toast.png"))
+            if os.environ.get("PMC_STAGE4_SCREENSHOTS")=="1":
+                yield 450
+                assert alert.screen().grabWindow(0).save(str(out/"09-compact-test-toast.png"))
+            else:alert.screen().grabWindow(alert.winId()).save(str(out/"09-compact-test-toast.png"))
             if video:yield 2200
             alert.close()
             result["checks"].append("independent compact native notification")

@@ -5,6 +5,7 @@ Only synthetic fixtures; real Qt menus, settings controls and existing workspace
 import json
 import runpy
 import time
+import os,traceback
 from pathlib import Path
 from PySide6.QtCore import QTimer, Qt, QPoint
 from PySide6.QtWidgets import QApplication, QMenu, QInputDialog, QMessageBox
@@ -149,7 +150,11 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
     try:
         shell.navigate_main("#/settings/windows")
         yield from ready(view,"document.querySelector('[data-toolbar-orientation]')")
-        if shell.caps["position"]:w.move(30,880)
+        if shell.caps["position"]:
+            if os.environ.get("PMC_STAGE4_SCREENSHOTS")=="1":
+                a=w.screen().availableGeometry()
+                w.move(a.left()+30,max(a.top(),a.bottom()-w.height()-15))
+            else:w.move(30,880)
         yield from step("Default toolbar settings • horizontal, independent")
         # Show all settings groups and disclosures, using actual controls.
         for group in ("toolbar","panels","appearance","tools","behavior"):
@@ -230,7 +235,11 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         yield from step("Reset default pinned shortcuts")
         yield from setting("window.workspace.orientation","vertical","[data-toolbar-orientation] [role=radio]",1)
         yield from ready(w.toolbar,"document.querySelector('.ws-bar').getAttribute('aria-orientation')==='vertical'")
-        if shell.caps["position"]:w.move(1400,30)
+        if shell.caps["position"]:
+            if os.environ.get("PMC_STAGE4_SCREENSHOTS")=="1":
+                a=w.screen().availableGeometry()
+                w.move(a.right()-w.width()-25,a.top()+30)
+            else:w.move(1400,30)
         yield from ready(w.toolbar,"document.querySelectorAll('.ws-rail-report[data-kind=alpha]').length===1 && document.querySelectorAll('.ws-rail-report[data-kind=swarm]').length===2")
         stage("Vertical icon rail • separate red Alpha and green Swarm sprite countdowns, no rotation")
         yield 6500
@@ -254,12 +263,20 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         for tool in ("pokedex","typechart","notes"):
             pane=shell.open_popout(tool,"standard","#/")
             yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')",25)
-        assert all(p.isFloating() for p in shell.popouts.values())
-        if shell.caps["position"]:
-            panels_geometry=[p.frameGeometry() for p in shell.popouts.values()]
-            assert all(not x.intersects(w.frameGeometry()) for x in panels_geometry)
-            assert all(not x.intersects(y) for i,x in enumerate(panels_geometry) for y in panels_geometry[i+1:])
-        yield from step("Three simultaneous independent vertical widgets • Pokédex, Type Matchups and Notes")
+        try:
+            assert all(p.isFloating() for p in shell.popouts.values()),"expected three separate native windows"
+            if shell.caps["position"]:
+                panels_geometry=[p.frameGeometry() for p in shell.popouts.values()]
+                entry["multi_widget_geometry"]={"available":str(w.screen().availableGeometry()),"toolbar":str(w.frameGeometry()),"panels":[str(x) for x in panels_geometry]}
+                assert all(not x.intersects(w.frameGeometry()) for x in panels_geometry),("toolbar overlap",entry["multi_widget_geometry"])
+                assert all(not x.intersects(y) for i,x in enumerate(panels_geometry) for y in panels_geometry[i+1:]),("panel overlap",entry["multi_widget_geometry"])
+            yield from step("Three simultaneous independent vertical widgets • Pokédex, Type Matchups and Notes")
+        except AssertionError as exc:
+            if os.environ.get("PMC_STAGE4_SCREENSHOTS")!="1":raise
+            entry.setdefault("failures",[]).append(str(exc))
+            stage("Three-widget geometry failure — captured before continuing")
+            yield 500
+            assert w.screen().grabWindow(0).save(str(out/"multi-widget-geometry-failure.png"))
         for pane in list(shell.popouts.values()):pane.close()
         yield 250
         shell.navigate_main("#/settings/windows")
@@ -393,8 +410,9 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         for idx,key in ((0,"window.workspace.glass"),(1,"window.workspace.rounded")):
             old=ctx.settings.get(key)
             yield from setting(key,not old,appearance+" input[type=checkbox]",idx)
-            yield from step(key.rsplit(".",1)[-1]+" off")
+            yield from step(key.rsplit(".",1)[-1]+" "+str(not old))
             yield from setting(key,old,appearance+" input[type=checkbox]",idx)
+            if os.environ.get("PMC_STAGE4_SCREENSHOTS")=="1":yield from step(key.rsplit(".",1)[-1]+" "+str(old))
         for value in (65,88):
             yield from number("window.workspace.window_opacity",value,appearance+" input[type=range]")
             yield from step("Workspace opacity "+str(value)+"%")
@@ -462,9 +480,11 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         _settings_set(ctx,{"window.workspace.launcher_width":430,"window.workspace.launcher_height":430})
         shell.navigate_main("#/home")
         yield from ready(view,"document.querySelector('#main[data-render-status=ready]')")
-        entry["status"]="passed"
+        entry["status"]="failed" if entry.get("failures") else "passed"
+        if entry.get("failures"):entry["error"]="; ".join(entry["failures"])
     except Exception as exc:
         entry["error"]=repr(exc)
+        entry["traceback"]=traceback.format_exc()
         stage("Workspace tour stopped • verification failed; see report")
         yield 2500
     record(entry)

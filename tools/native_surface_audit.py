@@ -83,6 +83,12 @@ def main():
                 if (yield from js(view,"Boolean("+expr+")")):return
                 yield 100
             raise RuntimeError("render did not complete")
+        def fit_capture_window(win, right=False):
+            area=win.screen().availableGeometry()
+            if shell.caps["position"]:
+                x=area.right()-win.width()-19 if right else win.x()
+                win.move(max(area.left(),min(x,area.right()-win.width()+1)),
+                         max(area.top(),min(win.y(),area.bottom()-win.height()+1)))
         def capture(win,name):
             stage(name)
             # Dismiss unrelated prior route toasts only after interaction
@@ -90,7 +96,16 @@ def main():
             if win is shell.main:
                 yield from js(shell.main.view,"document.querySelectorAll('.toast .icon-btn').forEach(b=>b.click());true")
             yield 1800 if video else 250
-            assert win.screen().grabWindow(win.winId()).save(str(out/(name+".png"))),name
+            if stage4 and win is not shell.main and hasattr(win,"separate") and not win.separate:
+                # The Windows native grab of this translucent attached window
+                # is unreliable; preserve the real composited desktop instead.
+                fit_capture_window(win,right=True)
+                win.raise_()
+                yield 350
+                assert win.screen().grabWindow(0).save(str(out/(name+".png"))),name
+                report.setdefault("composited_attached_captures",[]).append(name+".png")
+            else:
+                assert win.screen().grabWindow(win.winId()).save(str(out/(name+".png"))),name
         def record(entry):
             entry["elapsed_seconds"]=round(time.monotonic()-started,2)
             report["cases"].append(entry)
@@ -150,7 +165,9 @@ def main():
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
             if full_showcase:
                 w=shell.ensure_workspace();w.show()
-                if shell.caps["position"]:w.move(1150,5)
+                if shell.caps["position"]:
+                    if stage4:fit_capture_window(w,right=True)
+                    else:w.move(1150,5)
                 yield from ready(w.toolbar,"document.querySelector('.ws-clock')")
                 stage("Default startup • main and independent horizontal toolbar together")
                 yield 3500
@@ -315,11 +332,14 @@ def main():
                         yield from js(view,"document.querySelector('.tm-card .tm-actions button:nth-child(2)').click();true")
                         yield from ready(view,"document.querySelector('.tm-card[data-state=idle]')")
                         entry["actions"].append("start, pause and reset a real timer")
+                    if stage4:
+                        from stage4_extended_check import exercise_main
+                        yield from exercise_main(ctx,shell,route,js,ready,capture,entry)
                     if stage4 and route in ("#/settings/sprites","#/settings/performance"):
                         from stage4_settings_check import exercise_settings
                         yield from exercise_settings(ctx,shell,route,js,ready,capture,entry)
                     if route=="#/settings/notifications":
-                        for key in ("alpha","swarm"):
+                        for key in (("alpha","swarm","other","test","timer") if stage4 else ("alpha","swarm")):
                             selector='.notify-channels[data-notify-key="notify.'+key+'"] input'
                             previous=ctx.settings.get("notify."+key)
                             yield from ready(view,"document.querySelectorAll("+json.dumps(selector)+").length===2")
@@ -335,6 +355,7 @@ def main():
                                     yield 100
                                 yield from ready(view,"!document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].disabled")
                                 entry["actions"].append(key+" "+channel+" toggle → "+wanted)
+                                if stage4:yield from capture(shell.main,"stage4-notify-"+key+"-"+channel+"-"+wanted)
                             # Reverse both toggles through the UI as well so
                             # the captured preferences and stored values agree.
                             for index,channel in ((0,"toast"),(1,"os")):
@@ -445,6 +466,13 @@ def main():
                                 entry["status"]="failed"
                                 entry["error"]="scroll position did not match requested offset"
                     if offsets:yield from js(view,"(()=>{const e=document.querySelector('[data-tour-scroll]');e.scrollTop=0;delete e.dataset.tourScroll;return true;})()")
+                if stage4:
+                    from stage4_extended_check import capture_nested
+                    try:
+                        yield from capture_nested(view,shell.main,name,js,capture,entry,"#main")
+                    except Exception as exc:
+                        entry["status"]="failed"
+                        entry["error"]=(entry.get("error","")+"; nested capture: "+repr(exc)).strip("; ")
                 record(entry)
             w=shell.ensure_workspace();w.show()
             if full_showcase:
@@ -469,7 +497,9 @@ def main():
                 try:
                     stage(name)
                     pane=shell.open_popout(tool,"standard","")
-                    if video:w.move(1580-w.width(),80)
+                    if video:
+                        if stage4:fit_capture_window(w,right=True)
+                        else:w.move(1580-w.width(),80)
                     yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && (document.querySelector('.popout-body').innerText.trim().length>0 || document.querySelector('.sc-workspace-strip,.sc-workspace-empty'))",25)
                     assert pane.window()==w and not pane.isFloating()
                     # Wait for the debounced intrinsic-height fit to settle.
@@ -523,15 +553,25 @@ def main():
                     # All native tools must survive narrow and wide layouts.
                     for width,height in ((360,440),(760,600)):
                         w.resize(width,height)
-                        if video:w.move(1580-width,80)
+                        if video:
+                            if stage4:fit_capture_window(w,right=True)
+                            else:w.move(1580-width,80)
                         yield 350 if video else 150
                         yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')")
                         entry["actions"].append(f"render at {width}×{height}")
                         if video:stage(name+f"  {width}×{height}");yield 900
+                        if stage4:yield from capture(w,name+f"-size-{width}x{height}")
                     w.resize(*natural)
-                    if video:w.move(1580-w.width(),80)
+                    if video:
+                        if stage4:fit_capture_window(w,right=True)
+                        else:w.move(1580-w.width(),80)
                     entry["status"]="passed"
-                except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
+                    if stage4:
+                        from stage4_extended_check import capture_nested
+                        yield from capture_nested(pane.view,w,name,js,capture,entry,".popout-root")
+                except Exception as exc:
+                    entry["status"]="failed"
+                    entry["error"]=f"{type(exc).__name__}: {exc}"
                 yield from capture(w,name)
                 record(entry)
                 if pane is not None:pane.close()
@@ -717,6 +757,11 @@ def main():
             except StopIteration:pass
             except Exception as exc:report.update(status="failed",error=str(exc))
             else:QTimer.singleShot(delay,advance);return
+            if stage4:
+                from stage4_extended_check import image_quality
+                report["screenshot_quality"]=image_quality(out)
+                if report["screenshot_quality"]["invalid"]:
+                    report["status"]="failed"
             (out/"report.json").write_text(json.dumps(report,indent=2))
             shell.quit()
         QTimer.singleShot(0,advance)
