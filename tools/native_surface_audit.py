@@ -19,7 +19,7 @@ MAIN_ROUTES=[
 "#/collection","#/collection/showcases","#/collection/shinies","#/collection/hunts",
 "#/tools","#/tools/typechart","#/tools/natures","#/tools/stats","#/tools/damage",
 "#/tools/breeding","#/tools/team","#/tools/ev","#/tools/catch","#/tools/calculator",
-"#/tools/timers","#/tools/items","#/tools/locations","#/tools/notes","#/tools/links",
+"#/tools/timers","#/tools/items","#/tools/market","#/tools/locations","#/tools/notes","#/tools/links",
 "#/live/reports","#/live/phenomena","#/live/legendaries","#/live/cave",
 "#/guides","#/guides/storyline","#/guides/mine",
 *["#/settings/"+s for s in ("appearance","layout","sprites","performance","home","language","startup","windows","shortcuts","notifications","sources","guides","updates","backup","data","about")]
@@ -72,8 +72,8 @@ def main():
             caption.setStyleSheet('background:#10141e;color:#eef1f7;padding:8px;font-size:15px;')
             caption.setGeometry(12,950,1570,40);caption.show()
         def stage(label):
-            if caption is not None:caption.setText((chapter+"  |  " if full_showcase else 'Fixed panels • main minimized  |  ' if fixed_phase else 'Connected compatibility / main app QA  |  ')+label)
-            if full_showcase:
+            if caption is not None:caption.setText((chapter+"  |  " if full_showcase else 'Fixed panels • main minimized  |  ' if fixed_phase else 'Independent widget action review  |  ' if os.environ.get('PMC_STAGE4_WIDGET_ACTIONS')=='1' else 'Connected compatibility / main app QA  |  ')+label)
+            if video:
                 report.setdefault("timeline",[]).append({"elapsed_seconds":round(time.monotonic()-started,2),"approx_video_seconds":round(video_offset+time.monotonic()-started,2),"chapter":chapter,"label":label})
         def js(view,expr):
             r=[];view.page().runJavaScript(expr,r.append)
@@ -179,7 +179,7 @@ def main():
             yield from js(view,"document.querySelector('.popout-foot .ts-btn').click();true")
             yield from ready(view,"!document.querySelector('.ts-pop')")
             entry["actions"].append("close tool appearance dialog")
-            routes={"storyline":"#/guides?jump=1","pokedex":"#/pokedex","reports":"#/live/reports","phenomena":"#/live/phenomena","typechart":"#/tools/typechart","natures":"#/tools/natures","breeding":"#/tools/breeding","legendaries":"#/live/legendaries","cave":"#/live/cave","notes":"#/tools/notes","items":"#/tools/items","showcase":"#/collection/showcases","customguide":"#/guides/mine","locations":"#/tools/locations","box":"#/collection","calculator":"#/tools/calculator","timers":"#/tools/timers","events":"#/events"}
+            routes={"storyline":"#/guides?jump=1","pokedex":"#/pokedex","reports":"#/live/reports","phenomena":"#/live/phenomena","typechart":"#/tools/typechart","natures":"#/tools/natures","breeding":"#/tools/breeding","legendaries":"#/live/legendaries","cave":"#/live/cave","notes":"#/tools/notes","items":"#/tools/items","showcase":"#/collection/showcases","customguide":"#/guides/mine","locations":"#/tools/locations","box":"#/collection","calculator":"#/tools/calculator","timers":"#/tools/timers","events":"#/events","market":"#/tools/market"}
             # Check the footer command actually navigates the main application.
             yield from js(shell.main.view,"location.hash='#/home';true")
             yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderedRoute==='#/home'")
@@ -198,7 +198,7 @@ def main():
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
             if os.environ.get("PMC_STAGE4_WIDGET_ACTIONS")=="1":
                 from stage4_widget_actions import audit_widgets
-                yield from audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out)
+                yield from audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out,stage=stage)
                 report["status"]="passed" if len(report["cases"])==2*len(TOOL_TITLES) and all(c["status"]=="passed" for c in report["cases"]) else "failed"
                 report["coverage"]={"surfaces":len(report["cases"]),"controls_inventoried":sum(len(c.get("controls",[])) for c in report["cases"]),"recorded_actions":sum(len(c.get("actions",[])) for c in report["cases"]),"scope":"independent widgets, actual appearance actions and selected functional actions; not exhaustive"}
                 return

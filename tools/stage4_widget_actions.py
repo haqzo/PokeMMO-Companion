@@ -7,7 +7,7 @@ accounts or destructive controls. Capture real composited desktop evidence.
 import json,time,traceback
 from companion.shell.qt_shell import TOOL_TITLES,_settings_set
 
-def audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out):
+def audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out,stage=lambda label:None):
     _settings_set(ctx,{"window.workspace.separate_tools":True,"window.workspace.toolbar_labels":"icons","window.workspace.panel_size":"medium"})
     w=shell.ensure_workspace();w.show()
     main=shell.main.view
@@ -23,6 +23,7 @@ def audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out):
             entry={"name":name,"tool":tool,"orientation":orientation,"status":"failed","actions":[],"failures":[]}
             pane=None
             try:
+                stage(orientation+" • "+tool+" • initial widget")
                 shell.main.showMinimized()
                 pane=shell.open_popout(tool,"standard","#/")
                 view=pane.view
@@ -42,6 +43,7 @@ def audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out):
                     yield from js(view,e+".scrollIntoView({block:'nearest'});"+e+".value="+json.dumps(str(value))+";"+e+".dispatchEvent(new Event("+json.dumps(event)+",{bubbles:true}));true")
                     yield 160
                 def screenshot(suffix):
+                    stage(orientation+" • "+tool+" • "+suffix)
                     pane.raise_()
                     yield 300
                     filename=name+"-"+suffix+".png"
@@ -181,6 +183,21 @@ def audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out):
                         yield from ready(view,"location.hash.startsWith('#/item/') && document.querySelector('.item-desc')")
                         yield from screenshot("item-detail")
                         entry["actions"].append("filter and open matching item")
+                    elif tool=="market":
+                        # Isolated appearance run intentionally has no live market connection.
+                        yield from ready(view,"document.querySelector('.hub-dashboard-status')?.textContent==='Off'")
+                        yield from change(".hub-dashboard-search","Leppa","input")
+                        yield from click(".hub-dashboard-fav")
+                        yield from ready(view,"document.querySelector('.hub-dashboard-fav')?.getAttribute('aria-pressed')==='true'")
+                        yield from screenshot("market-favourites-filter")
+                        yield from click(".hub-dashboard-fav")
+                        yield from ready(view,"document.querySelector('.hub-dashboard-fav')?.getAttribute('aria-pressed')==='false'")
+                        yield from change(".hub-dashboard-search","","input")
+                        for value in ("low","high","listings","name"):
+                            yield from change('.hub-dashboard-filters select[aria-label="Sort"]',value)
+                            yield from screenshot("market-sort-"+value)
+                        entry["actions"].append("local Market Hub search, favourites and sort controls; connection remains off")
+                        entry.setdefault("coverage_limits",[]).append("connected history exercised in separate full native tour")
                     elif tool=="storyline":
                         yield from ready(view,"document.querySelector('.story-pop-scroll[data-objective]')")
                         original=yield from js(view,"document.querySelector('.story-pop-scroll').dataset.objective")
@@ -220,7 +237,7 @@ def audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out):
                     yield from ready(main,"document.querySelector('#main')?.dataset.renderedRoute==='#/home'",30)
                     pane.raise_()
                     yield from click('.popout-foot button[aria-label="Open in main"]')
-                    routes={"storyline":"#/guides","pokedex":"#/pokedex","reports":"#/live/reports","phenomena":"#/live/phenomena","typechart":"#/tools/typechart","natures":"#/tools/natures","breeding":"#/tools/breeding","legendaries":"#/live/legendaries","cave":"#/live/cave","notes":"#/tools/notes","items":"#/tools/items","showcase":"#/collection/showcases","customguide":"#/guides/mine","locations":"#/tools/locations","box":"#/collection","calculator":"#/tools/calculator","timers":"#/tools/timers","events":"#/events"}
+                    routes={"storyline":"#/guides","pokedex":"#/pokedex","reports":"#/live/reports","phenomena":"#/live/phenomena","typechart":"#/tools/typechart","natures":"#/tools/natures","breeding":"#/tools/breeding","legendaries":"#/live/legendaries","cave":"#/live/cave","notes":"#/tools/notes","items":"#/tools/items","showcase":"#/collection/showcases","customguide":"#/guides/mine","locations":"#/tools/locations","box":"#/collection","calculator":"#/tools/calculator","timers":"#/tools/timers","events":"#/events","market":"#/tools/market"}
                     yield from ready(main,"location.hash.startsWith("+json.dumps(routes[tool])+") && document.querySelector('#main')?.dataset.renderStatus==='ready'",30)
                     entry["actions"].append("Open in main navigates to "+routes[tool])
                 except Exception as exc:

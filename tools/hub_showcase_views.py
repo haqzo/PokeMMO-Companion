@@ -71,8 +71,18 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
         yield from ready(view,"document.querySelector('.hub-history-price-plot')?.width>100 && document.querySelector('.hub-history-readout')?.textContent.includes('2 distinct values')")
         yield from ready(view,"document.querySelector('.hub-history-bounds')?.getBoundingClientRect().bottom<=document.querySelector('.item-summary-dialog')?.getBoundingClientRect().bottom")
         yield from capture(shell.main,"hub-price-supply-history")
-        yield from click('[data-history-range="7d"]')
-        yield from capture(shell.main,"hub-history-seven-days")
+        for period in ("7d","1m","3m","6m","ytd","1y","all"):
+            selector='[data-history-range="'+period+'"]'
+            yield from click(selector)
+            yield from ready(view,"document.querySelector("+json.dumps(selector)+")?.getAttribute('aria-pressed')==='true'")
+            yield from capture(shell.main,"hub-history-period-"+period)
+            assert history_calls==[(5154,"min"),(5154,"quantity")]
+        yield from js(view,"(()=>{const e=document.querySelector('.hub-history-bounds input[type=range]');e.value=String(Math.round((Number(e.min)+Number(e.max))/2));e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+        yield from ready(view,"![...document.querySelectorAll('[data-history-range]')].some(e=>e.getAttribute('aria-pressed')==='true')")
+        yield from capture(shell.main,"hub-history-custom-range")
+        yield from js(view,"(()=>{const e=document.querySelector('.hub-history-seek input');e.focus();e.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}));return true;})()")
+        yield from capture(shell.main,"hub-history-keyboard-observation")
+        entry["actions"].append("all seven history periods and custom range selected through rendered controls; no additional graph requests")
         yield from click(".item-summary-overview-tab")
         assert history_calls==[(5154,"min"),(5154,"quantity")]
         entry["actions"].append("explicit history request, price and supply plots, local date-range switch; two fixture graph calls")
@@ -157,7 +167,14 @@ def hub_workspace_views(ctx,shell,w,js,ready,capture,stage,record):
                 yield from ready(pane.view,"document.querySelector('.hub-price')?.textContent.includes('1,250')")
                 yield from js(pane.view,"document.querySelector('.hub-market').scrollIntoView({block:'start'});true")
                 yield from capture(pane,"hub-"+orientation+"-widget-summary")
-                entry["actions"].append(orientation+" independent widget search and summary, main minimized")
+                yield from js(pane.view,"document.querySelector('.item-summary-history-tab').scrollIntoView({block:'nearest'});document.querySelector('.item-summary-history-tab').click();true")
+                yield from ready(pane.view,"document.querySelector('.hub-history-price-plot')?.getBoundingClientRect().width>100")
+                yield from js(pane.view,"document.querySelector('[data-history-range=all]').scrollIntoView({block:'nearest'});document.querySelector('[data-history-range=all]').click();true")
+                yield from ready(pane.view,"document.querySelector('[data-history-range=all]')?.getAttribute('aria-pressed')==='true'")
+                yield from capture(pane,"hub-"+orientation+"-widget-history-all")
+                yield from js(pane.view,"document.querySelector('.hub-history-bounds').scrollIntoView({block:'end'});true")
+                yield from capture(pane,"hub-"+orientation+"-widget-history-navigator")
+                entry["actions"].append(orientation+" independent widget search, summary and cached history, main minimized")
             finally:pane.close();yield 300
         original_toolbar=ctx.settings.get("window.workspace.toolbar")
         for orientation in ("horizontal","vertical"):

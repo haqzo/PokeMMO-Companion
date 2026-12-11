@@ -33,7 +33,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y dbus-x11 gnome-keyring xvfb xauth openbox picom wmctrl xdotool libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1 libpulse0 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libxcb-xfixes0 libxcb-sync1 libxcb-render0 libxcb-shm0 libxcb-xkb1 libxcb-util1 libx11-xcb1 libxcb-glx0 libxkbcommon0 libfontconfig1
+          sudo apt-get install -y ffmpeg dbus-x11 gnome-keyring xvfb xauth openbox picom wmctrl xdotool libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1 libpulse0 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libxcb-xfixes0 libxcb-sync1 libxcb-render0 libxcb-shm0 libxcb-xkb1 libxcb-util1 libx11-xcb1 libxcb-glx0 libxkbcommon0 libfontconfig1
       - name: Native test dependencies
         run: python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography
       - name: Check audit syntax
@@ -47,12 +47,20 @@ jobs:
           QT_QPA_PLATFORM: xcb
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
-          xvfb-run -a -s '-screen 0 1600x1000x24' bash -c 'set -e; openbox & picom --config /dev/null --backend xrender & sleep 1; python tools/native_surface_audit.py "$1"' _ "$RUNNER_TEMP/stage4-widgets"
+          bash tools/record_native_tour.sh tools/native_surface_audit.py "$RUNNER_TEMP/stage4-widgets" "$RUNNER_TEMP/widget-settings-video/PokeMMO-Companion-Widget-Settings.mp4"
       - name: Windows native independent widget actions
         if: always() && !cancelled() && runner.os == 'Windows'
         env:
           QT_QPA_PLATFORM: windows
         run: python tools/native_surface_audit.py "$env:RUNNER_TEMP/stage4-widgets"
+      - name: Upload actual continuous widget settings recording
+        if: always() && !cancelled() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: native-widget-settings-video
+          path: ${{ runner.temp }}/widget-settings-video
+          if-no-files-found: warn
+          retention-days: 7
       - name: Upload original native screenshots and reports
         if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
