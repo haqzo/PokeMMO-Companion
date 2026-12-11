@@ -1171,6 +1171,16 @@ class Workspace(QMainWindow):
         self.publish()
         self.schedule_save()
 
+    def menu_position(self,menu):
+        # Vertical controls/pages and overflow should open beside the rail,
+        # never at an unrelated pointer location after keyboard activation.
+        if not self.vertical_toolbar() or self.screen() is None:
+            return QCursor.pos()
+        g=self.frameGeometry();a=self.screen().availableGeometry();size=menu.sizeHint()
+        x,y,_,_=anchored_tool((g.x(),g.y(),g.width(),g.height()),(size.width(),size.height()),
+                            (a.x(),a.y(),a.width(),a.height()),gap=6,orientation="vertical")
+        return QPoint(x,y)
+
     def menu(self, controls=False):
         menu=QMenu(self)
         if controls:
@@ -1201,7 +1211,7 @@ class Workspace(QMainWindow):
                 action.setCheckable(True)
                 action.setChecked(tool in self.shell.popouts)
                 action.triggered.connect(lambda _=False,t=tool:self.shell.open_popout(t,self.shell.ctx.settings.get(f"window.{t}.mode"),""))
-        menu.exec(QCursor.pos())
+        menu.exec(self.menu_position(menu))
         menu.deleteLater()
 
     def tile(self, orientation):
@@ -1310,7 +1320,7 @@ class Workspace(QMainWindow):
             label=f'{r["kind"].title()} · {name} · {r.get("location") or "—"}'
             menu.addAction(label,lambda _=False,rid=r["id"]:self.shell.open_popout("reports","standard","#/report/"+rid))
         menu.addAction(self.shell.tr_ui("Alpha & Swarm reports"),lambda:self.shell.open_popout("reports","standard","#/"))
-        menu.exec(QCursor.pos())
+        menu.exec(self.menu_position(menu))
         menu.deleteLater()
 
     def active_page(self):
@@ -1434,7 +1444,7 @@ class Workspace(QMainWindow):
     def pages_menu(self):
         menu=QMenu(self)
         self.populate_pages_menu(menu)
-        menu.exec(QCursor.pos())
+        menu.exec(self.menu_position(menu))
         menu.deleteLater()
 
     def schedule_save(self):

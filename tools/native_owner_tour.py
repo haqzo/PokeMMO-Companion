@@ -235,6 +235,20 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         stage("Vertical icon rail • separate red Alpha and green Swarm sprite countdowns, no rotation")
         yield 6500
         yield from step("Vertical toolbar • slim icons, same clock and timer")
+        # Open each distinct report through its actual sprite button.
+        report_ids=json.loads((yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-rail-report')].map(e=>e.dataset.reportId))")))
+        for rid in report_ids:
+            selector=".ws-rail-report[data-report-id="+json.dumps(rid)+"]"
+            yield from js(w.toolbar,"document.querySelector("+json.dumps(selector)+").click();true")
+            deadline=time.monotonic()+8
+            while "reports" not in shell.popouts:
+                if time.monotonic()>deadline:raise RuntimeError("sprite report did not open")
+                yield 100
+            pane=shell.popouts["reports"]
+            yield from ready(pane.view,"location.hash==="+json.dumps("#/report/"+rid)+" && document.querySelector('.popout-body[data-render-status=ready]')",25)
+            yield from step("Individual vertical sprite opens its own report")
+            pane.close()
+            yield 350
         yield from setting("window.workspace.toolbar_labels","full","[data-toolbar-labels] [role=radio]",1)
         yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels')")
         yield from step("Vertical toolbar • icons and text")

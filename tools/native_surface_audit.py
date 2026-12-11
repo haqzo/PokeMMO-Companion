@@ -125,6 +125,10 @@ def main():
             yield from js(view,"document.querySelector('.popout-foot .ts-btn').click();true")
             yield from ready(view,"document.querySelector('.ts-pop[role=dialog]')")
             entry["actions"].append("open tool appearance dialog")
+            if full_showcase:
+                stage(entry["name"]+" • tool appearance controls")
+                yield 1400
+                assert pane.screen().grabWindow(0).save(str(out/(entry["name"]+"-appearance.png")))
             yield from js(view,"document.querySelector('.popout-foot .ts-btn').click();true")
             yield from ready(view,"!document.querySelector('.ts-pop')")
             entry["actions"].append("close tool appearance dialog")
@@ -406,7 +410,22 @@ def main():
                     if offsets:yield from js(view,"(()=>{const e=document.querySelector('[data-tour-scroll]');e.scrollTop=0;delete e.dataset.tourScroll;return true;})()")
                 record(entry)
             w=shell.ensure_workspace();w.show()
-            for i,tool in enumerate([] if fixed_only or full_showcase else TOOL_TITLES,1):
+            if full_showcase:
+                chapter="02 • Connected profile and detailed main views"
+                from native_owner_tour import connected_views
+                yield from connected_views(ctx,shell,run,js,ready,capture,stage,record)
+                chapter="03 • Optional attached workspace (connected compatibility)"
+                shell.navigate_main("#/settings/windows")
+                yield from ready(view,"document.querySelector('[data-workspace-section=panels] input[type=checkbox]')?.checked")
+                stage("Select attached presentation in Settings • same session and profile")
+                yield 1200
+                yield from js(view,"document.querySelector('[data-workspace-section=panels] input[type=checkbox]').click();true")
+                deadline=time.monotonic()+10
+                while w.separate:
+                    if time.monotonic()>deadline:raise RuntimeError("attached mode did not activate")
+                    yield 100
+                yield 1000
+            for i,tool in enumerate([] if fixed_only else TOOL_TITLES,1):
                 name=f"tool-{i:02d}-{tool}"
                 entry={"name":name,"tool":tool,"status":"failed","actions":[]}
                 pane=None
@@ -481,15 +500,22 @@ def main():
                 if pane is not None:pane.close()
                 yield 250
             if full_showcase:
-                chapter="02 • Connected profile and detailed main views"
-                from native_owner_tour import connected_views
-                yield from connected_views(ctx,shell,run,js,ready,capture,stage,record)
+                shell.navigate_main("#/settings/windows")
+                yield from ready(view,"document.querySelector('[data-workspace-section=panels] input[type=checkbox]') && !document.querySelector('[data-workspace-section=panels] input[type=checkbox]').checked")
+                stage("Return to default independent workspace through Settings")
+                yield 1200
+                yield from js(view,"document.querySelector('[data-workspace-section=panels] input[type=checkbox]').click();true")
+                deadline=time.monotonic()+10
+                while not w.separate:
+                    if time.monotonic()>deadline:raise RuntimeError("independent mode did not restore")
+                    yield 100
+                yield 1000
             # The fixed-only recording starts directly in default panel mode.
             # The connected compatibility run never mixes in these panels.
             if fixed_only or full_showcase:
                 assert w.separate
                 fixed_phase=True
-                if full_showcase:chapter="03 • Horizontal independent widgets"
+                if full_showcase:chapter="04 • Horizontal independent widgets"
                 stage('Main window minimized • independent widgets')
                 shell.main.showMinimized()
                 if shell.caps["position"]: w.move(30,40)
@@ -559,6 +585,16 @@ def main():
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
                     entry["actions"].append("default fixed independent panel; toolbar width matches; measure viewport")
                     entry['main_minimized']=shell.main.isMinimized()
+                    if full_showcase:
+                        # Show the existing per-tool footer options without navigating away or changing footprint.
+                        yield from js(pane.view,"document.querySelector('.popout-foot .ts-btn').click();true")
+                        yield from ready(pane.view,"document.querySelector('.ts-pop[role=dialog]')")
+                        stage(name+" • individual widget appearance")
+                        yield 1200
+                        assert pane.screen().grabWindow(0).save(str(out/(name+"-appearance.png")))
+                        yield from js(pane.view,"document.querySelector('.popout-foot .ts-btn').click();true")
+                        yield from ready(pane.view,"!document.querySelector('.ts-pop')")
+                        entry["actions"].append("show individual appearance options; close without resizing")
                     # Size is chosen by the app; do not resize during this tour.
                     # Record overflow independently of passing render/geometry.
                     stage(f"{tool} • {pane.width()}×{pane.height()} • "+("vertical scroll" if entry["opening_scroll"]["vertical"] else "no vertical scroll"))
@@ -573,7 +609,7 @@ def main():
                 if pane is not None:pane.close()
                 yield 200
             if full_showcase:
-                chapter="04 • Vertical independent widgets"
+                chapter="05 • Vertical independent widgets"
                 # A second chapter records every existing independent tool beside
                 # the vertical launcher, with exactly the same fixed panel size.
                 from companion.shell.qt_shell import _settings_set
@@ -612,10 +648,10 @@ def main():
                 _settings_set(ctx,{"window.workspace.orientation":"horizontal"})
                 yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==='horizontal'")
             if full_showcase:
-                chapter="05 • Workspace controls, pages and layout options"
+                chapter="06 • Workspace controls, pages and layout options"
                 from native_owner_tour import workspace_controls
                 yield from workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out)
-                chapter="06 • Return to default workspace"
+                chapter="07 • Return to default workspace"
                 stage("Normal startup layout restored • horizontal independent toolbar")
                 yield 3500
             if fixed_only or full_showcase:
@@ -628,6 +664,7 @@ def main():
                 if full_showcase:
                     assert sum(c["name"].startswith("main-") for c in report["cases"])==len(MAIN_ROUTES)
                     assert sum(c["name"].startswith("vertical-") for c in report["cases"])==len(TOOL_TITLES)
+                    assert sum(c["name"].startswith("tool-") for c in report["cases"])==len(TOOL_TITLES)
                     assert any(c["name"]=="tour-workspace-controls" for c in report["cases"])
             report["status"]="passed" if all(c["status"]=="passed" for c in report["cases"]) else "failed"
             report["coverage"]={"surfaces":len(report["cases"]),"controls_inventoried":sum(len(c.get("controls",[])) for c in report["cases"]),"recorded_actions":sum(len(c.get("actions",[])) for c in report["cases"]),"note":"Inventory is not proof of action execution; conditional, destructive and external actions require separate fixtures."}
