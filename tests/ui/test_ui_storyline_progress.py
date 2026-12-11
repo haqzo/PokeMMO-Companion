@@ -192,9 +192,22 @@ def test_popout_keys_scroll_and_navigation_in_every_preset(story, page, mode, la
     assert current.bounding_box()["y"] <= scroller.bounding_box()["y"] + scroller.bounding_box()["height"]
     next_button.focus()
     page.keyboard.press("Enter")
-    pw.expect(scroller).to_have_attribute("data-objective", steps[index + 1]["id"])
-    assert current.bounding_box()["y"] >= scroller.bounding_box()["y"] - 1
-    assert current.bounding_box()["y"] < scroller.bounding_box()["y"] + scroller.bounding_box()["height"]
+    expected = steps[index + 1]["id"]
+    pw.expect(scroller).to_have_attribute("data-objective", expected)
+    # The guide redraws when the persisted progress event arrives. Separate
+    # bounding_box() calls can straddle replacement of the scroll host/current
+    # row (Windows expanded/zh, run 48793890538). Read both DOM rectangles in
+    # one frame, requiring the exact expected row, nonzero geometry and the
+    # original visible bounds. A real failure to reveal the step still fails.
+    page.wait_for_function("""id => {
+        const host = document.querySelector('.story-pop-scroll');
+        const row = host?.querySelector('.step.current');
+        if (!row || host.dataset.objective !== id || row.closest('[data-step]')?.dataset.step !== id) return false;
+        const h = host.getBoundingClientRect(), r = row.getBoundingClientRect();
+        return h.width > 0 && h.height > 0 && r.width > 0 && r.height > 0 &&
+            r.top >= h.top - 1 && r.top < h.bottom;
+    }""", arg=expected, timeout=10000)
+    assert story.ctx.guides.state(run["id"], "hoenn")["active_step_id"] == expected
     pw.expect(next_button).to_be_focused()
     nav.get_by_role("button", name=previous).click()
     pw.expect(scroller).to_have_attribute("data-objective", long_step["id"])
