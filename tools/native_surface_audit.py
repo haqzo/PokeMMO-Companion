@@ -376,6 +376,12 @@ def main():
                                 yield from ready(view,"!document.querySelector('.app.nav-vertical.nav-collapsed')")
                             yield from capture(shell.main,"sidebar-"+mode)
                             entry["actions"].append("actual sidebar setting "+mode+" and responsive layout")
+                        for mode,expanded in (("full",True),("icons",False)):
+                            yield from js(view,"document.querySelector('.sidebar-label-toggle').click();true")
+                            yield from ready(view,"document.querySelector('.sidebar-label-toggle').getAttribute('aria-expanded')==="+json.dumps(str(expanded).lower()))
+                            assert ctx.settings.get("appearance.sidebar")==mode
+                            yield from capture(shell.main,"sidebar-bottom-arrow-"+mode)
+                            entry["actions"].append("bottom arrow switches persistent sidebar labels to "+mode)
                     if route=="#/pokedex":
                         yield from js(view,"(()=>{const e=document.querySelector('#dex-search');e.value='Pikachu';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
                         yield from ready(view,"document.querySelectorAll('.dex-card').length===1")

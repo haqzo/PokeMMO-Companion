@@ -167,7 +167,7 @@ for _tool in TOOLS:
 _ENUMS = {
     "window.workspace.panel_size": ("small","medium","large"),
     "window.workspace.orientation": ("horizontal","vertical"),
-    "window.workspace.toolbar_labels": ("icons","full"),
+    "window.workspace.toolbar_labels": ("icons","full","hover"),
     "window.showcase.sprite_variant": ("recorded", "normal", "shiny"),
     "app.workspace_mode": ("main","workspace","both"),
     "locations.style": ("game", "companion"),

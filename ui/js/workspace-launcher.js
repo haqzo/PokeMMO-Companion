@@ -14,6 +14,47 @@ export function startWorkspace(root){
   const controls=h('div',{class:'ws-tools'});
   const vertical=()=>setting("window.workspace.separate_tools")!==false&&setting("window.workspace.orientation")==="vertical";
   const labels=()=>setting("window.workspace.toolbar_labels")==="full";
+  const hoverLabels=()=>setting("window.workspace.toolbar_labels")==="hover";
+  let hoverDelay=0,hoverTarget=null,hoverSent=false,hoverQueue=Promise.resolve();
+  function sendHover(extra={}){hoverQueue=hoverQueue.then(()=>command('workspace_hover_label',extra));}
+  function clearHover(){
+    clearTimeout(hoverDelay);
+    if(hoverTarget){hoverTarget.classList.remove('ws-reveal-inline','ws-reveal-outside');hoverTarget.style.removeProperty('--reveal-width');}
+    hoverTarget=null;
+    if(hoverSent){hoverSent=false;sendHover();}
+  }
+  function revealHover(button){
+    if(!hoverLabels())return;
+    clearHover();hoverTarget=button;
+    hoverDelay=setTimeout(()=>{
+      if(!hoverLabels()||hoverTarget!==button||!button.isConnected||!button.getClientRects().length)return;
+      const r=button.getBoundingClientRect();
+      if(!vertical()){
+        // Reveal inside the selected button if the existing toolbar has room.
+        // Later shortcuts may shift; never change the launcher geometry or
+        // hide the clock, active timer or overflow control to make room.
+        const style=getComputedStyle(bar),gap=parseFloat(style.columnGap)||3;
+        const used=[...bar.children].filter(e=>!e.hidden).reduce((n,e)=>n+e.getBoundingClientRect().width,0)+gap*(bar.children.length-1)+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
+        const spare=bar.clientWidth-used;
+        const label=button.querySelector('.ws-tool-label');
+        label.style.display='block';label.style.position='absolute';
+        const extra=Math.ceil(label.getBoundingClientRect().width)+9;
+        label.style.removeProperty('display');label.style.removeProperty('position');
+        if(spare>=extra+2){button.style.setProperty('--reveal-width',(r.width+extra)+'px');button.classList.add('ws-reveal-inline');return;}
+      }
+      // Outside the native window, CSS alone is clipped by the OS. Use a
+      // passive, nonactivating extension aligned with this exact button.
+      button.classList.add('ws-reveal-outside');hoverSent=true;
+      sendHover({tool:button.dataset.tool,rect:[r.x,r.y,r.width,r.height]});
+    },130);
+  }
+  function bindHover(button){
+    button.addEventListener('pointerenter',()=>revealHover(button));
+    button.addEventListener('pointerleave',()=>{if(hoverTarget===button)clearHover();});
+    button.addEventListener('focus',()=>{if(button.matches(':focus-visible'))revealHover(button);});
+    button.addEventListener('blur',()=>{if(hoverTarget===button)clearHover();});
+    button.addEventListener('click',clearHover);
+  }
   const ticker=h('button',{class:'ws-callout',type:'button',onclick:()=>{
     if(selected)command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+selected});
     else command('workspace_active');
@@ -124,9 +165,11 @@ export function startWorkspace(root){
       for(const b of shortcuts){left-=b.getBoundingClientRect().width+1;if(left<0)break;count++;}
     }
     shortcuts.forEach((b,i)=>{b.style.display=i<count?(labels()?'flex':'grid'):'none';});
+    if(hoverTarget&&!hoverTarget.getClientRects().length)clearHover();
     syncDrag();
   }
   function drawTools(){
+    clearHover();
     const pinned=setting('window.workspace.toolbar')??defaultPinned;
     mount(controls,pinned.filter(tool=>Object.hasOwn(POPOUT_TOOLS,tool)).map(tool=>{
       const def=POPOUT_TOOLS[tool];
@@ -136,7 +179,9 @@ export function startWorkspace(root){
         preview?'workspace_preview':'open_popout',{tool});
       if(previewTools.has(tool))b.addEventListener('contextmenu',e=>{e.preventDefault();command(preview?'open_popout':'workspace_preview',{tool});});
       b.append(h('span',{class:'ws-tool-label'},label));
-      b.dataset.tool=tool;b.dataset.presentation=preview?'preview':'widget';b.classList.toggle('on',activeTools.includes(tool));return b;
+      b.dataset.tool=tool;b.dataset.presentation=preview?'preview':'widget';b.classList.toggle('on',activeTools.includes(tool));
+      if(hoverLabels())b.removeAttribute('title');
+      bindHover(b);return b;
     }),btn('dots',t('workspace.all_tools'),'workspace_menu'));
     collapse.setAttribute('aria-label',t(collapsed?'workspace.expand':'workspace.collapse'));
     collapse.title=collapse.getAttribute('aria-label');
@@ -144,13 +189,15 @@ export function startWorkspace(root){
     fitTools();
   }
   const bar=h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse);
-  function updateOrientation(){bar.classList.toggle("ws-vertical",vertical());bar.classList.toggle("ws-labels",labels());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
+  function updateOrientation(){bar.classList.toggle("ws-vertical",vertical());bar.classList.toggle("ws-labels",labels());bar.classList.toggle("ws-hover-labels",hoverLabels());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
   mount(root,bar);
   updateOrientation();drawPages();drawTools();
   new ResizeObserver(()=>{drawPages();updateTimer();fitTools();}).observe(root);
   const geometryObserver=new ResizeObserver(()=>syncDrag());
   for(const node of bar.children)geometryObserver.observe(node);
-  bar.addEventListener('scroll',syncDrag,{passive:true});
+  bar.addEventListener('scroll',()=>{clearHover();syncDrag();},{passive:true});
+  window.addEventListener('blur',clearHover);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearHover();});
   on('workspace.changed',d=>{activeTools=d?.tools||[];collapsed=d?.collapsed!==false;pages=d?.pages||[];activePage=d?.active_page;drawPages();drawTools();});
   async function refresh(){
     if(refreshing)return;

@@ -78,3 +78,24 @@ def anchored_tool(anchor: Rect, size: tuple[int, int], screen: Rect,
     return min(candidates, key=lambda r: (
         _overlap(r, anchor), sum(_overlap(r, other) for other in others),
         candidates.index(r)))
+
+
+def hover_label_rect(button: Rect, toolbar: Rect, size: tuple[int,int], screen: Rect, vertical: bool) -> Rect:
+    """One passive button extension; keep the launcher and other windows fixed."""
+    bx,by,bw,bh=button
+    tx,ty,tw,th=toolbar
+    sx,sy,sw,sh=screen
+    w,h=min(size[0],sw),min(size[1],sh)
+    if vertical:
+        right=tx+tw
+        left=tx-w
+        x=right if right+w<=sx+sw or sx+sw-right>=tx-sx else left
+        y=by+(bh-h)//2
+    else:
+        # Narrow horizontal bars cannot always fit a translated label inline.
+        # Attach the fallback directly beneath/above its own button.
+        x=bx
+        below=ty+th
+        above=ty-h
+        y=below if below+h<=sy+sh or sy+sh-below>=ty-sy else above
+    return (min(max(x,sx),sx+sw-w),min(max(y,sy),sy+sh-h),w,h)

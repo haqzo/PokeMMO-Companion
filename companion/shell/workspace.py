@@ -13,7 +13,7 @@ from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QPainterPath, QRegi
 from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton, QInputDialog, QMessageBox, QToolTip
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
-from .geometry import fit_window, anchored_tool
+from .geometry import fit_window, anchored_tool, hover_label_rect
 from ..data.window_presets import workspace_size, fixed_panel_size
 from ..services.themes import catalog as theme_catalog
 
@@ -417,6 +417,19 @@ class Workspace(QMainWindow):
         row.addWidget(self.toolbar, 1)
         self.clock_drag = ClockDragSurface(self)
         self.clock_drag.hide()
+        self.hover_label = QLabel(self, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
+        self.hover_label.setObjectName("workspace-hover-label")
+        self.hover_label.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.hover_label.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.hover_label.setAttribute(Qt.WA_TranslucentBackground)
+        self.hover_label.setFocusPolicy(Qt.NoFocus)
+        self.hover_label.setTextFormat(Qt.PlainText)
+        self.hover_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self.hover_label.hide()
+        self.hover_animation=QVariantAnimation(self)
+        self.hover_animation.setDuration(125)
+        self.hover_animation.setEasingCurve(QEasingCurve.OutCubic)
+        self.hover_animation.valueChanged.connect(self.hover_label.setGeometry)
         self._drag_timer = QTimer(self)
         self._drag_timer.setSingleShot(True)
         self._drag_timer.timeout.connect(self.update_drag_region)
@@ -566,6 +579,7 @@ class Workspace(QMainWindow):
           QMainWindow::separator:hover {{ background:{selected}; }}
           QTabBar::tab {{ background:{card}; color:{secondary}; padding:4px 8px; }}
           QTabBar::tab:selected {{ background:{selected}; color:{text}; }} {panel_rules}""")
+        self.hover_label.setStyleSheet(f"QLabel {{ background:{surface}; color:{text}; border:1px solid {quiet_border}; border-radius:7px; padding:0 8px; }}")
         self._chrome_key = key
         self.sync_glass_edge()
 
@@ -586,7 +600,55 @@ class Workspace(QMainWindow):
             self.glass_edge.raise_()
             self.glass_edge.update()
 
+    def hide_hover_label(self):
+        self.hover_animation.stop()
+        self.hover_label.hide()
+        if not self.shell.caps["position"]:QToolTip.hideText()
+
+    def show_hover_label(self,tool,rect):
+        if tool not in TOOL_TITLES or self.pref("toolbar_labels")!="hover" or not self.isVisible():
+            self.hide_hover_label()
+            return
+        if not isinstance(rect,list) or len(rect)!=4:
+            return
+        try:
+            zoom=self.toolbar.zoomFactor()
+            bounds=QRect(*(round(float(n)*zoom) for n in rect))
+        except (TypeError,ValueError,OverflowError):
+            return
+        if bounds.isEmpty() or not self.toolbar.rect().contains(bounds):
+            return
+        label=self.shell.tr_ui(TOOL_TITLES[tool])
+        if not self.shell.caps["position"] or self.screen() is None:
+            QToolTip.showText(QCursor.pos(),label,self.toolbar,bounds,2500)
+            return
+        self.hover_animation.stop()
+        self.hover_label.setText(label)
+        font=self.hover_label.font()
+        font.setPixelSize(max(10,round(12*zoom*max(1,(self.shell.ctx.settings.get("appearance.text_scale") or 100)/100))))
+        self.hover_label.setFont(font)
+        a=self.screen().availableGeometry()
+        g=self.toolbar.geometry()
+        pt=self.toolbar.mapToGlobal(QPoint(0,0))
+        b=self.toolbar.mapToGlobal(bounds.topLeft())
+        width=min(a.width(),self.hover_label.fontMetrics().horizontalAdvance(label)+20)
+        height=max(bounds.height(),self.hover_label.fontMetrics().height()+8)
+        x,y,w,h=hover_label_rect((b.x(),b.y(),bounds.width(),bounds.height()),(pt.x(),pt.y(),g.width(),g.height()),(width,height),(a.x(),a.y(),a.width(),a.height()),self.vertical_toolbar())
+        end=QRect(x,y,w,h)
+        if self.shell.ctx.settings.get("appearance.reduced_motion"):
+            self.hover_label.setGeometry(end)
+            self.hover_label.show()
+        else:
+            start=QRect(x if x>=pt.x() else x+w-1,y,1,h)
+            self.hover_label.setGeometry(start)
+            self.hover_label.show()
+            self.hover_animation.setStartValue(start)
+            self.hover_animation.setEndValue(end)
+            self.hover_animation.start()
+        self.hover_label.raise_()
+
     def apply_prefs(self):
+        self.hide_hover_label()
         if self._last_vertical and (not self.pref("separate_tools") or self.pref("orientation") != "vertical"):
             self.setMaximumWidth(16777215)
             self.setMinimumWidth(310)
@@ -1521,6 +1583,7 @@ class Workspace(QMainWindow):
 
     def resizeEvent(self,e):
         super().resizeEvent(e)
+        if hasattr(self,"hover_label"):self.hide_hover_label()
         if hasattr(self,"_alert_extra"):
             self._apply_shape()
             if hasattr(self,"glass_edge"):
@@ -1531,10 +1594,16 @@ class Workspace(QMainWindow):
 
     def moveEvent(self,e):
         super().moveEvent(e)
+        if hasattr(self,"hover_label"):self.hide_hover_label()
         if hasattr(self,"_save_timer"):
             self.schedule_save()
 
+    def hideEvent(self,e):
+        if hasattr(self,"hover_label"):self.hide_hover_label()
+        super().hideEvent(e)
+
     def closeEvent(self,e):
+        self.hide_hover_label()
         self.stop_auto_fit()
         self._alert_queue.clear()
         self.dismiss_live_alert()

@@ -126,6 +126,25 @@ export function applyNavCollapse() {
   const scale = Math.max(1, (Number(setting('appearance.text_scale')) || 100) / 100);
   const collapsed = pref === 'icons' || (pref === 'auto' && window.innerWidth < 900 * scale);
   app.classList.toggle('nav-collapsed', collapsed);
+  const button=app.querySelector('.sidebar-label-toggle');
+  if(button){
+    const label=t(collapsed?'sidebar.expand':'sidebar.collapse');
+    button.title=label;button.setAttribute('aria-label',label);
+    button.setAttribute('aria-expanded',String(!collapsed));
+    button.classList.toggle('expanded',!collapsed);
+  }
+  const group=document.querySelector('[data-sidebar-labels] [role=radiogroup]');
+  if(group)[...group.querySelectorAll('[role=radio]')].forEach((b,i)=>{const active=['auto','icons','full'][i]===pref;b.classList.toggle('active',active);b.setAttribute('aria-checked',String(active));});
+}
+
+async function toggleSidebarLabels(button){
+  if(button.disabled)return;
+  const previous=setting('appearance.sidebar');
+  const collapsed=button.getAttribute('aria-expanded')!=='true';
+  button.disabled=true;
+  try{await saveSettings({'appearance.sidebar':collapsed?'full':'icons'});}
+  catch(e){state.settings['appearance.sidebar']=previous;toast(e.message,{kind:'warn'});}
+  finally{button.disabled=false;applyNavCollapse();}
 }
 
 function globalKeys(e) {
@@ -200,7 +219,8 @@ export function renderChrome() {
         h('div', { class: 'sidebar-footer' }, navButton(toolsNav, activeId === 'tools'),
           SHELL === 'qt' ? h('button', {class:'nav-item',dataset:{nav:'workspace'},title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),h('span',{class:'label'},t('workspace.title'))) : null,
           h('button', { class: 'nav-item' + (r.page === 'settings' ? ' active' : ''), dataset: { nav: 'settings' }, onclick: () => go('#/settings'), title: translateUI('ui.shell_settings_shortcut'), 'aria-label': t('nav.settings') },
-            icon('gear'), h('span', { class: 'label' }, t('nav.settings'))))),
+            icon('gear'), h('span', { class: 'label' }, t('nav.settings'))),
+          h('button',{class:'sidebar-label-toggle icon-btn',type:'button','aria-expanded':'false',onclick:e=>toggleSidebarLabels(e.currentTarget)},icon('chev')))),
       mainEl);
   } else {
     shell = h('div', { class: 'app nav-horizontal' },

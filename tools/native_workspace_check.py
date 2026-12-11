@@ -613,6 +613,22 @@ def main():
             assert 130<=w.width()<=180 and all(p.geometry()==before[t] for t,p in shell.popouts.items() if t!=independent.tool)
             assert (yield from js(w.toolbar,"[...document.querySelectorAll('.ws-tool-label')].some(e=>e.getBoundingClientRect().width>0)"))
             yield from capture("26b-vertical-labels")
+            yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[2].click();true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-hover-labels')")
+            yield 400
+            assert 34<=w.width()<=52
+            if shell.caps["position"]:
+                before_hover=w.geometry()
+                before_panes={t:p.geometry() for t,p in shell.popouts.items()}
+                yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]').dispatchEvent(new PointerEvent('pointerenter'));true")
+                yield 450
+                assert w.hover_label.isVisible() and w.hover_label.text()
+                assert not w.hover_label.frameGeometry().intersects(w.frameGeometry())
+                assert w.geometry()==before_hover and all(p.geometry()==before_panes[t] for t,p in shell.popouts.items())
+                if video:w.screen().grabWindow(0).save(str(out/"26c-vertical-hover.png"))
+                yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]').dispatchEvent(new PointerEvent('pointerleave'));true")
+                yield 250
+                assert not w.hover_label.isVisible()
             yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[0].click();true")
             yield from ready(w.toolbar,"!document.querySelector('.ws-bar.ws-labels')")
             yield 400
@@ -643,6 +659,19 @@ def main():
             yield 400
             assert w.height()<=36 and w.width()>=800
             yield from capture("28-horizontal-labels")
+            yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[2].click();true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-hover-labels:not(.ws-vertical)')")
+            yield 400
+            before_hover=w.geometry()
+            yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]:not([style*=\"none\"])').dispatchEvent(new PointerEvent('pointerenter'));true")
+            yield 450
+            assert w.geometry()==before_hover
+            if shell.caps["position"]:
+                assert w.hover_label.isVisible() or (yield from js(w.toolbar,"Boolean(document.querySelector('.ws-reveal-inline'))"))
+                if video:w.screen().grabWindow(0).save(str(out/"28b-horizontal-hover.png"))
+            yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]:not([style*=\"none\"])').dispatchEvent(new PointerEvent('pointerleave'));true")
+            yield 250
+            assert not w.hover_label.isVisible()
             yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[0].click();true")
             yield from ready(w.toolbar,"!document.querySelector('.ws-bar.ws-labels')")
             yield 400

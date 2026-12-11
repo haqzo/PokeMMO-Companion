@@ -2263,3 +2263,15 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
 html.high-contrast #main .workspace-setting-section .set-row {border-bottom-color:var(--border-strong)}
 /* The medium matrix is slightly smaller, retaining all 17 rows and readable labels. */
 body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100vh - 252px)/17),28px)}
+
+/* Explicit main sidebar toggle; never hover-expand the main navigation. */
+.sidebar-label-toggle {display:grid;place-items:center;margin:3px auto 0;width:30px;height:26px;min-height:26px;color:var(--text-secondary)}
+.sidebar-label-toggle.expanded {margin-inline:auto 6px}
+.sidebar-label-toggle svg {width:16px;height:16px;transition:transform 130ms ease}
+.sidebar-label-toggle.expanded svg {transform:rotate(180deg)}
+.reduced-motion .sidebar-label-toggle svg {transition:none}
+.ws-hover-labels .ws-tools [data-tool].ws-reveal-inline {display:flex!important;align-items:center;justify-content:flex-start;gap:4px;padding-inline:3px;width:var(--reveal-width);border-radius:7px;background:var(--bg-selected);overflow:hidden;transition:width 125ms ease,background-color .15s}
+.ws-reveal-inline svg {flex:none}
+.ws-reveal-inline .ws-tool-label {display:block;white-space:nowrap;font-size:.73rem;line-height:1.1}
+.ws-reveal-outside {background:var(--bg-selected);border-radius:7px}
+.reduced-motion .ws-hover-labels .ws-reveal-inline {transition:none}

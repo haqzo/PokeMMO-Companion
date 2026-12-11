@@ -159,6 +159,7 @@ def test_toolbar_orientation_and_side_placement():
     assert DEFAULTS["window.workspace.orientation"] == "horizontal"
     assert DEFAULTS["window.workspace.toolbar_labels"] == "icons"
     assert validate("window.workspace.toolbar_labels","full") == "full"
+    assert validate("window.workspace.toolbar_labels","hover") == "hover"
     with pytest.raises(ValueError):
         validate("window.workspace.toolbar_labels","unexpected")
     assert validate("window.workspace.orientation","vertical") == "vertical"
@@ -182,3 +183,12 @@ def test_toolbar_orientation_and_side_placement():
     assert anchored_tool((-1500,650,176,430),(400,300),(-1600,0,1600,900),orientation="vertical") == (-1316,600,400,300)
     crowded=anchored_tool((0,0,176,280),(400,300),(0,0,300,250),orientation="vertical")
     assert crowded==(0,0,300,250)
+
+
+def test_hover_label_geometry_keeps_launcher_clear():
+    from companion.shell.geometry import hover_label_rect, _overlap
+    screen=(0,0,1600,1000)
+    for toolbar,button,vertical in (((10,20,44,430),(15,40,30,24),True),((1546,20,44,430),(1551,40,30,24),True),((10,20,430,34),(15,25,24,24),False),((10,960,430,34),(15,965,24,24),False)):
+        label=hover_label_rect(button,toolbar,(114,26),screen,vertical)
+        assert _overlap(label,toolbar)==0
+        assert _overlap(label,screen)==label[2]*label[3]

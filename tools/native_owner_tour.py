@@ -252,6 +252,19 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         yield from setting("window.workspace.toolbar_labels","full","[data-toolbar-labels] [role=radio]",1)
         yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels')")
         yield from step("Vertical toolbar • icons and text")
+        yield from setting("window.workspace.toolbar_labels","hover","[data-toolbar-labels] [role=radio]",2)
+        yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-hover-labels')")
+        yield 400
+        if shell.caps["position"]:w.move(30,40)
+        original_geometry=w.geometry()
+        yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]').dispatchEvent(new PointerEvent('pointerenter'));true")
+        yield 500
+        assert w.geometry()==original_geometry
+        if shell.caps["position"]:assert w.hover_label.isVisible()
+        yield from step("Hover one vertical shortcut • only its text extends")
+        yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]').dispatchEvent(new PointerEvent('pointerleave'));true")
+        yield 250
+        assert not w.hover_label.isVisible()
         yield from setting("window.workspace.toolbar_labels","icons","[data-toolbar-labels] [role=radio]",0)
         yield from ready(w.toolbar,"!document.querySelector('.ws-bar.ws-labels')")
         # Demonstrate the short-height behavior and overflow using the actual size field.
@@ -268,6 +281,17 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         yield from setting("window.workspace.toolbar_labels","full","[data-toolbar-labels] [role=radio]",1)
         yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-labels:not(.ws-vertical)')")
         yield from step("Horizontal toolbar • icons and text")
+        yield from setting("window.workspace.toolbar_labels","hover","[data-toolbar-labels] [role=radio]",2)
+        yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-hover-labels:not(.ws-vertical)')")
+        yield 400
+        original_geometry=w.geometry()
+        yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]:not([style*=\"none\"])').dispatchEvent(new PointerEvent('pointerenter'));true")
+        yield 500
+        assert w.geometry()==original_geometry
+        yield from step("Hover one horizontal shortcut • toolbar remains the same size")
+        yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]:not([style*=\"none\"])').dispatchEvent(new PointerEvent('pointerleave'));true")
+        yield 250
+        assert not w.hover_label.isVisible()
         yield from setting("window.workspace.toolbar_labels","icons","[data-toolbar-labels] [role=radio]",0)
         yield from ready(w.toolbar,"!document.querySelector('.ws-bar.ws-labels')")
         for tool in ("legendaries","cave","reports","events","timers"):
