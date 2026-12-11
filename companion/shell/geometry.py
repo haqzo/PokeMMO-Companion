@@ -33,9 +33,11 @@ def fit_window(win: Rect, screens: list[Rect], min_visible: int = 120) -> Rect:
 
 
 def anchored_tool(anchor: Rect, size: tuple[int, int], screen: Rect,
-                  occupied: list[Rect] | None = None, gap: int = 8) -> Rect:
-    """Place a new independent tool near a horizontal launcher without joining it.
-    Prefer below, then above. Try adjacent positions to avoid existing tools.
+                  occupied: list[Rect] | None = None, gap: int = 8,
+                  orientation: str = "horizontal") -> Rect:
+    """Place a new independent tool near its launcher without joining it.
+    Horizontal prefers below then above; vertical prefers the roomier side.
+    Try adjacent positions to avoid existing tools.
     On a crowded screen prefer a usable window over hiding or clipping content.
     """
     ax, ay, aw, ah = anchor
@@ -44,13 +46,24 @@ def anchored_tool(anchor: Rect, size: tuple[int, int], screen: Rect,
     others = occupied or []
     clamp_x = lambda x: min(max(x, sx), sx + sw - w)
     clamp_y = lambda y: min(max(y, sy), sy + sh - h)
-    xs = [ax, ax + aw - w]
-    for ox, oy, ow, oh in others:
-        xs.extend((ox + ow + gap, ox - w - gap))
     candidates = []
-    for y in (ay + ah + gap, ay - h - gap):
-        for x in xs:
-            candidates.append((clamp_x(x), clamp_y(y), w, h))
+    if orientation == "vertical":
+        ys = [ay, ay + ah - h]
+        for ox, oy, ow, oh in others:
+            ys.extend((oy + oh + gap, oy - h - gap))
+        sides = (ax + aw + gap, ax - w - gap)
+        if ax - sx > sx + sw - ax - aw:
+            sides = sides[::-1]
+        for x in sides:
+            for y in ys:
+                candidates.append((clamp_x(x), clamp_y(y), w, h))
+    else:
+        xs = [ax, ax + aw - w]
+        for ox, oy, ow, oh in others:
+            xs.extend((ox + ow + gap, ox - w - gap))
+        for y in (ay + ah + gap, ay - h - gap):
+            for x in xs:
+                candidates.append((clamp_x(x), clamp_y(y), w, h))
     return min(candidates, key=lambda r: (
         _overlap(r, anchor), sum(_overlap(r, other) for other in others),
         candidates.index(r)))

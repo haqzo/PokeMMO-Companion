@@ -1,5 +1,11 @@
 // Application UI messages, with English source and translated values kept together.
 export const UI_STRINGS = {
+  "workspace.orientation": ["Toolbar orientation","Orientación de la barra","工具栏方向"],
+  "workspace.orientation_help": ["Choose a horizontal or vertical launcher for independent widgets. Connected compatibility keeps its horizontal header.","Elige una barra horizontal o vertical para widgets independientes. El modo conectado conserva su cabecera horizontal.","为独立小组件选择水平或垂直工具栏。连接兼容模式保留水平标题栏。"],
+  "workspace.horizontal": ["Horizontal","Horizontal","水平"],
+  "workspace.vertical": ["Vertical","Vertical","垂直"],
+  "workspace.launcher_height": ["Vertical launcher height","Altura de la barra vertical","垂直工具栏高度"],
+  "workspace.launcher_height_help": ["Preferred height for the vertical toolbar; limited to available monitor space.","Altura preferida de la barra vertical, limitada al espacio disponible de la pantalla.","垂直工具栏的首选高度，受屏幕可用空间限制。"],
   "update.install_restart": ["Install & restart","Instalar y reiniciar","安装并重启"],
   "update.download_progress": ["Downloading update","Descargando actualización","正在下载更新"],
   "update.verifying": ["Checking signature and preparing download…","Comprobando la firma y preparando la descarga…","正在验证签名并准备下载…"],

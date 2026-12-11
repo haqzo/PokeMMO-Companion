@@ -2139,3 +2139,20 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
 .profile-crop-control {display:grid;grid-template-columns:minmax(105px,1fr) minmax(100px,2fr);align-items:center;gap:8px;font-size:.85rem}
 .profile-crop-control input {width:100%;min-width:0}
 @media (max-width:550px) {.profile-avatar-wrap {width:64px;margin-top:-16px}.profile-identity-row {gap:8px}.profile-banner-edit {font-size:.75rem}}
+
+/* Same native launcher, stacked readable controls; never rotate text. */
+.ws-bar.ws-vertical {flex-direction:column;align-items:stretch;gap:4px;padding:8px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
+.ws-bar.ws-vertical > * {flex-shrink:0}
+.ws-vertical .ws-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;width:100%}
+.ws-vertical .ws-btn {width:100%;height:max(28px,1.9rem);border-radius:8px}
+.ws-vertical .ws-btn[hidden] {display:none!important}
+.ws-vertical .ws-live {flex:0 0 auto;max-width:none;width:100%;margin:0;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:5px 2px}
+.ws-vertical .ws-callout {flex:0 0 auto;width:100%;min-height:28px}
+.ws-vertical .ws-counts {flex-direction:row;justify-content:center;align-items:center;gap:10px;border:0;padding:2px 0}
+.ws-vertical .ws-clock {width:100%;border-left:0;border-top:1px solid var(--border-subtle);padding:6px 5px;min-width:0;min-height:38px;cursor:grab}
+.ws-vertical .ws-clock-line {justify-content:center}
+.ws-vertical .ws-next {text-align:center;white-space:normal}
+.ws-vertical .ws-timer-activity {width:100%;flex:0 0 auto;min-height:30px}
+.ws-vertical .ws-timer-copy {flex:1}
+.ws-vertical .ws-btn:last-child {margin-top:auto}
+.ws-vertical .ws-tools .ws-btn:last-child {margin-top:0}

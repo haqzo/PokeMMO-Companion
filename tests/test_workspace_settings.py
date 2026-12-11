@@ -150,3 +150,25 @@ def test_toolbar_preview_preferences():
     assert validate("window.legendaries.toolbar_action","widget")=="widget"
     with pytest.raises(SettingsError):
         validate("window.legendaries.toolbar_action","other")
+
+
+def test_toolbar_orientation_and_side_placement():
+    from companion.settings import DEFAULTS
+    from companion.shell.geometry import anchored_tool, _overlap
+    assert DEFAULTS["window.workspace.orientation"] == "horizontal"
+    assert validate("window.workspace.orientation","vertical") == "vertical"
+    with pytest.raises(SettingsError):
+        validate("window.workspace.orientation","diagonal")
+    assert validate("window.workspace.launcher_height",100) == 280
+    assert validate("window.workspace.launcher_height",900) == 760
+    screen=(0,0,1600,1000)
+    left=(10,20,176,430)
+    right=(1414,20,176,430)
+    assert anchored_tool(left,(400,300),screen,orientation="vertical") == (194,20,400,300)
+    assert anchored_tool(right,(400,300),screen,orientation="vertical") == (1006,20,400,300)
+    first=anchored_tool(left,(400,300),screen,orientation="vertical")
+    second=anchored_tool(left,(400,300),screen,[first],orientation="vertical")
+    assert _overlap(first,second)==_overlap(left,second)==0
+    assert anchored_tool((-1500,650,176,430),(400,300),(-1600,0,1600,900),orientation="vertical") == (-1316,600,400,300)
+    crowded=anchored_tool((0,0,176,280),(400,300),(0,0,300,250),orientation="vertical")
+    assert crowded==(0,0,300,250)

@@ -455,6 +455,7 @@ class Workspace(QMainWindow):
         self.statusBar().hide()
         self._chrome_key = None
         self._last_launcher_width = None
+        self._last_vertical = False
         self.apply_theme()
         g = self.pref("geometry") or {}
         self.expanded_size = (max(310, int(g.get("w",720))), max(180,int(g.get("h",520))))
@@ -477,6 +478,21 @@ class Workspace(QMainWindow):
 
     def pref(self, key):
         return self.shell.ctx.settings.get("window.workspace."+key)
+
+    def vertical_toolbar(self):
+        # Connected compatibility retains its existing horizontal dock header.
+        return self.separate and self.pref("orientation") == "vertical"
+
+    def vertical_dimensions(self):
+        scale = max(1, (self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
+        zoom = _ui_zoom(self.shell.ctx.settings)
+        width = round(176 * zoom * scale)
+        height = round(int(self.pref("launcher_height") or 430) * zoom * scale)
+        if self.screen():
+            a = self.screen().availableGeometry()
+            width = min(width, a.width())
+            height = min(height, max(1, a.height() - self._alert_extra))
+        return width, height
 
     def publish(self):
         if not self.shell.quitting:
@@ -539,6 +555,8 @@ class Workspace(QMainWindow):
 
     def shape_radius(self):
         if self.collapsed or self.separate:
+            if self.vertical_toolbar():
+                return min(self.width()/2, self.height()/2, 16)
             return min(self.height()/2, self.toolbar.height()/2 + min(self._alert_extra/8, 7))
         return min(self.height()/2, 19 if self.glass_enabled() else 14)
 
@@ -550,6 +568,9 @@ class Workspace(QMainWindow):
             self.glass_edge.update()
 
     def apply_prefs(self):
+        if self._last_vertical and (not self.pref("separate_tools") or self.pref("orientation") != "vertical"):
+            self.setMaximumWidth(16777215)
+            self.setMinimumWidth(310)
         if self.separate != bool(self.pref("separate_tools")):
             self.switch_presentation(bool(self.pref("separate_tools")))
         self.apply_theme()
@@ -557,7 +578,11 @@ class Workspace(QMainWindow):
         scale = max(1, (self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
         zoom = _ui_zoom(self.shell.ctx.settings)
         self.toolbar.setZoomFactor(zoom)
+        vertical = self.vertical_toolbar()
         height = round(34 * zoom * scale)
+        if vertical:
+            width, height = self.vertical_dimensions()
+            self.setFixedWidth(width)
         self.toolbar.setFixedHeight(height)
         self._update_header_height()
         self.update_drag_region()
@@ -588,6 +613,7 @@ class Workspace(QMainWindow):
             if self._last_launcher_width != launcher_width:
                 self.resize(launcher_width,self.height())
         self._last_launcher_width = launcher_width
+        self._last_vertical = vertical
         self._apply_shape()
         self.sync_glass_edge()
 
@@ -639,7 +665,7 @@ class Workspace(QMainWindow):
 
     def show_live_alert(self, payload):
         """One activity attached to the existing workspace; never show or focus a hidden surface."""
-        if not self.isVisible() or self.isMinimized() or not self.toolbar.url().fragment():
+        if self.vertical_toolbar() or not self.isVisible() or self.isMinimized() or not self.toolbar.url().fragment():
             return False
         # Avoid moving the user's chosen launcher position or overflowing the
         # bottom of a monitor. The caller uses the independent toast fallback.
@@ -732,6 +758,15 @@ class Workspace(QMainWindow):
             if pane is None and self.shell.popouts:
                 pane=list(self.shell.popouts.values())[-1]
                 self.active_panel_tool=pane.tool
+        if self.vertical_toolbar():
+            target,_ = self.vertical_dimensions()
+            if self.width()!=target:
+                self.setFixedWidth(target)
+            if self.shell.caps["position"] and self.screen():
+                a=self.screen().availableGeometry()
+                self.move(min(max(self.x(),a.left()),max(a.left(),a.right()-self.width()+1)),
+                          min(max(self.y(),a.top()),max(a.top(),a.bottom()-self.height()+1)))
+            return
         target=int(self.pref("launcher_width") or 430)
         if not self.collapsed and pane is not None:
             target=width if width is not None else pane.width()
@@ -768,7 +803,8 @@ class Workspace(QMainWindow):
                 f=other.frameGeometry()
                 occupied.append((f.x(),f.y(),f.width(),f.height()))
         bounds=(a.x(),a.y(),a.width(),a.height())
-        x,y,w,h=anchored_tool((g.x(),g.y(),g.width(),g.height()),size,bounds,occupied,6)
+        x,y,w,h=anchored_tool((g.x(),g.y(),g.width(),g.height()),size,bounds,occupied,6,
+                              "vertical" if self.vertical_toolbar() else "horizontal")
         pane.move(x,y)
 
     def reanchor_widget(self,pane):
@@ -1210,10 +1246,21 @@ class Workspace(QMainWindow):
         if self.screen():
             a=self.screen().availableGeometry()
             size=menu.sizeHint()
-            x=min(max(pos.x(),a.left()),max(a.left(),a.right()-size.width()+1))
-            y=pos.y()
-            if y+size.height()>a.bottom():y=max(a.top(),self.y()-size.height()-6)
-            pos=QPoint(x,y)
+            if self.vertical_toolbar():
+                g=self.frameGeometry()
+                occupied=[]
+                for pane in self.shell.popouts.values():
+                    if pane.isVisible() and pane.isFloating():
+                        f=pane.frameGeometry()
+                        occupied.append((f.x(),f.y(),f.width(),f.height()))
+                x,y,_,_=anchored_tool((g.x(),g.y(),g.width(),g.height()),(size.width(),size.height()),
+                                     (a.x(),a.y(),a.width(),a.height()),occupied,6,"vertical")
+                pos=QPoint(x,y)
+            else:
+                x=min(max(pos.x(),a.left()),max(a.left(),a.right()-size.width()+1))
+                y=pos.y()
+                if y+size.height()>a.bottom():y=max(a.top(),self.y()-size.height()-6)
+                pos=QPoint(x,y)
         # Do not enter a nested event loop inside the shell's command pump.
         # Other widgets must keep receiving shared updates while this transient
         # popup is visible. Qt owns dismissal; the parent owns its lifetime.

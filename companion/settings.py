@@ -52,6 +52,8 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.rounded": True,
     "window.workspace.glass": True,
     "window.workspace.launcher_width": 430,
+    "window.workspace.orientation": "horizontal",
+    "window.workspace.launcher_height": 430,
     "window.workspace.timer_activity": True,
     "calculator.saved": [],
     "window.workspace.toolbar": ["pokedex", "typechart", "storyline", "notes", "timers", "calculator"],
@@ -163,6 +165,7 @@ for _tool in TOOLS:
 
 _ENUMS = {
     "window.workspace.panel_size": ("small","medium","large"),
+    "window.workspace.orientation": ("horizontal","vertical"),
     "window.showcase.sprite_variant": ("recorded", "normal", "shiny"),
     "app.workspace_mode": ("main","workspace","both"),
     "locations.style": ("game", "companion"),
@@ -195,6 +198,7 @@ _ENUMS = {
 _RANGES = {
     "window.workspace.window_opacity": (40,100),
     "window.workspace.launcher_width": (380,760),
+    "window.workspace.launcher_height": (280,760),
     "live.swarm_estimate_minutes": (5, 120),
     "appearance.text_scale": (60, 200),
     "appearance.ui_scale": (75, 150),

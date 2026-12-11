@@ -179,6 +179,8 @@ async function windows(b) {
       h('div',{class:'grow'},h('h2',{style:{margin:0}},t('workspace.title')),h('p',{class:'small muted'},t('workspace.settings_summary'))),
       h('button',{class:'btn primary',onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),t('workspace.title'))),
       section('toolbar',t('workspace.settings_toolbar'),'layout',
+        row(t('workspace.orientation'),t('workspace.orientation_help'),h('div',{dataset:{toolbarOrientation:'true'}},seg([['horizontal',t('workspace.horizontal')],['vertical',t('workspace.vertical')]],s['window.workspace.orientation']||'horizontal',set('window.workspace.orientation')))),
+        row(t('workspace.launcher_height'),t('workspace.launcher_height_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:280,max:760,step:10,value:s['window.workspace.launcher_height'],style:{width:'90px'},'aria-label':t('workspace.launcher_height'),onchange:e=>set('window.workspace.launcher_height')(Number(e.target.value))}),'px')),
         row(t('workspace.launcher_width'),t('workspace.idle_width_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:380,max:760,step:10,value:s['window.workspace.launcher_width'],style:{width:'90px'},'aria-label':t('workspace.launcher_width'),onchange:e=>set('window.workspace.launcher_width')(Number(e.target.value))}),'px')),
         row(t('workspace.timer_activity'),t('workspace.timer_activity_help'),switchEl(!!s['window.workspace.timer_activity'],set('window.workspace.timer_activity'))),
         h('details',{class:'workspace-toolbar-customization'},h('summary',null,t('workspace.shortcuts')),toolbarPrefs)),

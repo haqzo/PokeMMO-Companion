@@ -12,6 +12,7 @@ export function startWorkspace(root){
   document.body.classList.add('workspace-launcher-body');
   let snapshot=null,offset=0,selected=null,lastRotation=0,hover=false,activeTools=[],collapsed=true,failed=false,refreshing=false;
   const controls=h('div',{class:'ws-tools'});
+  const vertical=()=>setting("window.workspace.separate_tools")!==false&&setting("window.workspace.orientation")==="vertical";
   const ticker=h('button',{class:'ws-callout',type:'button',onclick:()=>{
     if(selected)command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+selected});
     else command('workspace_active');
@@ -32,7 +33,7 @@ export function startWorkspace(root){
   function updateTimer(){
     const running=timers.filter(t=>t.state==="running").map(t=>({...t,left:Math.max(0,t.remaining-(performance.now()-timerSynced)/1000)})).filter(t=>t.left>0).sort((a,b)=>a.left-b.left);
     const timer=running[0];
-    const visible=!!timer&&root.clientWidth>=630&&setting("window.workspace.timer_activity")!==false;
+    const visible=!!timer&&(vertical()||root.clientWidth>=630)&&setting("window.workspace.timer_activity")!==false;
     if(timerActivity.hidden===visible){timerActivity.hidden=!visible;fitTools();}
     if(!timer)return;
     const sec=Math.ceil(timer.left), value=sec>=3600?hms(sec):Math.floor(sec/60)+":"+pad(sec%60);
@@ -63,7 +64,14 @@ export function startWorkspace(root){
   }
   function fitTools(){
     const width=root.clientWidth;
-    const count=Math.max(width>=335&&pageButton.hidden?1:0,Math.floor((width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:27))/24)-1);
+    let count=Math.max(width>=335&&pageButton.hidden?1:0,Math.floor((width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:27))/24)-1);
+    if(vertical()){
+      const siblings=[...bar.children].filter(e=>e!==controls&&!e.hidden);
+      const gap=parseFloat(getComputedStyle(bar).rowGap)||3;
+      const reserve=siblings.reduce((n,e)=>n+e.getBoundingClientRect().height,0)+gap*(siblings.length+1)+16;
+      const rowHeight=(controls.lastElementChild?.getBoundingClientRect().height||28)+2;
+      count=Math.max(0,Math.floor((root.clientHeight-reserve)/rowHeight)*2-1);
+    }
     controls.querySelectorAll('[data-tool]').forEach((b,i)=>{b.style.display=i<count?'grid':'none';});
   }
   function drawTools(){
@@ -82,8 +90,10 @@ export function startWorkspace(root){
     collapse.classList.toggle('expanded',!collapsed);
     fitTools();
   }
-  mount(root,h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse));
-  drawPages();drawTools();
+  const bar=h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse);
+  function updateOrientation(){bar.classList.toggle("ws-vertical",vertical());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
+  mount(root,bar);
+  updateOrientation();drawPages();drawTools();
   new ResizeObserver(()=>{drawPages();updateTimer();fitTools();}).observe(root);
   on('workspace.changed',d=>{activeTools=d?.tools||[];collapsed=d?.collapsed!==false;pages=d?.pages||[];activePage=d?.active_page;drawPages();drawTools();});
   async function refresh(){
@@ -146,7 +156,7 @@ export function startWorkspace(root){
   }
   for(const event of ['live.report','live.source','live.community'])on(event,refresh);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
-  document.addEventListener('settings-changed',()=>{drawTools();tick();});
+  document.addEventListener('settings-changed',()=>{updateOrientation();drawTools();tick();fitTools();});
   on("timers",refreshTimers);on("timers.done",refreshTimers);
   setInterval(tick,1000);setInterval(refresh,30000);setInterval(refreshTimers,30000);refreshTimers();refresh();tick();
 }
