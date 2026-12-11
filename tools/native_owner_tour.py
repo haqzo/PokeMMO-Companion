@@ -54,6 +54,10 @@ def connected_views(ctx,shell,run,js,ready,capture,stage,record):
             yield from ready(view,"document.querySelector("+json.dumps(selector)+")")
             yield from capture(shell.main,name)
             entry["actions"].append(name)
+        if os.environ.get("PMC_HUB_SHOWCASE")=="1":
+            from hub_showcase_views import hub_main_views
+            stage("Connected ShinyBoard remains active • Hub market references, separate authorized source")
+            yield from hub_main_views(ctx,shell,js,ready,capture,stage,record)
         yield from route("#/profile",".profile-connection")
         yield from js(view,"Array.from(document.querySelectorAll('.profile-connection button')).find(b=>b.innerText.includes('Disconnect')).click();true")
         yield from ready(view,"document.querySelector('.profile-hero')?.innerText.includes('Local profile')")

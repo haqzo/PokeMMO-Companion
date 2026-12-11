@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from PySide6.QtCore import QCoreApplication,QTimer,Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication,QLabel
 from companion.app import AppContext
 from companion.server import CompanionServer
 from companion.shell.qt_shell import QtShell,QSS,_settings_set
@@ -43,12 +43,20 @@ def main():
         shell.main.resize(min(1280,area.width()-40),min(820,area.height()-65))
         shell.main.move(area.left()+15,area.top()+20)
         view=shell.main.view
+        recording=os.environ.get("PMC_AUDIT_VIDEO")=="1"
+        caption=None
+        if recording:
+            caption=QLabel("Hub walkthrough • synthetic test prices")
+            caption.setWindowFlags(Qt.Tool|Qt.FramelessWindowHint|Qt.WindowStaysOnTopHint)
+            caption.setStyleSheet("background:#10141e;color:#eef1f7;padding:8px;font-size:15px;")
+            caption.setGeometry(12,950,1570,40);caption.show()
         def js(v,expr):
             result=[];v.page().runJavaScript(expr,result.append)
             end=time.monotonic()+15
             while not result:
                 if time.monotonic()>end:raise RuntimeError("JS timeout: "+expr)
                 yield 25
+            if recording and (".click()" in expr or "dispatchEvent" in expr):yield 600
             return result[0]
         def ready(v,expr,seconds=25):
             end=time.monotonic()+seconds
@@ -59,7 +67,9 @@ def main():
         def capture(win,name):
             win.raise_()
             if win is shell.main:win.activateWindow()
-            yield 600
+            if caption is not None:
+                caption.setText("PokeMMO Companion • Hub fixture walkthrough | "+name.replace("-"," "))
+            yield 3500 if recording else 600
             assert win.screen().grabWindow(0).save(str(out/(name+".png"))),name
             report["checks"].append(name)
         def navigate(route,selector):
@@ -70,6 +80,9 @@ def main():
             yield from ready(v,target+" && !"+target+".disabled")
             yield from js(v,target+".scrollIntoView({block:'center'});"+target+".click();true")
         def workload():
+            if recording:
+                yield from navigate("#/pokedex/25",".dex-summary")
+                yield from capture(shell.main,"00-pokemon-summary-reference")
             yield from navigate("#/settings/sources",".hub-connection")
             yield from ready(view,"document.querySelector('.hub-connection-status')?.textContent==='Off'")
             assert not calls and not ctx.market.status()["enabled"]
@@ -91,6 +104,13 @@ def main():
             assert ctx.items.detail(1138,ctx.dex)["qty"] is None
             yield from ready(view,"document.querySelector('.hub-market a[href=\"https://pokemmohub.com/\"]') && document.querySelector('.hub-observation').textContent.includes('Observed:')")
             yield from capture(shell.main,"04-main-estimate")
+            if recording:
+                yield from click(view,".item-summary-dialog .detail-head button[aria-label=Close]")
+                yield from ready(view,"location.hash==='#/tools/items' && !document.querySelector('.item-summary-dialog') && document.querySelector('#item-search')?.value==='Leppa Berry'")
+                yield from capture(shell.main,"04b-return-to-filtered-library")
+                yield from navigate("#/tools/items/1132",".hub-price")
+                yield from ready(view,"document.querySelector('.hub-price')?.textContent==='No verified market mapping'")
+                yield from capture(shell.main,"04c-unverified-item-no-price")
             w=shell.ensure_workspace();w.show()
             for orientation,separate,mode in (("horizontal",False,"standard"),("horizontal",True,"standard"),("vertical",True,"standard"),
                                                ("vertical",True,"compact"),("horizontal",True,"expanded")):

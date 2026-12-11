@@ -785,6 +785,10 @@ def main():
                 chapter="06 • Workspace controls, pages and layout options"
                 from native_owner_tour import workspace_controls
                 yield from workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out)
+                if os.environ.get("PMC_HUB_SHOWCASE")=="1":
+                    chapter="06b • Hub market in independent workspace"
+                    from hub_showcase_views import hub_workspace_views
+                    yield from hub_workspace_views(ctx,shell,w,js,ready,capture,stage,record)
                 chapter="07 • Return to default workspace"
                 stage("Normal startup layout restored • horizontal independent toolbar")
                 yield 3500
