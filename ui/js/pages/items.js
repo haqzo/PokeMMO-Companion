@@ -12,13 +12,19 @@ import { marketPriceSlot, marketListHeader, itemMarketCard } from '../market.js'
 const SOURCE_KEYS = {"name is a placeholder":"itemui.basis_placeholder","name starts with TM/HM":"itemui.basis_tm","name ends with “Ball”":"itemui.basis_ball","name ends with “Berry”":"itemui.basis_berry","name ends with “Mail”":"itemui.basis_mail","description says cosmetic / dye / particle effect":"itemui.basis_cosmetic","description mentions an unknown reward / dated event item":"itemui.basis_reward","name contains “Fossil”":"itemui.basis_fossil","name/description mentions seeds or planting":"itemui.basis_farming","known breeding item":"itemui.basis_breeding","used by an evolution in the game data":"itemui.basis_evolution","evolution stone description":"itemui.basis_stone","description mentions stats / EVs / nature / level":"itemui.basis_training","description mentions use in battle":"itemui.basis_battle","description mentions use outside battle / lures":"itemui.basis_field","description mentions restoring / healing":"itemui.basis_medicine","description mentions holding":"itemui.basis_hold","name looks like a key item":"itemui.basis_key","no rule matched":"itemui.basis_other","PokeMMO game data. Region codes are the game data's raw values.":"itemui.provenance","Install (or re-install) your PokeMMO data to build the Item Library from your own dump.":"itemui.unavailable"};
 const itemSource = (value) => SOURCE_KEYS[value] ? translateUI(SOURCE_KEYS[value]) : uiLabel(value);
 
-let cache = null, unsub = [], marketOff=[];
+let cache = null, unsub = [], marketOff=[], summaryOff=null;
+let renderSeq=0, savedScroll=0, focusedItem=null;
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&/^#\/tools\/items\/\d/.test(location.hash)&&document.querySelector('#main .item-summary-back')&&!document.querySelector('.modal-back,.menu')){
+    e.preventDefault();go('#/tools/items');
+  }
+});
 on('reference',d=>{if(d?.reloaded)cache=null;});
 const F0 = { q: '', cat: 'all', fav: false, held: false, evo: false, placeholders: false, sort: 'name' };
 let F = null;
 let stopBatches = null;
 function cancelBatches() { if (stopBatches) stopBatches(); stopBatches = null; }
-export function dispose() { cancelBatches(); unsub.forEach((u) => u()); unsub = []; marketOff.forEach(off=>off());marketOff=[]; }
+export function dispose() { renderSeq++; cancelBatches(); unsub.forEach((u) => u()); unsub = []; marketOff.forEach(off=>off());marketOff=[]; summaryOff?.();summaryOff=null; }
 
 // Share incremental rendering between the main library and floating tool.
 // Search/filter still runs against the full data set; only the DOM is batched.
@@ -89,9 +95,11 @@ function catOptions(data) {
 
 export async function render(el, route) {
   dispose();
+  const seq=renderSeq;
   filters();
   const data = await load();
-  const page = h('div', { class: 'page flush' });
+  if(seq!==renderSeq)return;
+  const page = h('div', { class: 'page flush item-library-page' });
   mount(el, page);
   const head = h('div', { class: 'page-head', style: { padding: '14px 18px 4px' } },
     h('button', { class: 'btn ghost', onclick: () => go('#/tools') }, icon('back'), t('tools.title')),
@@ -106,7 +114,7 @@ export async function render(el, route) {
     return;
   }
   const sel = route.parts[1] ? Number(route.parts[1]) : null;
-  const layout = h('div', { class: 'dex-layout items-layout' + (sel ? ' split' : '') });
+  const layout = h('div', { class: 'dex-layout items-layout' });
   page.append(layout);
   const left = h('div', { class: 'dex-grid-wrap' });
   layout.append(left);
@@ -117,13 +125,13 @@ export async function render(el, route) {
   const draw = () => {
     const list = applyItemFilters(data.items, F);
     count.textContent = translateUI('ui.item_counts', { count: number(list.length), total: number(data.items.filter((i) => i.category !== 'placeholder').length) });
-    renderItemBatches(grid, list, i => itemTile(i, { selected: i.id === sel, onOpen: id => go(`#/tools/items/${id}`) }), scroll, itemBatchSize());
+    renderItemBatches(grid, list, i => itemTile(i, { selected: i.id === sel, onOpen: id => {savedScroll=scroll.scrollTop;focusedItem=id;go(`#/tools/items/${id}`);} }), scroll, itemBatchSize());
     if (!list.length) grid.append(h('div', { class: 'empty', style: { gridColumn: '1/-1' } }, h('h3', null, translateUI('ui.item_empty')), h('button', { class: 'btn small', onclick: () => { F = { ...F0 }; persist(); draw(); } }, translateUI('ui.b272_item_clear_filter'))));
   };
   const chip = (label, key) => h('button', { class: 'chip btnlike' + (F[key] ? ' active' : ''), 'aria-pressed': String(!!F[key]), onclick: (e) => { F[key] = !F[key]; e.currentTarget.classList.toggle('active', F[key]); e.currentTarget.setAttribute('aria-pressed', String(F[key])); persist(); draw(); } }, label);
   left.append(h('div', { class: 'dex-toolbar' },
-    h('div', { class: 'search' }, icon('search'), h('input', { class: 'input', type: 'search', id: 'item-search', placeholder: translateUI('ui.item_search_detail'), 'aria-label': translateUI('ui.search_items'),
-      oninput: debounce((e) => { F.q = e.target.value; draw(); }, 120) })),
+    h('div', { class: 'search' }, icon('search'), h('input', { class: 'input', type: 'search', id: 'item-search', value:F.q, placeholder: translateUI('ui.item_search_detail'), 'aria-label': translateUI('ui.search_items'),
+      oninput: debounce((e) => { F.q = e.target.value; savedScroll=0; draw(); }, 120) })),
     h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('items.category'), onchange: (e) => { F.cat = e.target.value; persist(); draw(); } },
       catOptions(data).map(([v, l]) => h('option', { value: v, selected: F.cat === v ? 'selected' : null }, l))),
     chip('★ ' + t('common.favourite'), 'fav'), chip(t('items.held_by'), 'held'), chip(t('items.evolution'), 'evo'),
@@ -135,11 +143,23 @@ export async function render(el, route) {
     h('span', { class: 'tiny muted' }, translateUI('ui.item_cat_inferred')))), marketHead.node, scroll);
   draw();
   marketOff.push(marketHead.bind());
+  // Reuse the Pokédex summary overlay presentation. Keep the query and
+  // restore the reachable scroll position and selected card on return.
+  scroll.scrollTop=savedScroll;
   if (sel) {
-    const pane = h('div', { class: 'dex-detail' });
-    layout.append(pane);
-    await renderItemDetail(pane, sel, { back: () => go('#/tools/items') });
-    const tile = grid.querySelector(`[data-id="${sel}"]`); if (tile) tile.scrollIntoView({ block: 'nearest' });
+    const close=()=>go('#/tools/items');
+    const pane=h('div',{class:'dex-summary item-summary-dialog',role:'dialog','aria-modal':'true','aria-label':t('market.item_summary'),tabindex:'-1'});
+    const backdrop=h('div',{class:'dex-summary-back item-summary-back',onmousedown:e=>{if(e.target===backdrop)close();}},pane);
+    page.inert=true;page.setAttribute('aria-hidden','true');
+    el.append(backdrop);
+    await renderItemDetail(pane,sel,{back:close});
+    if(seq!==renderSeq||!pane.isConnected)return;
+    pane.focus({preventScroll:true});
+  }else if(focusedItem!==null){
+    const tile=grid.querySelector(`[data-id="${focusedItem}"]`);
+    if(tile)tile.focus({preventScroll:true});
+    else document.getElementById('item-search')?.focus({preventScroll:true});
+    focusedItem=null;
   }
   unsub.push(on('items', async (d, ev) => { if (ev.origin !== WINDOW_ID) { await load(true); render(el, route); } }));
   unsub.push(on('import', async (d) => { if (d.state === 'done') { await load(true); render(el, route); } }));
@@ -147,7 +167,8 @@ export async function render(el, route) {
 
 export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
   let d;
-  try { d = await get(`/api/items/${id}?lang=${lang()}`); } catch (e) { mount(pane, h('div', { class: 'detail-body' }, notice('bad', e.message))); return; }
+  try { d = await get(`/api/items/${id}?lang=${lang()}`); } catch (e) { if(pane.isConnected)mount(pane, h('div', { class: 'detail-body' }, notice('bad', e.message))); return; }
+  if(!pane.isConnected)return;
   const description = itemDescription(d);
   const marketCard=itemMarketCard(d,{popout:!!popout,compact:mode==='compact'});
   const qty = h('input', { class: 'input', id: 'qty-'+d.id, type: 'number', min: 0, max: 999999, value: d.qty ?? '', style: { width: '110px' }, 'aria-label': t('items.owned_qty'),
@@ -197,7 +218,7 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
         h('div', { class: 'tiny muted' }, itemSource(d.provenance))),
       disclosure('item-notes',t('notes.title'),linkedNotes('item', String(d.id), itemLabel(d))),
       !popout ? h('div', { class: 'row' }, popoutButton('items', `#/item/${d.id}`)) : null));
-  if(pane.isConnected)marketOff.push(marketCard.bind());
+  if(pane.isConnected){summaryOff?.();summaryOff=marketCard.bind();}
 }
 
 // ------------------------------------------------------------- popout

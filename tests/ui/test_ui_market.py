@@ -42,6 +42,8 @@ def test_hub_item_library_connection_and_shared_views(hub,page,browser):
     tile=page.locator('.item-tile[data-id="1138"]')
     pw.expect(tile.locator(".it-market")).to_contain_text("1,250")
     tile.click()
+    pw.expect(page.get_by_role("dialog",name="Item summary")).to_be_visible()
+    pw.expect(page.locator(".item-library-page")).to_have_attribute("inert","")
     card=page.locator(".hub-market")
     pw.expect(card.locator(".hub-price")).to_contain_text("1,250")
     pw.expect(card.locator(".hub-observation")).to_contain_text("Observed:")
@@ -53,6 +55,13 @@ def test_hub_item_library_connection_and_shared_views(hub,page,browser):
     estimate.fill("0")
     pw.expect(card.locator(".hub-estimate-total")).to_have_text("¥0")
     assert app.ctx.items.detail(1138,app.ctx.dex)["qty"] is None
+    page.keyboard.press("Escape")
+    pw.expect(page.get_by_role("dialog",name="Item summary")).to_have_count(0)
+    pw.expect(page.get_by_role("searchbox",name="Search items")).to_have_value("Leppa Berry")
+    pw.expect(tile).to_be_focused()
+    tile.click()
+    pw.expect(page.get_by_role("dialog",name="Item summary")).to_be_visible()
+    pw.expect(page.locator(".hub-price")).to_contain_text("1,250")
     pop=browser.new_page(viewport={"width":390,"height":420})
     try:
         pop.goto(app.srv.url("#/item/1138",popout="items",mode="standard"))

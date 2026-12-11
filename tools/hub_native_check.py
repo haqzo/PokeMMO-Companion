@@ -84,7 +84,8 @@ def main():
             yield from ready(view,"document.querySelector('.item-tile[data-id=\"1138\"] .it-market')?.textContent.includes('1,250')")
             yield from capture(shell.main,"03-main-list-price")
             yield from click(view,'.item-tile[data-id="1138"]')
-            yield from ready(view,"document.querySelector('.hub-price')?.textContent.includes('1,250')")
+            yield from ready(view,"document.querySelector('.item-summary-dialog[role=dialog]') && document.querySelector('.item-library-page').inert && document.querySelector('.hub-price')?.textContent.includes('1,250')")
+            yield from capture(shell.main,"03b-item-summary-overview")
             yield from js(view,"(()=>{const e=document.querySelector('.hub-estimate-qty');e.value='3';e.dispatchEvent(new Event('input',{bubbles:true}));e.scrollIntoView({block:'center'});return true;})()")
             yield from ready(view,"document.querySelector('.hub-estimate-total')?.textContent==='¥3,750'")
             assert ctx.items.detail(1138,ctx.dex)["qty"] is None
@@ -100,6 +101,7 @@ def main():
                 yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && document.querySelector('.hub-price')?.textContent.includes('1,250')")
                 assert pane.isVisible() and pane.isFloating()==separate,(orientation,separate,mode)
                 assert len(calls)==1
+                yield from js(pane.view,"document.querySelector('.hub-market').scrollIntoView({block:'start'});true")
                 yield from capture(pane,"05-"+orientation+("-independent-" if separate else "-attached-")+mode)
                 pane.close();yield 300
             shell.navigate_main("#/tools/breeding?tab=plan&plan=__new")

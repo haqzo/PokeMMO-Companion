@@ -2311,3 +2311,14 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .hub-stat-value{font-size:.92rem;font-variant-numeric:tabular-nums}
 .hub-market .hub-estimate{border-top:var(--bw) solid var(--border-subtle);padding-top:var(--sp-2)}
 .popout-body .item-summary .summary-card,.popout-body .item-summary .summary-disclosure{padding:8px}
+
+/* Shared large summary overlay; item sprites stay at their native-friendly scale. */
+.dex-summary.item-summary-dialog{width:min(980px,100%);height:min(100%,760px)}
+.item-summary-dialog .detail-head .item-art,.popout-root .item-summary-head .item-art{width:76px;height:76px;max-width:28%}
+.item-summary-dialog .detail-head .item-art img,.popout-root .item-summary-head .item-art img{width:64px;height:64px;max-width:100%;object-fit:contain}
+.item-summary-dialog .detail-head{padding:12px 18px;gap:12px}
+.item-summary-dialog .detail-head h2{font-size:1.35rem}
+.popout-body .item-market-column{order:-1}
+.popout-body .item-summary-columns{grid-template-columns:minmax(0,1fr)}
+.popout-body .item-summary-head{padding:8px;gap:8px}
+.popout-body .item-summary-head h2{font-size:1.15rem}
