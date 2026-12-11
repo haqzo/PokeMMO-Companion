@@ -39,6 +39,17 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
         assert len(calls)==1
         yield from capture(shell.main,"hub-connection-enabled")
         entry["actions"].append("enable optional connection via actual checkbox; one shared fixture request")
+        stage("Hub • optional Home watchlist from existing favourites and cache")
+        ctx.items.set_user(1138,favourite=True)
+        yield from route("#/settings/home",".home-order-row[data-section=market] input")
+        yield from click(".home-order-row[data-section=market] input")
+        yield from ready(view,"document.querySelector('.home-order-row[data-section=market] input')?.checked && !document.querySelector('.home-order-row[data-section=market]').classList.contains('off')")
+        yield from route("#/home",".home-market")
+        yield from ready(view,"document.querySelector('[data-home-market-item=\\\"1138\\\"] .home-market-price')?.textContent==='≈ ¥1,250'")
+        yield from js(view,"document.querySelector('.home-market').scrollIntoView({block:'center'});true")
+        yield from capture(shell.main,"hub-home-watchlist")
+        assert len(calls)==1
+        entry["actions"].append("enable optional Home market card; same favourite and cache, no additional provider request")
         stage("Hub • dedicated Market Hub, shared reference snapshot and item summary")
         yield from route("#/tools/market",".hub-dashboard-search")
         yield from ready(view,"document.querySelector('.hub-dashboard-price-count')?.textContent==='11'")

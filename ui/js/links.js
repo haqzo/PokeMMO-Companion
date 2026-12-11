@@ -1,5 +1,6 @@
 import { lang, t, uiLabel } from './i18n.js';
-import { gameTerm, itemCategory, itemLabel, searchText, speciesLabel } from './game-locale.js';
+import { gameTerm, itemCategory, itemLabel, speciesLabel } from './game-locale.js';
+import { createEntityIndex } from './entity-search.js';
 // Shared entity links between the connected tools (Notes ↔ Pokédex, Items, Locations, Box, Guides).
 import { h, mount, icon, get, api, post, modal, toast, debounce, relTime, pad3, spriteOrFallback, POPOUT, SHELL } from './core.js';
 
@@ -22,6 +23,14 @@ export function openRoute(route) {
   else toast(t('personal.link_main_required'), { kind: 'warn' });
 }
 
+/** Open the canonical item detail through the existing workspace, retaining
+ * the caller's page, inputs and focus context. No new window system. */
+export async function openItemSummary(id){
+  if(!Number.isSafeInteger(id)||id<1)return;
+  try{const {openPopout}=await import('./shell.js');await openPopout('items','#/item/'+id);}
+  catch{toast(t('market.action_failed'),{kind:'warn'});}
+}
+
 export function linkChip(l, onRemove) {
   const m = LINK_META[l.kind] || { label: l.kind, icon: 'dots', route: () => '#/home' };
   return h('span', { class: 'link-chip' },
@@ -39,18 +48,18 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
     kinds.includes('owned') ? get('/api/box').then((r) => r.entries) : []]);
   const pool = [
     ...species.map((s) => ({ kind: 'species', ref: String(s.id), label: s.name, display: speciesLabel(s.id, s.name), sub: '#' + pad3(s.id), icon: s.icon })),
-    ...items.filter((i) => i.category !== 'placeholder').map((i) => ({ kind: 'item', ref: String(i.id), label: i.name, display: itemLabel(i), sub: itemCategory(i.category, i.category_label || i.category), canonicalSub: i.category, icon: i.icon })),
+    ...items.filter((i) => i.category !== 'placeholder').map((i) => ({ kind: 'item', ref: String(i.id), label: i.name, display: itemLabel(i), sub: itemCategory(i.category, i.category_label || i.category), canonicalSub: i.category, aliases:[i.search], icon: i.icon })),
     ...locs.map((l) => ({ kind: 'location', ref: l.id, label: l.name, display: gameTerm('location', l.name), sub: gameTerm('region', l.region), canonicalSub: l.region })),
     ...guides.map((g) => ({ kind: 'custom_guide', ref: g.id, label: g.title, sub: uiLabel(g.scope_label), canonicalSub: g.scope_label })),
     ...box.map((b) => ({ kind: 'owned', ref: b.id, label: b.nickname ? `${b.nickname} (${b.species_name})` : b.species_name, display: b.nickname ? `${b.nickname} (${speciesLabel(b.species_id, b.species_name)})` : speciesLabel(b.species_id, b.species_name),
       sub: b.shiny ? t('personal.link_shiny') : '', canonicalSub: b.shiny ? 'shiny' : '', icon: b.icon }))];
+  const index=createEntityIndex(pool);
   let chosen = null;
   const list = h('div', { class: 'list-rows pick-list', role: 'listbox', 'aria-label': t('ui.results') });
   let kindF = 'all';
   const input = h('input', { class: 'input', type: 'search', placeholder: t('personal.link_search'), 'aria-label': t('personal.link_search_aria') });
   const draw = () => {
-    const q = searchText(input.value);
-    const res = pool.filter((p) => (kindF === 'all' || p.kind === kindF) && (!q || [p.label, p.display, p.sub, p.canonicalSub].some((label) => searchText(label).includes(q)))).slice(0, 80);
+    const res = index.search(input.value,{kind:kindF,limit:80});
     mount(list, res.length ? res.map((p) => h('button', { class: 'list-row', role: 'option', onclick: () => { chosen = p; document.querySelector('.modal-back .m-foot .btn.primary')?.click(); } },
       p.icon ? h('img', { class: 'pixel', src: p.icon, width: 28, height: 28, alt: '', loading: 'lazy' }) : icon(LINK_META[p.kind].icon),
       h('span', { class: 'grow' }, p.display || p.label, h('span', { class: 'tiny muted' }, ` · ${uiLabel(LINK_META[p.kind].label)}${p.sub ? ' · ' + p.sub : ''}`)))) :

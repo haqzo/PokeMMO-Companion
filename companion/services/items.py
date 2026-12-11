@@ -167,6 +167,36 @@ class ItemService:
                 if kind and g.get("move_name"):
                     self.machine_items.setdefault(g["move_name"].lower(), []).append({"kind": kind, "item_id": g["id"], "name": g["name"]})
 
+    def held_item_references(self, sid: int, raw_ids, names) -> list[dict]:
+        """Resolve only a raw ID, exact local name and matching species relation.
+        Catalog aliases may collide; never use the last-wins by_id map here.
+        This is a local reference link, not an external identity or price claim.
+        """
+        from collections import Counter
+        raw = {value for value in (raw_ids or []) if type(value) is int}
+        labels = {name for name in (names or []) if isinstance(name, str) and name}
+        if not raw or not labels:
+            return []
+        with self._lock:
+            groups = (self.catalog or {}).get("groups", [])
+            rows = [(g, {r["id"] for r in g.get("records", []) if type(r.get("id")) is int}) for g in groups]
+            counts = Counter(i for _, ids in rows for i in ids)
+            canonical = Counter(g.get("id") for g, _ in rows)
+            matches = {}
+            for g, ids in rows:
+                gid = g.get("id")
+                if (type(gid) is not int or gid < 1 or canonical[gid] != 1
+                        or gid not in ids or counts[gid] != 1
+                        or g.get("category") == "placeholder" or sid not in g.get("held_by", [])
+                        or not any(counts[i] == 1 for i in raw & ids)):
+                    continue
+                for label in labels:
+                    if _norm(label) == _norm(g.get("name")):
+                        matches.setdefault(label, set()).add(gid)
+            return [{"name": label, "id": next(iter(matches[label]))}
+                    for label in dict.fromkeys(name for name in names if isinstance(name, str))
+                    if len(matches.get(label, ())) == 1]
+
     def machines(self, move_name: str) -> list[dict]:
         return self.machine_items.get((move_name or "").lower(), []) if self.catalog else []
 

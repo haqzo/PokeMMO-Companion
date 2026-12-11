@@ -185,7 +185,9 @@ def main():
             yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderedRoute==='#/home'")
             yield from js(view,"document.querySelector("+json.dumps('.popout-foot button[aria-label="Open in main"]')+").click();true")
             if stage4 and tool=="breeding":
-                yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderStatus==='ready' && location.hash.split('?')[0]==='#/tools/breeding' && document.querySelector('.offspring-card')",30)
+                # Main retains its selected tab. A workspace Preview does not
+                # imply the user wants their existing saved Plan replaced.
+                yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderStatus==='ready' && location.hash.split('?')[0]==='#/tools/breeding' && (document.querySelector('.offspring-card') || document.querySelector('.hub-breeding') || document.querySelector('.parent-card'))",30)
             else:
                 yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderStatus==='ready' && location.hash==="+json.dumps(routes[tool]),30)
             entry["actions"].append("Open in main → "+routes[tool])

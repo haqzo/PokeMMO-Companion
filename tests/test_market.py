@@ -209,3 +209,21 @@ def test_gameplay_reference_keys_follow_reviewed_active_identities(tmp_path):
         assert len(calls)==1
     finally:
         service.stop()
+
+
+def test_held_item_links_require_unique_raw_and_local_relationship():
+    from companion.services.items import ItemService
+    service=object.__new__(ItemService)
+    service._lock=threading.Lock()
+    first={"id":10,"name":"Example Berry","category":"berries","records":[{"id":10},{"id":11}],"held_by":[25]}
+    second={"id":20,"name":"Example Berry","category":"berries","records":[{"id":20}],"held_by":[25]}
+    service.catalog={"groups":[first,second]}
+    assert service.held_item_references(25,[11],["Example Berry"])==[{"id":10,"name":"Example Berry"}]
+    assert service.held_item_references(25,[11,20],["Example Berry"])==[]
+    assert service.held_item_references(26,[11],["Example Berry"])==[]
+    assert service.held_item_references(25,[11],["Different Berry"])==[]
+    second["records"].append({"id":11})
+    assert service.held_item_references(25,[11],["Example Berry"])==[]
+    second["records"].pop()
+    first["category"]="placeholder"
+    assert service.held_item_references(25,[11],["Example Berry"])==[]

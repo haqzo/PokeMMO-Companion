@@ -331,6 +331,8 @@ def build_router(ctx: AppContext) -> Router:
             d["progress"] = (ctx.dex_progress(run) or {}).get(sid) or {"status": "unregistered"}
             d["progress_run"] = run
         d["catalog_forms"] = ctx.dex.species_forms(sid)
+        sp = ctx.dex.species.get(sid) or {}
+        d["held_item_refs"] = ctx.items.held_item_references(sid, sp.get("held_item_ids"), d.get("held_items"))
         fk = req.q("form")
         if fk:
             f = ctx.dex.form_entry(f"{sid}:{fk}", bounds=True)

@@ -197,3 +197,94 @@ def test_gameplay_market_references_are_lazy_and_preserve_calculator(hub,page):
         assert not page.errors
     finally:
         settings.close()
+
+
+def test_home_watchlist_is_optional_shared_and_cache_only(hub,page):
+    app,calls=hub
+    app.ctx.items.set_user(1138,favourite=True)
+    go(page,app,"#/home")
+    pw.expect(page.locator(".home-market")).to_have_count(0)
+    assert not calls
+    go(page,app,"#/settings/home")
+    option=page.locator('.home-order-row[data-section="market"] input')
+    option.check()
+    pw.expect(page.locator('.home-order-row[data-section="market"]')).not_to_have_class("home-order-row off")
+    go(page,app,"#/home")
+    card=page.locator(".home-market")
+    row=card.locator('[data-home-market-item="1138"]')
+    pw.expect(row).to_contain_text("Leppa Berry")
+    pw.expect(card.locator(".home-market-status")).to_have_text("Off")
+    assert not calls
+    settings=page.context.new_page()
+    try:
+        go(settings,app,"#/settings/sources")
+        enable=settings.get_by_role("checkbox",name="Enable PokeMMO Hub market references")
+        enable.check()
+        pw.expect(row.locator(".home-market-price")).to_have_text("≈ ¥1,250")
+        assert len(calls)==1
+        with page.expect_popup() as popup_info:
+            row.click()
+        popup=popup_info.value
+        try:
+            pw.expect(popup.locator(".hub-price")).to_contain_text("1,250")
+            pw.expect(card).to_be_visible()
+            popup.locator(".fav-btn").click()
+            pw.expect(row).to_have_count(0)
+            popup.locator(".fav-btn").click()
+            pw.expect(row.locator(".home-market-price")).to_have_text("≈ ¥1,250")
+        finally:
+            popup.close()
+        enable.uncheck()
+        pw.expect(card.locator(".home-market-status")).to_have_text("Off")
+        pw.expect(row.locator(".home-market-price")).to_have_text("—")
+        assert len(calls)==1
+    finally:
+        settings.close()
+    assert "market" in app.ctx.settings.get("home.sections")
+    assert not page.errors
+
+
+def test_local_entity_index_exact_alias_region_and_unicode(hub,page):
+    app,calls=hub
+    go(page,app,"#/home")
+    result=page.evaluate("""async () => {
+      const {createEntityIndex}=await import('/js/entity-search.js');
+      const index=createEntityIndex([
+        {kind:'item',ref:'11',label:'Leppa Berry',display:'Baya Zanama',aliases:['苹野果']},
+        {kind:'item',ref:'12',label:'Leppa Berry'},
+        {kind:'species',ref:'25',label:'Pikachu',display:'皮卡丘'},
+        {kind:'location',ref:'kanto:1',label:'Route 12',sub:'Kanto'},
+        {kind:'location',ref:'unova:1',label:'Route 12',sub:'Unova'},
+        {kind:'item',ref:'11',label:'duplicate row'}]);
+      return ['Leppa Berry','báya zanama','苹野','＃025','Route 12 Unova','route 12','duplicate row']
+        .map(q=>index.search(q).map(x=>x.kind+':'+x.ref));
+    }""")
+    assert result==[["item:11","item:12"],["item:11"],["item:11"],["species:25"],["location:unova:1"],
+                    ["location:kanto:1","location:unova:1"],[]]
+    assert not calls
+
+
+def test_dex_held_item_reference_opens_shared_summary(hub,page):
+    app,calls=hub
+    match=None
+    for sid,sp in app.ctx.dex.species.items():
+        refs=app.ctx.items.held_item_references(sid,sp.get("held_item_ids"),sp.get("held_items"))
+        if refs:
+            match=(sid,refs[0]["id"])
+            break
+    assert match is not None, "bundled local item links must actually resolve"
+    sid,iid=match
+    go(page,app,f"#/pokedex/{sid}")
+    page.locator('details[data-summary-section="info"] > summary').click()
+    link=page.locator(f'[data-held-item="{iid}"]')
+    pw.expect(link).to_be_visible()
+    with page.expect_popup() as popup_info:
+        link.click()
+    popup=popup_info.value
+    try:
+        pw.expect(popup.locator(".item-summary-head")).to_be_visible()
+        assert popup.url.endswith(f"#/item/{iid}")
+        assert page.url.endswith(f"#/pokedex/{sid}")
+        assert not calls
+    finally:
+        popup.close()

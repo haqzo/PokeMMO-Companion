@@ -273,3 +273,6 @@ Stage 4 = substantial authorized PokeMMO Hub market integration (not visual audi
 
 ## Expanded Stage 4 continuation — 11 December 2026
 Current runtime 90548ccbe66c7f73802277031945cd58210da5fc (Market Hub page/widget bb0fbe9, favourite/refresh fixes 90548cc). See STAGE-4-HUB-MARKET-BATCH.md latest private-continuation boundary for exact evidence, owner direction and graph/account constraints. Stage 4 continues; Stage 5 owner visual audit, Stage 6 release. No main/version/tag/candidate promotion. New head after this note is documentation only; do not mistake it for a separately tested runtime. Resume from GitHub develop, verify pending runs and inspect native recordings before further changes.
+
+## Connected ecosystem research continuation — 11 December 2026
+Read [Stage 4 connected ecosystem adoption](STAGE-4-CONNECTED-ECOSYSTEM.md) and [Hub batch](STAGE-4-HUB-MARKET-BATCH.md). Continue existing Stage 4, not a restart or new toolbar design. da77f0e QA verified both platforms; this next bounded runtime slice pending exact CI and native frame review. Home opt-in watchlist, exact local held-item links and local search ranking foundation. Stage 5 owner visual audit, Stage 6 release QA. No public/pin changes.

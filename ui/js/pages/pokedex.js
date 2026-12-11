@@ -9,7 +9,7 @@ import { h, mount, clear, icon, get, api, post, state, setting, saveSettings, on
   spriteOrFallback, silhouette, sizedSprite, fitSprite, debounce, tabs, seg, toast, extLink, modal, relTime, fmtDate, WINDOW_ID, sourceInfo, POPOUT } from '../core.js';
 import { go, popoutButton, openPopout, pinButton, makePinDraggable, renderQuick } from '../shell.js';
 import { downloadJson } from '../components.js';
-import { linkedNotes, openRoute } from '../links.js';
+import { linkedNotes, openRoute, openItemSummary } from '../links.js';
 import { loadBoardContext, boardMark, boardSummary } from '../board-context.js';
 let boardContext = {species:{}};
 
@@ -837,13 +837,24 @@ function summaryAbilities(d) {
   return h('div', { class: 'stack tight' }, d.abilities.map((a) => h('div', { class: 'row wrap' }, h('span', { style: { fontWeight: 600 } }, gameTerm('ability', a.name)),
     a.slot === 'hidden' ? h('span', { class: 'chip' }, translateUI('ui.hidden_ability')) : null)));
 }
+function heldItemLinks(d){
+  const names=d.held_items||[];
+  if(!names.length)return '—';
+  const refs=new Map((d.form?[]:d.held_item_refs||[]).map(r=>[r.name,r.id]));
+  if(!refs.size)return names.map(item=>gameTerm('item',item)).join(', ');
+  return h('span',{class:'row wrap tight'},names.map(name=>{
+    const id=refs.get(name),label=gameTerm('item',name);
+    return id?h('button',{class:'btn ghost small',dataset:{heldItem:id},title:translateUI('market.open_reference_item'),
+      onclick:()=>openItemSummary(id)},label):h('span',{class:'small'},label);
+  }));
+}
 function summaryInfo(d) {
   const category = speciesCategory(d.id);
   const overlay = d.overlays && d.overlays[0];
   return h('dl', { class: 'kv' },
         category ? [h('dt', null, translateUI('ui.category')), h('dd', null, category)] : null,
         h('dt', null, translateUI('ui.height_weight')), h('dd', null, `${d.height_m} m · ${d.weight_kg} kg`),
-        h('dt', null, translateUI('ui.held_items')), h('dd', null, d.held_items.length ? d.held_items.map((item) => gameTerm('item', item)).join(', ') : '—'),
+        h('dt', null, translateUI('ui.held_items')), h('dd', null, heldItemLinks(d)),
         h('dt', null, translateUI('ui.forms')), h('dd', null, d.forms.filter((f) => f.name && f.name !== 'Egg').map((f) => formLabel(d.id, f.name) + (f.costume ? translateUI('dex.costume_suffix') : '')).join(', ') || '—'),
         overlay ? [h('dt', null, translateUI('ui.patch_note')), h('dd', null, uiLabel(overlay.note))] : null);
 }

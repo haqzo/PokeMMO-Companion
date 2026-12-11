@@ -102,6 +102,16 @@ def main():
             yield from ready(view,"document.querySelector('.hub-connection-status')?.textContent==='Snapshot available'")
             assert len(calls)==1 and ctx.settings.get("market.hub.enabled")
             yield from capture(shell.main,"02-connections-enabled")
+            # Home is opt-in and cache-only, using exactly the local item favourite.
+            ctx.items.set_user(1138,favourite=True)
+            yield from navigate("#/settings/home",".home-order-row[data-section=market] input")
+            yield from click(view,".home-order-row[data-section=market] input")
+            yield from ready(view,"document.querySelector('.home-order-row[data-section=market] input')?.checked && !document.querySelector('.home-order-row[data-section=market]').classList.contains('off')")
+            yield from navigate("#/home",".home-market")
+            yield from ready(view,"document.querySelector('[data-home-market-item=\\\"1138\\\"] .home-market-price')?.textContent==='≈ ¥1,250'")
+            yield from js(view,"document.querySelector('.home-market').scrollIntoView({block:'center'});true")
+            yield from capture(shell.main,"02a-home-market-watchlist")
+            assert len(calls)==1
             yield from navigate("#/tools/market",".hub-dashboard-search")
             yield from ready(view,"document.querySelector('.hub-dashboard-price-count')?.textContent==='11'")
             yield from capture(shell.main,"02b-market-hub-overview")

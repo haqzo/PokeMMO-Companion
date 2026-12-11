@@ -11,6 +11,7 @@ import { go, popoutButton, pinButton, makePinDraggable, openPopout, isPinned, pi
 import { speciesPicker, speciesIndex, natureSelect } from '../components.js';
 import * as breeding from './breeding.js';
 import { gameplayMarketPanel } from '../market-gameplay.js';
+import { openItemSummary } from '../links.js';
 
 const STATS = [['hp', 'HP'], ['attack', 'Atk'], ['defense', 'Def'], ['sp_attack', 'SpA'], ['sp_defense', 'SpD'], ['speed', 'Spe']];
 // Only translate application-authored calculator messages; leave calculations and API values intact.
@@ -427,7 +428,7 @@ async function renderCatch(el) {
   if (!state.boot.dex.imported) { el.append(needsImport()); return; }
   const s = { species: null, hp_percent: 100, max_hp: 100, status: 'none', turn: 1, time: 'day', cave: false, water: false, level: 30, caught_before: false };
   const out = h('div');
-  const compare=gameplayMarketPanel({kind:'capture',openItem:id=>openPopout('items','#/item/'+id).catch(()=>toast(translateUI('market.action_failed'),{kind:'warn'}))});
+  const compare=gameplayMarketPanel({kind:'capture',openItem:openItemSummary});
   let seq=0;
   const run = async () => {
     const current=++seq,inputs={...s};
@@ -476,7 +477,7 @@ async function renderEv(el) {
   const idx = await speciesIndex();
   let stat = 'speed', target = 252, horde = 5, region = '', current = 0, macho = false;
   const out = h('div');
-  const compare=gameplayMarketPanel({kind:'training',openItem:id=>openPopout('items','#/item/'+id).catch(()=>toast(translateUI('market.action_failed'),{kind:'warn'}))});
+  const compare=gameplayMarketPanel({kind:'training',openItem:openItemSummary});
   const draw = () => {
     const cands = idx.filter((s) => s.ev && s.ev[stat] && (horde === 1 || (horde === 5 ? s.horde5 : s.horde)) && (!region || (s.regions || []).includes(region)))
       .sort((a, b) => (b.ev[stat] - a.ev[stat]) || a.id - b.id).slice(0, 40);

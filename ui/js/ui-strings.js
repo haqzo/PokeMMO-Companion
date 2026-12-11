@@ -9,6 +9,8 @@ export const UI_STRINGS = {
   "market.catch_budget_note": ["Budgets only for Poké, Great and Ultra Balls: modeled throw count × reference unit price, assuming unchanged conditions and independent attempts. Vendor and bulk prices may differ. No capture is guaranteed by a 90% or 99% budget.","Presupuestos solo para Poké Ball, Super Ball y Ultra Ball: número de lanzamientos del modelo × precio de referencia, suponiendo condiciones constantes e intentos independientes. El precio real puede variar. No garantiza la captura.","仅估算普通球、超级球和高级球：模型投球次数 × 参考单价，假设条件不变且每次尝试独立。实际价格可能不同。不保证捕获。"],
   "market.training_note": ["Optional reference for a reusable held item. The price does not change your EV calculation or mean you need to buy the item.","Referencia opcional de un objeto equipado reutilizable. No cambia el cálculo de EV ni implica que debas comprarlo.","可重复使用的携带道具参考价，不影响努力值计算，也不表示必须购买。"],
   "market.open_reference_item": ["Open Item Summary in workspace","Abrir el resumen del objeto en el espacio de trabajo","在工作区打开道具详情"],
+  "ui.market_watchlist": ["Market watchlist","Favoritos del mercado","市场关注列表"],
+  "market.home_cache_note": ["Uses saved item favourites and cached reference prices. Open Market Hub to check prices.","Usa tus objetos favoritos y precios de referencia en caché. Abre el centro de mercado para consultar precios.","使用已收藏道具和缓存参考价。打开市场中心查询价格。"],
   "market.hub_title": ["Market Hub","Centro de mercado","市场中心"],
   "market.hub_desc": ["Search and compare item market references provided by PokeMMO Hub.","Busca y compara referencias de mercado de PokeMMO Hub.","搜索和比较 PokeMMO Hub 提供的道具市场参考价。"],
   "market.hub_priced": ["Items with reference prices","Objetos con precio de referencia","有参考价的道具"],

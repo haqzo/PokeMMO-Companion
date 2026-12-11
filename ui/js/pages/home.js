@@ -13,6 +13,8 @@ import { homePhenomena } from './phenomena.js';
 import { personalCard, regionalHomeCard, stateText as boardStateText } from './profile.js';
 import { homeEventRows } from './events.js';
 import { fmt as timerFormat, timerStateLabel } from './timers.js';
+import { homeMarketCard } from '../market-home.js';
+import { openItemSummary } from '../links.js';
 
 // The snapshot summaries are authored by Companion. Exact source matching prevents stale translations when a news item is revised.
 const SNAPSHOT_KEYS = new Map([
@@ -455,7 +457,7 @@ function provenanceLine(item) {
 // update → update + news, live → live + roamers, shortcuts → quick + run (Altering Cave is no longer on Home).
 export const HOME_SECTIONS = [['personal', 'Personal overview'], ['roamers', 'Roaming Legendaries'], ['live', 'Alpha & Swarm'], ['update', 'Latest official update'], ['news', 'More official updates'],
   ['events', 'Official events'], ['quick', 'Quick access'], ['run', 'Storyline run'], ['favourites', 'Favourite Pokémon'],
-  ['progress', 'Regional progression'], ['timers', 'Timers'], ['notes', 'Notes']];
+  ['progress', 'Regional progression'], ['timers', 'Timers'], ['notes', 'Notes'], ['market', 'Market watchlist']];
 export const HOME_DEFAULT = ['personal', 'live', 'roamers', 'update', 'news', 'events', 'quick'];
 export function homeSections(saved = setting('home.sections'), schema = setting('home.sections_schema')) {
   if (!Array.isArray(saved)) return [...HOME_DEFAULT];
@@ -503,7 +505,9 @@ async function renderHome(el) {
 
   // Preserve the saved order at every viewport. Each enabled section is an independent grid item.
   // Wide rows fill remaining columns without pulling a later widget ahead of an earlier one.
+  let marketCard=null;
   const build = {
+    market: () => {marketCard=homeMarketCard({openItem:openItemSummary,openMarket:()=>go('#/tools/market'),connect:()=>go('#/settings/sources')});return marketCard.node;},
     personal: () => personalCard(runs),
     roamers: () => roamersCard(leg), live: () => liveCard(cur),
     update: async () => n.latest ? updateCard(n, () => { newsCache = null; rerender(); }) : null,
@@ -525,13 +529,14 @@ async function renderHome(el) {
     if (c) { c.dataset.section = k; cards.push([k, c]); }
   }
   packRows(cards).forEach(([c, span]) => { c.style.setProperty('--span', span); grid.append(c); });
+  if(marketCard)unsub.push(marketCard.bind());
 
   unsub.push(on('news', () => { if (location.hash.startsWith('#/home')) { newsCache = null; rerender(); } }), on('shinyboard', rerender), on('guides', rerender));
   if(on_('timers'))unsub.push(on('timers',rerender),on('timers.done',rerender));
   if(on_('notes'))unsub.push(on('notes',rerender));
 }
 
-const HOME_SPAN = { personal: 12, roamers: 5, live: 7, update: 8, news: 4, events: 6, quick: 6, run: 6, favourites: 6, progress: 6, timers: 4, notes: 4 };
+const HOME_SPAN = { personal: 12, roamers: 5, live: 7, update: 8, news: 4, events: 6, quick: 6, run: 6, favourites: 6, progress: 6, timers: 4, notes: 4, market: 6 };
 /** Fill contiguous rows in saved order. Never backfill with a later widget: visual and keyboard
  *  navigation order must match Settings. The final card of each row absorbs unused columns. */
 export function packRows(cards, spans = HOME_SPAN) {
