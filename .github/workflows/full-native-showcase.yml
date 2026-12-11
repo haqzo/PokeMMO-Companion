@@ -66,7 +66,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   hub-video:
-    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[showcase]'))
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[showcase]') || contains(github.event.head_commit.message, '[hub-video]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:

@@ -69,7 +69,9 @@ def main():
             if win is shell.main:win.activateWindow()
             if caption is not None:
                 caption.setText("PokeMMO Companion • Hub fixture walkthrough | "+name.replace("-"," "))
-            yield 3500 if recording else 600
+            # Windows desktop compositor can lag the DOM; allow a longer
+            # settling window for the actual native screenshot.
+            yield 3500 if recording else 1800 if app.platformName()=="windows" else 600
             assert win.screen().grabWindow(0).save(str(out/(name+".png"))),name
             report["checks"].append(name)
         def navigate(route,selector):
@@ -80,8 +82,13 @@ def main():
             yield from ready(v,target+" && !"+target+".disabled")
             yield from js(v,target+".scrollIntoView({block:'center'});"+target+".click();true")
         def workload():
+            yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
             if recording:
-                yield from navigate("#/pokedex/25",".dex-summary")
+                yield from navigate("#/pokedex",".dex-card")
+                yield from js(view,"(()=>{const e=document.querySelector('.dex-toolbar input[type=search]');if(!e)return false;e.focus();e.value='Pikachu';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+                yield from ready(view,"document.querySelectorAll('.dex-card').length===1 && document.querySelector('.dex-card[data-entry=\"25\"]')",30)
+                yield from click(view,'.dex-card[data-entry="25"]')
+                yield from ready(view,"document.querySelector('.dex-summary[role=dialog] .detail-head h2')?.textContent.includes('Pikachu')",30)
                 yield from capture(shell.main,"00-pokemon-summary-reference")
             yield from navigate("#/settings/sources",".hub-connection")
             yield from ready(view,"document.querySelector('.hub-connection-status')?.textContent==='Off'")
