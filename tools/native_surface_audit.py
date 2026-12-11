@@ -194,6 +194,12 @@ def main():
             nonlocal fixed_phase,chapter
             view=shell.main.view
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
+            if os.environ.get("PMC_STAGE4_WIDGET_ACTIONS")=="1":
+                from stage4_widget_actions import audit_widgets
+                yield from audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out)
+                report["status"]="passed" if len(report["cases"])==2*len(TOOL_TITLES) and all(c["status"]=="passed" for c in report["cases"]) else "failed"
+                report["coverage"]={"surfaces":len(report["cases"]),"controls_inventoried":sum(len(c.get("controls",[])) for c in report["cases"]),"recorded_actions":sum(len(c.get("actions",[])) for c in report["cases"]),"scope":"independent widgets, actual appearance actions and selected functional actions; not exhaustive"}
+                return
             if capture_smoke:
                 import hashlib
                 signatures=[]
