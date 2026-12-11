@@ -272,12 +272,14 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         yield 400
         if shell.caps["position"]:w.move(30,40)
         original_geometry=w.geometry()
-        yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]').dispatchEvent(new PointerEvent('pointerenter'));true")
-        yield 500
+        yield from ready(w.toolbar,"[...document.querySelectorAll('.ws-tools [data-tool]')].some(b=>b.getClientRects().length)")
+        yield from js(w.toolbar,"[...document.querySelectorAll('.ws-tools [data-tool]')].find(b=>b.getClientRects().length).dispatchEvent(new PointerEvent('pointerenter'));true")
+        yield from ready(w.toolbar,"document.querySelector('.ws-reveal-outside')")
+        yield 650
         assert w.geometry()==original_geometry
         if shell.caps["position"]:assert w.hover_label.isVisible()
         yield from step("Hover one vertical shortcut • only its text extends")
-        yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]').dispatchEvent(new PointerEvent('pointerleave'));true")
+        yield from js(w.toolbar,"document.querySelector('.ws-reveal-outside').dispatchEvent(new PointerEvent('pointerleave'));true")
         yield 250
         assert not w.hover_label.isVisible()
         yield from setting("window.workspace.toolbar_labels","icons","[data-toolbar-labels] [role=radio]",0)

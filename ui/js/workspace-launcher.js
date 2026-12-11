@@ -168,10 +168,15 @@ export function startWorkspace(root){
     if(hoverTarget&&!hoverTarget.getClientRects().length)clearHover();
     syncDrag();
   }
+  let toolbarRenderKey=null;
   function drawTools(){
-    clearHover();
-    const pinned=setting('window.workspace.toolbar')??defaultPinned;
-    mount(controls,pinned.filter(tool=>Object.hasOwn(POPOUT_TOOLS,tool)).map(tool=>{
+    const pinned=(setting('window.workspace.toolbar')??defaultPinned).filter(tool=>Object.hasOwn(POPOUT_TOOLS,tool));
+    // Geometry/layout autosaves and bus events must not destroy the button
+    // under the mouse, discard keyboard focus or cancel an active label.
+    const key=JSON.stringify([pinned,vertical(),setting('window.workspace.toolbar_labels'),setting('app.language'),setting('window.workspace.separate_tools'),...pinned.map(tool=>setting('window.'+tool+'.toolbar_action'))]);
+    if(key!==toolbarRenderKey){
+      clearHover();toolbarRenderKey=key;
+      mount(controls,pinned.map(tool=>{
       const def=POPOUT_TOOLS[tool];
       const label=def.i18n?t(def.i18n):uiLabel(def.title);
       const preview=setting('window.workspace.separate_tools')&&previewTools.has(tool)&&setting('window.'+tool+'.toolbar_action')==='preview';
@@ -182,7 +187,9 @@ export function startWorkspace(root){
       b.dataset.tool=tool;b.dataset.presentation=preview?'preview':'widget';b.classList.toggle('on',activeTools.includes(tool));
       if(hoverLabels())b.removeAttribute('title');
       bindHover(b);return b;
-    }),btn('dots',t('workspace.all_tools'),'workspace_menu'));
+      }),btn('dots',t('workspace.all_tools'),'workspace_menu'));
+    }
+    controls.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',activeTools.includes(b.dataset.tool)));
     collapse.setAttribute('aria-label',t(collapsed?'workspace.expand':'workspace.collapse'));
     collapse.title=collapse.getAttribute('aria-label');
     collapse.classList.toggle('expanded',!collapsed);

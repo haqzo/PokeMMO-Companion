@@ -417,7 +417,7 @@ class Workspace(QMainWindow):
         row.addWidget(self.toolbar, 1)
         self.clock_drag = ClockDragSurface(self)
         self.clock_drag.hide()
-        self.hover_label = QLabel(self, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
+        self.hover_label = QLabel(self, Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
         self.hover_label.setObjectName("workspace-hover-label")
         self.hover_label.setAttribute(Qt.WA_ShowWithoutActivating)
         self.hover_label.setAttribute(Qt.WA_TransparentForMouseEvents)

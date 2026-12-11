@@ -620,13 +620,15 @@ def main():
             if shell.caps["position"]:
                 before_hover=w.geometry()
                 before_panes={t:p.geometry() for t,p in shell.popouts.items()}
-                yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]').dispatchEvent(new PointerEvent('pointerenter'));true")
-                yield 450
-                assert w.hover_label.isVisible() and w.hover_label.text()
+                yield from ready(w.toolbar,"[...document.querySelectorAll('.ws-tools [data-tool]')].some(b=>b.getClientRects().length)")
+                yield from js(w.toolbar,"[...document.querySelectorAll('.ws-tools [data-tool]')].find(b=>b.getClientRects().length).dispatchEvent(new PointerEvent('pointerenter'));true")
+                yield from ready(w.toolbar,"document.querySelector('.ws-reveal-outside')")
+                yield 650
+                assert w.hover_label.isVisible() and w.hover_label.text(),(w.hover_label.text(),w.hover_label.geometry(),(yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-tools [data-tool]')].map(b=>({id:b.dataset.tool,visible:!!b.getClientRects().length,classes:b.className})))")))
                 assert not w.hover_label.frameGeometry().intersects(w.frameGeometry())
                 assert w.geometry()==before_hover and all(p.geometry()==before_panes[t] for t,p in shell.popouts.items())
                 if video:w.screen().grabWindow(0).save(str(out/"26c-vertical-hover.png"))
-                yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool]').dispatchEvent(new PointerEvent('pointerleave'));true")
+                yield from js(w.toolbar,"document.querySelector('.ws-reveal-outside').dispatchEvent(new PointerEvent('pointerleave'));true")
                 yield 250
                 assert not w.hover_label.isVisible()
             yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[0].click();true")
