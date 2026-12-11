@@ -69,7 +69,7 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
         yield from click(".item-summary-history-tab")
         yield from click(".hub-history-load")
         yield from ready(view,"document.querySelector('.hub-history-price-plot')?.width>100 && document.querySelector('.hub-history-readout')?.textContent.includes('2 distinct values')")
-        yield from ready(view,"document.querySelector('.hub-history-overview')?.getBoundingClientRect().bottom<=document.querySelector('.item-summary-dialog')?.getBoundingClientRect().bottom")
+        yield from ready(view,"document.querySelector('.hub-history-bounds')?.getBoundingClientRect().bottom<=document.querySelector('.item-summary-dialog')?.getBoundingClientRect().bottom")
         yield from capture(shell.main,"hub-price-supply-history")
         yield from click('[data-history-range="7d"]')
         yield from capture(shell.main,"hub-history-seven-days")

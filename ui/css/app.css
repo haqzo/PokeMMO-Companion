@@ -2377,3 +2377,19 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .popout-body .item-summary-history-pane .hub-history{padding:8px}
 .popout-body .item-summary-history-pane .hub-history-price-plot{height:124px}
 .popout-body .item-summary-history-pane .hub-history-quantity-plot{height:82px}
+
+/* Actual Qt review: keep range controls inside the desktop summary, not below
+   the sticky header's scroll edge. Compact widgets may scroll naturally. */
+.hub-history h3{margin:0}
+.hub-history-graph{gap:4px}
+.hub-history-controls{gap:4px 8px;align-items:center}
+.hub-history-controls .hub-history-dates{white-space:nowrap}
+.hub-history-panel{padding:6px}
+.hub-history-readout{min-height:0}
+.item-summary-history-pane .hub-history-price-plot{height:clamp(100px,15vh,140px)}
+.item-summary-history-pane .hub-history-quantity-plot{height:82px}
+.item-summary-history-pane .hub-history-overview{height:30px}
+.item-summary-history-pane .hub-history{gap:4px}
+.item-summary-tabs{align-self:center;flex:0 0 auto}
+.popout-body .item-summary-history-pane .hub-history-price-plot{height:112px}
+.popout-body .item-summary-history-pane .hub-history-quantity-plot{height:76px}

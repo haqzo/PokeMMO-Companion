@@ -244,8 +244,8 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
           back ? h('button', { class: 'icon-btn', title: t('common.close'), 'aria-label': t('common.close'), onclick: back }, icon('close')) : null),
         h('h2', null, itemLabel(d)), itemLabel(d) !== d.name ? h('div', { class: 'small muted' }, d.name) : null,
         h('div', { class: 'row wrap', style: { marginTop: '4px' } }, h('span', { class: 'chip' }, itemCategory(d.category, d.category_label)),
-          h('span', { class: 'tiny muted', title: translateUI('ui.b272_item_cat_basis') }, itemSource(d.category_basis))))),
-    h('div', { class: 'detail-body stack summary-overview item-summary' },historyTabs,overviewPane,historyPane));
+          h('span', { class: 'tiny muted', title: translateUI('ui.b272_item_cat_basis') }, itemSource(d.category_basis)),h('span',{class:'grow'}),historyTabs))),
+    h('div', { class: 'detail-body stack summary-overview item-summary' },overviewPane,historyPane));
   if(pane.isConnected){summaryOff?.();const off=[marketCard.bind(),historyCard.bind()];summaryOff=()=>off.forEach(fn=>fn());}
 }
 

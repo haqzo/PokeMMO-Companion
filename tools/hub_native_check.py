@@ -130,7 +130,7 @@ def main():
             yield from click(view,".item-summary-history-tab")
             yield from click(view,".hub-history-load")
             yield from ready(view,"document.querySelector('.hub-history-price-plot')?.width>100 && document.querySelector('.hub-history-readout')?.textContent.includes('2 distinct values')")
-            yield from ready(view,"document.querySelector('.hub-history-overview')?.getBoundingClientRect().bottom<=document.querySelector('.item-summary-dialog')?.getBoundingClientRect().bottom")
+            yield from ready(view,"document.querySelector('.hub-history-bounds')?.getBoundingClientRect().bottom<=document.querySelector('.item-summary-dialog')?.getBoundingClientRect().bottom")
             yield from capture(shell.main,"02d-price-supply-history")
             yield from click(view,'[data-history-range="7d"]')
             yield from ready(view,"document.querySelector('[data-history-range=7d]')?.getAttribute('aria-pressed')==='true'" .replace("=7d","=\\\"7d\\\""))

@@ -48,13 +48,13 @@ export function historyGraph(data){
   const control=(name,lo,hi,value,step)=>h('input',{type:'range',min:lo,max:hi,value,step,'aria-label':name});
   const left=control(t('market.history_start'),start,end,from,1),right=control(t('market.history_end'),start,end,to,1);
   const seek=control(t('market.history_cursor'),from,to,to,1);
-  const node=h('div',{class:'stack tight hub-history-graph'},buttons,dates,
+  const node=h('div',{class:'stack tight hub-history-graph'},h('div',{class:'row wrap hub-history-controls'},buttons,h('span',{class:'grow'}),dates),
     h('div',{class:'hub-history-panel'},h('div',{class:'small hub-history-price-label'},t('market.history_price')),canvases[0]),
     h('div',{class:'hub-history-panel'},h('div',{class:'small hub-history-quantity-label'},t('market.history_supply')),canvases[1]),
-    readout,h('label',{class:'row tiny muted'},h('span',null,t('market.history_cursor')),seek),
     h('div',{class:'hub-history-panel'},h('div',{class:'tiny muted'},t('market.history_navigator')),overview,
       h('div',{class:'hub-history-bounds'},h('label',{class:'row tiny muted'},h('span',null,t('market.history_start')),left),
       h('label',{class:'row tiny muted'},h('span',null,t('market.history_end')),right))),
+    readout,h('label',{class:'row tiny muted hub-history-seek'},h('span',null,t('market.history_cursor')),seek),
     h('p',{class:'tiny muted',style:{margin:0}},t('market.history_note')));
   const labels={'7d':'market.history_7d','1m':'market.history_1m','3m':'market.history_3m','6m':'market.history_6m','ytd':'market.history_ytd','1y':'market.history_1y','all':'common.all'};
   for(const key of ranges)buttons.append(h('button',{class:'btn ghost small',dataset:{historyRange:key},'aria-pressed':String(key===selected),onclick:()=>{
