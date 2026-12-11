@@ -715,6 +715,12 @@ def main():
                     print("Failure screenshot unavailable:",repr(capture_error),flush=True)
             else:
                 QTimer.singleShot(delay,advance);return
+            if os.environ.get("PMC_STAGE4_SCREENSHOTS")=="1":
+                from stage4_extended_check import image_quality
+                result["screenshot_quality"]=image_quality(out)
+                result["source_commit"]=os.environ.get("GITHUB_SHA","local")
+                result["qt_platform"]=app.platformName()
+                if result["screenshot_quality"]["invalid"]:result["status"]="failed"
             (out/"report.json").write_text(json.dumps(result,indent=2))
             shell.quit()
         QTimer.singleShot(0,advance)

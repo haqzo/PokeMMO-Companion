@@ -680,6 +680,9 @@ def main():
                     if video:
                         w.screen().grabWindow(0).save(str(out/(name+"-composited.png")))
                         yield 900
+                    if stage4:
+                        from stage4_extended_check import capture_nested
+                        yield from capture_nested(pane.view,pane,name,js,capture,entry,".popout-root")
                     entry["status"]="passed"
                 except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                 record(entry)
@@ -717,6 +720,9 @@ def main():
                         if video:
                             w.screen().grabWindow(0).save(str(out/(name+"-composited.png")))
                             yield 900
+                        if stage4:
+                            from stage4_extended_check import capture_nested
+                            yield from capture_nested(pane.view,pane,name,js,capture,entry,".popout-root")
                         entry["status"]="passed"
                     except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                     record(entry)
