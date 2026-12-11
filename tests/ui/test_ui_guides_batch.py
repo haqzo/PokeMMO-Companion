@@ -211,3 +211,32 @@ def test_story_timer_opens_own_character_and_missing_is_read_only(app, page):
     finally:
         app.ctx.timers.delete(timer["id"])
         app.ctx.settings.update({"guides.active_run": previous})
+
+
+def test_existing_note_link_picker_form_alias_keyboard_and_canonical_ref(app, page):
+    """Existing local picker, not a new global search or form-specific note link."""
+    note = app.ctx.notes.create({"title": "Local form search QA", "body": "Keep this draft"})
+    go(page, app, f"#/tools/notes/{note['id']}")
+    page.wait_for_selector(".note-editor")
+    page.get_by_role("button", name="Link to…").click()
+    search = page.locator("input[aria-label='Search what to link']")
+    search.fill("chill drive")
+    search.press("ArrowDown")
+    first = page.locator(".pick-list .list-row").first
+    assert "Genesect" in first.inner_text()
+    assert first.evaluate("el => el === document.activeElement")
+    first.press("ArrowUp")
+    assert search.evaluate("el => el === document.activeElement")
+    search.press("ArrowDown")
+    first.press("Enter")
+    page.wait_for_selector(".link-chip")
+    saved = app.ctx.notes.get(note["id"])
+    assert [(l["kind"], l["ref"]) for l in saved["links"]] == [("species", "649")]
+    assert saved["body"] == "Keep this draft"
+    assert page.locator(".note-body").input_value() == "Keep this draft"
+    page.get_by_role("button", name="Link to…").click()
+    search.fill("wash")
+    page.wait_for_selector(".pick-list .list-row:has-text('Rotom')")
+    search.press("Escape")
+    assert not page.locator(".modal-back").count()
+    assert len(app.ctx.notes.get(note["id"])["links"]) == 1

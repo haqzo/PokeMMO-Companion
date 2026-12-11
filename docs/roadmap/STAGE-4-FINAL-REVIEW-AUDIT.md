@@ -22,3 +22,8 @@ Sampled both full-tour chapters every 10 seconds (218 frames), separate widget s
 4. Only owner-authorized release: tag/version, main, signed packages, public forum and PokeMMO Manager synchronization. Target 12 December conditional on gates, not a promise.
 
 Full tree inventory 4965 entries, 4906 blobs including assets; targeted relevant code and all three reference bundles inspected, not every blob individually. No full repository checkout available in this chat; GitHub connector remains authoritative. No owner PC access. No public/pin changes.
+
+
+## 12 December follow-up — existing local picker
+Baseline 5e8b9e4, previously verified runtime 908ff23. Live develop and owner-test pin 952627d independently checked. Both gameplay job logs (150351757803 and 150351758324) identify the two skips as private-dump item-library and client-form-record checks, requiring POKEMMO_DUMPS_DIR; retain these as explicit release qualification gaps. No private dump upload.
+Scope: safe existing note/entity picker foundation only. Use the same alternate form names as the Pokédex to find the canonical parent species, retain species link schema and route, keep local-only data and unchanged appearance. Add keyboard movement inside the existing picker, guard stale results while debouncing, scope confirmation to this modal. No new universal search destination, toolbar button, global shortcut, provider traffic, private profile search, or pin change. Browser regression and Linux native capture added; outcomes pending exact-commit CI. Previous recordings do not cover the new change. Do not treat this as Stage 5 acceptance or packaged release QA.

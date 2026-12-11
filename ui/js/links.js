@@ -1,5 +1,5 @@
 import { lang, t, uiLabel } from './i18n.js';
-import { gameTerm, itemCategory, itemLabel, speciesLabel } from './game-locale.js';
+import { formLabel, gameTerm, itemCategory, itemLabel, speciesLabel } from './game-locale.js';
 import { createEntityIndex } from './entity-search.js';
 // Shared entity links between the connected tools (Notes ↔ Pokédex, Items, Locations, Box, Guides).
 import { h, mount, icon, get, api, post, modal, toast, debounce, relTime, pad3, spriteOrFallback, POPOUT, SHELL } from './core.js';
@@ -40,14 +40,22 @@ export function linkChip(l, onRemove) {
 
 /** Search-and-pick dialog for any linkable entity. Resolves {kind, ref, label} or null. */
 export async function pickLink(kinds = ['species', 'item', 'location', 'custom_guide', 'owned']) {
-  const [species, items, locs, guides, box] = await Promise.all([
-    kinds.includes('species') ? get('/api/dex/species?run=none').then((r) => r.species) : [],
+  const [dex, items, locs, guides, box] = await Promise.all([
+    kinds.includes('species') ? get('/api/dex/species?run=none') : { species: [], forms: [] },
     kinds.includes('item') ? get('/api/items?lang=' + lang()).then((r) => r.items).catch(() => []) : [],
     kinds.includes('location') ? get('/api/locations').then((r) => r.locations).catch(() => []) : [],
     kinds.includes('custom_guide') ? get('/api/cguides').then((r) => r.guides) : [],
     kinds.includes('owned') ? get('/api/box').then((r) => r.entries) : []]);
+  // Match alternate form terms to the same parent species link as the Pokédex.
+  // Notes store species IDs, not form-specific routes or acquisition claims.
+  const formAliases = new Map();
+  for (const f of dex.forms || []) {
+    const aliases = formAliases.get(f.id) || [];
+    aliases.push(f.name, f.form_name, formLabel(f.id, f.form_name));
+    formAliases.set(f.id, aliases);
+  }
   const pool = [
-    ...species.map((s) => ({ kind: 'species', ref: String(s.id), label: s.name, display: speciesLabel(s.id, s.name), sub: '#' + pad3(s.id), icon: s.icon })),
+    ...dex.species.map((s) => ({ kind: 'species', ref: String(s.id), label: s.name, display: speciesLabel(s.id, s.name), sub: '#' + pad3(s.id), aliases: formAliases.get(s.id) || [], icon: s.icon })),
     ...items.filter((i) => i.category !== 'placeholder').map((i) => ({ kind: 'item', ref: String(i.id), label: i.name, display: itemLabel(i), sub: itemCategory(i.category, i.category_label || i.category), canonicalSub: i.category, aliases:[i.search], icon: i.icon })),
     ...locs.map((l) => ({ kind: 'location', ref: l.id, label: l.name, display: gameTerm('location', l.name), sub: gameTerm('region', l.region), canonicalSub: l.region })),
     ...guides.map((g) => ({ kind: 'custom_guide', ref: g.id, label: g.title, sub: uiLabel(g.scope_label), canonicalSub: g.scope_label })),
@@ -58,14 +66,34 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
   const list = h('div', { class: 'list-rows pick-list', role: 'listbox', 'aria-label': t('ui.results') });
   let kindF = 'all';
   const input = h('input', { class: 'input', type: 'search', placeholder: t('personal.link_search'), 'aria-label': t('personal.link_search_aria') });
+  let drawnQuery, drawnKind;
   const draw = () => {
+    if (drawnQuery === input.value && drawnKind === kindF) return;
+    drawnQuery = input.value; drawnKind = kindF;
     const res = index.search(input.value,{kind:kindF,limit:80});
-    mount(list, res.length ? res.map((p) => h('button', { class: 'list-row', role: 'option', onclick: () => { chosen = p; document.querySelector('.modal-back .m-foot .btn.primary')?.click(); } },
+    mount(list, res.length ? res.map((p) => h('button', { class: 'list-row', role: 'option', onclick: () => {
+      if (drawnQuery !== input.value || drawnKind !== kindF) { draw(); return; }
+      chosen = p; list.closest('.modal')?.querySelector('.m-foot .btn.primary')?.click();
+    } },
       p.icon ? h('img', { class: 'pixel', src: p.icon, width: 28, height: 28, alt: '', loading: 'lazy' }) : icon(LINK_META[p.kind].icon),
       h('span', { class: 'grow' }, p.display || p.label, h('span', { class: 'tiny muted' }, ` · ${uiLabel(LINK_META[p.kind].label)}${p.sub ? ' · ' + p.sub : ''}`)))) :
       h('div', { class: 'small muted', style: { padding: '8px' } }, pool.length ? t('personal.link_none') : t('personal.link_nothing')));
   };
   input.addEventListener('input', debounce(draw, 100));
+  input.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' || e.isComposing) return;
+    draw();
+    const first = list.querySelector('.list-row');
+    if (first) { e.preventDefault(); first.focus(); }
+  });
+  list.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const row = e.target.closest('.list-row');
+    if (!row) return;
+    e.preventDefault();
+    const next = e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling || input;
+    next?.focus();
+  });
   const kindSel = h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('personal.link_kind'), onchange: (e) => { kindF = e.target.value; draw(); } },
     h('option', { value: 'all' }, t('common.all')), kinds.map((k) => h('option', { value: k }, uiLabel(LINK_META[k].label))));
   draw();

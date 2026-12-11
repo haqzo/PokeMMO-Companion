@@ -141,6 +141,19 @@ def main():
             yield from js("document.querySelector('[data-event-open]').click();true")
             yield from ready("document.querySelector('.eventhub-placement')?.innerText.includes('1500 RP')")
             yield from capture("07-structured-rewards")
+            note=ctx.notes.create({"title":"Local form search QA","body":"Keep this draft"})
+            yield from route("#/tools/notes/"+note["id"],".note-editor .link-row button")
+            yield from js("document.querySelector('.note-editor .link-row button').click();true")
+            yield from ready("document.querySelector('.pick-list')")
+            yield from js("(()=>{const q=document.querySelector('.modal input[type=search]');q.value='chill drive';q.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+            yield from ready("document.querySelector('.pick-list .list-row')?.innerText.includes('Genesect')")
+            yield from capture("08-local-form-link-search")
+            yield from js("document.querySelector('.pick-list .list-row').click();true")
+            yield from ready("document.querySelector('.note-editor .link-chip')?.innerText.includes('Genesect')")
+            saved=ctx.notes.get(note["id"])
+            assert [(l["kind"],l["ref"]) for l in saved["links"]]==[("species","649")]
+            assert saved["body"]=="Keep this draft"
+            yield from capture("09-local-canonical-note-link")
             report["status"]="passed"
 
         work=workload()
