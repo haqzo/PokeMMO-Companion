@@ -9,7 +9,7 @@ jobs:
   showcase:
     if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[showcase]'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       COMPANION_NO_SPAWN: '1'
       QT_QPA_PLATFORM: xcb
@@ -51,6 +51,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: full-native-showcase-report
-          path: ${{ runner.temp }}/showcase-report/report.json
+          path: ${{ runner.temp }}/showcase-report
           if-no-files-found: warn
           retention-days: 7

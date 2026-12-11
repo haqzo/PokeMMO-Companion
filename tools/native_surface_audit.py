@@ -34,6 +34,7 @@ def main():
     full_showcase=os.environ.get('PMC_FULL_SHOWCASE')=='1'
     assert not (fixed_only and full_showcase)
     fixed_phase=fixed_only
+    chapter="01 • Main application" if full_showcase else ""
     started=time.monotonic()
     report={"status":"incomplete","fixture":"isolated synthetic profile; no game or external accounts","cases":[]}
     with tempfile.TemporaryDirectory(prefix="surface-audit-") as tmp:
@@ -60,7 +61,9 @@ def main():
             caption.setStyleSheet('background:#10141e;color:#eef1f7;padding:8px;font-size:15px;')
             caption.setGeometry(12,950,1570,40);caption.show()
         def stage(label):
-            if caption is not None:caption.setText(('Fixed panels • main minimized  |  ' if fixed_phase else 'Main application  |  ' if full_showcase else 'Connected compatibility / main app QA  |  ')+label)
+            if caption is not None:caption.setText((chapter+"  |  " if full_showcase else 'Fixed panels • main minimized  |  ' if fixed_phase else 'Connected compatibility / main app QA  |  ')+label)
+            if full_showcase:
+                report.setdefault("timeline",[]).append({"elapsed_seconds":round(time.monotonic()-started,2),"chapter":chapter,"label":label})
         def js(view,expr):
             r=[];view.page().runJavaScript(expr,r.append)
             deadline=time.monotonic()+15
@@ -133,9 +136,15 @@ def main():
             entry["actions"].append("Open in main → "+routes[tool])
 
         def workload():
-            nonlocal fixed_phase
+            nonlocal fixed_phase,chapter
             view=shell.main.view
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
+            if full_showcase:
+                w=shell.ensure_workspace();w.show()
+                if shell.caps["position"]:w.move(1150,5)
+                yield from ready(w.toolbar,"document.querySelector('.ws-clock')")
+                stage("Default startup • main and independent horizontal toolbar together")
+                yield 3500
             for i,route in enumerate([] if fixed_only else MAIN_ROUTES,1):
                 name=f"main-{i:02d}-"+route[2:].replace("/","-")
                 entry={"name":name,"route":route,"status":"failed","actions":[]}
@@ -369,6 +378,14 @@ def main():
                     entry["status"]="passed"
                 except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                 yield from capture(shell.main,name)
+                if full_showcase:
+                    # Walk the principal page scroll area, rather than only its top viewport.
+                    offsets=json.loads((yield from js(view,"(()=>{const e=[...document.querySelectorAll('#main,.main,.dex-summary,#main .page')].filter(e=>e.clientHeight>100&&e.scrollHeight>e.clientHeight+30).sort((a,b)=>b.scrollHeight-b.clientHeight-a.scrollHeight+a.clientHeight)[0];if(!e)return '[]';e.dataset.tourScroll='1';const max=e.scrollHeight-e.clientHeight;return JSON.stringify(Array.from({length:Math.min(5,Math.ceil(max/(e.clientHeight*.8)))},(_,i,a)=>Math.round(max*(i+1)/a.length)));})()")))
+                    for y in offsets:
+                        stage(name+" • scroll "+str(y)+" px")
+                        yield from js(view,"document.querySelector('[data-tour-scroll]').scrollTop="+str(y)+";true")
+                        yield 1000
+                    if offsets:yield from js(view,"(()=>{const e=document.querySelector('[data-tour-scroll]');e.scrollTop=0;delete e.dataset.tourScroll;return true;})()")
                 record(entry)
             w=shell.ensure_workspace();w.show()
             for i,tool in enumerate([] if fixed_only or full_showcase else TOOL_TITLES,1):
@@ -445,11 +462,16 @@ def main():
                 record(entry)
                 if pane is not None:pane.close()
                 yield 250
+            if full_showcase:
+                chapter="02 • Connected profile and detailed main views"
+                from native_owner_tour import connected_views
+                yield from connected_views(ctx,shell,run,js,ready,capture,stage,record)
             # The fixed-only recording starts directly in default panel mode.
             # The connected compatibility run never mixes in these panels.
             if fixed_only or full_showcase:
                 assert w.separate
                 fixed_phase=True
+                if full_showcase:chapter="03 • Horizontal independent widgets"
                 stage('Main window minimized • independent widgets')
                 shell.main.showMinimized()
                 if shell.caps["position"]: w.move(30,40)
@@ -533,6 +555,7 @@ def main():
                 if pane is not None:pane.close()
                 yield 200
             if full_showcase:
+                chapter="04 • Vertical independent widgets"
                 # A second chapter records every existing independent tool beside
                 # the vertical launcher, with exactly the same fixed panel size.
                 from companion.shell.qt_shell import _settings_set
@@ -570,6 +593,13 @@ def main():
                     yield 200
                 _settings_set(ctx,{"window.workspace.orientation":"horizontal"})
                 yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==='horizontal'")
+            if full_showcase:
+                chapter="05 • Workspace controls, pages and layout options"
+                from native_owner_tour import workspace_controls
+                yield from workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out)
+                chapter="06 • Return to default workspace"
+                stage("Normal startup layout restored • horizontal independent toolbar")
+                yield 3500
             if fixed_only or full_showcase:
                 panels=[c for c in report["cases"] if c.get("name","").startswith("panel-")]
                 report["fixed_panel_summary"]={"vertical_scroll":[c["tool"] for c in panels if c.get("opening_scroll",{}).get("vertical")],
@@ -577,7 +607,10 @@ def main():
                     "failed":[c["tool"] for c in panels if c["status"]!="passed"]}
                 assert len(panels)==len(TOOL_TITLES)
                 assert all(c.get("main_minimized") for c in panels if c["status"]=="passed")
-                if full_showcase:assert len(report["cases"])==len(MAIN_ROUTES)+2*len(TOOL_TITLES)
+                if full_showcase:
+                    assert sum(c["name"].startswith("main-") for c in report["cases"])==len(MAIN_ROUTES)
+                    assert sum(c["name"].startswith("vertical-") for c in report["cases"])==len(TOOL_TITLES)
+                    assert any(c["name"]=="tour-workspace-controls" for c in report["cases"])
             report["status"]="passed" if all(c["status"]=="passed" for c in report["cases"]) else "failed"
             report["coverage"]={"surfaces":len(report["cases"]),"controls_inventoried":sum(len(c.get("controls",[])) for c in report["cases"]),"recorded_actions":sum(len(c.get("actions",[])) for c in report["cases"]),"note":"Inventory is not proof of action execution; conditional, destructive and external actions require separate fixtures."}
         steps=workload()
