@@ -1,0 +1,142 @@
+"""Provider-free regression of Hub market identity, cache and transport."""
+import copy
+import threading
+import time
+import json
+import urllib.request
+from pathlib import Path
+
+import pytest
+from companion import __version__
+from companion.events import EventBus
+from companion.services.dex import load_bundled_items
+from companion.services import market as m
+from companion.services.market_mapping import HubIdentityMap,approved_ids
+
+NOW=1797012000
+def row(i=5154,**changes):
+    return {"item_id":i,"tradable":True,"price":1250,"listings":12,"quantity":50,"last_updated":NOW-300,**changes}
+
+def wait(s):
+    end=time.monotonic()+3
+    while s.status()["checking"] or s._thread is not None:
+        assert time.monotonic()<end,s.status()
+        time.sleep(.01)
+
+def test_mapping_exact_reference_and_collisions():
+    catalog=load_bundled_items();mapping=HubIdentityMap()
+    resolved=mapping.resolve(catalog)
+    assert len(approved_ids())==1789 and len(resolved)==1789 and mapping.error is None
+    assert resolved[1138]==5154 and resolved[5004]==5004 and resolved[5229]==5229
+    assert resolved[5294]==5294
+    for local in (1132,5001,1588,1589,2319,4720):assert local not in resolved
+    assert resolved[1020]==1020 and resolved[1122]==1122
+    new=copy.deepcopy(catalog)
+    group=next(g for g in new["groups"] if g["id"]==1138)
+    group["id"]=6154
+    assert mapping.resolve(new)[6154]==5154
+    assert 1138 not in mapping.resolve(new)
+    changed=copy.deepcopy(new);g=next(g for g in changed["groups"] if g["id"]==6154)
+    g["name"]="Different Berry"
+    assert 6154 not in mapping.resolve(changed)
+    changed=copy.deepcopy(new);g=next(g for g in changed["groups"] if g["id"]==6154)
+    g["records"].append({"id":999999})
+    assert 6154 not in mapping.resolve(changed)
+
+@pytest.mark.parametrize("data",[[],{},[{"item_id":True}],[-1],[{"item_id":-1}], [row(),row(price=2)]])
+def test_reject_invalid_snapshots(data):
+    with pytest.raises(m.MarketError):m.normalize_snapshot(data,NOW)
+
+def test_normalization_unknown_is_not_zero():
+    rows=m.normalize_snapshot([row(price=True,quantity=0,last_updated=[2026,345]),row(1,price=-1,tradable=False,listings="1"),row(2,last_updated=NOW+99999)],NOW)
+    assert rows[5154]["price"] is None and rows[5154]["quantity"]==0 and rows[5154]["last_updated"] is None
+    assert rows[1]["price"] is None and rows[1]["listings"] is None
+    assert rows[2]["last_updated"] is None
+    assert len(m.normalize_snapshot([row(),row()],NOW))==1
+    with pytest.raises(m.MarketError):m.decode_json(b'{"price":NaN}')
+    with pytest.raises(m.MarketError):m.decode_json(b'{"price":1,"price":2}')
+
+def test_shared_cache_cooldown_failure_restart(tmp_path):
+    now=[NOW];calls=[];fail=[False]
+    def fetch():
+        calls.append(1)
+        if fail[0]:raise m.MarketError("rate_limited",7200)
+        return [row(),row(5004,price=0),row(5229,tradable=False)]
+    s=m.HubMarket(tmp_path,EventBus(),fetcher=fetch,clock=lambda:now[0])
+    assert not s.refresh(True)["enabled"] and not calls
+    s.configure(True)
+    s.refresh()
+    s.refresh(True)
+    wait(s)
+    assert len(calls)==1
+    catalog=load_bundled_items()
+    snap=s.snapshot(catalog)
+    assert snap["items"]["1138"]["price"]==1250
+    assert snap["items"]["5004"]["state"]=="no_price"
+    assert snap["items"]["5229"]["state"]=="not_tradable"
+    assert "1132" not in snap["items"]
+    assert s.status()["success_at"]==NOW and snap["items"]["1138"]["observed_at"]==NOW-300
+    s.stop()
+    s=m.HubMarket(tmp_path,EventBus(),enabled=True,fetcher=fetch,clock=lambda:now[0])
+    assert s.snapshot(catalog)["items"]["1138"]["price"]==1250
+    now[0]+=301;s.refresh();assert len(calls)==1
+    now[0]+=3600;fail[0]=True
+    s.refresh();wait(s)
+    assert len(calls)==2 and s.status()["state"]=="cached"
+    assert s.status()["error"]=="rate_limited"
+    assert s.snapshot(catalog)["items"]["1138"]["observed_at"]==NOW-300
+    s.refresh(True);assert len(calls)==2
+    s.clear_cache()
+    assert s.status()["provider_rows"]==0 and not s.status()["can_refresh"]
+    s.stop()
+
+def test_disable_during_fetch_and_watchdog(tmp_path):
+    started=threading.Event();release=threading.Event();calls=[]
+    def fetch():
+        calls.append(1);started.set();release.wait(2);return [row()]
+    bus=EventBus()
+    s=m.HubMarket(tmp_path,bus,True,fetcher=fetch,clock=lambda:NOW,watchdog_seconds=.05)
+    s.refresh();assert started.wait(1)
+    s.refresh(True)
+    end=time.monotonic()+1
+    while s.status()["checking"]:
+        assert time.monotonic()<end;time.sleep(.01)
+    assert s.status()["error"]=="timeout" and not s.status()["can_refresh"]
+    s.configure(False);release.set();wait(s)
+    assert s.snapshot(load_bundled_items())["items"]=={} and len(calls)==1
+    s.stop()
+
+def test_corrupt_cache_is_safe(tmp_path):
+    (tmp_path/"hub-market-cache.json").write_text('{"schema":1,"rows":[{}]}')
+    s=m.HubMarket(tmp_path,EventBus(),True,fetcher=lambda: [row()],clock=lambda:NOW)
+    assert s.status()["disk_error"] and s.status()["provider_rows"]==0
+    s.refresh();wait(s)
+    assert not s.status()["disk_error"]
+    s.stop()
+
+def test_transport_uses_fixed_https_origin_and_version(monkeypatch):
+    seen={}
+    class Response:
+        status=200
+        headers={"Content-Type":"application/json"}
+        def geturl(self):return m.BASE_URL
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
+        def read1(self,n):
+            if seen.get("read"):return b""
+            seen["read"]=True;return json.dumps([row()]).encode()
+    class Opener:
+        def open(self,req,timeout):
+            seen["request"]=req;seen["timeout"]=timeout;return Response()
+    def build(*handlers):
+        assert any(isinstance(h,m.NoRedirect) for h in handlers)
+        assert any(isinstance(h,urllib.request.HTTPSHandler) for h in handlers)
+        return Opener()
+    monkeypatch.setattr(m.urllib.request,"build_opener",build)
+    monkeypatch.setattr(m,"live_https_context",lambda:None)
+    assert m.fetch_snapshot()[0]["item_id"]==5154
+    req=seen["request"]
+    assert req.full_url==m.BASE_URL and req.get_method()=="GET"
+    assert req.get_header("User-agent")==f"PokeMMO-Companion/{__version__} (read-only market data)"
+    assert not req.has_header("Authorization") and not req.has_header("Cookie")
+    assert m.NoRedirect().redirect_request(None,None,None,None,None) is None
