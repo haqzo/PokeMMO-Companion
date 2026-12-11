@@ -573,6 +573,50 @@ def main():
             w.save_layout()
             if shell.caps["position"]:
                 assert all("floating" in r for r in ctx.settings.get("window.workspace.layout")["tools"])
+            # Switch using the real settings UI; retain already placed panels and active page.
+            shell.navigate_main("#/settings/windows")
+            yield from ready(shell.main.view,"document.querySelector('[data-toolbar-orientation] [role=radio]')")
+            before={t:p.geometry() for t,p in shell.popouts.items()}
+            active_page=w.pages["active"]
+            yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-orientation] [role=radio]')[1].click();true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-bar').getAttribute('aria-orientation')==='vertical'")
+            yield 500
+            assert ctx.settings.get("window.workspace.orientation")=="vertical"
+            assert w.height()>w.width() and w.pages["active"]==active_page
+            assert all(p.geometry()==before[t] for t,p in shell.popouts.items())
+            yield from ready(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().height>25 && document.querySelector('.ws-counts').getBoundingClientRect().width>0")
+            yield from ready(w.toolbar,"document.querySelector('.ws-timer-activity').hidden===false")
+            if shell.caps["position"]:
+                area=w.screen().availableGeometry()
+                w.move(area.left()+10,area.top()+10)
+                w.reanchor_widget(independent)
+                assert independent.x()>=w.x()+w.width()
+                w.move(area.right()-w.width()-10,area.top()+10)
+                w.reanchor_widget(independent)
+                assert independent.x()+independent.width()<=w.x()
+            yield from capture("26-vertical-toolbar")
+            if video:w.screen().grabWindow(0).save(str(out/"26-vertical-toolbar-desktop.png"))
+            # Open a real transient preview, not a second toolbar or a fixed widget.
+            previous=set(shell.popouts)
+            w.show_preview("legendaries")
+            deadline=time.monotonic()+5
+            while app.activePopupWidget() is None:
+                if time.monotonic()>deadline:raise RuntimeError("vertical preview missing")
+                yield 50
+            popup=app.activePopupWidget()
+            if shell.caps["position"]:assert not popup.frameGeometry().intersects(w.frameGeometry())
+            if video:
+                yield 1800
+                w.screen().grabWindow(0).save(str(out/"27-vertical-preview.png"))
+            popup.close()
+            yield 200
+            assert set(shell.popouts)==previous
+            yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-orientation] [role=radio]')[0].click();true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-bar').getAttribute('aria-orientation')==='horizontal'")
+            yield 400
+            assert w.height()<=36 and w.width()==independent.width()
+            assert ctx.settings.get("window.workspace.orientation")=="horizontal"
+            result["checks"].append("actual orientation settings switch; clock/counts/timer; independent geometry and page preservation; left/right reanchor and transient preview")
             independent.close()
             yield 200
             assert "calculator" not in shell.popouts and "timers" in shell.popouts

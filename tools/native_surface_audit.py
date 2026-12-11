@@ -341,6 +341,26 @@ def main():
                         yield from js(view,"location.hash='#/settings/about';true")
                         yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==='#/settings/about'")
                         entry["actions"].append("navigate group and subsection then return to About")
+                    if route=="#/settings/layout":
+                        selector='[role=radiogroup][aria-label="Sidebar labels"] [role=radio]'
+                        yield from ready(view,"document.querySelector("+json.dumps(selector)+")")
+                        for index,mode in ((2,"full"),(0,"auto"),(1,"icons")):
+                            yield from js(view,"document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].click();true")
+                            deadline=time.monotonic()+8
+                            while ctx.settings.get("appearance.sidebar")!=mode:
+                                if time.monotonic()>deadline:raise RuntimeError("sidebar setting not persisted: "+mode)
+                                yield 100
+                            yield from ready(view,"document.querySelector('.app.nav-vertical')?.classList.contains('nav-collapsed')==="+("true" if mode=="icons" else "false"))
+                            if mode=="full":
+                                yield from ready(view,"[...document.querySelectorAll('.sidebar .nav-item .label')].every(e=>e.getBoundingClientRect().width>0)")
+                            if mode=="auto":
+                                shell.main.resize(760,720)
+                                yield from ready(view,"document.querySelector('.app.nav-vertical.nav-collapsed')")
+                                yield from capture(shell.main,"sidebar-auto-narrow")
+                                shell.main.resize(1280,820)
+                                yield from ready(view,"!document.querySelector('.app.nav-vertical.nav-collapsed')")
+                            yield from capture(shell.main,"sidebar-"+mode)
+                            entry["actions"].append("actual sidebar setting "+mode+" and responsive layout")
                     if route=="#/pokedex":
                         yield from js(view,"(()=>{const e=document.querySelector('#dex-search');e.value='Pikachu';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
                         yield from ready(view,"document.querySelectorAll('.dex-card').length===1")
@@ -512,6 +532,44 @@ def main():
                 record(entry)
                 if pane is not None:pane.close()
                 yield 200
+            if full_showcase:
+                # A second chapter records every existing independent tool beside
+                # the vertical launcher, with exactly the same fixed panel size.
+                from companion.shell.qt_shell import _settings_set
+                _settings_set(ctx,{"window.workspace.orientation":"vertical"})
+                yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==='vertical'")
+                if shell.caps["position"]:w.move(30,40)
+                yield 400
+                vertical_size=w.size()
+                for i,tool in enumerate(TOOL_TITLES,1):
+                    name=f"vertical-{i:02d}-{tool}"
+                    entry={"name":name,"tool":tool,"status":"failed","actions":[]}
+                    pane=None
+                    try:
+                        stage(name)
+                        pane=shell.open_popout(tool,"standard","")
+                        yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')",25)
+                        yield 350
+                        assert shell.main.isMinimized() and pane.isFloating() and w.size()==vertical_size
+                        horizontal=next(c for c in report["cases"] if c["name"]==f"panel-{i:02d}-{tool}")
+                        assert horizontal["opening_size"]=={"w":pane.width(),"h":pane.height()}
+                        if shell.caps["position"]:assert not pane.frameGeometry().intersects(w.frameGeometry()),tool
+                        viewport=json.loads((yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return JSON.stringify({width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth});})()")))
+                        assert viewport["contentWidth"]<=viewport["width"]+2,(tool,viewport)
+                        entry["opening_viewport"]=viewport
+                        entry["opening_size"]={"w":pane.width(),"h":pane.height()}
+                        entry["actions"].append("open fixed widget next to vertical launcher; unchanged size and no horizontal overflow")
+                        yield from capture(pane,name)
+                        if video:
+                            w.screen().grabWindow(0).save(str(out/(name+"-composited.png")))
+                            yield 900
+                        entry["status"]="passed"
+                    except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
+                    record(entry)
+                    if pane is not None:pane.close()
+                    yield 200
+                _settings_set(ctx,{"window.workspace.orientation":"horizontal"})
+                yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==='horizontal'")
             if fixed_only or full_showcase:
                 panels=[c for c in report["cases"] if c.get("name","").startswith("panel-")]
                 report["fixed_panel_summary"]={"vertical_scroll":[c["tool"] for c in panels if c.get("opening_scroll",{}).get("vertical")],
@@ -519,7 +577,7 @@ def main():
                     "failed":[c["tool"] for c in panels if c["status"]!="passed"]}
                 assert len(panels)==len(TOOL_TITLES)
                 assert all(c.get("main_minimized") for c in panels if c["status"]=="passed")
-                if full_showcase:assert len(report["cases"])==len(MAIN_ROUTES)+len(TOOL_TITLES)
+                if full_showcase:assert len(report["cases"])==len(MAIN_ROUTES)+2*len(TOOL_TITLES)
             report["status"]="passed" if all(c["status"]=="passed" for c in report["cases"]) else "failed"
             report["coverage"]={"surfaces":len(report["cases"]),"controls_inventoried":sum(len(c.get("controls",[])) for c in report["cases"]),"recorded_actions":sum(len(c.get("actions",[])) for c in report["cases"]),"note":"Inventory is not proof of action execution; conditional, destructive and external actions require separate fixtures."}
         steps=workload()
