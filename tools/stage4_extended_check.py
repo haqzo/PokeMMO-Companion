@@ -51,17 +51,36 @@ def capture_nested(view,win,name,js,capture,entry,root):
                 # after the first scroll. Re-measure and seek the same fraction
                 # of the live extent, rather than asserting against stale pixels.
                 samples=[]
-                for attempt in range(6):
-                    live=json.loads((yield from js(view,"(()=>{const e="+target+";return JSON.stringify(e?{max:e.scrollHeight-e.clientHeight,view:e.clientHeight,offset:e.scrollTop}:null);})()")))
+                # Item grids deliberately append more rows when their
+                # IntersectionObserver sentinel approaches the viewport. A
+                # six-attempt cap cannot reach the end of 2,090 bundled items.
+                # For the final viewport, require both real bottom geometry
+                # AND exhaustion of that explicit incremental-render sentinel.
+                probe="(()=>{const e="+target+";return JSON.stringify(e?{max:e.scrollHeight-e.clientHeight,view:e.clientHeight,offset:e.scrollTop,pending:!!e.querySelector('.item-grid .more-sentinel'),items:e.querySelectorAll('.item-grid .item-tile').length}:null);})()"
+                first=json.loads((yield from js(view,probe)))
+                assert first is not None,(name,sc,"scroll region disappeared")
+                incremental=fraction==1 and first["pending"]
+                deadline=time.monotonic()+(60 if incremental else 10)
+                stable=0
+                for attempt in range(64 if incremental else 8):
+                    live=json.loads((yield from js(view,probe)))
                     assert live is not None,(name,sc,"scroll region disappeared")
                     wanted=round(live["max"]*fraction)
                     yield from js(view,target+".scrollTop="+str(wanted)+";true")
-                    yield 350
-                    actual=json.loads((yield from js(view,"(()=>{const e="+target+";return JSON.stringify(e?{max:e.scrollHeight-e.clientHeight,view:e.clientHeight,offset:e.scrollTop}:null);})()")))
+                    yield 450
+                    actual=json.loads((yield from js(view,probe)))
                     assert actual is not None,(name,sc,"scroll region disappeared")
                     samples.append({"requested":wanted,**actual})
-                    if abs(actual["offset"]-round(actual["max"]*fraction))<=3:break
+                    matched=abs(actual["offset"]-round(actual["max"]*fraction))<=3
+                    if matched and (fraction!=1 or not actual["pending"]):
+                        stable=stable+1 if actual["max"]==live["max"] else 0
+                        if stable>=2 or fraction!=1:break
+                    else:stable=0
+                    if time.monotonic()>deadline:raise AssertionError((name,sc,"scroll deadline",fraction,samples))
                 else:raise AssertionError((name,sc,"did not reach live scroll fraction",fraction,samples))
+                if incremental:
+                    assert actual["items"]>=first["items"] and not actual["pending"],(name,first,actual)
+                    entry["actions"].append("incremental Item Library reached final bottom; "+str(actual["items"])+" rendered entries; no remaining batch sentinel")
                 yield from capture(win,name+"-nested-"+str(sc["i"]).zfill(2)+"-"+str(j))
                 entry.setdefault("nested_captures",[]).append({"region":sc["label"],"fraction":fraction,"offset":actual["offset"],"max":actual["max"],"attempts":samples})
         finally:
