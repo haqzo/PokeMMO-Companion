@@ -2141,18 +2141,77 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
 @media (max-width:550px) {.profile-avatar-wrap {width:64px;margin-top:-16px}.profile-identity-row {gap:8px}.profile-banner-edit {font-size:.75rem}}
 
 /* Same native launcher, stacked readable controls; never rotate text. */
-.ws-bar.ws-vertical {flex-direction:column;align-items:stretch;gap:4px;padding:8px;overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
-.ws-bar.ws-vertical > * {flex-shrink:0}
-.ws-vertical .ws-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;width:100%}
-.ws-vertical .ws-btn {width:100%;height:max(28px,1.9rem);border-radius:8px}
+/* Owner visual pass: one launcher, two orientations and optional shortcut labels. */
+.ws-tool-label {display:none}
+.ws-labels .ws-tools [data-tool] {width:auto;min-width:24px;gap:4px;padding:2px 6px;border-radius:6px;align-items:center;justify-content:flex-start}
+.ws-labels .ws-tools [data-tool] svg {flex:none}
+.ws-labels .ws-tool-label {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:.73rem;line-height:1.1;white-space:nowrap}
+.ws-bar.ws-vertical {flex-direction:column;align-items:stretch;gap:2px;padding:6px 3px;overflow-x:hidden;overflow-y:auto;scrollbar-width:none}
+.ws-vertical::-webkit-scrollbar {display:none}
+.ws-vertical > * {flex-shrink:0}
+.ws-vertical .ws-tools {display:flex;flex-direction:column;gap:2px;width:100%}
+.ws-vertical .ws-btn {width:100%;height:max(24px,1.7rem);border-radius:8px}
 .ws-vertical .ws-btn[hidden] {display:none!important}
-.ws-vertical .ws-live {flex:0 0 auto;max-width:none;width:100%;margin:0;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:5px 2px}
-.ws-vertical .ws-callout {flex:0 0 auto;width:100%;min-height:28px}
-.ws-vertical .ws-counts {flex-direction:row;justify-content:center;align-items:center;gap:10px;border:0;padding:2px 0}
-.ws-vertical .ws-clock {width:100%;border-left:0;border-top:1px solid var(--border-subtle);padding:6px 5px;min-width:0;min-height:38px;cursor:grab}
+.ws-vertical .ws-live {flex:0 0 auto;max-width:none;width:100%;margin:0;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:3px 0;border-top:1px solid var(--border-subtle)}
+.ws-vertical .ws-callout {flex:0 0 auto;width:100%;min-height:24px}
+.ws-vertical .ws-counts {flex-direction:column;justify-content:center;align-items:center;gap:2px;border:0;padding:2px 0}
+.ws-vertical .ws-clock {width:100%;border-left:0;border-top:1px solid var(--border-subtle);padding:4px 0;min-width:0;min-height:32px;cursor:grab}
 .ws-vertical .ws-clock-line {justify-content:center}
 .ws-vertical .ws-next {text-align:center;white-space:normal}
-.ws-vertical .ws-timer-activity {width:100%;flex:0 0 auto;min-height:30px}
+.ws-vertical .ws-timer-activity {width:100%;flex:0 0 auto;min-height:26px}
 .ws-vertical .ws-timer-copy {flex:1}
-.ws-vertical .ws-btn:last-child {margin-top:auto}
-.ws-vertical .ws-tools .ws-btn:last-child {margin-top:0}
+.ws-vertical > .ws-btn:last-child {margin-top:auto}
+.ws-vertical:not(.ws-labels) .ws-callout {flex-direction:column;align-items:center;gap:2px}
+.ws-vertical:not(.ws-labels) .ws-report-copy {display:none}
+.ws-vertical:not(.ws-labels) .ws-art,.ws-vertical:not(.ws-labels) .ws-art img,.ws-vertical:not(.ws-labels) .ws-art svg {width:24px;height:24px}
+.ws-vertical:not(.ws-labels) .ws-ring {width:22px;height:22px}
+.ws-vertical:not(.ws-labels) .ws-counts {font-size:.72rem;font-weight:650}
+.ws-vertical:not(.ws-labels) .ws-clock-line {display:grid;grid-template-columns:1fr 1fr;gap:2px;justify-items:center;width:100%}
+.ws-vertical:not(.ws-labels) .ws-time {grid-column:1/-1;grid-row:2;font-size:.78rem;letter-spacing:-.035em}
+.ws-vertical:not(.ws-labels) .ws-phase {grid-column:1;grid-row:1;font-size:.8rem}
+.ws-vertical:not(.ws-labels) .ws-season {grid-column:2;grid-row:1;margin:0;font-size:.72rem}
+.ws-vertical:not(.ws-labels) .ws-next {display:none}
+.ws-vertical:not(.ws-labels) .ws-timer-activity {flex-direction:column;align-items:center;gap:2px;padding:3px 0}
+.ws-vertical:not(.ws-labels) .ws-timer-name {display:none}
+.ws-vertical:not(.ws-labels) .ws-timer-time {font-size:.68rem;letter-spacing:-.035em}
+.ws-vertical.ws-labels .ws-tools [data-tool] {width:100%;padding-inline:7px;gap:7px}
+.ws-vertical.ws-labels .ws-counts {flex-direction:row;gap:6px}
+.ws-vertical.ws-labels .ws-live {padding:4px 2px}
+.ws-vertical.ws-labels .ws-clock {padding:5px 4px;min-height:38px}
+.ws-vertical.ws-labels .ws-clock-line {justify-content:flex-start}
+.ws-vertical.ws-labels .ws-timer-activity {padding:3px 5px}
+.ws-vertical .ws-btn:focus-visible {outline-offset:-2px}
+
+/* Main-only width utilization. Preserve the fixed floating panel layouts. */
+#main .settings-grouped {grid-template-columns:minmax(155px,190px) minmax(0,1fr)}
+#main .settings-group-content,#main .settings-section-body {min-width:0}
+#main .settings-group-content .set-row {grid-template-columns:minmax(180px, min(34%,340px)) minmax(0,1fr)}
+#main .settings-group-content .set-row > * {min-width:0}
+#main .natures-main {width:100%;min-width:0}
+#main .natures-main .table {width:100%}
+#main .tc-layout > * {min-width:0}
+#main .tc-layout .typechart {width:calc(100% - 8px);min-width:630px;table-layout:auto}
+#main .tc-layout .typechart td {width:auto}
+#main .notes-page {display:flex;flex-direction:column}
+#main .notes-page .notes-layout {flex:1;min-height:0}
+#main .notes-pane .note-editor {min-height:100%}
+#main .notes-pane .note-body {flex:1 1 260px}
+#main .calc-main {max-width:none;min-width:0}
+#main .calc-main .calc-library {min-width:0}
+@container page (min-width:1100px) {
+  #main .tc-layout {grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr)}
+}
+@container page (min-width:740px) {
+  #main .calc-main {grid-template-columns:minmax(300px,460px) minmax(0,1fr);align-items:start;gap:var(--grid-gap)}
+  #main .calc-main .calc-screen {grid-column:1;grid-row:1}
+  #main .calc-main .calc-pad {grid-column:1;grid-row:2}
+  #main .calc-main .calc-library {grid-column:2;grid-row:1/span 2;display:grid;align-content:start;gap:8px;padding:var(--card-padding);border:1px solid var(--border-subtle);border-radius:var(--radius);background:var(--bg-card)}
+  #main .calc-main > .tiny {grid-column:1/-1}
+}
+@container page (max-width:820px) {
+  #main .settings-grouped {grid-template-columns:minmax(0,1fr)}
+}
+@container page (max-width:600px) {
+  #main .settings-group-content .set-row {grid-template-columns:minmax(0,1fr)}
+  #main .notes-page .notes-layout {flex:0 0 auto}
+}

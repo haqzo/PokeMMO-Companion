@@ -21,7 +21,8 @@ export function renderCalculator(el, { compact = false } = {}) {
   let lastKey = '', busy = false;
   const savedList = h('div',{class:'calc-saved-list'});
   const savedSummary = h('summary',null,translateUI('calculator.saved'));
-  const saved = h('details',{class:'calc-saved'},savedSummary,savedList);
+  const mainPage=!!el.closest('#main');
+  const saved = h('details',{class:'calc-saved',open:mainPage||null},savedSummary,savedList);
   async function refreshSaved(){
     try {const r=await get('/api/calculator/saved');if(box.isConnected)drawSaved(r.saved);} catch(e){if(box.isConnected)toast(e.message,{kind:'warn'});}
   }
@@ -54,7 +55,7 @@ export function renderCalculator(el, { compact = false } = {}) {
   const pad = h('div', { class: 'calc-pad', role: 'group', 'aria-label': translateUI('ui.b272_calc_keys') }, KEYS.map(([k, kind = 'num', label]) =>
     h('button', { class: `calc-key ${kind}`, type: 'button', 'aria-label': label ? translateUI(label) : k, title: label ? translateUI(label) : null, dataset: kind === 'op' ? { op: k } : {},
       onclick: () => press(k) }, SHOW[k] || k)));
-  const box = h('div', { class: 'calc' + (compact ? ' compact' : ''), tabindex: '-1' },
+  const box = h('div', { class: 'calc' + (compact ? ' compact' : '') + (mainPage ? ' calc-main' : ''), tabindex: '-1' },
     h('div', { class: 'calc-screen' }, expr, out), pad,
     h('div',{class:'calc-library'},saveButton,saved),
     compact ? null : h('div', { class: 'tiny muted' }, translateUI('ui.b272_calc_help')));

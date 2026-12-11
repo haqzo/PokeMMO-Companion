@@ -486,7 +486,8 @@ class Workspace(QMainWindow):
     def vertical_dimensions(self):
         scale = max(1, (self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
         zoom = _ui_zoom(self.shell.ctx.settings)
-        width = round(176 * zoom * scale)
+        # Icon rail stays close to the horizontal bar's thickness; labels opt in to width.
+        width = round((156 if self.pref("toolbar_labels") == "full" else 44) * zoom * scale)
         height = round(int(self.pref("launcher_height") or 430) * zoom * scale)
         if self.screen():
             a = self.screen().availableGeometry()
@@ -770,6 +771,13 @@ class Workspace(QMainWindow):
         target=int(self.pref("launcher_width") or 430)
         if not self.collapsed and pane is not None:
             target=width if width is not None else pane.width()
+        if self.pref("toolbar_labels") == "full":
+            # Keep the existing panel-width relationship in icon mode. Labels may
+            # extend the bar, but never resize the independent widget itself.
+            zoom = _ui_zoom(self.shell.ctx.settings)
+            scale = max(1,(self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
+            target=max(target,round(850*zoom*scale))
+            if self.screen():target=min(target,self.screen().availableGeometry().width())
         if self.width()!=target:
             self.resize(target,self.height())
         if self.shell.caps["position"] and self.screen():

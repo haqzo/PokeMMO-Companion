@@ -13,6 +13,7 @@ export function startWorkspace(root){
   let snapshot=null,offset=0,selected=null,lastRotation=0,hover=false,activeTools=[],collapsed=true,failed=false,refreshing=false;
   const controls=h('div',{class:'ws-tools'});
   const vertical=()=>setting("window.workspace.separate_tools")!==false&&setting("window.workspace.orientation")==="vertical";
+  const labels=()=>setting("window.workspace.toolbar_labels")==="full";
   const ticker=h('button',{class:'ws-callout',type:'button',onclick:()=>{
     if(selected)command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+selected});
     else command('workspace_active');
@@ -65,14 +66,23 @@ export function startWorkspace(root){
   function fitTools(){
     const width=root.clientWidth;
     let count=Math.max(width>=335&&pageButton.hidden?1:0,Math.floor((width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:27))/24)-1);
+    const shortcuts=[...controls.querySelectorAll('[data-tool]')];
     if(vertical()){
       const siblings=[...bar.children].filter(e=>e!==controls&&!e.hidden);
-      const gap=parseFloat(getComputedStyle(bar).rowGap)||3;
-      const reserve=siblings.reduce((n,e)=>n+e.getBoundingClientRect().height,0)+gap*(siblings.length+1)+16;
-      const rowHeight=(controls.lastElementChild?.getBoundingClientRect().height||28)+2;
-      count=Math.max(0,Math.floor((root.clientHeight-reserve)/rowHeight)*2-1);
+      const gap=parseFloat(getComputedStyle(bar).rowGap)||2;
+      const style=getComputedStyle(bar);
+      const reserve=siblings.reduce((n,e)=>n+e.getBoundingClientRect().height,0)+gap*(siblings.length+1)+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
+      const rowHeight=(controls.lastElementChild?.getBoundingClientRect().height||24)+2;
+      count=Math.max(0,Math.floor((root.clientHeight-reserve)/rowHeight)-1);
+    }else if(labels()){
+      // Measure real translated labels; reserve the live strip, clock, controls,
+      // overflow and active timer. Hide a suffix, never compress text into icons.
+      shortcuts.forEach(b=>b.style.display='flex');
+      let left=width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:27)-(controls.lastElementChild?.getBoundingClientRect().width||24);
+      count=0;
+      for(const b of shortcuts){left-=b.getBoundingClientRect().width+1;if(left<0)break;count++;}
     }
-    controls.querySelectorAll('[data-tool]').forEach((b,i)=>{b.style.display=i<count?'grid':'none';});
+    shortcuts.forEach((b,i)=>{b.style.display=i<count?(labels()?'flex':'grid'):'none';});
   }
   function drawTools(){
     const pinned=setting('window.workspace.toolbar')??defaultPinned;
@@ -83,6 +93,7 @@ export function startWorkspace(root){
       const b=btn(toolIcons[tool]||'tools',label+(preview?' · '+t('workspace.preview'):''),
         preview?'workspace_preview':'open_popout',{tool});
       if(previewTools.has(tool))b.addEventListener('contextmenu',e=>{e.preventDefault();command(preview?'open_popout':'workspace_preview',{tool});});
+      b.append(h('span',{class:'ws-tool-label'},label));
       b.dataset.tool=tool;b.dataset.presentation=preview?'preview':'widget';b.classList.toggle('on',activeTools.includes(tool));return b;
     }),btn('dots',t('workspace.all_tools'),'workspace_menu'));
     collapse.setAttribute('aria-label',t(collapsed?'workspace.expand':'workspace.collapse'));
@@ -91,7 +102,7 @@ export function startWorkspace(root){
     fitTools();
   }
   const bar=h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse);
-  function updateOrientation(){bar.classList.toggle("ws-vertical",vertical());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
+  function updateOrientation(){bar.classList.toggle("ws-vertical",vertical());bar.classList.toggle("ws-labels",labels());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
   mount(root,bar);
   updateOrientation();drawPages();drawTools();
   new ResizeObserver(()=>{drawPages();updateTimer();fitTools();}).observe(root);
@@ -112,7 +123,7 @@ export function startWorkspace(root){
     season.textContent=({winter:'❄',spring:'✿',summer:'☀',autumn:'🍂'})[g.season];
     season.title=t('workspace.season_estimate',{season:t('workspace.'+g.season)});
     next.textContent=t('workspace.next_phase',{phase:t('workspace.'+g.next),time:hms(g.left)});
-    clockBox.title=t('workspace.clock_basis')+' · '+t('workspace.drag_clock');
+    clockBox.title=clock.textContent+' · '+t('workspace.'+g.season)+' · '+next.textContent+' · '+t('workspace.clock_basis')+' · '+t('workspace.drag_clock');
     if(!rows.some(r=>r.id===selected)){selected=rows[0]?.id||null;lastRotation=now;}
     if(!hover&&!status.contains(document.activeElement)&&!setting('appearance.reduced_motion')&&rows.length>1&&now-lastRotation>=5000){
       selected=rows[(rows.findIndex(r=>r.id===selected)+1)%rows.length].id;lastRotation=now;
@@ -121,14 +132,15 @@ export function startWorkspace(root){
     const alpha=rows.filter(x=>x.kind==='alpha').length,swarm=rows.length-alpha;
     const healthy=snapshot?.source?.enabled&&snapshot?.source?.status==='connected'&&!failed;
     const info=failed?t('workspace.feed_unavailable'):!snapshot?.source?.enabled?t('workspace.feed_off'):healthy?t('workspace.no_reports'):t('workspace.feed_unavailable');
-    alphaCount.textContent=t('workspace.alpha_count',{count:alpha});
-    swarmCount.textContent=t('workspace.swarm_count',{count:swarm});
+    const rail=vertical()&&!labels();
+    alphaCount.textContent=rail?'α'+alpha:t('workspace.alpha_count',{count:alpha});
+    swarmCount.textContent=rail?'S'+swarm:t('workspace.swarm_count',{count:swarm});
     counts.dataset.alpha=String(alpha);counts.dataset.swarm=String(swarm);
     counts.title=t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
     counts.setAttribute('aria-label',counts.title);
     status.classList.toggle('stale',!healthy);
     if(!r){
-      if(shown!==null){mount(art);shown=null;}
+      if(shown!==null||!art.firstElementChild){mount(art,icon('live'));shown=null;}
       name.textContent=info;name.removeAttribute('data-kind');location.textContent='';location.hidden=true;ring.hidden=true;ticker.title=info;return;
     }
     if(shown!==r.id){

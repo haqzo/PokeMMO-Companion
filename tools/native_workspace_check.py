@@ -583,6 +583,7 @@ def main():
             yield 500
             assert ctx.settings.get("window.workspace.orientation")=="vertical"
             assert w.height()>w.width() and w.pages["active"]==active_page
+            assert 34<=w.width()<=52,("slim icon rail",w.width())
             assert all(p.geometry()==before[t] for t,p in shell.popouts.items())
             yield from ready(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().height>25 && document.querySelector('.ws-counts').getBoundingClientRect().width>0")
             yield from ready(w.toolbar,"document.querySelector('.ws-timer-activity').hidden===false")
@@ -595,6 +596,16 @@ def main():
                 w.reanchor_widget(independent)
                 assert independent.x()+independent.width()<=w.x()
             yield from capture("26-vertical-toolbar")
+            yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[1].click();true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels')")
+            yield 400
+            assert 130<=w.width()<=180 and all(p.geometry()==before[t] for t,p in shell.popouts.items() if t!=independent.tool)
+            assert (yield from js(w.toolbar,"[...document.querySelectorAll('.ws-tool-label')].some(e=>e.getBoundingClientRect().width>0)"))
+            yield from capture("26b-vertical-labels")
+            yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[0].click();true")
+            yield from ready(w.toolbar,"!document.querySelector('.ws-bar.ws-labels')")
+            yield 400
+            assert 34<=w.width()<=52
             if video:w.screen().grabWindow(0).save(str(out/"26-vertical-toolbar-desktop.png"))
             # Open a real transient preview, not a second toolbar or a fixed widget.
             previous=set(shell.popouts)
@@ -616,6 +627,16 @@ def main():
             yield 400
             assert w.height()<=36 and w.width()==independent.width()
             assert ctx.settings.get("window.workspace.orientation")=="horizontal"
+            yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[1].click();true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-labels:not(.ws-vertical)')")
+            yield 400
+            assert w.height()<=36 and w.width()>=800
+            yield from capture("28-horizontal-labels")
+            yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[0].click();true")
+            yield from ready(w.toolbar,"!document.querySelector('.ws-bar.ws-labels')")
+            yield 400
+            assert w.width()==independent.width()
+            result["checks"].append("icons and labels in both orientations; independent panel geometry preserved")
             result["checks"].append("actual orientation settings switch; clock/counts/timer; independent geometry and page preservation; left/right reanchor and transient preview")
             independent.close()
             yield 200

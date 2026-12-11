@@ -231,7 +231,12 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         yield from setting("window.workspace.orientation","vertical","[data-toolbar-orientation] [role=radio]",1)
         yield from ready(w.toolbar,"document.querySelector('.ws-bar').getAttribute('aria-orientation')==='vertical'")
         if shell.caps["position"]:w.move(1400,30)
-        yield from step("Vertical toolbar • same clock, live reports and timer")
+        yield from step("Vertical toolbar • slim icons, same clock, live reports and timer")
+        yield from setting("window.workspace.toolbar_labels","full","[data-toolbar-labels] [role=radio]",1)
+        yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels')")
+        yield from step("Vertical toolbar • icons and text")
+        yield from setting("window.workspace.toolbar_labels","icons","[data-toolbar-labels] [role=radio]",0)
+        yield from ready(w.toolbar,"!document.querySelector('.ws-bar.ws-labels')")
         # Demonstrate the short-height behavior and overflow using the actual size field.
         for value in (280,600):
             yield from number("window.workspace.launcher_height",value,'input[aria-label="Vertical launcher height"]')
@@ -243,6 +248,11 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         yield from setting("window.workspace.orientation","horizontal","[data-toolbar-orientation] [role=radio]",0)
         yield from ready(w.toolbar,"document.querySelector('.ws-bar').getAttribute('aria-orientation')==='horizontal'")
         if shell.caps["position"]:w.move(30,40)
+        yield from setting("window.workspace.toolbar_labels","full","[data-toolbar-labels] [role=radio]",1)
+        yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-labels:not(.ws-vertical)')")
+        yield from step("Horizontal toolbar • icons and text")
+        yield from setting("window.workspace.toolbar_labels","icons","[data-toolbar-labels] [role=radio]",0)
+        yield from ready(w.toolbar,"!document.querySelector('.ws-bar.ws-labels')")
         for tool in ("legendaries","cave","reports","events","timers"):
             stage("Horizontal transient preview • "+tool)
             yield from preview(tool)

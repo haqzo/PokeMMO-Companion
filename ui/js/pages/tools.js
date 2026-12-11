@@ -384,7 +384,7 @@ export async function renderNatures(el, route, { compact = false } = {}) {
         h('td', { style: { color: x.up ? 'var(--good)' : 'var(--text-muted)' } }, x.up ? uiLabel(n.labels[x.up]) : translateUI('ui.b272_nature_neutral')),
         h('td', { style: { color: x.down ? '#e07b77' : 'var(--text-muted)' } }, x.down ? uiLabel(n.labels[x.down]) : '—'))))));
   };
-  el.append(h('div', { class: 'stack', style: { maxWidth: '640px' } },
+  el.append(h('div', { class: 'stack natures-main' },
     h('div', { class: 'row wrap' }, h('span', { class: 'label' }, translateUI('ui.b272_nature_stat')), seg([['', translateUI('ui.all')], ...Object.entries(n.labels).filter(([k]) => k !== 'hp').map(([k, v]) => [k, uiLabel(v)])], filter, (v) => { filter = v; draw(); })),
     holder, compact ? null : h('p', { class: 'small muted' }, translateUI('ui.b272_nature_note'))));
   draw();

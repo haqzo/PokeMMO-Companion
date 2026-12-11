@@ -156,6 +156,10 @@ def test_toolbar_orientation_and_side_placement():
     from companion.settings import DEFAULTS
     from companion.shell.geometry import anchored_tool, _overlap
     assert DEFAULTS["window.workspace.orientation"] == "horizontal"
+    assert DEFAULTS["window.workspace.toolbar_labels"] == "icons"
+    assert validate("window.workspace.toolbar_labels","full") == "full"
+    with pytest.raises(ValueError):
+        validate("window.workspace.toolbar_labels","unexpected")
     assert validate("window.workspace.orientation","vertical") == "vertical"
     with pytest.raises(SettingsError):
         validate("window.workspace.orientation","diagonal")

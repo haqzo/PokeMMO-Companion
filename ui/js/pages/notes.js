@@ -103,7 +103,7 @@ export async function render(el, route) {
   dispose();
   if (route.parts[1] === 'new') { const n = await newNote(); go('#/tools/notes/' + n.id); return; }
   st.sel = route.parts[1] || st.sel;
-  const page = h('div', { class: 'page flush' });
+  const page = h('div', { class: 'page flush notes-page' });
   mount(el, page);
   page.append(h('div', { class: 'page-head', style: { padding: '14px 18px 4px' } },
     h('button', { class: 'btn ghost', onclick: () => go('#/tools') }, icon('back'), t('tools.title')),
