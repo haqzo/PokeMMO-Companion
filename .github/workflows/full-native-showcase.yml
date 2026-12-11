@@ -16,6 +16,7 @@ jobs:
       QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu --disable-dev-shm-usage
       LIBGL_ALWAYS_SOFTWARE: '1'
       PMC_FULL_SHOWCASE: '1'
+      PMC_REAL_ALPHAPEDIA: '1'
       PMC_RECORD_CRF: '20'
       PMC_RECORD_FPS: '20'
     steps:
@@ -42,12 +43,16 @@ jobs:
       - name: Record one continuous native application and layout tour
         run: |
           bash tools/record_native_tour.sh tools/native_surface_audit.py "$RUNNER_TEMP/showcase-report" "$RUNNER_TEMP/showcase-video/PokeMMO-Companion-Full-Native-Showcase.mp4"
-      - name: Upload full native showcase
+      - name: Split the same native recording into main and workspace chapters
+        if: always() && !cancelled()
+        run: |
+          python tools/split_native_showcase.py "$RUNNER_TEMP/showcase-report/report.json" "$RUNNER_TEMP/showcase-video/PokeMMO-Companion-Full-Native-Showcase.mp4" "$RUNNER_TEMP/two-showcase-videos"
+      - name: Upload two native showcase videos
         if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: full-native-showcase
-          path: ${{ runner.temp }}/showcase-video
+          name: two-native-showcase-videos
+          path: ${{ runner.temp }}/two-showcase-videos
           if-no-files-found: warn
           retention-days: 7
       - name: Upload native showcase verification

@@ -249,6 +249,21 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
             yield from step("Individual vertical sprite opens its own report")
             pane.close()
             yield 350
+        # Show a real multiple-window vertical layout, not just solitary widgets.
+        shell.main.showMinimized()
+        for tool in ("pokedex","typechart","notes"):
+            pane=shell.open_popout(tool,"standard","#/")
+            yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')",25)
+        assert all(p.isFloating() for p in shell.popouts.values())
+        if shell.caps["position"]:
+            panels_geometry=[p.frameGeometry() for p in shell.popouts.values()]
+            assert all(not x.intersects(w.frameGeometry()) for x in panels_geometry)
+            assert all(not x.intersects(y) for i,x in enumerate(panels_geometry) for y in panels_geometry[i+1:])
+        yield from step("Three simultaneous independent vertical widgets • Pokédex, Type Matchups and Notes")
+        for pane in list(shell.popouts.values()):pane.close()
+        yield 250
+        shell.navigate_main("#/settings/windows")
+        yield from ready(view,"document.querySelector('[data-toolbar-labels]')")
         yield from setting("window.workspace.toolbar_labels","full","[data-toolbar-labels] [role=radio]",1)
         yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels')")
         yield from step("Vertical toolbar • icons and text")
@@ -451,3 +466,74 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         stage("Workspace tour stopped • verification failed; see report")
         yield 2500
     record(entry)
+
+
+def actual_alphapedia(ctx,shell,w,js,ready,capture,stage,out):
+    """Explicit owner-requested real provider QA, isolated temporary profile only.
+
+    Never merge synthetic and real reports. No publication or credentials.
+    Distinguish provider availability from UI test results and zero active reports.
+    """
+    result={"status":"not_verified","actions":[],"provider":"Alphapedia public ntfy", "real_network":True}
+    view=shell.main.view
+    try:
+        assert not ctx.settings.get("live.ntfy.enabled"),"synthetic fixture unexpectedly connected"
+        assert not ctx.shinyboard.snapshot().get("identity"),"must not use a ShinyBoard account"
+        for pane in list(shell.popouts.values()):pane.close()
+        # Only the isolated showcase DB contains these synthetic rows. No owner's data is present.
+        result["synthetic_rows_cleared"]=ctx.live.clear()
+        _settings_set(ctx,{"notify.alpha":"off","notify.swarm":"off","window.workspace.orientation":"horizontal","window.workspace.toolbar_labels":"icons","window.workspace.launcher_width":660,"live.ntfy.server":"https://ntfy.pokemmotools.org","live.ntfy.topic":"alphapings,swarmpings"})
+        shell.navigate_main("#/live/reports")
+        yield from ready(view,"document.querySelector('.source-bar .btn.primary')",25)
+        stage("Real Alphapedia connection • synthetic reports removed; no real ShinyBoard account")
+        yield 1800
+        yield from js(view,"document.querySelector('.source-bar .btn.primary').click();true")
+        yield from ready(view,"document.querySelector('.modal-back .m-foot .btn.primary')")
+        yield from capture(shell.main,"alphapedia-read-only-consent")
+        yield from js(view,"document.querySelector('.modal-back .m-foot .btn.primary').click();true")
+        yield from ready(view,"!document.querySelector('.modal-back')")
+        deadline=time.monotonic()+35
+        while time.monotonic()<deadline:
+            status=ctx.live.source_status()
+            if status["enabled"] and status["status"]=="connected" and status.get("last_success_at"):break
+            yield 250
+        # Allow cached notifications to arrive through the real application service.
+        yield 2500
+        status=ctx.live.source_status()
+        current=ctx.live.current()["current"]
+        history=ctx.live.list(include_tests=False,limit=300)
+        real=[r for r in current if r.get("provider")=="ntfy" and r["status"]["state"]=="recent" and not r.get("is_test")]
+        result.update(source=status,history_reports=len(history),current_alpha=sum(r["kind"]=="alpha" for r in real),current_swarm=sum(r["kind"]=="swarm" for r in real),status="connected" if status["status"]=="connected" and status.get("last_success_at") else "unavailable")
+        stage("Actual provider • "+result["status"]+" • history "+str(len(history))+" • current Alpha "+str(result["current_alpha"])+" / Swarm "+str(result["current_swarm"]))
+        yield from capture(shell.main,"alphapedia-actual-main")
+        result["actions"].append("actual public subscription consent and native source status")
+        shell.navigate_main("#/home")
+        yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",25)
+        yield from capture(shell.main,"alphapedia-actual-home")
+        shell.main.showMinimized()
+        if shell.caps["position"]:w.move(30,40)
+        w.show();w.raise_()
+        pane=shell.open_popout("reports","standard","#/")
+        yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')",25)
+        stage("Actual provider • horizontal independent Reports widget")
+        yield 3000
+        w.screen().grabWindow(0).save(str(out/"alphapedia-actual-horizontal.png"))
+        pane.close()
+        _settings_set(ctx,{"window.workspace.orientation":"vertical","window.workspace.launcher_height":600})
+        yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical')")
+        yield 1000
+        pane=shell.open_popout("reports","standard","#/")
+        yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')",25)
+        stage("Actual provider • vertical report rail and independent Reports widget")
+        yield 3500
+        w.screen().grabWindow(0).save(str(out/"alphapedia-actual-vertical.png"))
+        result["actions"].append("actual feed on main Home, Reports and both native orientations")
+        pane.close()
+    except Exception as exc:
+        result["status"]="verification_error";result["error"]=repr(exc)
+        stage("Actual Alphapedia verification did not complete; see report")
+        yield 2000
+    finally:
+        _settings_set(ctx,{"live.ntfy.enabled":False,"window.workspace.orientation":"horizontal","window.workspace.launcher_width":430,"window.workspace.launcher_height":430})
+        ctx.live.apply_settings()
+    return result

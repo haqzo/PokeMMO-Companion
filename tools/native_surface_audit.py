@@ -239,6 +239,22 @@ def main():
                         entry["actions"].append("optional Home modules render persisted badge/league, existing timer and note; restore original dashboard")
                     if route.startswith("#/settings"):
                         assert (yield from js(view,"document.querySelectorAll('.settings-nav [data-settings-group]').length"))==6
+                    if route=="#/tools/typechart":
+                        yield from ready(view,"document.querySelectorAll('.typechart td[data-r]').length===289")
+                        yield from js(view,"document.querySelector('.typechart td.x2').click();true")
+                        yield from ready(view,"document.querySelector('.typechart td.hl-x') && document.querySelector('.tc-readout button')")
+                        if full_showcase:yield from capture(shell.main,"typechart-selected-matchup")
+                        yield from js(view,"document.querySelector('.tc-readout button').click();true")
+                        yield from ready(view,"!document.querySelector('.tc-readout button')")
+                        entry["actions"].append("select real 17-type matrix cell; read multiplier and unlock")
+                    if route=="#/tools/natures":
+                        yield from ready(view,"document.querySelectorAll('.natures-main tbody tr').length===25")
+                        yield from js(view,"document.querySelectorAll('.natures-main [role=radio]')[1].click();true")
+                        yield from ready(view,"document.querySelectorAll('.natures-main tbody tr').length===8")
+                        if full_showcase:yield from capture(shell.main,"natures-filtered")
+                        yield from js(view,"document.querySelector('.natures-main [role=radio]').click();true")
+                        yield from ready(view,"document.querySelectorAll('.natures-main tbody tr').length===25")
+                        entry["actions"].append("filter by stat, verify eight applicable natures, restore full list")
                     if route=="#/tools/calculator":
                         yield from calculator_keys(view,entry)
                         yield from ready(view,"document.querySelector('.calc-main .calc-library')")
@@ -660,6 +676,12 @@ def main():
                 chapter="07 • Return to default workspace"
                 stage("Normal startup layout restored • horizontal independent toolbar")
                 yield 3500
+                if os.environ.get("PMC_REAL_ALPHAPEDIA")=="1":
+                    chapter="08 • Actual Alphapedia read-only connection (no synthetic reports)"
+                    from native_owner_tour import actual_alphapedia
+                    # External service availability is recorded separately from deterministic QA.
+                    report["alphapedia"]=yield from actual_alphapedia(ctx,shell,w,js,ready,capture,stage,out)
+                    (out/"report.json").write_text(json.dumps(report,indent=2))
             if fixed_only or full_showcase:
                 panels=[c for c in report["cases"] if c.get("name","").startswith("panel-")]
                 report["fixed_panel_summary"]={"vertical_scroll":[c["tool"] for c in panels if c.get("opening_scroll",{}).get("vertical")],
