@@ -116,6 +116,8 @@ def build_router(ctx: AppContext) -> Router:
         if not internal_reporting and any(key.startswith("live.community.") for key in req.body):
             raise ApiError(403, "Independent reporting is unavailable")
         clean = S.update(req.body)
+        if "market.hub.enabled" in clean:
+            ctx.market.configure(S.get("market.hub.enabled"))
         ctx.bus.publish("settings", clean, origin=req.q("origin"))
         if any(k.startswith("live.ntfy.") for k in clean):
             ctx.live.apply_settings()
@@ -140,6 +142,22 @@ def build_router(ctx: AppContext) -> Router:
     r.add("POST", "/api/shinyboard/connect", lambda req: board_action(lambda: ctx.shinyboard.connect(req.json("key"), req.json("remember", False))))
     r.add("POST", "/api/shinyboard/refresh", lambda req: board_action(ctx.shinyboard.refresh))
     r.add("POST", "/api/shinyboard/disconnect", lambda req: board_action(ctx.shinyboard.disconnect))
+    # The normal authenticated local API serves only cached observations
+    # mapped to the current catalog. GET never contacts the provider.
+    def market_snapshot(req):
+        ctx.market.configure(S.get("market.hub.enabled"))
+        return ctx.market.snapshot(ctx.items.catalog)
+
+    def market_refresh(req):
+        body=req.body or {}
+        if not isinstance(body,dict) or set(body)-{"manual"} or type(body.get("manual",False)) is not bool:
+            raise ApiError(400,"Invalid market refresh request")
+        ctx.market.configure(S.get("market.hub.enabled"))
+        return ctx.market.refresh(body.get("manual",False))
+
+    r.add("GET", "/api/market/hub", market_snapshot)
+    r.add("POST", "/api/market/hub/refresh", market_refresh)
+    r.add("POST", "/api/market/hub/clear", lambda req: ctx.market.clear_cache())
     r.add("GET", "/api/settings", settings_get)
     r.add("PATCH", "/api/settings", settings_patch)
 
@@ -165,6 +183,7 @@ def build_router(ctx: AppContext) -> Router:
 
     def settings_reset(req: Request) -> dict:
         n = S.reset(req.json("prefix", ""))
+        ctx.market.configure(S.get("market.hub.enabled"))
         ctx.bus.publish("settings", {"reset": req.json("prefix")})
         return {"reset": n}
     r.add("POST", "/api/settings/reset", settings_reset)
@@ -750,6 +769,7 @@ def build_router(ctx: AppContext) -> Router:
             res = backup.import_all(ctx.storage, req.json("payload"), req.json("mode", "merge"))
         except ValueError as exc:
             raise ApiError(400, str(exc))
+        ctx.market.configure(S.get("market.hub.enabled"))
         ctx.bus.publish("guides", {"imported": True})
         ctx.bus.publish("settings", {})
         ctx.bus.publish("favourites", {})
@@ -760,6 +780,7 @@ def build_router(ctx: AppContext) -> Router:
     # complete backups (.zip with images), preview and restore
     def _after_restore():
         ctx.timers.load()                      # imported timers are live immediately (same TimerService)
+        ctx.market.configure(S.get("market.hub.enabled"))
         for topic in ("guides", "cguides", "documents", "timers", "favourites"):
             ctx.bus.publish(topic, {"imported": True})
         ctx.bus.publish("settings", {})

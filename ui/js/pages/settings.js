@@ -10,6 +10,7 @@ import { downloadJson, pickJsonFile } from '../components.js';
 import { createRun } from './guides.js';
 import { communitySourceText, internalReporting } from './community.js';
 import { LANGS, t } from '../i18n.js';
+import { marketConnection } from '../market.js';
 import { comboFromEvent, displayCombo, setRecording, loadShortcuts } from '../shortcuts.js';
 
 const SECTIONS = [['appearance', 'Appearance & themes'], ['layout', 'Layout & scaling'], ['sprites', 'Pokémon & sprites'], ['performance', 'Performance'], ['home', 'Home'], ['language', 'Language'],
@@ -345,6 +346,7 @@ async function sources(b) {
         toast(r.ok ? translateUI('settings.checked_posts', { count: r.count }) : translateUI('settings.refresh_failed', { error: apiErrorText(r.error) }), { kind: r.ok ? 'info' : 'warn', timeout: 6000 }); render(document.getElementById('main'), { parts: ['sources'] }); } }, icon('refresh'), translateUI('settings.check_now')),
       n.feed ? h('span', { class: 'small muted' }, n.feed.ok ? translateUI('settings.last_check_ok', { date: relTime(n.feed.checked_at) }) : translateUI('settings.last_check_failed', { date: relTime(n.feed.checked_at), error: apiErrorText(n.feed.error) })) : h('span', { class: 'small muted' }, translateUI('settings.never_checked')))),
     row(translateUI('ui.b272_settings_075'), translateUI('settings.no_feed'), badge('UNKNOWN', translateUI('settings.not_connected'))));
+  const hub=marketConnection();b.append(hub.node);unsub.push(hub.bind());
 }
 
 // --------------------------------------------------------------- guides
@@ -788,6 +790,7 @@ async function about(b) {
       h('li', null, translateUI('system.credit_items')),
       h('li', null, translateUI('system.credit_guides')),
       h('li', null, translateUI('system.credit_themes')),
+      h('li', null, t('market.credit'),' ',extLink('https://pokemmohub.com/','PokeMMO Hub')),
       h('li', null, translateUI('system.credit_live'), extLink(boot.alphapedia.website, 'Alphapedia'),
         ' · ', extLink(boot.alphapedia.discord, 'Alphapedia Discord'))),
     h('h3', null, translateUI('ui.diagnostics')),

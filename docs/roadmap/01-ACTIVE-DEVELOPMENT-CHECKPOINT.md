@@ -261,3 +261,7 @@ Native hover regression 4ff04c3 run 48685609566 failed at vertical label visibil
 
 ## Authorized PokeMMO Hub pre-Beta batch — 11 December 2026
 Owner selected market reference integration before Stage 4 owner testing. Read [batch contract](STAGE-4-HUB-MARKET-BATCH.md). Full native 74910e3 run 48800397056 succeeded on both platforms (104/104 each), independent widget run 48800168622 failed exact restoration of 78/92 opacity; fix range step without changing defaults and rerun. Live schema and mapping contract probe explicitly requested, version 0.8.2, two calls maximum. No market runtime implemented yet, no candidate promotion or public changes.
+
+
+### Hub market core and evidence gates
+Bulk contract 48851623599 observed HTTP 200, 1453 IDs, 174733 bytes, all last_updated arrays; earlier single item route 404. Offline mapping 48852180076 verified 1789 conservative groups, 301 excluded; exact reviewed raw-ID set and catalog SHA pinned. Backend 48853074832 at 9a5b229 passed 12 tests on both OS. Integrate shared service into existing Item Library, dynamic workspace, Connections, credits and lifecycle; one native/browser fixture QA matrix and one explicit Windows production TLS smoke (sanitized array shape, active mapping coverage; no routine CI market requests). Unknown timestamp encoding remains unknown; optional history and breeding bridge later only after core validation. No owner test until gates pass, no public or pin changes.

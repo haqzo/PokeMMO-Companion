@@ -2275,3 +2275,16 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .ws-reveal-inline .ws-tool-label {display:block;white-space:nowrap;font-size:.73rem;line-height:1.1}
 .ws-reveal-outside {background:var(--bg-selected);border-radius:7px}
 .reduced-motion .ws-hover-labels .ws-reveal-inline {transition:none}
+
+/* Optional market estimates: keep existing grid nodes and scroll state. */
+.it-info { display:flex; flex:1; min-width:0; flex-direction:column; text-align:left; gap:1px; }
+.it-info .it-name { min-width:0; }
+.it-market { display:none; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hub-market-enabled .it-market { display:block; min-height:1em; }
+.hub-list-status { padding:2px 16px 4px; min-width:0; }
+.popout-body .hub-list-status { padding:2px 0 4px; }
+.hub-market,.hub-connection { min-width:0; overflow-wrap:anywhere; }
+.hub-market[hidden],.hub-list-status[hidden],.hub-estimate[hidden],.hub-observation[hidden],.hub-supply[hidden] {display:none!important;}
+.hub-price { font-size:1.13rem; font-variant-numeric:tabular-nums; }
+.hub-estimate-qty { width:100px; max-width:100%; }
+.hub-estimate-total { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }

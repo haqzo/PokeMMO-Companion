@@ -88,6 +88,8 @@ class AppContext:
         from .services.appupdate import AppUpdateChecker
         self.app_updates = AppUpdateChecker(self.storage, self.settings, self.bus)
         self.items = ItemService(self.paths, self.storage)
+        from .services.market import HubMarket
+        self.market = HubMarket(self.paths.root, self.bus, self.settings.get("market.hub.enabled"))
         self.dex.machines = self.items.machines
         self._reference_reload_lock = threading.Lock()
         self.refdata.on_activate = self.reload_reference
@@ -217,7 +219,7 @@ class AppContext:
         if getattr(self, "_shut", False):
             return
         self._shut = True
-        services = [self.live, self.timers, getattr(self, "auto_backup", None), self.refdata, getattr(self, "game", None), self.app_updates]
+        services = [self.live, self.timers, getattr(self, "auto_backup", None), self.refdata, getattr(self, "game", None), self.app_updates, self.market]
         self.news.stop_auto()
         for svc in services:
             if svc is not None:

@@ -1,0 +1,30 @@
+name: Hub one-time Windows production client smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  live:
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[hub-live-client]'))
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+      - run: python -m pip install truststore==0.10.5
+      - name: One strict TLS versioned request using production code
+        run: python tools/hub_live_client_check.py "$env:RUNNER_TEMP/hub-live"
+      - name: Retain sanitized result only
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hub-live-client-evidence
+          path: ${{ runner.temp }}/hub-live
+          retention-days: 7
+          if-no-files-found: warn

@@ -1,0 +1,65 @@
+name: Hub market native and browser QA
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[hub-qa]'))
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      COMPANION_NO_SPAWN: '1'
+      PMC_FULL_SHOWCASE: '0'
+      PMC_STAGE4_SCREENSHOTS: '1'
+      PMC_REAL_ALPHAPEDIA: '0'
+      PMC_AUDIT_VIDEO: '0'
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu --disable-dev-shm-usage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+      - name: Linux native system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dbus-x11 gnome-keyring xvfb xauth openbox picom wmctrl xdotool libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1 libpulse0 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libxcb-xfixes0 libxcb-sync1 libxcb-render0 libxcb-shm0 libxcb-xkb1 libxcb-util1 libx11-xcb1 libxcb-glx0 libxkbcommon0 libfontconfig1
+      - name: Native test dependencies
+        run: python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography playwright==1.65.2
+      - name: Install Chromium
+        run: python -m playwright install chromium
+      - name: Hub backend and browser regression (no provider traffic)
+        run: python -m pytest -q -rs tests/test_market.py tests/ui/test_ui_market.py
+      - name: Request supported Windows review desktop size
+        if: runner.os == 'Windows'
+        run: python tools/stage4_windows_display.py
+      - name: Linux native Hub Item Library and Connections checks
+        if: always() && !cancelled() && runner.os == 'Linux'
+        env:
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' bash -c 'set -e; openbox & picom --config /dev/null --backend xrender & sleep 1; python tools/hub_native_check.py "$1"' _ "$RUNNER_TEMP/hub-native"
+      - name: Windows native Hub Item Library and Connections checks
+        if: always() && !cancelled() && runner.os == 'Windows'
+        env:
+          QT_QPA_PLATFORM: windows
+        run: python tools/hub_native_check.py "$env:RUNNER_TEMP/hub-native"
+      - name: Upload original native screenshots and reports
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hub-native-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/hub-native
+          if-no-files-found: warn
+          retention-days: 7

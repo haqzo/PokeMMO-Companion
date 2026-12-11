@@ -1,0 +1,147 @@
+"""Real Qt fixture QA for the authorized market integration.
+
+Capture original composited desktops; no external market requests, game,
+real profile or credentials. All prices are synthetic test values.
+"""
+import json,sys,tempfile,time,traceback,os
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT))
+from PySide6.QtCore import QCoreApplication,QTimer,Qt
+from PySide6.QtWidgets import QApplication
+from companion.app import AppContext
+from companion.server import CompanionServer
+from companion.shell.qt_shell import QtShell,QSS,_settings_set
+from companion.services.market import MarketError
+from stage4_extended_check import image_quality
+
+def main():
+    out=Path(sys.argv[1]);out.mkdir(parents=True,exist_ok=True)
+    QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
+    app=QApplication([]);app.setQuitOnLastWindowClosed(False);app.setStyleSheet(QSS)
+    report={"status":"incomplete","fixture":"synthetic market observations; no production requests","platform":app.platformName(),
+            "commit":os.environ.get("GITHUB_SHA","local"),"checks":[]}
+    with tempfile.TemporaryDirectory(prefix="hub-native-") as tmp:
+        ctx=AppContext(tmp)
+        ctx.settings.update({"app.onboarded":True,"app.language":"en","app.last_route":"#/settings/sources",
+            "live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,
+            "app_updates.auto_check":False,"reference.auto_update":False,"game.watch":False,
+            "backup.auto_hours":0,"window.workspace.separate_tools":True})
+        clock=[int(time.time())];calls=[];fail=[False]
+        def fetch():
+            calls.append(1)
+            if fail[0]:raise MarketError("network_error")
+            return [{"item_id":5154,"tradable":True,"price":1250,"quantity":80,"listings":12,"last_updated":clock[0]-3600},
+                    {"item_id":5004,"tradable":True,"price":200,"quantity":10,"listings":5,"last_updated":clock[0]-3600}]
+        ctx.market._fetcher=fetch
+        ctx.market._clock=lambda:clock[0]
+        server=CompanionServer(ctx,0).start()
+        shell=QtShell(ctx,server,app)
+        shell.main.show()
+        area=shell.main.screen().availableGeometry()
+        shell.main.resize(min(1280,area.width()-40),min(820,area.height()-65))
+        shell.main.move(area.left()+15,area.top()+20)
+        view=shell.main.view
+        def js(v,expr):
+            result=[];v.page().runJavaScript(expr,result.append)
+            end=time.monotonic()+15
+            while not result:
+                if time.monotonic()>end:raise RuntimeError("JS timeout: "+expr)
+                yield 25
+            return result[0]
+        def ready(v,expr,seconds=25):
+            end=time.monotonic()+seconds
+            while time.monotonic()<end:
+                if (yield from js(v,"Boolean("+expr+")")):return
+                yield 100
+            raise RuntimeError("render did not complete: "+expr)
+        def capture(win,name):
+            win.raise_()
+            if win is shell.main:win.activateWindow()
+            yield 600
+            assert win.screen().grabWindow(0).save(str(out/(name+".png"))),name
+            report["checks"].append(name)
+        def navigate(route,selector):
+            shell.navigate_main(route)
+            yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==="+json.dumps(route)+" && document.querySelector("+json.dumps(selector)+")")
+        def click(v,selector):
+            target="document.querySelector("+json.dumps(selector)+")"
+            yield from ready(v,target+" && !"+target+".disabled")
+            yield from js(v,target+".scrollIntoView({block:'center'});"+target+".click();true")
+        def workload():
+            yield from navigate("#/settings/sources",".hub-connection")
+            yield from ready(view,"document.querySelector('.hub-connection-status')?.textContent==='Off'")
+            assert not calls and not ctx.market.status()["enabled"]
+            yield from js(view,"document.querySelector('.hub-connection').scrollIntoView({block:'center'});true")
+            yield from capture(shell.main,"01-connections-off")
+            yield from click(view,".hub-connection input[type=checkbox]")
+            yield from ready(view,"document.querySelector('.hub-connection-status')?.textContent==='Snapshot available'")
+            assert len(calls)==1 and ctx.settings.get("market.hub.enabled")
+            yield from capture(shell.main,"02-connections-enabled")
+            yield from navigate("#/tools/items","#item-search")
+            yield from js(view,"(()=>{const e=document.querySelector('#item-search');e.value='Leppa Berry';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+            yield from ready(view,"document.querySelector('.item-tile[data-id=\"1138\"] .it-market')?.textContent.includes('1,250')")
+            yield from capture(shell.main,"03-main-list-price")
+            yield from click(view,'.item-tile[data-id="1138"]')
+            yield from ready(view,"document.querySelector('.hub-price')?.textContent.includes('1,250')")
+            yield from js(view,"(()=>{const e=document.querySelector('.hub-estimate-qty');e.value='3';e.dispatchEvent(new Event('input',{bubbles:true}));e.scrollIntoView({block:'center'});return true;})()")
+            yield from ready(view,"document.querySelector('.hub-estimate-total')?.textContent==='¥3,750'")
+            assert ctx.items.detail(1138,ctx.dex)["qty"] is None
+            yield from ready(view,"document.querySelector('.hub-market a[href=\"https://pokemmohub.com/\"]') && document.querySelector('.hub-observation').textContent.includes('Observed:')")
+            yield from capture(shell.main,"04-main-estimate")
+            w=shell.ensure_workspace();w.show()
+            for orientation,separate,mode in (("horizontal",False,"standard"),("horizontal",True,"standard"),("vertical",True,"standard"),
+                                               ("vertical",True,"compact"),("horizontal",True,"expanded")):
+                _settings_set(ctx,{"window.workspace.separate_tools":separate,"window.workspace.orientation":orientation})
+                yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==="+json.dumps(orientation))
+                shell.main.showMinimized()
+                pane=shell.open_popout("items",mode,"#/item/1138")
+                yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]') && document.querySelector('.hub-price')?.textContent.includes('1,250')")
+                assert pane.isVisible() and pane.isFloating()==separate,(orientation,separate,mode)
+                assert len(calls)==1
+                yield from capture(pane,"05-"+orientation+("-independent-" if separate else "-attached-")+mode)
+                pane.close();yield 300
+            # A failed check preserves the prior source observation and price.
+        # The remaining sequence is kept separate for clarity of state transitions.
+        def run():
+            yield from workload()
+            clock[0]+=3601
+            fail[0]=True
+            yield from navigate("#/settings/sources",".hub-connection")
+            yield from ready(view,"document.querySelector('.hub-connection-status')?.textContent==='Cached data'")
+            yield from click(view,".hub-connection .btn.small")
+            yield from ready(view,"document.querySelector('.hub-connection-status')?.textContent==='Cached data' && document.querySelector('.hub-connection-detail')?.textContent.includes('Provider unavailable')")
+            assert len(calls)==2
+            yield from capture(shell.main,"06-provider-unavailable-cache")
+            yield from navigate("#/tools/items/1138",".hub-market")
+            yield from ready(view,"document.querySelector('.hub-price')?.textContent.includes('1,250') && document.querySelector('.hub-observation')?.textContent.includes('Cached data')")
+            yield from js(view,"document.querySelector('.hub-market').scrollIntoView({block:'center'});true")
+            yield from capture(shell.main,"07-cached-item")
+            pane=shell.open_popout("items","standard","#/item/1138")
+            yield from ready(pane.view,"document.querySelector('.hub-price')?.textContent.includes('1,250')")
+            yield from navigate("#/settings/sources",".hub-connection")
+            yield from click(view,".hub-connection input[type=checkbox]")
+            yield from ready(pane.view,"document.querySelector('.hub-market')?.hidden===true")
+            assert not ctx.market.status()["enabled"] and len(calls)==2
+            yield from capture(pane,"08-disable-while-widget-open")
+            pane.close()
+            report["status"]="passed"
+        steps=run()
+        def advance():
+            try:delay=next(steps)
+            except StopIteration:pass
+            except Exception:
+                report["status"]="failed";report["error"]=traceback.format_exc()
+                print(report["error"],flush=True)
+                shell.main.screen().grabWindow(0).save(str(out/"failure.png"))
+            else:QTimer.singleShot(delay,advance);return
+            report["market_requests"]=len(calls)
+            report["image_quality"]=image_quality(out)
+            if report["image_quality"]["invalid"]:report["status"]="failed"
+            (out/"report.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+            print(json.dumps(report),flush=True)
+            shell.quit()
+        QTimer.singleShot(0,advance)
+        app.exec();server.stop();ctx.shutdown()
+    if report["status"]!="passed":raise SystemExit(1)
+if __name__=="__main__":main()

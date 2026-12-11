@@ -7,17 +7,18 @@ import { go, popoutButton, pinButton } from '../shell.js';
 import { t, lang } from '../i18n.js';
 import { linkedNotes, openRoute } from '../links.js';
 import { itemBatchSize } from '../performance.js';
+import { marketPriceSlot, marketListHeader, itemMarketCard } from '../market.js';
 
 const SOURCE_KEYS = {"name is a placeholder":"itemui.basis_placeholder","name starts with TM/HM":"itemui.basis_tm","name ends with “Ball”":"itemui.basis_ball","name ends with “Berry”":"itemui.basis_berry","name ends with “Mail”":"itemui.basis_mail","description says cosmetic / dye / particle effect":"itemui.basis_cosmetic","description mentions an unknown reward / dated event item":"itemui.basis_reward","name contains “Fossil”":"itemui.basis_fossil","name/description mentions seeds or planting":"itemui.basis_farming","known breeding item":"itemui.basis_breeding","used by an evolution in the game data":"itemui.basis_evolution","evolution stone description":"itemui.basis_stone","description mentions stats / EVs / nature / level":"itemui.basis_training","description mentions use in battle":"itemui.basis_battle","description mentions use outside battle / lures":"itemui.basis_field","description mentions restoring / healing":"itemui.basis_medicine","description mentions holding":"itemui.basis_hold","name looks like a key item":"itemui.basis_key","no rule matched":"itemui.basis_other","PokeMMO game data. Region codes are the game data's raw values.":"itemui.provenance","Install (or re-install) your PokeMMO data to build the Item Library from your own dump.":"itemui.unavailable"};
 const itemSource = (value) => SOURCE_KEYS[value] ? translateUI(SOURCE_KEYS[value]) : uiLabel(value);
 
-let cache = null, unsub = [];
+let cache = null, unsub = [], marketOff=[];
 on('reference',d=>{if(d?.reloaded)cache=null;});
 const F0 = { q: '', cat: 'all', fav: false, held: false, evo: false, placeholders: false, sort: 'name' };
 let F = null;
 let stopBatches = null;
 function cancelBatches() { if (stopBatches) stopBatches(); stopBatches = null; }
-export function dispose() { cancelBatches(); unsub.forEach((u) => u()); unsub = []; }
+export function dispose() { cancelBatches(); unsub.forEach((u) => u()); unsub = []; marketOff.forEach(off=>off());marketOff=[]; }
 
 // Share incremental rendering between the main library and floating tool.
 // Search/filter still runs against the full data set; only the DOM is batched.
@@ -77,7 +78,7 @@ export function itemTile(i, { selected, onOpen, compact } = {}) {
   return h('button', { class: 'item-tile' + (selected ? ' selected' : '') + (compact ? ' compact' : ''), dataset: { id: i.id }, title: itemLabel(i) + (itemLabel(i) !== i.name ? ` (${i.name})` : ''),
     'aria-label': itemLabel(i) + (i.fav ? translateUI('itemui.favourite_suffix') : '') + (i.qty != null ? translateUI('itemui.quantity_suffix', { count: i.qty }) : ''), onclick: () => onOpen(i.id) },
   i.icon ? h('img', { class: 'pixel', src: i.icon, alt: '', width: 32, height: 32, loading: 'lazy' }) : h('span', { class: 'item-noicon', title: translateUI('ui.b272_item_no_icon') }, '?'),
-  h('span', { class: 'it-name ellipsis' }, itemLabel(i)), i.fav ? h('span', { class: 'it-fav', 'aria-hidden': 'true' }, '★') : null,
+  compact?h('span',{class:'it-name ellipsis'},itemLabel(i)):h('span',{class:'it-info'},h('span',{class:'it-name ellipsis'},itemLabel(i)),marketPriceSlot(i.id)), i.fav ? h('span', { class: 'it-fav', 'aria-hidden': 'true' }, '★') : null,
   i.qty != null ? h('span', { class: 'it-qty' }, '×' + i.qty) : null);
 }
 
@@ -112,6 +113,7 @@ export async function render(el, route) {
   const count = h('span', { class: 'small muted nowrap' });
   const grid = h('div', { class: 'item-grid', role: 'list', 'aria-label': t('items.title') });
   const scroll = h('div', { class: 'dex-scroll' }, grid);
+  const marketHead=marketListHeader(grid,{connect:()=>go('#/settings/sources')});
   const draw = () => {
     const list = applyItemFilters(data.items, F);
     count.textContent = translateUI('ui.item_counts', { count: number(list.length), total: number(data.items.filter((i) => i.category !== 'placeholder').length) });
@@ -130,8 +132,9 @@ export async function render(el, route) {
   h('div', { class: 'dex-info' }, h('div', { class: 'row wrap grow', style: { gap: '6px 14px' } }, count,
     h('span', { class: 'small muted' }, translateUI('ui.item_records', { records: number(data.stats.records), distinct: number(data.items.length), missing: number(data.stats.missing_icon) })),
     lang() !== 'en' ? h('span', { class: 'small muted' }, translateUI('ui.item_name_source')) : null,
-    h('span', { class: 'tiny muted' }, translateUI('ui.item_cat_inferred')))), scroll);
+    h('span', { class: 'tiny muted' }, translateUI('ui.item_cat_inferred')))), marketHead.node, scroll);
   draw();
+  marketOff.push(marketHead.bind());
   if (sel) {
     const pane = h('div', { class: 'dex-detail' });
     layout.append(pane);
@@ -142,10 +145,11 @@ export async function render(el, route) {
   unsub.push(on('import', async (d) => { if (d.state === 'done') { await load(true); render(el, route); } }));
 }
 
-export async function renderItemDetail(pane, id, { back, popout } = {}) {
+export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
   let d;
   try { d = await get(`/api/items/${id}?lang=${lang()}`); } catch (e) { mount(pane, h('div', { class: 'detail-body' }, notice('bad', e.message))); return; }
   const description = itemDescription(d);
+  const marketCard=itemMarketCard(d,{popout:!!popout,compact:mode==='compact'});
   const qty = h('input', { class: 'input', type: 'number', min: 0, max: 999999, value: d.qty ?? '', style: { width: '110px' }, 'aria-label': t('items.owned_qty'),
     placeholder: '—', onchange: async (e) => { const v = e.target.value === '' ? null : Number(e.target.value);
       try { await api('PUT', `/api/items/${d.id}/user`, { qty: v }); cache = null; toast(t('common.saved')); } catch (err) { toast(err.message, { kind: 'warn' }); } } });
@@ -170,6 +174,7 @@ export async function renderItemDetail(pane, id, { back, popout } = {}) {
       description.raw.length ? h('details', null, h('summary', { class: 'small' }, translateUI('itemui.desc_original')), description.raw.map(text => h('p', { class: 'small', style: { whiteSpace: 'pre-line' } }, text))) : null,
       h('div', { class: 'row wrap' }, h('label', { class: 'label', for: 'qty-' + d.id }, t('items.owned_qty')), qty,
         h('span', { class: 'tiny muted' }, translateUI('ui.b272_item_qty_manual'))),
+      marketCard.node,
       d.move ? h('div', { class: 'card inset' }, h('div', { class: 'label' }, translateUI('itemui.teaches')), h('div', null, h('strong', null, gameTerm('move', d.move.name)), translateUI('itemui.move_stats', { type: gameTerm('type', d.move.type), category: gameTerm('category_move', d.move.category), power: d.move.power || '—', accuracy: d.move.accuracy > 100 ? '—' : d.move.accuracy, pp: d.move.pp }))) : null,
       d.evolution_uses.length ? h('div', { class: 'stack tight' }, h('div', { class: 'label' }, t('items.evolution')),
         h('div', { class: 'row wrap' }, d.evolution_uses.map((e) => h('button', { class: 'mini-mon', onclick: () => go_('#/pokedex/' + e.to), title: `${speciesLabel(e.from, e.from_name)} → ${speciesLabel(e.to, e.to_name)} (${itemEvolutionMethod(e.method)})` },
@@ -185,11 +190,12 @@ export async function renderItemDetail(pane, id, { back, popout } = {}) {
         h('div', { class: 'tiny muted' }, itemSource(d.provenance))),
       linkedNotes('item', String(d.id), itemLabel(d)),
       !popout ? h('div', { class: 'row' }, popoutButton('items', `#/item/${d.id}`)) : null));
+  if(pane.isConnected)marketOff.push(marketCard.bind());
 }
 
 // ------------------------------------------------------------- popout
 export async function renderItemsPopout(el, mode) {
-  cancelBatches();
+  dispose();
   filters();
   const data = await load();
   if (!data.available) { mount(el, notice('info', itemSource(data.reason) || t('items.not_installed'))); return; }
@@ -197,11 +203,12 @@ export async function renderItemsPopout(el, mode) {
   if (m) {
     const pane = h('div', { class: 'popout-detail' });
     mount(el, h('button', { class: 'btn ghost small', onclick: () => { location.hash = '#/'; } }, icon('back'), t('common.back')), pane);
-    await renderItemDetail(pane, Number(m[1]), { popout: true });
+    await renderItemDetail(pane, Number(m[1]), { popout: true, mode });
     return;
   }
   const grid = h('div', { class: 'item-grid' + (mode === 'compact' ? ' compact' : '') });
   const countEl = h('span', { class: 'tiny muted' });
+  const marketHead=marketListHeader(grid,{compact:mode==='compact'});
   const draw = () => {
     const list = applyItemFilters(data.items, F);
     countEl.textContent = translateUI('itemui.count', { count: number(list.length), total: number(data.items.filter((i) => i.category !== 'placeholder').length) });
@@ -210,6 +217,7 @@ export async function renderItemsPopout(el, mode) {
   mount(el, h('div', { class: 'row', style: { marginBottom: '6px' } },
     h('input', { class: 'input', type: 'search', placeholder: t('common.search'), 'aria-label': translateUI('ui.search_items'), value: F.q, oninput: debounce((e) => { F.q = e.target.value; draw(); }, 120) }),
     mode !== 'compact' ? h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('items.category'), onchange: (e) => { F.cat = e.target.value; draw(); } },
-      catOptions(data).map(([v, l]) => h('option', { value: v, selected: F.cat === v ? 'selected' : null }, l))) : null), countEl, grid);
+      catOptions(data).map(([v, l]) => h('option', { value: v, selected: F.cat === v ? 'selected' : null }, l))) : null), countEl, marketHead.node, grid);
   draw();
+  marketOff.push(marketHead.bind());
 }
