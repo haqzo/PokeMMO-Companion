@@ -8,9 +8,9 @@ import copy
 import uuid
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize, QVariantAnimation, QEasingCurve, QRectF, QRect
+from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize, QVariantAnimation, QEasingCurve, QRectF, QRect, QEvent
 from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QPainterPath, QRegion, QPainter, QPen, QColor, QLinearGradient, QBrush
-from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton, QInputDialog, QMessageBox
+from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton, QInputDialog, QMessageBox, QToolTip
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
 from .geometry import fit_window, anchored_tool
@@ -34,6 +34,24 @@ class ClockDragSurface(QWidget):
         self.setFocusPolicy(Qt.NoFocus)
         self.setCursor(Qt.SizeAllCursor)
         self.setToolTip(workspace.shell.tr_ui("Move workspace"))
+
+    def event(self,e):
+        if e.type()==QEvent.ToolTip:
+            # Native drag overlay intercepts the web tooltip. Read the actual clock on demand.
+            point=e.globalPos()
+            def show(title):
+                if isinstance(title,str) and title and self.isVisible() and self.rect().contains(self.mapFromGlobal(QCursor.pos())):
+                    QToolTip.showText(point,title,self)
+            self.workspace.toolbar.page().runJavaScript("document.querySelector('.ws-clock')?.title || ''",show)
+            return True
+        return super().event(e)
+
+    def wheelEvent(self,e):
+        if self.workspace.vertical_toolbar():
+            delta=e.pixelDelta().y() or e.angleDelta().y()
+            self.workspace.toolbar.page().runJavaScript("document.querySelector('.ws-bar')?.scrollBy(0,"+str(-delta)+")")
+            e.accept()
+        else:super().wheelEvent(e)
 
     def mousePressEvent(self, e):
         w = self.workspace

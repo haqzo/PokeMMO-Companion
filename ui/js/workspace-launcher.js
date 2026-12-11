@@ -39,7 +39,7 @@ export function startWorkspace(root){
     if(!timer)return;
     const sec=Math.ceil(timer.left), value=sec>=3600?hms(sec):Math.floor(sec/60)+":"+pad(sec%60);
     timerName.textContent=timer.name+(running.length>1?" +"+(running.length-1):"");
-    timerTime.textContent=value;
+    timerTime.textContent=vertical()&&!labels()&&sec>=3600?Math.floor(sec/3600)+'h':value;
     timerActivity.title=t("workspace.running_timer",{name:timer.name,time:value});
     timerActivity.setAttribute("aria-label",timerActivity.title);
   }
@@ -63,6 +63,14 @@ export function startWorkspace(root){
     pageButton.setAttribute('aria-label',pageButton.title);
 
   }
+  let lastClockRect='',layoutFrame=0;
+  function syncDrag(){
+    cancelAnimationFrame(layoutFrame);
+    layoutFrame=requestAnimationFrame(()=>{
+      const r=clockBox.getBoundingClientRect(), key=[r.x,r.y,r.width,r.height].map(Math.round).join(',');
+      if(key!==lastClockRect){lastClockRect=key;command('workspace_toolbar_layout');}
+    });
+  }
   function fitTools(){
     const width=root.clientWidth;
     let count=Math.max(width>=335&&pageButton.hidden?1:0,Math.floor((width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:27))/24)-1);
@@ -83,6 +91,7 @@ export function startWorkspace(root){
       for(const b of shortcuts){left-=b.getBoundingClientRect().width+1;if(left<0)break;count++;}
     }
     shortcuts.forEach((b,i)=>{b.style.display=i<count?(labels()?'flex':'grid'):'none';});
+    syncDrag();
   }
   function drawTools(){
     const pinned=setting('window.workspace.toolbar')??defaultPinned;
@@ -106,6 +115,9 @@ export function startWorkspace(root){
   mount(root,bar);
   updateOrientation();drawPages();drawTools();
   new ResizeObserver(()=>{drawPages();updateTimer();fitTools();}).observe(root);
+  const geometryObserver=new ResizeObserver(()=>syncDrag());
+  for(const node of bar.children)geometryObserver.observe(node);
+  bar.addEventListener('scroll',syncDrag,{passive:true});
   on('workspace.changed',d=>{activeTools=d?.tools||[];collapsed=d?.collapsed!==false;pages=d?.pages||[];activePage=d?.active_page;drawPages();drawTools();});
   async function refresh(){
     if(refreshing)return;
@@ -133,15 +145,19 @@ export function startWorkspace(root){
     const healthy=snapshot?.source?.enabled&&snapshot?.source?.status==='connected'&&!failed;
     const info=failed?t('workspace.feed_unavailable'):!snapshot?.source?.enabled?t('workspace.feed_off'):healthy?t('workspace.no_reports'):t('workspace.feed_unavailable');
     const rail=vertical()&&!labels();
-    alphaCount.textContent=rail?'α'+alpha:t('workspace.alpha_count',{count:alpha});
-    swarmCount.textContent=rail?'S'+swarm:t('workspace.swarm_count',{count:swarm});
+    alphaCount.title=t('workspace.alpha_count',{count:alpha});
+    swarmCount.title=t('workspace.swarm_count',{count:swarm});
+    alphaCount.textContent=rail?'α'+alpha:alphaCount.title;
+    swarmCount.textContent=rail?'S'+swarm:swarmCount.title;
     counts.dataset.alpha=String(alpha);counts.dataset.swarm=String(swarm);
     counts.title=t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
     counts.setAttribute('aria-label',counts.title);
     status.classList.toggle('stale',!healthy);
     if(!r){
       if(shown!==null||!art.firstElementChild){mount(art,icon('live'));shown=null;}
-      name.textContent=info;name.removeAttribute('data-kind');location.textContent='';location.hidden=true;ring.hidden=true;ticker.title=info;return;
+      const hadRing=!ring.hidden;
+      name.textContent=info;name.removeAttribute('data-kind');location.textContent='';location.hidden=true;ring.hidden=true;ticker.title=info;ticker.setAttribute('aria-label',info);
+      if(hadRing)fitTools();return;
     }
     if(shown!==r.id){
       shown=r.id;
@@ -159,12 +175,15 @@ export function startWorkspace(root){
     location.textContent=r.location||r.region||'';
     location.hidden=!location.textContent;
     const left=timeLeft(r,now+offset);
+    const showRing=ring.hidden;
     ring.hidden=false;
     ring.style.setProperty('--remaining',String(left.fraction*360)+'deg');
     ring.dataset.urgency=left.urgency;
     ring.firstElementChild.textContent=left.seconds>=60?Math.ceil(left.seconds/60)+'m':'<1m';
     ring.title='~'+hms(left.seconds);
     ticker.title=(r.kind==='alpha'?t('ui.live_alpha'):t('ui.live_swarm'))+' · '+(r.species_name||r.title)+' · '+[r.region,r.location].filter(Boolean).join(' · ')+' · ~'+hms(left.seconds)+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
+    ticker.setAttribute('aria-label',ticker.title);
+    if(showRing)fitTools();
   }
   for(const event of ['live.report','live.source','live.community'])on(event,refresh);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});

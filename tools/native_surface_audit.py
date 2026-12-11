@@ -237,6 +237,7 @@ def main():
                         assert (yield from js(view,"document.querySelectorAll('.settings-nav [data-settings-group]').length"))==6
                     if route=="#/tools/calculator":
                         yield from calculator_keys(view,entry)
+                        yield from ready(view,"document.querySelector('.calc-main .calc-library')")
                     if route=="#/tools/notes":
                         yield from js(view,"document.querySelector('.note-row').click();true")
                         yield from ready(view,"document.querySelector('.note-editor')")
@@ -376,6 +377,22 @@ def main():
                         yield from ready(view,"document.querySelectorAll('.dex-card').length===1")
                         entry["actions"].append("search Pikachu")
                         yield from js(view,"(()=>{const e=document.querySelector('#dex-search');e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+                    layout_targets={"#/tools/natures":".natures-main","#/tools/calculator":".calc-main","#/tools/typechart":".tc-layout","#/tools/notes":".notes-layout","#/settings/windows":".settings-grouped","#/news":".news-list-layout"}
+                    if full_showcase and route in layout_targets:
+                        selector=layout_targets[route]
+                        yield from ready(view,"document.querySelector("+json.dumps(selector)+")")
+                        entry["layout_widths"]=[]
+                        try:
+                            for width in (900,1500):
+                                shell.main.resize(width,820)
+                                yield 350
+                                metrics=json.loads((yield from js(view,"(()=>{const e=document.querySelector("+json.dumps(selector)+"),p=document.querySelector('#main .page');const r=e.getBoundingClientRect();return JSON.stringify({pageWidth:p.clientWidth,width:r.width,contentWidth:e.scrollWidth,clientWidth:e.clientWidth,columns:getComputedStyle(e).gridTemplateColumns,children:[...e.children].map(c=>{const x=c.getBoundingClientRect();return {w:x.width,h:x.height,x:x.x,y:x.y}})});})()")))
+                                entry["layout_widths"].append({"window":width,**metrics})
+                                assert metrics["width"]>=metrics["pageWidth"]-100,(route,metrics)
+                                assert metrics["contentWidth"]<=metrics["clientWidth"]+3,(route,metrics)
+                                yield from capture(shell.main,name+"-width-"+str(width))
+                        finally:shell.main.resize(1280,820)
+                        entry["actions"].append("actual main content bounds at 900 and 1500 logical px")
                     entry["status"]="passed"
                 except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                 yield from capture(shell.main,name)

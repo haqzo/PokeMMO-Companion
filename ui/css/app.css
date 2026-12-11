@@ -2160,7 +2160,8 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
 .ws-vertical .ws-next {text-align:center;white-space:normal}
 .ws-vertical .ws-timer-activity {width:100%;flex:0 0 auto;min-height:26px}
 .ws-vertical .ws-timer-copy {flex:1}
-.ws-vertical > .ws-btn:last-child {margin-top:auto}
+.ws-vertical .ws-clock {margin-top:auto}
+.ws-vertical > .ws-btn:last-child {margin-top:0}
 .ws-vertical:not(.ws-labels) .ws-callout {flex-direction:column;align-items:center;gap:2px}
 .ws-vertical:not(.ws-labels) .ws-report-copy {display:none}
 .ws-vertical:not(.ws-labels) .ws-art,.ws-vertical:not(.ws-labels) .ws-art img,.ws-vertical:not(.ws-labels) .ws-art svg {width:24px;height:24px}
@@ -2198,6 +2199,9 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
 #main .notes-pane .note-body {flex:1 1 260px}
 #main .calc-main {max-width:none;min-width:0}
 #main .calc-main .calc-library {min-width:0}
+@container page (max-width:1099px) {
+  #main .tc-layout {grid-template-columns:minmax(0,1fr)}
+}
 @container page (min-width:1100px) {
   #main .tc-layout {grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr)}
 }
@@ -2205,7 +2209,7 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
   #main .calc-main {grid-template-columns:minmax(300px,460px) minmax(0,1fr);align-items:start;gap:var(--grid-gap)}
   #main .calc-main .calc-screen {grid-column:1;grid-row:1}
   #main .calc-main .calc-pad {grid-column:1;grid-row:2}
-  #main .calc-main .calc-library {grid-column:2;grid-row:1/span 2;display:grid;align-content:start;gap:8px;padding:var(--card-padding);border:1px solid var(--border-subtle);border-radius:var(--radius);background:var(--bg-card)}
+  #main .calc-main .calc-library {grid-column:2;grid-row:1/span 2;display:grid;align-content:start;gap:8px;padding:var(--card-pad);border:1px solid var(--border-subtle);border-radius:var(--radius);background:var(--bg-card)}
   #main .calc-main > .tiny {grid-column:1/-1}
 }
 @container page (max-width:820px) {
@@ -2214,4 +2218,16 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
 @container page (max-width:600px) {
   #main .settings-group-content .set-row {grid-template-columns:minmax(0,1fr)}
   #main .notes-page .notes-layout {flex:0 0 auto}
+}
+
+#main .news-list-layout {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:var(--grid-gap)}
+#main .news-list-layout > p {grid-column:1/-1}
+@container page (min-width:1000px) {
+  #main .news-list-layout:has(> section:nth-of-type(2)) {grid-template-columns:minmax(270px,.9fr) minmax(0,1.6fr)}
+}
+@container page (max-width:900px) {
+  #main .home-v3 > * {grid-column:span 12}
+}
+@container page (min-width:901px) {
+  #main .home-v3 > * {grid-column:span var(--span,12)}
 }

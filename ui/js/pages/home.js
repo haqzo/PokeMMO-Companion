@@ -849,7 +849,7 @@ async function renderNewsList(el, route, initial) {
       h('div', { class: 'row wrap', style: { marginBottom: '14px' } },
         ['all', 'changelog', 'announcement', 'pts', 'events'].map((f) => h('button', { class: 'chip btnlike' + (listFilter === f ? ' active' : ''), onclick: () => { listFilter = f; draw(); } },
           { all: translateUI('common.all'), changelog: translateUI('ui.b272_changelogs'), announcement: translateUI('ui.b272_announcements'), pts: translateUI('ui.b272_test_server'), events: translateUI('ui.events') }[f]))),
-      h('div', { class: 'content-narrow stack' },
+      h('div', { class: 'news-list-layout' },
         listFilter === 'events' || listFilter === 'all' ? h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.events'))),
           n.upcoming.length ? null : h('p', { class: 'muted', style: { marginTop: 0 } }, translateUI('ui.b272_snapshot_events')),
           h('div', { class: 'list-rows' }, n.events.map(eventRow))) : null,

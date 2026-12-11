@@ -595,6 +595,12 @@ def main():
                 w.move(area.right()-w.width()-10,area.top()+10)
                 w.reanchor_widget(independent)
                 assert independent.x()+independent.width()<=w.x()
+            for selector in (".ws-live",".ws-clock",".ws-timer-activity",".ws-counts",".ws-bar > .ws-btn:last-child"):
+                expr="(()=>{const e=document.querySelector("+json.dumps(selector)+");const r=e.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;})()"
+                assert (yield from js(w.toolbar,expr)),("vertical rail clipped",selector)
+            w.update_drag_region()
+            yield 150
+            assert not w._drag_rect.isEmpty() and w._drag_rect.width()<=52
             yield from capture("26-vertical-toolbar")
             yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[1].click();true")
             yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels')")

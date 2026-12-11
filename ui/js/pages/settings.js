@@ -250,7 +250,7 @@ function toolPrefCard(toolId, def, caps) {
 }
 function rangeCell(key, min, max, disabled, label = key) {
   const lbl = h('span', { class: 'tiny muted', style: { width: '34px', display: 'inline-block' } }, state.settings[key] + '%');
-  return h('div', { class: 'row', style: { minWidth: '140px' } }, h('input', { type: 'range', min, max, step: 5, value: state.settings[key], disabled: disabled ? 'disabled' : null, 'aria-label': label,
+  return h('div', { class: 'row', style: { minWidth: '140px' } }, h('input', { type: 'range', min, max, step: key.endsWith('opacity') ? 1 : 5, value: state.settings[key], disabled: disabled ? 'disabled' : null, 'aria-label': label,
     oninput: (e) => { lbl.textContent = e.target.value + '%'; }, onchange: (e) => set(key)(Number(e.target.value)) }), lbl);
 }
 
