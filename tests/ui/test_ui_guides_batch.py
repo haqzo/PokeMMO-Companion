@@ -221,6 +221,8 @@ def test_existing_note_link_picker_form_alias_keyboard_and_canonical_ref(app, pa
     page.get_by_role("button", name="Link to…").click()
     search = page.locator("input[aria-label='Search what to link']")
     search.fill("chill drive")
+    page.wait_for_selector(".pick-list .list-row:has-text('Genesect')")
+    page.locator(".modal select").select_option("species")
     search.press("ArrowDown")
     first = page.locator(".pick-list .list-row").first
     assert "Genesect" in first.inner_text()

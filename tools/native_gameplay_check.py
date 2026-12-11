@@ -146,6 +146,8 @@ def main():
             yield from js("document.querySelector('.note-editor .link-row button').click();true")
             yield from ready("document.querySelector('.pick-list')")
             yield from js("(()=>{const q=document.querySelector('.modal input[type=search]');q.value='chill drive';q.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+            yield from ready("[...document.querySelectorAll('.pick-list .list-row')].some(e=>e.innerText.includes('Genesect'))")
+            yield from js("(()=>{const s=document.querySelector('.modal select');s.value='species';s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
             yield from ready("document.querySelector('.pick-list .list-row')?.innerText.includes('Genesect')")
             yield from capture("08-local-form-link-search")
             yield from js("document.querySelector('.pick-list .list-row').click();true")
