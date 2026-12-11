@@ -53,8 +53,8 @@ export function historyGraph(data){
     h('div',{class:'hub-history-panel'},h('div',{class:'small hub-history-quantity-label'},t('market.history_supply')),canvases[1]),
     readout,h('label',{class:'row tiny muted'},h('span',null,t('market.history_cursor')),seek),
     h('div',{class:'hub-history-panel'},h('div',{class:'tiny muted'},t('market.history_navigator')),overview,
-      h('label',{class:'row tiny muted'},h('span',null,t('market.history_start')),left),
-      h('label',{class:'row tiny muted'},h('span',null,t('market.history_end')),right)),
+      h('div',{class:'hub-history-bounds'},h('label',{class:'row tiny muted'},h('span',null,t('market.history_start')),left),
+      h('label',{class:'row tiny muted'},h('span',null,t('market.history_end')),right))),
     h('p',{class:'tiny muted',style:{margin:0}},t('market.history_note')));
   const labels={'7d':'market.history_7d','1m':'market.history_1m','3m':'market.history_3m','6m':'market.history_6m','ytd':'market.history_ytd','1y':'market.history_1y','all':'common.all'};
   for(const key of ranges)buttons.append(h('button',{class:'btn ghost small',dataset:{historyRange:key},'aria-pressed':String(key===selected),onclick:()=>{
@@ -77,7 +77,7 @@ export function historyGraph(data){
     if(low===high){low=Math.max(0,low-Math.max(1,low*.05));high+=Math.max(1,high*.05);}
     const y=v=>top+(high-v)/(high-low)*Y;
     c.font='10px sans-serif';c.lineWidth=1;c.strokeStyle=style.getPropertyValue('--border-strong').trim();c.fillStyle=muted;
-    if(!mini)for(let i=0;i<3;i++){const pos=top+i*Y/2;c.beginPath();c.moveTo(l,pos);c.lineTo(w-r,pos);c.stroke();c.fillText(number(Math.round(high-(high-low)*i/2)),2,pos+10,l-5);}
+    if(!mini)for(let i=0;i<3;i++){const pos=top+i*Y/2;c.beginPath();c.moveTo(l,pos);c.lineTo(w-r,pos);c.stroke();c.fillText((kind==='price'?'¥':'')+number(Math.round(high-(high-low)*i/2)),2,Math.min(top+Y,Math.max(top+9,pos+3)),l-5);}
     c.save();c.beginPath();c.rect(l,top,W,Y+1);c.clip();c.strokeStyle=color;c.fillStyle=color;c.lineWidth=1.5;
     c.beginPath();let prev=null;
     for(const p of values){
@@ -92,7 +92,7 @@ export function historyGraph(data){
     if(mini){c.fillStyle=style.getPropertyValue('--accent-soft').trim();c.fillRect(x(from),top,Math.max(1,x(to)-x(from)),Y);}
     else if(cursor>=lo&&cursor<=hi){c.strokeStyle=muted;c.setLineDash([3,3]);c.beginPath();c.moveTo(x(cursor),top);c.lineTo(x(cursor),top+Y);c.stroke();}
     c.restore();c.setLineDash([]);c.fillStyle=muted;
-    if(!mini){const label=x=>new Intl.DateTimeFormat(locale(),{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(x*1000));c.fillText(label(lo),l,H-3);const rightLabel=label(hi);c.fillText(rightLabel,w-r-c.measureText(rightLabel).width,H-3);}
+    if(!mini){const label=x=>new Intl.DateTimeFormat(locale(),{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(x*1000));const ticks=w>500?5:w>290?3:2;for(let i=0;i<ticks;i++){const stamp=lo+(hi-lo)*i/(ticks-1),text=label(stamp);c.fillText(text,Math.max(l,Math.min(w-r-c.measureText(text).width,x(stamp)-c.measureText(text).width/2)),H-3);}}
   }
   let frame=0,disposed=false;
   function draw(){
@@ -113,13 +113,15 @@ export function historyGraph(data){
   left.addEventListener('input',()=>{selected='custom';from=Math.min(+left.value,to-1);cursor=Math.max(from,Math.min(cursor,to));sync();});
   right.addEventListener('input',()=>{selected='custom';to=Math.max(+right.value,from+1);cursor=Math.max(from,Math.min(cursor,to));sync();});
   seek.addEventListener('input',()=>{cursor=+seek.value;seek.setAttribute('aria-valuetext',fmtTime(cursor));schedule();});
+  const timestamps=[...new Set(all.map(p=>p.x))].sort((a,b)=>a-b);
+  seek.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key))return;e.preventDefault();const step=['ArrowLeft','ArrowDown'].includes(e.key)?-1:1;const stamps=timestamps.filter(x=>x>=from&&x<=to);const next=step<0?stamps.findLast(x=>x<cursor):stamps.find(x=>x>cursor);if(next!=null){cursor=next;seek.value=next;seek.setAttribute('aria-valuetext',fmtTime(cursor));schedule();}});
   for(const canvas of canvases)canvas.addEventListener('pointermove',e=>{const box=canvas.getBoundingClientRect(),l=Math.min(76,Math.max(50,box.width*.17));cursor=Math.round(from+Math.max(0,Math.min(1,(e.clientX-box.left-l)/Math.max(1,box.width-l-8)))*(to-from));seek.value=cursor;seek.setAttribute('aria-valuetext',fmtTime(cursor));schedule();});
   const observer=new ResizeObserver(schedule);for(const canvas of [...canvases,overview])observer.observe(canvas);
   sync();
   return {node,dispose:()=>{disposed=true;observer.disconnect();cancelAnimationFrame(frame);}};
 }
 
-export function itemHistoryCard(id){
+export function itemHistoryCard(id,{onAvailability=()=>{}}={}){
   const status=h('div',{class:'small muted hub-history-status','aria-live':'polite'});
   const content=h('div',{class:'stack tight hub-history-content'});
   const path='/api/market/hub/history/'+id;
@@ -136,12 +138,13 @@ export function itemHistoryCard(id){
     if(!active||!enabled||!node.isConnected)return;
     const state=data.state;
     node.hidden=['disabled','unmapped','not_tradable'].includes(state);
+    onAvailability(!node.hidden);
     if(node.hidden){reset();return;}
     load.hidden=!!data.fetched_at&&!data.can_load;
     load.disabled=!data.can_load;
     load.textContent=t(data.fetched_at?'market.history_reload':'market.history_load');
     status.textContent=t('market.history_'+state)+(data.fetched_at?' · '+t('market.last_check',{date:marketDate(data.fetched_at)}):'')+
-      (!data.can_load&&data.retry_at>Date.now()/1000&&state!=='loading'?' · '+t('market.next_check',{date:marketDate(data.retry_at)}):'');
+      (!data.can_load&&data.retry_at>Date.now()/1000&&state!=='loading'&&state!=='ready'?' · '+t('market.next_check',{date:marketDate(data.retry_at)}):'');
     const next=data.fetched_at||null;
     if(next!==key){reset();if(next){graph=historyGraph(data);mount(content,graph.node);key=next;}}
     if(timer!==null)clearTimeout(timer);timer=null;
@@ -157,7 +160,7 @@ export function itemHistoryCard(id){
     active=true;
     const off=watchMarket(node,data=>{
       enabled=!!data.status.enabled;
-      if(!enabled){seq++;node.hidden=true;reset();if(timer!==null)clearTimeout(timer);}
+      if(!enabled){seq++;node.hidden=true;onAvailability(false);reset();if(timer!==null)clearTimeout(timer);}
       else read();
     },{fetch:false});
     const event=on('market.hub.history',read);

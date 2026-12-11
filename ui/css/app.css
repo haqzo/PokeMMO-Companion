@@ -2358,3 +2358,22 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .popout-body .hub-history-price-plot{height:138px}
 .popout-body .hub-history-quantity-plot{height:96px}
 .popout-body .hub-history-ranges .btn{min-width:30px;padding:3px 5px}
+
+/* Summary tabs preserve overview inputs and history range without scrolling between sections. */
+.item-summary-tabs[hidden],.item-summary-overview-pane[hidden],.item-summary-history-pane[hidden],.hub-dashboard-preview[hidden]{display:none!important}
+.item-summary-tabs{align-self:flex-start;max-width:100%}
+.item-summary-history-pane .hub-history{padding:10px 12px;gap:6px}
+.item-summary-history-pane .hub-history-price-plot,.hub-dashboard-preview .hub-history-price-plot{height:150px}
+.item-summary-history-pane .hub-history-quantity-plot,.hub-dashboard-preview .hub-history-quantity-plot{height:94px}
+.item-summary-history-pane .hub-history-overview,.hub-dashboard-preview .hub-history-overview{height:37px}
+.hub-history-bounds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:4px 12px}
+.hub-history-bounds label{min-width:0}
+.hub-market-workbench{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));align-items:start;gap:var(--grid-gap)}
+.hub-market-workbench>.card,.hub-dashboard-preview{min-width:0}
+.hub-market-workbench:has(.hub-dashboard-preview[hidden]){grid-template-columns:minmax(0,1fr)}
+.hub-dashboard-row>.hub-dashboard-item{flex:1;min-width:0}
+.hub-preview-select{flex:0 0 auto}
+.hub-preview-select.active{background:var(--bg-selected);border-color:var(--border-strong)}
+.popout-body .item-summary-history-pane .hub-history{padding:8px}
+.popout-body .item-summary-history-pane .hub-history-price-plot{height:124px}
+.popout-body .item-summary-history-pane .hub-history-quantity-plot{height:82px}

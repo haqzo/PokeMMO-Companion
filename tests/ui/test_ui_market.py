@@ -302,6 +302,7 @@ def test_history_shared_ranges_conflicts_and_disable(hub,page):
     app.ctx.market.history._fetcher=fetch
     app.ctx.settings.update({"market.hub.enabled":True})
     go(page,app,"#/tools/market/1138")
+    page.locator(".item-summary-history-tab").click()
     card=page.locator(".hub-history")
     pw.expect(card.locator(".hub-history-load")).to_be_enabled()
     assert not history_calls
@@ -315,10 +316,19 @@ def test_history_shared_ranges_conflicts_and_disable(hub,page):
     card.locator('[data-history-range="all"]').click()
     assert card.locator(".hub-history-dates").inner_text()!=date
     assert history_calls==[(5154,"min"),(5154,"quantity")]
+    page.locator(".item-summary-overview-tab").click()
+    pw.expect(page.locator(".hub-price")).to_be_visible()
+    page.locator(".item-summary-history-tab").click()
+    pw.expect(card.locator('[data-history-range="all"]')).to_have_attribute("aria-pressed","true")
+    go(page,app,"#/tools/market")
+    page.locator('[data-preview-item="1138"]').click()
+    pw.expect(page.locator(".hub-dashboard-preview .hub-history-price-plot")).to_be_visible()
+    assert len(history_calls)==2
     pop=page.context.new_page()
     try:
         pop.set_viewport_size({"width":390,"height":420})
         pop.goto(app.srv.url("#/item/1138",popout="items",mode="standard"))
+        pop.locator(".item-summary-history-tab").click()
         pw.expect(pop.locator(".hub-history-price-plot")).to_be_visible()
         assert pop.locator(".hub-history").evaluate("e=>e.scrollWidth<=e.clientWidth+2")
         assert len(history_calls)==2

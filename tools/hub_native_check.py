@@ -127,17 +127,22 @@ def main():
             yield from ready(view,"document.querySelector('.item-summary-dialog .hub-price')?.textContent.includes('1,250')")
             yield from capture(shell.main,"02c-market-hub-item-summary")
             assert not history_calls
+            yield from click(view,".item-summary-history-tab")
             yield from click(view,".hub-history-load")
             yield from ready(view,"document.querySelector('.hub-history-price-plot')?.width>100 && document.querySelector('.hub-history-readout')?.textContent.includes('2 distinct values')")
-            yield from js(view,"document.querySelector('.hub-history').scrollIntoView({block:'start'});true")
+            yield from ready(view,"document.querySelector('.hub-history-overview')?.getBoundingClientRect().bottom<=document.querySelector('.item-summary-dialog')?.getBoundingClientRect().bottom")
             yield from capture(shell.main,"02d-price-supply-history")
             yield from click(view,'[data-history-range="7d"]')
             yield from ready(view,"document.querySelector('[data-history-range=7d]')?.getAttribute('aria-pressed')==='true'" .replace("=7d","=\\\"7d\\\""))
             yield from capture(shell.main,"02e-history-seven-days")
+            yield from click(view,".item-summary-overview-tab")
+            yield from ready(view,"!document.querySelector('.item-summary-overview-pane').hidden && document.querySelector('.item-summary-history-pane').hidden")
             assert history_calls==[(5154,"min"),(5154,"quantity")]
             yield from click(view,".item-summary-dialog .detail-head button[aria-label=Close]")
             yield from ready(view,"location.hash==='#/tools/market' && document.querySelector('.hub-dashboard-search')?.value==='Leppa'")
             assert len(calls)==1
+            yield from ready(view,"document.querySelector('.hub-dashboard-preview .hub-history-price-plot')?.width>100")
+            yield from capture(shell.main,"02f-market-history-preview")
             yield from navigate("#/tools/items","#item-search")
             yield from js(view,"(()=>{const e=document.querySelector('#item-search');e.value='Leppa Berry';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
             yield from ready(view,"document.querySelector('.item-tile[data-id=\"1138\"] .it-market')?.textContent.includes('1,250')")
@@ -169,6 +174,11 @@ def main():
                 assert len(calls)==1
                 yield from js(pane.view,"document.querySelector('.hub-market').scrollIntoView({block:'start'});true")
                 yield from capture(pane,"05-"+orientation+("-independent-" if separate else "-attached-")+mode)
+                if orientation=="horizontal" and separate and mode=="standard":
+                    yield from click(pane.view,".item-summary-history-tab")
+                    yield from ready(pane.view,"document.querySelector('.hub-history-price-plot')?.width>100")
+                    yield from capture(pane,"05a-cached-workspace-history")
+                    assert history_calls==[(5154,"min"),(5154,"quantity")]
                 pane.close();yield 300
             original_toolbar=ctx.settings.get("window.workspace.toolbar")
             for orientation in ("horizontal","vertical"):

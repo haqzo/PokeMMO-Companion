@@ -1,5 +1,7 @@
 // Application UI messages, with English source and translated values kept together.
 export const UI_STRINGS = {
+  "market.history_tab": ["History","Historial","历史"],
+  "market.history_preview": ["Preview history: {item}","Vista previa del historial: {item}","预览历史：{item}"],
   "market.history_title": ["Price & supply history","Historial de precios y oferta","价格与供应历史"],
   "market.history_load": ["Load history","Cargar historial","加载历史"],
   "market.history_reload": ["Update history","Actualizar historial","更新历史"],

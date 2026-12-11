@@ -172,7 +172,10 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
   if(!pane.isConnected)return;
   const description = itemDescription(d);
   const marketCard=itemMarketCard(d,{popout:!!popout,compact:mode==='compact'});
-  const historyCard=itemHistoryCard(d.id);
+  const historyCard=itemHistoryCard(d.id,{onAvailability:available=>{
+    historyTabs.hidden=!available;
+    if(!available&&view==='history')setView('overview');
+  }});
   const qty = h('input', { class: 'input', id: 'qty-'+d.id, type: 'number', min: 0, max: 999999, value: d.qty ?? '', style: { width: '110px' }, 'aria-label': t('items.owned_qty'),
     placeholder: '—', onchange: async (e) => { const v = e.target.value === '' ? null : Number(e.target.value);
       try { await api('PUT', `/api/items/${d.id}/user`, { qty: v }); cache = null; toast(t('common.saved')); } catch (err) { toast(err.message, { kind: 'warn' }); } } });
@@ -198,20 +201,25 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
   const personal=section('item-personal',t('market.item_personal'),
       h('div', { class: 'row wrap' }, h('label', { class: 'label grow', for: 'qty-' + d.id }, t('items.owned_qty')), qty),
       h('span', { class: 'tiny muted' }, translateUI('ui.b272_item_qty_manual')));
-  mount(pane,
-    h('div', { class: 'detail-head item-summary-head' },
-      h('div', { class: 'art item-art' }, d.icon ? h('img', { class: 'pixel', src: d.icon, alt: '', width: 64, height: 64 }) : h('span', { class: 'item-noicon big' }, '?')),
-      h('div', { class: 'grow', style: { minWidth: 0 } },
-        h('div', { class: 'row wrap' }, h('span', { class: 'tiny muted' }, t('market.item_summary')), h('span', { class: 'muted nowrap' }, translateUI('itemui.item_number', { id: d.id })), h('span', { class: 'grow' }), fav,
-          back ? h('button', { class: 'icon-btn', title: t('common.close'), 'aria-label': t('common.close'), onclick: back }, icon('close')) : null),
-        h('h2', null, itemLabel(d)), itemLabel(d) !== d.name ? h('div', { class: 'small muted' }, d.name) : null,
-        h('div', { class: 'row wrap', style: { marginTop: '4px' } }, h('span', { class: 'chip' }, itemCategory(d.category, d.category_label)),
-          h('span', { class: 'tiny muted', title: translateUI('ui.b272_item_cat_basis') }, itemSource(d.category_basis))))),
-    h('div', { class: 'detail-body stack summary-overview item-summary' },
+  let view='overview';
+  const overviewTab=h('button',{class:'active item-summary-overview-tab',type:'button','aria-pressed':'true',onclick:()=>setView('overview')},t('dex.overview'));
+  const historyTab=h('button',{class:'item-summary-history-tab',type:'button','aria-pressed':'false',onclick:()=>setView('history')},t('market.history_tab'));
+  const historyTabs=h('div',{class:'seg small item-summary-tabs',role:'group','aria-label':t('market.item_summary'),hidden:true},overviewTab,historyTab);
+  const historyPane=h('div',{class:'stack tight item-summary-history-pane',hidden:true},historyCard.node);
+  function setView(next){
+    if(next===view)return;
+    view=next;
+    const showHistory=view==='history';
+    overviewPane.hidden=showHistory;historyPane.hidden=!showHistory;
+    overviewTab.classList.toggle('active',!showHistory);historyTab.classList.toggle('active',showHistory);
+    overviewTab.setAttribute('aria-pressed',String(!showHistory));historyTab.setAttribute('aria-pressed',String(showHistory));
+    if(pane.classList.contains('item-summary-dialog'))pane.scrollTop=0;
+    else historyTabs.scrollIntoView({block:'nearest'});
+  }
+  const overviewPane=h('div',{class:'stack item-summary-overview-pane'},
       h('div',{class:'summary-columns item-summary-columns'},
         h('div',{class:'stack summary-column'},information,personal),
         h('div',{class:'stack summary-column item-market-column'},marketCard.node)),
-      historyCard.node,
       h('div',{class:'stack item-summary-uses'},
       d.move ? section('item-move',translateUI('itemui.teaches'), h('div', null, h('strong', null, gameTerm('move', d.move.name)), translateUI('itemui.move_stats', { type: gameTerm('type', d.move.type), category: gameTerm('category_move', d.move.category), power: d.move.power || '—', accuracy: d.move.accuracy > 100 ? '—' : d.move.accuracy, pp: d.move.pp }))) : null,
       d.evolution_uses.length ? section('item-evolution',t('items.evolution'),
@@ -227,7 +235,17 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
           h('tbody', null, d.records.map((r) => h('tr', null, h('td', null, r.id), h('td', null, r.region_code), h('td', null, r.icon_id), h('td', null, r.has_icon ? '✓' : translateUI('itemui.missing')))))),
         h('div', { class: 'tiny muted' }, itemSource(d.provenance))),
       disclosure('item-notes',t('notes.title'),linkedNotes('item', String(d.id), itemLabel(d))),
-      !popout ? h('div', { class: 'row' }, popoutButton('items', `#/item/${d.id}`)) : null));
+      !popout ? h('div', { class: 'row' }, popoutButton('items', `#/item/${d.id}`)) : null);
+  mount(pane,
+    h('div', { class: 'detail-head item-summary-head' },
+      h('div', { class: 'art item-art' }, d.icon ? h('img', { class: 'pixel', src: d.icon, alt: '', width: 64, height: 64 }) : h('span', { class: 'item-noicon big' }, '?')),
+      h('div', { class: 'grow', style: { minWidth: 0 } },
+        h('div', { class: 'row wrap' }, h('span', { class: 'tiny muted' }, t('market.item_summary')), h('span', { class: 'muted nowrap' }, translateUI('itemui.item_number', { id: d.id })), h('span', { class: 'grow' }), fav,
+          back ? h('button', { class: 'icon-btn', title: t('common.close'), 'aria-label': t('common.close'), onclick: back }, icon('close')) : null),
+        h('h2', null, itemLabel(d)), itemLabel(d) !== d.name ? h('div', { class: 'small muted' }, d.name) : null,
+        h('div', { class: 'row wrap', style: { marginTop: '4px' } }, h('span', { class: 'chip' }, itemCategory(d.category, d.category_label)),
+          h('span', { class: 'tiny muted', title: translateUI('ui.b272_item_cat_basis') }, itemSource(d.category_basis))))),
+    h('div', { class: 'detail-body stack summary-overview item-summary' },historyTabs,overviewPane,historyPane));
   if(pane.isConnected){summaryOff?.();const off=[marketCard.bind(),historyCard.bind()];summaryOff=()=>off.forEach(fn=>fn());}
 }
 
