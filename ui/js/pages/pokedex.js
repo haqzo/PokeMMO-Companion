@@ -1115,6 +1115,20 @@ function moves(d, { preview = false } = {}) {
  // retain each parent and its own transition method, rather than a detached
  // list of arrows and a long column of unrelated target cards.
 function navigateEvolution(id) { if(POPOUT)location.hash='#/species/'+id;else go('#/pokedex/'+id); }
+// Keep species navigation and item actions separate (never nest buttons).
+function evolutionItemLinks(d) {
+  if(d.form)return null;
+  const refs=new Map();
+  for(const n of d.evolution_chain||[]){
+    const via=n.via;
+    if(Number.isSafeInteger(via?.item_ref)&&via.item_ref>0&&via.item&&!refs.has(via.item_ref))
+      refs.set(via.item_ref,via.item);
+  }
+  return refs.size?h('div',{class:'row wrap tight'},[...refs].map(([id,name])=>
+    h('button',{class:'btn ghost small',type:'button',dataset:{evolutionItem:id},
+      title:translateUI('market.open_reference_item'),
+      onclick:()=>openItemSummary(id)},icon('bag'),gameTerm('item',name)))):null;
+}
 function overviewEvolution(d) {
   const chain=d.evolution_chain||[];
   const counts=new Map();
@@ -1140,6 +1154,7 @@ function overviewEvolution(d) {
     [...groups.values()].map(({parent,children})=>h('section',{class:'evo-branch-group',dataset:{parentId:parent.id}},
       h('div',{class:'evo-branch-parent'},node(parent,false),icon('chev')),
       h('div',{class:'evo-branch-grid'},children.map(n=>node(n,true))))),
+    evolutionItemLinks(d),
     h('p',{class:'tiny muted',style:{margin:0}},translateUI('dex.evolution_help')));
 }
 function evolution(d) {
@@ -1153,7 +1168,7 @@ function evolution(d) {
     row.append(h('div', { class: 'stack tight' }, byDepth[depth].map((n) => h('div', { class: 'node', role: 'button', tabindex: '0', onclick: () => navigateEvolution(n.id), onkeydown: e => { if(e.key==='Enter'||e.key===' '){e.preventDefault();navigateEvolution(n.id);} },
       style: n.id === d.id ? { borderColor: 'var(--accent)' } : null }, spriteOrFallback(n.icon, { id: n.id, name: n.name, types: [] }, 48), h('span', { class: 'small' }, speciesLabel(n.id, n.name))))));
   });
-  return h('div', { class: 'stack' }, row, h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('dex.evolution_help')));
+  return h('div', { class: 'stack' }, row, evolutionItemLinks(d), h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('dex.evolution_help')));
 }
 function registration(d) {
   const run = d.progress_run;

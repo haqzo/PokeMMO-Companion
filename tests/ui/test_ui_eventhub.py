@@ -34,6 +34,21 @@ def test_event_reward_item_icon_exact_match_and_unknown_fallback(app, page, monk
     assert rows.nth(1).locator("img").count() == 0
     assert rows.nth(2).locator("img").count() == 0
     assert "Source wording retained" in rows.nth(3).inner_text()
+    from playwright.sync_api import expect
+    link = rows.nth(0).locator(f'[data-reward-item="{item["id"]}"]')
+    expect(link).to_be_visible()
+    for index in (1, 2, 3):
+        expect(rows.nth(index).locator("[data-reward-item]")).to_have_count(0)
+    with page.expect_popup() as popup_info:
+        link.click()
+    popup = popup_info.value
+    try:
+        expect(popup.locator(".item-summary-head")).to_be_visible()
+        assert popup.url.endswith(f'#/item/{item["id"]}')
+        assert page.url.endswith("#/events/qa-event-item-rewards")
+        assert "Choose one reward" in placement.inner_text()
+    finally:
+        popup.close()
 
 
 def test_event_search_includes_displayed_reward_and_source_wording(app, page, monkeypatch):

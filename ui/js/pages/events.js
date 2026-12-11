@@ -2,7 +2,7 @@
 import { h,mount,icon,get,fmtDate,extLink,notice } from '../core.js';
 import { t,uiLabel,lang } from '../i18n.js';
 import { go,popoutButton,pinButton } from '../shell.js';
-import { openRoute } from '../links.js';
+import { openRoute,openItemSummary } from '../links.js';
 import { pickArt,artImage } from './pokedex.js';
 import { animatedIn } from '../sprites.js';
 const kind=e=>e.kind==='tournament'?'pvp':e.kind==='competition'&&e.targets?'catch':'other';
@@ -29,11 +29,15 @@ async function loadItems(event){
   const data=await get('/api/items?lang='+lang()).catch(()=>null);
   return data?.items||[];
 }
-function itemIcon(r,items){
+function rewardItem(r,items){
   const name=itemName(r.name);
   if(!name)return null;
+  // Resolve the original source wording, not a localized/fuzzy alias.
+  // An explicitly supplied ID must match; unsafe catalog identities fail closed.
   const matches=items.filter(i=>itemName(i.name)===name&&(r.item_id==null||String(i.id)===String(r.item_id)));
-  return matches.length===1?matches[0].icon:null;
+  if(matches.length!==1)return null;
+  const item=matches[0];
+  return item.canonical_linkable===true&&Number.isSafeInteger(item.id)&&item.id>0?item:null;
 }
 function artwork(r,arts,small=false){
   const sp=arts.get(r?.species_id),a=sp?.art;
@@ -59,9 +63,13 @@ function eventSearchText(e){
 function reward(r,arts,items){
   if(r.kind==='pokemon')return h('div',{class:'eventhub-reward'},artwork(r,arts,true),h('div',{class:'grow'},h('strong',null,(r.shiny===true?t('eventhub.shiny')+' ':'')+r.name),r.level?h('div',{class:'tiny muted'},'Lv '+r.level):null,r.detail?h('div',{class:'tiny muted'},r.detail):null),speciesAction(r,arts));
   const label=rewardLabel(r);
-  const src=r.kind==='item'?itemIcon(r,items):null;
+  const item=r.kind==='item'?rewardItem(r,items):null;
+  const src=item?.icon;
   const marker=src?h('img',{class:'pixel eventhub-item-icon',src,alt:'',width:32,height:32,onerror:ev=>ev.currentTarget.replaceWith(icon('bag'))}):icon(r.kind==='item'?'bag':'star');
-  return h('div',{class:'eventhub-reward'},marker,h('div',{class:'grow'},label,r.detail?h('div',{class:'tiny muted'},r.detail):null));
+  return h('div',{class:'eventhub-reward'},marker,h('div',{class:'grow'},label,r.detail?h('div',{class:'tiny muted'},r.detail):null),
+    item?h('button',{class:'btn ghost small',type:'button',dataset:{rewardItem:item.id},
+      title:t('market.open_reference_item'),'aria-label':t('market.open_reference_item')+' · '+(item.label||item.name),
+      onclick:()=>openItemSummary(item.id)},icon('bag'),icon('chev')):null);
 }
 function summary(e,arts,compact=false){
   const r=mainReward(e);

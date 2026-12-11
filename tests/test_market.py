@@ -298,3 +298,34 @@ def test_history_disable_suppresses_second_request(tmp_path):
     service.configure(True)
     assert calls==["min"] and not h.read(catalog,1138)["price"]
     service.stop()
+
+
+def test_evolution_item_links_require_unique_raw_name_and_exact_edge():
+    from companion.services.items import ItemService
+    service = object.__new__(ItemService)
+    service._lock = threading.Lock()
+    first = {"id": 10, "name": "Example Stone", "category": "evolution",
+             "records": [{"id": 10}, {"id": 11}],
+             "evolution_uses": [{"from": 25, "to": 26, "method": "ITEM"}]}
+    second = {"id": 20, "name": "Other Stone", "category": "evolution",
+              "records": [{"id": 20}], "evolution_uses": []}
+    service.catalog = {"groups": [first, second]}
+    chain = [{"id": 25, "depth": 0, "via": None},
+             {"id": 26, "depth": 1, "via": {"method": "ITEM", "value": 11, "item": "Example Stone"}},
+             {"id": 27, "depth": 1, "via": {"method": "ITEM", "value": 11, "item": "Example Stone"}}]
+    assert service.evolution_item_references(chain) == {1: 10}
+    via = chain[1]["via"]
+    for field, invalid in (("method", "LEVEL"), ("value", True), ("value", 999), ("item", "Other Stone")):
+        old = via[field]
+        via[field] = invalid
+        assert service.evolution_item_references(chain) == {}
+        via[field] = old
+    second["records"].append({"id": 11})
+    assert service.evolution_item_references(chain) == {}
+    second["records"].pop()
+    second["records"].append({"id": 10})
+    assert service.evolution_item_references(chain) == {}
+    second["records"].pop()
+    first["category"] = "placeholder"
+    assert service.evolution_item_references(chain) == {}
+    assert service.evolution_item_references([{"depth": 2}]) == {}

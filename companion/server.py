@@ -350,6 +350,9 @@ def build_router(ctx: AppContext) -> Router:
                 raise ApiError(404, "Unknown form")
             d["form"] = f
             d["form_matchups"] = ctx.dex.type_matchups(f["types"])
+        elif d.get("evolution_chain"):
+            for index, item_id in ctx.items.evolution_item_references(d["evolution_chain"]).items():
+                d["evolution_chain"][index]["via"]["item_ref"] = item_id
         d["library_notes"] = ctx.notes.list(state="active", kind="species", ref_=str(sid))["notes"]
         d["box_entries"] = [e for e in ctx.box.list() if e["species_id"] == sid]
         return d

@@ -339,3 +339,29 @@ def test_history_shared_ranges_conflicts_and_disable(hub,page):
         assert not page.errors
     finally:
         pop.close()
+
+
+def test_dex_evolution_item_reference_opens_shared_summary(hub, page):
+    app, calls = hub
+    match = None
+    for sid in app.ctx.dex.species:
+        chain = app.ctx.dex.evolution_chain(sid)
+        refs = app.ctx.items.evolution_item_references(chain)
+        if refs:
+            match = (sid, next(iter(refs.values())))
+            break
+    assert match is not None, "bundled exact evolution item links must actually resolve"
+    sid, iid = match
+    go(page, app, f"#/pokedex/{sid}")
+    link = page.locator(f'[data-evolution-item="{iid}"]').first
+    pw.expect(link).to_be_visible()
+    with page.expect_popup() as popup_info:
+        link.click()
+    popup = popup_info.value
+    try:
+        pw.expect(popup.locator(".item-summary-head")).to_be_visible()
+        assert popup.url.endswith(f"#/item/{iid}")
+        assert page.url.endswith(f"#/pokedex/{sid}")
+        assert not calls
+    finally:
+        popup.close()

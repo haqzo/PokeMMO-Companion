@@ -197,6 +197,49 @@ class ItemService:
                     for label in dict.fromkeys(name for name in names if isinstance(name, str))
                     if len(matches.get(label, ())) == 1]
 
+    @staticmethod
+    def _link_identity_rows(groups):
+        """Canonical identities must not collide with another group's raw IDs."""
+        from collections import Counter
+        rows = [(g, {r["id"] for r in g.get("records", []) if type(r.get("id")) is int})
+                for g in groups]
+        raw_counts = Counter(i for _, ids in rows for i in ids)
+        canonical_counts = Counter(g.get("id") for g, _ in rows)
+        return [(g, ids, raw_counts) for g, ids in rows
+                if type(g.get("id")) is int and g["id"] > 0
+                and canonical_counts[g["id"]] == 1 and g["id"] in ids
+                and raw_counts[g["id"]] == 1 and g.get("category") != "placeholder"]
+
+    def evolution_item_references(self, chain: list[dict]) -> dict[int, int]:
+        """Resolve base-species edges only, via exact raw ID, name and catalog use."""
+        candidates = []
+        parents = []
+        for index, node in enumerate(chain):
+            depth = node.get("depth")
+            if type(depth) is not int or depth < 0 or depth > len(parents):
+                return {}
+            parents = parents[:depth]
+            via = node.get("via") or {}
+            method, raw, name = via.get("method"), via.get("value"), via.get("item")
+            if (depth and isinstance(method, str) and "ITEM" in method
+                    and type(raw) is int and raw > 0 and isinstance(name, str) and name.strip()):
+                candidates.append((index, parents[-1], node.get("id"), method, raw, name))
+            parents.append(node.get("id"))
+        if not candidates:
+            return {}
+        with self._lock:
+            rows = self._link_identity_rows((self.catalog or {}).get("groups", []))
+            result = {}
+            for index, parent, target, method, raw, name in candidates:
+                matches = [g["id"] for g, ids, counts in rows
+                           if raw in ids and counts[raw] == 1
+                           and _norm(name) == _norm(g.get("name"))
+                           and any(u.get("from") == parent and u.get("to") == target
+                                   and u.get("method") == method for u in g.get("evolution_uses", []))]
+                if len(matches) == 1:
+                    result[index] = matches[0]
+            return result
+
     def machines(self, move_name: str) -> list[dict]:
         return self.machine_items.get((move_name or "").lower(), []) if self.catalog else []
 
@@ -239,10 +282,13 @@ class ItemService:
                     "reason": "Install (or re-install) your PokeMMO data to build the Item Library from your own dump."}
         user = self._user()
         out = []
-        for g in self.catalog["groups"]:
+        groups = self.catalog["groups"]
+        linkable = {g["id"] for g, _, _ in self._link_identity_rows(groups)}
+        for g in groups:
             u = user.get(g["id"]) or {}
             out.append({"id": g["id"], "name": g["name"], "label": self.label(g, lang), "category": g["category"],
                         "icon": self.icon_url(g), "records": len(g["records"]), "fav": bool(u.get("favourite")),
+                        "canonical_linkable": g["id"] in linkable,
                         "qty": u.get("owned_qty"), "held": len(g.get("held_by", [])), "evo": len(g.get("evolution_uses", [])),
                         "translated": lang in g.get("names", {}),
                         "search": " ".join([g["name"], *g.get("names", {}).values(), g.get("move_name") or ""]).lower()})
