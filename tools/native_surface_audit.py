@@ -30,6 +30,7 @@ def main():
     QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts,True)
     app=QApplication([]);app.setQuitOnLastWindowClosed(False);app.setStyleSheet(QSS)
     video=os.environ.get('PMC_AUDIT_VIDEO')=='1'
+    stage4=os.environ.get('PMC_STAGE4_SCREENSHOTS')=='1'
     fixed_only=os.environ.get('PMC_FIXED_PANELS_ONLY')=='1'
     full_showcase=os.environ.get('PMC_FULL_SHOWCASE')=='1'
     assert not (fixed_only and full_showcase)
@@ -38,6 +39,9 @@ def main():
     started=time.monotonic()
     video_offset=max(0,time.time()-float(os.environ.get("PMC_RECORD_EPOCH",time.time())))
     report={"recording_start_offset_seconds":round(video_offset,3),"source_commit":os.environ.get("GITHUB_SHA","local"),"status":"incomplete","fixture":"isolated synthetic profile; no game or external accounts","cases":[]}
+    report["qt_platform"]=app.platformName()
+    report["desktop"]=[{"width":s.geometry().width(),"height":s.geometry().height(),"device_pixel_ratio":s.devicePixelRatio()} for s in app.screens()]
+    report["stage4_screenshot_mode"]=stage4
     with tempfile.TemporaryDirectory(prefix="surface-audit-") as tmp:
         ctx=AppContext(tmp)
         ctx.settings.update({"window.workspace.separate_tools":fixed_only or full_showcase,"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
@@ -311,6 +315,9 @@ def main():
                         yield from js(view,"document.querySelector('.tm-card .tm-actions button:nth-child(2)').click();true")
                         yield from ready(view,"document.querySelector('.tm-card[data-state=idle]')")
                         entry["actions"].append("start, pause and reset a real timer")
+                    if stage4 and route in ("#/settings/sprites","#/settings/performance"):
+                        from stage4_settings_check import exercise_settings
+                        yield from exercise_settings(ctx,shell,route,js,ready,capture,entry)
                     if route=="#/settings/notifications":
                         for key in ("alpha","swarm"):
                             selector='.notify-channels[data-notify-key="notify.'+key+'"] input'
@@ -429,6 +436,14 @@ def main():
                         stage(name+" • scroll "+str(y)+" px")
                         yield from js(view,"document.querySelector('[data-tour-scroll]').scrollTop="+str(y)+";true")
                         yield 1000
+                        if stage4:
+                            actual=yield from js(view,"document.querySelector('[data-tour-scroll]')?.scrollTop")
+                            yield from capture(shell.main,name+"-scroll-"+str(y).zfill(5))
+                            matched=isinstance(actual,(int,float)) and abs(actual-y)<=2
+                            entry.setdefault("scroll_captures",[]).append({"requested":y,"actual":actual,"matched":matched})
+                            if not matched:
+                                entry["status"]="failed"
+                                entry["error"]="scroll position did not match requested offset"
                     if offsets:yield from js(view,"(()=>{const e=document.querySelector('[data-tour-scroll]');e.scrollTop=0;delete e.dataset.tourScroll;return true;})()")
                 record(entry)
             w=shell.ensure_workspace();w.show()
