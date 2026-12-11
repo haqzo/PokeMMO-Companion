@@ -154,7 +154,7 @@ function drawBar() {
   const footLabel = (label, symbol) => compactFooter ? [icon(symbol), h('span', { class: 'popout-foot-text' }, label)] : label;
   mount(footEl,
     h('label', { class: 'row', title: translateUI('ui.pop_bg') }, icon('opacity'),
-      h('input', { type: 'range', min: 20, max: 100, step: 5, value: bg, style: compactFooter ? null : { width: '90px' }, 'aria-label': translateUI('ui.background_opacity'),
+      h('input', { type: 'range', min: 20, max: 100, step: 1, value: bg, style: compactFooter ? null : { width: '90px' }, 'aria-label': translateUI('ui.background_opacity'),
         oninput: (e) => document.documentElement.style.setProperty('--panel-alpha', String(e.target.value / 100)),
         onchange: (e) => saveSettings({ [`window.${POPOUT}.bg_opacity`]: Number(e.target.value) }) }), h('span', { class: 'tiny muted' }, bg + '%')),
     textSizeButton(ts),
@@ -192,7 +192,7 @@ function openTextPopover(btn) {
     h('div', { class: 'row', style: { gap: '4px' } }, [90, 100, 120, 150].map((p) => h('button', { class: 'btn ghost small', onclick: () => apply(p, true) }, p + '%')),
       h('span', { class: 'grow' }), h('button', { class: 'btn small', onclick: () => apply(100, true) }, t('common.reset'))),
     h('label', { class: 'row small', title: translateUI('ui.pop_outline_hint') }, outline, translateUI('ui.pop_outline')),
-    document.body.classList.contains('workspace-panel')?h('label',{class:'row small'},h('span',{class:'grow'},translateUI('ui.background_opacity')),h('input',{type:'range',min:20,max:100,step:5,value:setting(`window.${POPOUT}.bg_opacity`),'aria-label':translateUI('ui.background_opacity'),oninput:e=>document.documentElement.style.setProperty('--panel-alpha',String(e.target.value/100)),onchange:e=>saveSettings({[`window.${POPOUT}.bg_opacity`]:Number(e.target.value)})})):null,
+    document.body.classList.contains('workspace-panel')?h('label',{class:'row small'},h('span',{class:'grow'},translateUI('ui.background_opacity')),h('input',{type:'range',min:20,max:100,step:1,value:setting(`window.${POPOUT}.bg_opacity`),'aria-label':translateUI('ui.background_opacity'),oninput:e=>document.documentElement.style.setProperty('--panel-alpha',String(e.target.value/100)),onchange:e=>saveSettings({[`window.${POPOUT}.bg_opacity`]:Number(e.target.value)})})):null,
     // this window's Pokémon sprites (2026-11-24): size and animation just for this popout
     h('div', { class: 'row small', style: { gap: '6px' } }, h('span', { class: 'grow' }, translateUI('ui.pop_sprite_size')),
       h('select', { class: 'input', style: { width: 'auto', minHeight: '26px', padding: '2px 6px' }, 'aria-label': translateUI('ui.pop_sprite_size_window'),
