@@ -1,5 +1,14 @@
 // Application UI messages, with English source and translated values kept together.
 export const UI_STRINGS = {
+  "market.catch_compare": ["Compare ball market references","Comparar precios de Poké Balls","比较精灵球市场参考价"],
+  "market.training_compare": ["Training item market reference","Referencia de mercado de entrenamiento","训练道具市场参考价"],
+  "market.training_item": ["Training item","Objeto de entrenamiento","训练道具"],
+  "market.catch_budget_90": ["90% model budget","Presupuesto del modelo al 90 %","90% 模型预算"],
+  "market.catch_budget_99": ["99% model budget","Presupuesto del modelo al 99 %","99% 模型预算"],
+  "market.gameplay_coverage": ["{covered} of {total} displayed items have a reference price.","{covered} de {total} objetos mostrados tienen precio de referencia.","显示的 {total} 种道具中，{covered} 种具有参考价格。"],
+  "market.catch_budget_note": ["Budgets only for Poké, Great and Ultra Balls: modeled throw count × reference unit price, assuming unchanged conditions and independent attempts. Vendor and bulk prices may differ. No capture is guaranteed by a 90% or 99% budget.","Presupuestos solo para Poké Ball, Super Ball y Ultra Ball: número de lanzamientos del modelo × precio de referencia, suponiendo condiciones constantes e intentos independientes. El precio real puede variar. No garantiza la captura.","仅估算普通球、超级球和高级球：模型投球次数 × 参考单价，假设条件不变且每次尝试独立。实际价格可能不同。不保证捕获。"],
+  "market.training_note": ["Optional reference for a reusable held item. The price does not change your EV calculation or mean you need to buy the item.","Referencia opcional de un objeto equipado reutilizable. No cambia el cálculo de EV ni implica que debas comprarlo.","可重复使用的携带道具参考价，不影响努力值计算，也不表示必须购买。"],
+  "market.open_reference_item": ["Open Item Summary in workspace","Abrir el resumen del objeto en el espacio de trabajo","在工作区打开道具详情"],
   "market.hub_title": ["Market Hub","Centro de mercado","市场中心"],
   "market.hub_desc": ["Search and compare item market references provided by PokeMMO Hub.","Busca y compara referencias de mercado de PokeMMO Hub.","搜索和比较 PokeMMO Hub 提供的道具市场参考价。"],
   "market.hub_priced": ["Items with reference prices","Objetos con precio de referencia","有参考价的道具"],

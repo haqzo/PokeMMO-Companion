@@ -165,3 +165,47 @@ def test_provider_calendar_dates_preserved_without_invented_timezone(tmp_path):
     assert restarted.snapshot(load_bundled_items())["items"]["1138"]["observation_state"]=="stale"
     assert restarted.snapshot(load_bundled_items())["materials"]["Everstone"]["source_time"]=="2026-12-11 12:00:25"
     restarted.stop()
+
+
+def test_gameplay_reference_keys_follow_reviewed_active_identities(tmp_path):
+    catalog=load_bundled_items()
+    mapping=HubIdentityMap()
+    resolved=mapping.resolve(catalog)
+    reverse={pid:local for local,pid in resolved.items()}
+    names={g["id"]:g["name"] for g in catalog["groups"]}
+    expected={"poke":"Poké Ball","great":"Great Ball","ultra":"Ultra Ball","net":"Net Ball",
+              "nest":"Nest Ball","dusk":"Dusk Ball","quick":"Quick Ball","timer":"Timer Ball",
+              "repeat":"Repeat Ball","dive":"Dive Ball","dream":"Dream Ball",
+              "premier":"Premier Ball","luxury":"Luxury Ball","heal":"Heal Ball"}
+    assert set(m.CAPTURE_REFERENCES)==set(expected)
+    assert all(names[reverse[pid]].casefold()==expected[key].casefold() for key,pid in m.CAPTURE_REFERENCES.items())
+    assert names[reverse[m.TRAINING_REFERENCES["macho_brace"]]].casefold()=="macho brace"
+    calls=[]
+    def fetch():
+        calls.append(1)
+        return [row(5004,price=200),row(5002,price=1200),row(5215,price=3000)]
+    service=m.HubMarket(tmp_path,EventBus(),enabled=True,fetcher=fetch,clock=lambda:NOW)
+    try:
+        assert not calls
+        initial=service.snapshot(catalog)
+        assert initial["capture"]["poke"]["state"]=="not_observed"
+        assert "master" not in initial["capture"]
+        service.refresh();wait(service)
+        snap=service.snapshot(catalog)
+        assert snap["capture"]["poke"]["price"]==200
+        assert snap["capture"]["great"]["state"]=="not_observed"
+        assert snap["capture"]["ultra"]["price"]==1200
+        assert snap["training"]["macho_brace"]["price"]==3000
+        assert len(calls)==1
+        changed=copy.deepcopy(catalog)
+        g=next(g for g in changed["groups"] if g["id"]==reverse[5004])
+        g["id"]=999999
+        assert service.snapshot(changed)["capture"]["poke"]["local_id"]==999999
+        changed=copy.deepcopy(changed)
+        next(g for g in changed["groups"] if g["id"]==999999)["name"]="Unreviewed replacement"
+        assert "poke" not in service.snapshot(changed)["capture"]
+        service.configure(False)
+        assert not service.snapshot(catalog).get("capture") and not service.snapshot(catalog).get("training")
+        assert len(calls)==1
+    finally:
+        service.stop()

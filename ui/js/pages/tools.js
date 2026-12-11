@@ -10,6 +10,7 @@ import { h, mount, icon, get, post, api, state, badge, notice, typeChip, typeChi
 import { go, popoutButton, pinButton, makePinDraggable, openPopout, isPinned, pinToSidebar } from '../shell.js';
 import { speciesPicker, speciesIndex, natureSelect } from '../components.js';
 import * as breeding from './breeding.js';
+import { gameplayMarketPanel } from '../market-gameplay.js';
 
 const STATS = [['hp', 'HP'], ['attack', 'Atk'], ['defense', 'Def'], ['sp_attack', 'SpA'], ['sp_defense', 'SpD'], ['speed', 'Spe']];
 // Only translate application-authored calculator messages; leave calculations and API values intact.
@@ -426,12 +427,17 @@ async function renderCatch(el) {
   if (!state.boot.dex.imported) { el.append(needsImport()); return; }
   const s = { species: null, hp_percent: 100, max_hp: 100, status: 'none', turn: 1, time: 'day', cave: false, water: false, level: 30, caught_before: false };
   const out = h('div');
+  const compare=gameplayMarketPanel({kind:'capture',openItem:id=>openPopout('items','#/item/'+id).catch(()=>toast(translateUI('market.action_failed'),{kind:'warn'}))});
+  let seq=0;
   const run = async () => {
-    if (!s.species) { mount(out, h('div', { class: 'muted' }, translateUI('ui.choose_species'))); return; }
+    const current=++seq,inputs={...s};
+    compare.setRows([]);
+    if (!inputs.species) { mount(out, h('div', { class: 'muted' }, translateUI('ui.choose_species'))); return; }
     try {
-      const r = await post('/api/tools/catch', s);
+      const r = await post('/api/tools/catch', inputs);
+      if(current!==seq||!el.isConnected)return;
       mount(out, h('div', { class: 'stack tight' },
-        h('div', { class: 'small' }, translateUI('ui.catch_result', { species: speciesLabel(s.species, r.name), rate: number(r.catch_rate),
+        h('div', { class: 'small' }, translateUI('ui.catch_result', { species: speciesLabel(inputs.species, r.name), rate: number(r.catch_rate),
           source: calcMessage(r.rate_source), current: number(r.cur_hp), maximum: number(r.max_hp),
           status: ['sleep', 'freeze', 'paralysis', 'poison', 'burn', 'none'].includes(r.status) ? translateUI('ui.catch_' + r.status) : r.status })),
         h('table', { class: 'table compact' }, h('thead', null, h('tr', null, [translateUI('ui.catch_ball'), translateUI('ui.catch_condition'), translateUI('ui.catch_per_ball'), translateUI('ui.catch_90'), translateUI('ui.catch_99')].map((c) => h('th', null, c)))),
@@ -439,7 +445,10 @@ async function renderCatch(el) {
             h('td', { style: { fontWeight: 700 } }, x.guaranteed ? translateUI('ui.catch_guaranteed') : (x.percent >= 99.995 ? '>99.99%' : x.percent + '%')),
             h('td', null, x.balls_for_90 ? plural('ui.catch_count', x.balls_for_90) : '—'), h('td', null, x.balls_for_99 ? plural('ui.catch_count', x.balls_for_99) : '—'))))),
         h('ul', { class: 'tiny muted', style: { margin: 0 } }, r.notes.map((w) => h('li', null, calcMessage(w))))));
-    } catch (e) { mount(out, notice('bad', calcMessage(e.message))); }
+      const standard=['poke','great','ultra'];
+      const ordered=[...standard.map(key=>r.rows.find(x=>x.ball===key)).filter(Boolean),...r.rows.filter(x=>!standard.includes(x.ball))];
+      compare.setRows(ordered.map(x=>({key:x.ball,label:gameTerm('item',x.label),confirmed:x.confirmed,n90:x.balls_for_90,n99:x.balls_for_99})));
+    } catch (e) { if(current===seq&&el.isConnected)mount(out, notice('bad', calcMessage(e.message))); }
   };
   const hpLabel = h('span', { class: 'small' }, '100%');
   const sel = (label, key, opts, conv = (v) => v) => h('div', { class: 'field grow' }, h('label', null, label), h('select', { class: 'input', onchange: (e) => { s[key] = conv(e.target.value); run(); } },
@@ -457,6 +466,8 @@ async function renderCatch(el) {
       h('div', { class: 'row wrap' }, chk(translateUI('ui.catch_cave'), 'cave'), chk(translateUI('ui.catch_water'), 'water'), chk(translateUI('ui.catch_caught'), 'caught_before')),
       h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('ui.catch_warning'))),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, translateUI('ui.catch_ball_heading'))), out)));
+  el.append(compare.node);
+  unsub.push(compare.bind());
   run();
 }
 
@@ -465,6 +476,7 @@ async function renderEv(el) {
   const idx = await speciesIndex();
   let stat = 'speed', target = 252, horde = 5, region = '', current = 0, macho = false;
   const out = h('div');
+  const compare=gameplayMarketPanel({kind:'training',openItem:id=>openPopout('items','#/item/'+id).catch(()=>toast(translateUI('market.action_failed'),{kind:'warn'}))});
   const draw = () => {
     const cands = idx.filter((s) => s.ev && s.ev[stat] && (horde === 1 || (horde === 5 ? s.horde5 : s.horde)) && (!region || (s.regions || []).includes(region)))
       .sort((a, b) => (b.ev[stat] - a.ev[stat]) || a.id - b.id).slice(0, 40);
@@ -488,7 +500,9 @@ async function renderEv(el) {
     h('div', { class: 'field' }, h('label', null, translateUI('ui.planner_encounter')), seg([5, 3, 1].map(count => [count, count === 1 ? translateUI('ui.live_method_single') : translateUI('ui.loc_horde_count', { count })]), horde, (v) => { horde = v; draw(); })),
     h('label', { class: 'row small', style: { alignSelf: 'end' } }, h('input', { type: 'checkbox', class: 'check', onchange: (e) => { macho = e.target.checked; draw(); } }), translateUI('ui.planner_macho')),
     h('div', { class: 'field' }, h('label', null, translateUI('ui.region')), h('select', { class: 'input', onchange: (e) => { region = e.target.value; draw(); } }, h('option', { value: '' }, translateUI('ui.planner_any')),
-      ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'].map((r) => h('option', { value: r }, gameTerm('region', cap(r))))))), out));
+      ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'].map((r) => h('option', { value: r }, gameTerm('region', cap(r))))))), out,compare.node));
+  unsub.push(compare.bind());
+  compare.setRows([{key:'macho_brace',label:gameTerm('item','Macho Brace')}]);
   draw();
 }
 

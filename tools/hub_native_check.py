@@ -33,6 +33,9 @@ def main():
             if fail[0]:raise MarketError("network_error")
             return [{"item_id":5154,"tradable":True,"price":1250,"quantity":80,"listings":12,"last_updated":clock[0]-3600},
                     {"item_id":5004,"tradable":True,"price":200,"quantity":10,"listings":5,"last_updated":clock[0]-3600},
+                    {"item_id":5002,"tradable":True,"price":1200,"quantity":10,"listings":5,"last_updated":clock[0]-3600},
+                    {"item_id":5003,"tradable":True,"price":600,"quantity":10,"listings":5,"last_updated":clock[0]-3600},
+                    {"item_id":5215,"tradable":True,"price":3000,"quantity":10,"listings":5,"last_updated":[2024,2,13,0,0]},
                     *[{"item_id":i,"tradable":True,"price":4000,"quantity":30,"listings":5,"last_updated":[2024,2,13,0,0]} for i in range(5289,5295)]]
         ctx.market._fetcher=fetch
         ctx.market._clock=lambda:clock[0]
@@ -100,7 +103,7 @@ def main():
             assert len(calls)==1 and ctx.settings.get("market.hub.enabled")
             yield from capture(shell.main,"02-connections-enabled")
             yield from navigate("#/tools/market",".hub-dashboard-search")
-            yield from ready(view,"document.querySelector('.hub-dashboard-price-count')?.textContent==='8'")
+            yield from ready(view,"document.querySelector('.hub-dashboard-price-count')?.textContent==='11'")
             yield from capture(shell.main,"02b-market-hub-overview")
             yield from js(view,"(()=>{const e=document.querySelector('.hub-dashboard-search');e.value='Leppa';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
             yield from ready(view,"document.querySelector('.hub-dashboard-item[data-id=\"1138\"] .hub-dashboard-price')?.textContent.includes('1,250')")
@@ -167,6 +170,31 @@ def main():
             assert len(calls)==1
             yield from js(view,"document.querySelector('.hub-breeding').scrollIntoView({block:'center'});true")
             yield from capture(shell.main,"05b-breeding-market-comparison")
+            yield from navigate("#/tools/catch","input[list]")
+            yield from js(view,"(()=>{const e=document.querySelector('input[list]');e.value='Pikachu';e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
+            yield from ready(view,"document.querySelector('.hub-gameplay-catch') && !document.querySelector('.hub-gameplay-catch').hidden")
+            yield from click(view,".hub-gameplay-catch > summary")
+            yield from ready(view,"document.querySelector('[data-market-key=poke] .hub-gameplay-price')?.textContent==='≈ ¥200' && document.querySelector('[data-market-key=poke] .hub-gameplay-90')?.textContent.includes('¥')")
+            yield from js(view,"document.querySelector('.hub-gameplay-catch').scrollIntoView({block:'start'});true")
+            yield from capture(shell.main,"05c-capture-market-budgets")
+            yield from click(view,"[data-market-key=poke] button")
+            deadline=time.monotonic()+20
+            while "items" not in shell.popouts:
+                if time.monotonic()>deadline:raise RuntimeError("Capture item workspace link did not open")
+                yield 100
+            item_pane=shell.popouts["items"]
+            yield from ready(item_pane.view,"document.querySelector('.hub-price')?.textContent.includes('200')")
+            yield from capture(item_pane,"05d-capture-item-workspace-link")
+            item_pane.close();yield 300
+            assert (yield from js(view,"document.querySelector('input[list]')?.value"))=="Pikachu"
+            assert len(calls)==1
+            yield from navigate("#/tools/ev",".hub-gameplay-training")
+            yield from ready(view,"!document.querySelector('.hub-gameplay-training').hidden")
+            yield from click(view,".hub-gameplay-training > summary")
+            yield from ready(view,"document.querySelector('.hub-gameplay-training .hub-gameplay-price')?.textContent==='≈ ¥3,000' && document.querySelector('.hub-gameplay-training .hub-gameplay-observation')?.textContent.includes('2024-02-13')")
+            yield from js(view,"document.querySelector('.hub-gameplay-training').scrollIntoView({block:'center'});true")
+            yield from capture(shell.main,"05e-ev-training-market-reference")
+            assert len(calls)==1
             # A failed check preserves the prior source observation and price.
         # The remaining sequence is kept separate for clarity of state transitions.
         def run():

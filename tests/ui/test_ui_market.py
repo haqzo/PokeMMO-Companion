@@ -17,6 +17,9 @@ def hub(tmp_path,monkeypatch):
         now=int(time.time())
         return [{"item_id":5154,"tradable":True,"price":1250,"listings":12,"quantity":80,"last_updated":now-3600},
                 {"item_id":5004,"tradable":True,"price":200,"listings":6,"quantity":30,"last_updated":now-3600},
+                {"item_id":5002,"tradable":True,"price":1200,"listings":6,"quantity":30,"last_updated":now-3600},
+                {"item_id":5003,"tradable":True,"price":600,"listings":6,"quantity":30,"last_updated":now-3600},
+                {"item_id":5215,"tradable":True,"price":3000,"listings":6,"quantity":30,"last_updated":[2024,2,13,0,0]},
                 {"item_id":5229,"tradable":False,"price":0,"listings":0,"quantity":0,"last_updated":now-3600},
                 *[{"item_id":i,"tradable":True,"price":4000,"listings":5,"quantity":50,"last_updated":[2024,2,13,0,0]} for i in range(5289,5295)]]
     monkeypatch.setattr(market,"fetch_snapshot",fetch)
@@ -108,7 +111,7 @@ def test_market_hub_search_sort_favourite_and_shared_widget(hub,page,browser):
     page.get_by_role("checkbox",name="Enable PokeMMO Hub market references").check()
     pw.expect(page.locator(".hub-connection-status")).to_have_text("Snapshot available")
     go(page,app,"#/tools/market")
-    pw.expect(page.locator(".hub-dashboard-price-count")).to_have_text("8")
+    pw.expect(page.locator(".hub-dashboard-price-count")).to_have_text("11")
     page.get_by_role("combobox",name="Sort",exact=True).select_option("high")
     pw.expect(page.locator(".hub-dashboard-item").first.locator(".hub-dashboard-price")).to_contain_text("4,000")
     search=page.get_by_role("searchbox",name="Search market items")
@@ -140,3 +143,50 @@ def test_market_hub_search_sort_favourite_and_shared_widget(hub,page,browser):
         assert not page.errors
     finally:pop.close()
 
+
+
+def test_gameplay_market_references_are_lazy_and_preserve_calculator(hub,page):
+    import re
+    app,calls=hub
+    app.ctx.settings.update({"market.hub.enabled":True})
+    go(page,app,"#/tools/catch")
+    comparison=page.locator(".hub-gameplay-catch")
+    pw.expect(comparison).to_be_hidden()
+    picker=page.locator("input[list]")
+    picker.fill("Pikachu")
+    picker.press("Tab")
+    pw.expect(comparison).to_be_visible()
+    assert not calls
+    comparison.locator("summary").click()
+    poke=comparison.locator('[data-market-key="poke"]')
+    pw.expect(poke.locator(".hub-gameplay-price")).to_have_text("≈ ¥200")
+    calcrow=page.locator("table").first.locator("tbody tr").filter(has=page.get_by_text("Poké Ball",exact=True))
+    for index,key in [(3,"90"),(4,"99")]:
+        count=int(re.search(r"[0-9][0-9,]*",calcrow.locator("td").nth(index).inner_text()).group().replace(",",""))
+        pw.expect(poke.locator(".hub-gameplay-"+key)).to_have_text(f"≈ ¥{count*200:,}")
+    pw.expect(comparison.locator('[data-market-key="master"] .hub-gameplay-observation')).to_have_text("No verified market mapping")
+    pw.expect(comparison.locator('[data-market-key="net"] .hub-gameplay-90')).to_have_text("—")
+    with page.expect_popup() as popup_info:
+        poke.get_by_role("button",name="Poké Ball",exact=True).click()
+    popup=popup_info.value
+    try:
+        pw.expect(popup.locator(".hub-price")).to_contain_text("200")
+    finally:
+        popup.close()
+    pw.expect(picker).to_have_value("Pikachu")
+    assert len(calls)==1
+    go(page,app,"#/tools/ev")
+    training=page.locator(".hub-gameplay-training")
+    pw.expect(training).to_be_visible()
+    checkbox=page.locator('.main .page input[type="checkbox"]').first
+    checkbox.check()
+    training.locator("summary").click()
+    pw.expect(training.locator(".hub-gameplay-price")).to_have_text("≈ ¥3,000")
+    pw.expect(training.locator(".hub-gameplay-observation")).to_contain_text("2024-02-13")
+    pw.expect(checkbox).to_be_checked()
+    assert len(calls)==1
+    app.ctx.settings.update({"market.hub.enabled":False})
+    pw.expect(training).to_be_hidden()
+    pw.expect(checkbox).to_be_checked()
+    assert len(calls)==1
+    assert not page.errors

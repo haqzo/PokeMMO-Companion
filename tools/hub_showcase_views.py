@@ -15,6 +15,9 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
         calls.append(1)
         return [{"item_id":5154,"tradable":True,"price":1250,"listings":12,"quantity":80,"last_updated":now-3600},
                 {"item_id":5004,"tradable":True,"price":200,"listings":6,"quantity":30,"last_updated":now-3600},
+                {"item_id":5002,"tradable":True,"price":1200,"listings":6,"quantity":30,"last_updated":now-3600},
+                {"item_id":5003,"tradable":True,"price":600,"listings":6,"quantity":30,"last_updated":now-3600},
+                {"item_id":5215,"tradable":True,"price":3000,"listings":6,"quantity":30,"last_updated":[2024,2,13,0,0]},
                 *[{"item_id":i,"tradable":True,"price":4000,"listings":5,"quantity":50,"last_updated":[2024,2,13,0,0]} for i in range(5289,5295)]]
     ctx.market._fetcher=fetch
     entry={"name":"tour-hub-market-main","status":"failed","actions":[],"fixture":"synthetic market prices, real UI and shared local cache"}
@@ -38,7 +41,7 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
         entry["actions"].append("enable optional connection via actual checkbox; one shared fixture request")
         stage("Hub • dedicated Market Hub, shared reference snapshot and item summary")
         yield from route("#/tools/market",".hub-dashboard-search")
-        yield from ready(view,"document.querySelector('.hub-dashboard-price-count')?.textContent==='8'")
+        yield from ready(view,"document.querySelector('.hub-dashboard-price-count')?.textContent==='11'")
         yield from capture(shell.main,"hub-market-dashboard")
         yield from js(view,"(()=>{const e=document.querySelector('.hub-dashboard-search');e.value='Leppa';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
         yield from ready(view,"document.querySelector('.hub-dashboard-item[data-id=\"1138\"] .hub-dashboard-price')?.textContent.includes('1,250')")
@@ -78,6 +81,22 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
         yield from capture(shell.main,"hub-breeding-comparison-keeps-manual-price")
         assert len(calls)==1
         entry["actions"].append("ambiguous ID excluded; material reference uses same cache and retains manual plan price")
+        stage("Hub • optional capture budgets and EV item reference, no change to mechanics")
+        yield from route("#/tools/catch","input[list]")
+        yield from js(view,"(()=>{const e=document.querySelector('input[list]');e.value='Pikachu';e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
+        yield from ready(view,"document.querySelector('.hub-gameplay-catch') && !document.querySelector('.hub-gameplay-catch').hidden",30)
+        yield from click(".hub-gameplay-catch > summary")
+        yield from ready(view,"document.querySelector('[data-market-key=poke] .hub-gameplay-price')?.textContent==='≈ ¥200' && document.querySelector('[data-market-key=poke] .hub-gameplay-90')?.textContent.includes('¥')")
+        yield from js(view,"document.querySelector('.hub-gameplay-catch').scrollIntoView({block:'start'});true")
+        yield from capture(shell.main,"hub-capture-market-budgets")
+        yield from route("#/tools/ev",".hub-gameplay-training")
+        yield from ready(view,"!document.querySelector('.hub-gameplay-training').hidden")
+        yield from click(".hub-gameplay-training > summary")
+        yield from ready(view,"document.querySelector('.hub-gameplay-training .hub-gameplay-price')?.textContent==='≈ ¥3,000' && document.querySelector('.hub-gameplay-training .hub-gameplay-observation')?.textContent.includes('2024-02-13')")
+        yield from js(view,"document.querySelector('.hub-gameplay-training').scrollIntoView({block:'center'});true")
+        yield from capture(shell.main,"hub-ev-training-item-reference")
+        assert len(calls)==1
+        entry["actions"].append("capture budgets and reusable EV item use one shared fixture snapshot")
         entry["status"]="passed"
     except Exception as exc:
         entry.update(error=repr(exc),traceback=traceback.format_exc())

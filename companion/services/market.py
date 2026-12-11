@@ -36,6 +36,15 @@ CACHE_SCHEMA=1
 BREEDING_REFERENCES={"Everstone":5229,"Power Bracer":5289,"Power Belt":5290,
                      "Power Lens":5291,"Power Band":5292,"Power Anklet":5293,"Power Weight":5294}
 
+# Stable calculator keys; pinned provider item.json + apiItems.json crosswalk.
+# Existing reviewed raw-ID set and active catalog identity remain authoritative.
+# Master Ball has no approved provider ID.
+CAPTURE_REFERENCES={"poke":5004,"great":5003,"ultra":5002,"net":5006,
+                    "nest":5008,"dusk":5013,"quick":5015,"timer":5010,
+                    "repeat":5009,"dive":5007,"dream":5576,
+                    "premier":5012,"luxury":5011,"heal":5014}
+TRAINING_REFERENCES={"macho_brace":5215}
+
 class MarketError(Exception):
     def __init__(self,code,retry_after=0):
         super().__init__(code)
@@ -396,9 +405,9 @@ class HubMarket:
             if not self._enabled or self._closed:return {"status":self._status_locked(),"items":{},"mapping_count":0}
             if rows!=self._rows:return {"status":self._status_locked(),"items":{},"mapping_count":len(mapped)}
         by_provider={pid:local for local,pid in mapped.items()}
-        materials={}
-        for name,pid in BREEDING_REFERENCES.items():
-            local=by_provider.get(pid)
-            if local is not None:
-                materials[name]={"local_id":local,**items[str(local)]}
-        return {"status":status,"items":items,"materials":materials,"mapping_count":len(mapped),"mapping_error":self.mapping.error}
+        def references(reviewed):
+            return {key:{"local_id":by_provider[pid],**items[str(by_provider[pid])]}
+                    for key,pid in reviewed.items() if pid in by_provider}
+        return {"status":status,"items":items,"materials":references(BREEDING_REFERENCES),
+                "capture":references(CAPTURE_REFERENCES),"training":references(TRAINING_REFERENCES),
+                "mapping_count":len(mapped),"mapping_error":self.mapping.error}
