@@ -12,7 +12,8 @@ xvfb-run -a -s '-screen 0 1600x1000x24' bash -c '
   picom --config /dev/null --backend xrender >/tmp/companion-recording-picom.log 2>&1 &
   compositor=$!
   export PMC_AUDIT_VIDEO=1
-  ffmpeg -hide_banner -loglevel warning -y -f x11grab -framerate 15 -video_size 1600x1000 -i "$DISPLAY" -an -c:v libx264 -preset ultrafast -crf 26 -pix_fmt yuv420p -movflags +faststart "$3" >"$2/recording.log" 2>&1 &
+  export PMC_RECORD_EPOCH=$(date +%s.%N)
+  ffmpeg -hide_banner -loglevel warning -y -f x11grab -framerate "${PMC_RECORD_FPS:-15}" -video_size 1600x1000 -i "$DISPLAY" -an -c:v libx264 -preset ultrafast -crf "${PMC_RECORD_CRF:-26}" -pix_fmt yuv420p -movflags +faststart "$3" >"$2/recording.log" 2>&1 &
   rec=$!
   cleanup() {
     kill -INT "$rec" 2>/dev/null || true

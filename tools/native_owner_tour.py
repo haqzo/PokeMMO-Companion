@@ -63,6 +63,8 @@ def connected_views(ctx,shell,run,js,ready,capture,stage,record):
     except Exception as exc:
         entry["error"]=repr(exc)
     finally:
+        if ctx.shinyboard.snapshot().get("identity"):
+            ctx.shinyboard.disconnect()
         shinyboard.request_json=original
     record(entry)
 
@@ -166,6 +168,19 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         yield from js(view,"(()=>{const b=[...document.querySelectorAll('[role=radio]')].find(e=>e.textContent.trim()==='Vertical' && e.parentElement.textContent.includes('Horizontal'));if(!b)return false;b.click();return true;})()")
         yield from ready(view,"document.querySelector('.app.nav-vertical')")
         yield from step("Main navigation • vertical restored")
+        for idx,name in ((0,"compact"),(2,"comfortable"),(1,"standard")):
+            yield from ui('[role=radiogroup][aria-label="Density"] [role=radio]',idx)
+            yield from step("Main spacing density • "+name)
+        for value in (125,100):
+            yield from number("appearance.ui_scale",value,'input[aria-label="Interface scale"]')
+            yield from step("Interface scale "+str(value)+"%")
+        for value in (120,100):
+            yield from number("appearance.text_scale",value,'input[aria-label="Text size"]')
+            yield from step("Text scale "+str(value)+"%")
+        # Show theme choices without implying they are separate builds.
+        shell.navigate_main("#/settings/appearance")
+        yield from ready(view,"document.querySelector('.theme-grid')")
+        yield from step("Theme choices • same application and profile")
         # Same profile and actual settings, not switching to another app.
         shell.navigate_main("#/settings/windows")
         yield from ready(view,"document.querySelector('[data-toolbar-orientation]')")
@@ -194,10 +209,33 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         stage("Actual clock, timer, three synthetic live reports • ticker rotation")
         yield 11000
         entry["actions"].append("shared live data, clock, active timer and rotating reports")
+        yield from setting("window.workspace.timer_activity",False,toolbar+" input[type=checkbox]")
+        yield from ready(w.toolbar,"document.querySelector('.ws-timer-activity').hidden")
+        yield from step("Timer activity disabled")
+        yield from setting("window.workspace.timer_activity",True,toolbar+" input[type=checkbox]")
+        yield from ready(w.toolbar,"!document.querySelector('.ws-timer-activity').hidden")
+        yield from step("Timer activity enabled")
+        yield from js(view,"(()=>{const e=document.querySelector('.workspace-toolbar-customization');if(!e.open)e.querySelector('summary').click();return true;})()")
+        yield from ui('[data-toolbar-tool=typechart] button')
+        yield from ready(view,"document.querySelector('.workspace-toolbar-prefs [data-toolbar-tool]')?.dataset.toolbarTool==='typechart'")
+        yield from step("Reordered pinned tools")
+        yield from js(view,"(()=>{const e=document.querySelector('.workspace-toolbar-prefs select');e.value='reports';e.nextElementSibling.click();return true;})()")
+        yield from ready(view,"document.querySelector('[data-toolbar-tool=reports]')")
+        yield from step("Add Reports shortcut")
+        yield from ui('[data-toolbar-tool=reports] button:last-child')
+        yield from ready(view,"!document.querySelector('[data-toolbar-tool=reports]')")
+        yield from step("Remove Reports shortcut")
+        yield from ui('.workspace-toolbar-prefs > button:last-child')
+        yield from ready(view,"document.querySelector('.workspace-toolbar-prefs [data-toolbar-tool]')?.dataset.toolbarTool==='pokedex'")
+        yield from step("Reset default pinned shortcuts")
         yield from setting("window.workspace.orientation","vertical","[data-toolbar-orientation] [role=radio]",1)
         yield from ready(w.toolbar,"document.querySelector('.ws-bar').getAttribute('aria-orientation')==='vertical'")
         if shell.caps["position"]:w.move(1400,30)
         yield from step("Vertical toolbar • same clock, live reports and timer")
+        # Demonstrate the short-height behavior and overflow using the actual size field.
+        for value in (280,600):
+            yield from number("window.workspace.launcher_height",value,'input[aria-label="Vertical launcher height"]')
+            yield from step("Vertical launcher height "+str(value))
         for tool in ("legendaries","cave","reports","events","timers"):
             stage("Vertical transient preview • "+tool)
             yield from preview(tool)
@@ -220,7 +258,7 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         shell.main.showMinimized()
         p=shell.open_popout("calculator","standard","#/")
         q=shell.open_popout("notes","standard","#/")
-        yield from ready(p.view,".true".replace(".","")+" && document.querySelector('.popout-body[data-render-status=ready]')")
+        yield from ready(p.view,"document.querySelector('.popout-body[data-render-status=ready]')")
         yield from ready(q.view,"document.querySelector('.popout-body[data-render-status=ready]')")
         yield from step("Two independent widgets • one toolbar")
         if shell.caps["position"]:
@@ -232,10 +270,17 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
             w.reanchor_widget(p)
             yield from step("Return calculator to toolbar")
         yield from js(w.toolbar,"document.querySelector('.ws-bar > .ws-btn:last-child').click();true")
-        assert w.collapsed and all(not x.isVisible() for x in shell.popouts.values())
+        deadline=time.monotonic()+5
+        while not w.collapsed:
+            if time.monotonic()>deadline:raise RuntimeError("toolbar collapse command not processed")
+            yield 50
+        assert all(not x.isVisible() for x in shell.popouts.values())
         yield from step("Collapse to toolbar only")
         yield from js(w.toolbar,"document.querySelector('.ws-bar > .ws-btn:last-child').click();true")
-        assert not w.collapsed
+        deadline=time.monotonic()+5
+        while w.collapsed:
+            if time.monotonic()>deadline:raise RuntimeError("toolbar expand command not processed")
+            yield 50
         yield from step("Restore open widgets")
         # Native page menu actions, names, reorder and limit.
         first=w.pages["active"]
@@ -294,6 +339,34 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         for idx,value in ((0,"small"),(2,"large"),(1,"medium")):
             yield from setting("window.workspace.panel_size",value,panels+" [role=radio]",idx)
             yield from step("Independent widget size • "+value)
+        # Individual widget settings, including preview vs fixed-widget action.
+        yield from js(view,"(()=>{const e=document.querySelector('.workspace-overrides');if(!e.open)e.querySelector('summary').click();const s=e.querySelector('select');s.value='legendaries';s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
+        overrides=".workspace-overrides"
+        yield from ready(view,"document.querySelector('.workspace-overrides[open] [role=radio]')")
+        yield from step("Individual widget overrides • Legendary rotation")
+        for idx,value in ((0,"widget"),(1,"preview")):
+            yield from setting("window.legendaries.toolbar_action",value,overrides+" [role=radio]",idx)
+            yield from step("Legendary toolbar action • "+value)
+        yield from js(view,"(()=>{const s=document.querySelector('.workspace-overrides select');s.value='calculator';s.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
+        yield from ready(view,"document.querySelector('.workspace-overrides select').value==='calculator'")
+        for idx,value in ((1,"small"),(3,"large"),(0,"inherit")):
+            yield from setting("window.calculator.panel_size",value,overrides+" [role=radio]",idx)
+            yield from step("Calculator size override • "+value)
+        for idx,value in ((4,"compact"),(6,"expanded"),(5,"standard")):
+            yield from setting("window.calculator.mode",value,overrides+" [role=radio]",idx)
+            yield from step("Calculator content mode • "+value)
+        for key,label,value,restore in (("text_scale","Text size",120,100),("bg_opacity","Background",70,92),("sprite_scale","Sprite size",120,100)):
+            old=ctx.settings.get("window.calculator."+key)
+            selector=overrides+' input[aria-label='+json.dumps(label)+']'
+            if (yield from js(view,"Boolean(document.querySelector("+json.dumps(selector)+"))")):
+                yield from number("window.calculator."+key,value,selector)
+                yield from step("Individual calculator "+label+" "+str(value))
+                yield from number("window.calculator."+key,old,selector)
+        yield from js(view,"(()=>{const e=document.querySelector('.workspace-connected-options');if(!e.open)e.querySelector('summary').click();return true;})()")
+        old=ctx.settings.get("window.workspace.adaptive_size")
+        yield from setting("window.workspace.adaptive_size",not old,".workspace-connected-options input[type=checkbox]")
+        yield from step("Connected adaptive size "+str(not old))
+        yield from setting("window.workspace.adaptive_size",old,".workspace-connected-options input[type=checkbox]")
         # Optional compatibility mode is visibly selected and explicitly labeled.
         yield from setting("window.workspace.separate_tools",False,panels+" input[type=checkbox]",0)
         yield 600

@@ -16,6 +16,8 @@ jobs:
       QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu --disable-dev-shm-usage
       LIBGL_ALWAYS_SOFTWARE: '1'
       PMC_FULL_SHOWCASE: '1'
+      PMC_RECORD_CRF: '20'
+      PMC_RECORD_FPS: '20'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -35,7 +37,9 @@ jobs:
           ldd "$plugin" | tee "$RUNNER_TEMP/qt-xcb-ldd.txt"
           if grep -q 'not found' "$RUNNER_TEMP/qt-xcb-ldd.txt"; then exit 1; fi
           xvfb-run -a env QT_DEBUG_PLUGINS=1 python -c 'from PySide6.QtWidgets import QApplication; a=QApplication([]); print("Native platform:", a.platformName()); assert a.platformName()=="xcb"'
-      - name: Record full native main application and independent widgets
+      - name: Check tour syntax
+        run: python -m py_compile tools/native_surface_audit.py tools/native_owner_tour.py
+      - name: Record one continuous native application and layout tour
         run: |
           bash tools/record_native_tour.sh tools/native_surface_audit.py "$RUNNER_TEMP/showcase-report" "$RUNNER_TEMP/showcase-video/PokeMMO-Companion-Full-Native-Showcase.mp4"
       - name: Upload full native showcase

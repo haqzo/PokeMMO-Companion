@@ -36,7 +36,8 @@ def main():
     fixed_phase=fixed_only
     chapter="01 • Main application" if full_showcase else ""
     started=time.monotonic()
-    report={"status":"incomplete","fixture":"isolated synthetic profile; no game or external accounts","cases":[]}
+    video_offset=max(0,time.time()-float(os.environ.get("PMC_RECORD_EPOCH",time.time())))
+    report={"recording_start_offset_seconds":round(video_offset,3),"source_commit":os.environ.get("GITHUB_SHA","local"),"status":"incomplete","fixture":"isolated synthetic profile; no game or external accounts","cases":[]}
     with tempfile.TemporaryDirectory(prefix="surface-audit-") as tmp:
         ctx=AppContext(tmp)
         ctx.settings.update({"window.workspace.separate_tools":fixed_only or full_showcase,"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
@@ -63,7 +64,7 @@ def main():
         def stage(label):
             if caption is not None:caption.setText((chapter+"  |  " if full_showcase else 'Fixed panels • main minimized  |  ' if fixed_phase else 'Connected compatibility / main app QA  |  ')+label)
             if full_showcase:
-                report.setdefault("timeline",[]).append({"elapsed_seconds":round(time.monotonic()-started,2),"chapter":chapter,"label":label})
+                report.setdefault("timeline",[]).append({"elapsed_seconds":round(time.monotonic()-started,2),"approx_video_seconds":round(video_offset+time.monotonic()-started,2),"chapter":chapter,"label":label})
         def js(view,expr):
             r=[];view.page().runJavaScript(expr,r.append)
             deadline=time.monotonic()+15
@@ -380,7 +381,7 @@ def main():
                 yield from capture(shell.main,name)
                 if full_showcase:
                     # Walk the principal page scroll area, rather than only its top viewport.
-                    offsets=json.loads((yield from js(view,"(()=>{const e=[...document.querySelectorAll('#main,.main,.dex-summary,#main .page')].filter(e=>e.clientHeight>100&&e.scrollHeight>e.clientHeight+30).sort((a,b)=>b.scrollHeight-b.clientHeight-a.scrollHeight+a.clientHeight)[0];if(!e)return '[]';e.dataset.tourScroll='1';const max=e.scrollHeight-e.clientHeight;return JSON.stringify(Array.from({length:Math.min(5,Math.ceil(max/(e.clientHeight*.8)))},(_,i,a)=>Math.round(max*(i+1)/a.length)));})()")))
+                    offsets=json.loads((yield from js(view,"(()=>{const e=[...document.querySelectorAll('#main,.main,.dex-summary,#main .page')].filter(e=>e.clientHeight>100&&e.scrollHeight>e.clientHeight+30).sort((a,b)=>b.scrollHeight-b.clientHeight-a.scrollHeight+a.clientHeight)[0];if(!e)return '[]';e.dataset.tourScroll='1';const max=e.scrollHeight-e.clientHeight;const n=Math.min(8,Math.ceil(max/(e.clientHeight*.8)));return JSON.stringify(Array.from({length:n},(_,i)=>Math.round(max*(i+1)/n)));})()")))
                     for y in offsets:
                         stage(name+" • scroll "+str(y)+" px")
                         yield from js(view,"document.querySelector('[data-tour-scroll]').scrollTop="+str(y)+";true")
