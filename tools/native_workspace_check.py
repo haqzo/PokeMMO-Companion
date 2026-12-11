@@ -587,6 +587,11 @@ def main():
             assert all(p.geometry()==before[t] for t,p in shell.popouts.items())
             yield from ready(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().height>25 && document.querySelector('.ws-counts').getBoundingClientRect().width>0")
             yield from ready(w.toolbar,"document.querySelector('.ws-timer-activity').hidden===false")
+            yield from ready(w.toolbar,"document.querySelectorAll('.ws-rail-report[data-kind=alpha]').length===1 && document.querySelectorAll('.ws-rail-report[data-kind=swarm]').length===2")
+            assert (yield from js(w.toolbar,"document.querySelector('.ws-callout').hidden && [...document.querySelectorAll('.ws-rail-report')].every(e=>e.querySelector('.ws-rail-sprite img,.ws-rail-sprite svg') && !e.textContent.trim() && e.getAttribute('aria-label') && e.style.getPropertyValue('--remaining'))"))
+            ids=yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-rail-report')].map(e=>e.dataset.reportId))")
+            yield 5200
+            assert ids==(yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-rail-report')].map(e=>e.dataset.reportId))"))
             if shell.caps["position"]:
                 area=w.screen().availableGeometry()
                 w.move(area.left()+10,area.top()+10)
@@ -603,7 +608,7 @@ def main():
             assert not w._drag_rect.isEmpty() and w._drag_rect.width()<=52
             yield from capture("26-vertical-toolbar")
             yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[1].click();true")
-            yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels')")
+            yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels') && document.querySelector('.ws-rail-reports').hidden && !document.querySelector('.ws-callout').hidden")
             yield 400
             assert 130<=w.width()<=180 and all(p.geometry()==before[t] for t,p in shell.popouts.items() if t!=independent.tool)
             assert (yield from js(w.toolbar,"[...document.querySelectorAll('.ws-tool-label')].some(e=>e.getBoundingClientRect().width>0)"))

@@ -2231,3 +2231,35 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
 @container page (min-width:901px) {
   #main .home-v3 > * {grid-column:span var(--span,12)}
 }
+
+/* Owner-approved compact report rail. Each report is a real button, independent
+   of the horizontal ticker. Color identifies kind, arc length is remaining time. */
+.ws-callout[hidden],.ws-rail-reports[hidden] {display:none!important}
+.ws-rail-reports {display:flex;flex-direction:column;align-items:center;gap:3px;max-height:min(40vh,180px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain}
+.ws-rail-reports::-webkit-scrollbar {display:none}
+.ws-rail-report {--kind:#71c58f;--remaining:360deg;display:grid;place-items:center;flex:none;width:29px;height:29px;padding:2px;border:0;border-radius:50%;background:conic-gradient(var(--kind) var(--remaining),var(--border-subtle) 0);cursor:pointer}
+.ws-rail-report[data-kind=alpha] {--kind:#e2717a}
+.ws-rail-sprite {display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:var(--bg-card);overflow:hidden}
+.ws-rail-sprite img,.ws-rail-sprite svg {display:block;width:24px;height:24px;object-fit:contain;image-rendering:pixelated}
+.ws-rail-report:focus-visible {outline:2px solid var(--focus);outline-offset:-1px}
+.ws-live.stale .ws-rail-report {opacity:.78}
+.ws-vertical.ws-labels > .ws-btn {width:30px;align-self:center}
+.ws-vertical.ws-labels .ws-tools > .ws-btn:not([data-tool]) {width:30px;align-self:center}
+/* Quiet main surfaces: a single section boundary rather than a border around
+   every individual setting. Theme/high-contrast controls remain intact. */
+#main .settings-section-body .workspace-setting-section + .workspace-setting-section {border-top:1px solid var(--border-subtle)}
+#main .workspace-setting-section .set-row {padding-block:var(--sp-2);border-bottom-color:color-mix(in srgb,var(--border-subtle) 65%,transparent)}
+#main .workspace-setting-section > .set-row:last-of-type {border-bottom:0}
+#main .live-reference-main {max-width:none;min-width:0}
+#main .live-reference-main .legend-pair {gap:var(--grid-gap)}
+#main .timer-main .tm-top .tm-form {max-width:none}
+#main .timer-main .tm-list {align-content:start;min-width:0}
+@container page (min-width:900px) {
+  #main .timer-main {display:grid;grid-template-columns:minmax(290px, .75fr) minmax(0,1.25fr);align-items:start;gap:var(--grid-gap)}
+  #main .timer-main .tm-top {grid-column:1;grid-row:1;min-width:0;padding:var(--card-pad);border:1px solid var(--border-subtle);border-radius:var(--radius);background:var(--bg-card)}
+  #main .timer-main .tm-list {grid-column:2;grid-row:1;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
+  #main .timer-main .tm-help {grid-column:1/-1}
+}
+html.high-contrast #main .workspace-setting-section .set-row {border-bottom-color:var(--border-strong)}
+/* The medium matrix is slightly smaller, retaining all 17 rows and readable labels. */
+body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100vh - 252px)/17),28px)}

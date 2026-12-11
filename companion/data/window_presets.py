@@ -47,7 +47,7 @@ def clamp(w: int, h: int, avail_w: int, avail_h: int, margin: int = 24) -> tuple
 WORKSPACE_STANDARD = {
     "pokedex": (460, 560), "storyline": (430, 390),
     "phenomena": (430, 440), "reports": (430, 290),
-    "typechart": (600, 540), "breeding": (520, 610),
+    "typechart": (560, 510), "breeding": (520, 610),
     "legendaries": (430, 330), "cave": (430, 220),
     "natures": (430, 460), "notes": (430, 560),
     "items": (460, 530), "showcase": (380, 180),
@@ -86,7 +86,7 @@ PANEL_SIZES = {
     "storyline": ((380,280),(390,320),(560,500)),
     "phenomena": ((380,360),(400,430),(560,560)),
     "reports": ((380,250),(390,280),(560,500)),
-    "typechart": ((480,480),(600,600),(760,720)),
+    "typechart": ((480,480),(560,560),(760,720)),
     "breeding": ((460,500),(500,560),(760,760)),
     "legendaries": ((380,250),(430,290),(520,360)),
     "cave": ((340,180),(430,220),(520,290)),

@@ -231,7 +231,10 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         yield from setting("window.workspace.orientation","vertical","[data-toolbar-orientation] [role=radio]",1)
         yield from ready(w.toolbar,"document.querySelector('.ws-bar').getAttribute('aria-orientation')==='vertical'")
         if shell.caps["position"]:w.move(1400,30)
-        yield from step("Vertical toolbar • slim icons, same clock, live reports and timer")
+        yield from ready(w.toolbar,"document.querySelectorAll('.ws-rail-report[data-kind=alpha]').length===1 && document.querySelectorAll('.ws-rail-report[data-kind=swarm]').length===2")
+        stage("Vertical icon rail • separate red Alpha and green Swarm sprite countdowns, no rotation")
+        yield 6500
+        yield from step("Vertical toolbar • slim icons, same clock and timer")
         yield from setting("window.workspace.toolbar_labels","full","[data-toolbar-labels] [role=radio]",1)
         yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels')")
         yield from step("Vertical toolbar • icons and text")

@@ -54,9 +54,20 @@ def anchored_tool(anchor: Rect, size: tuple[int, int], screen: Rect,
         sides = (ax + aw + gap, ax - w - gap)
         if ax - sx > sx + sw - ax - aw:
             sides = sides[::-1]
+        # Try the adjacent inward column first, top/bottom alignment, then a
+        # neighboring inward column before crossing the toolbar. This keeps a
+        # vertical workflow visually grouped when there is room on that side.
         for x in sides:
-            for y in ys:
-                candidates.append((clamp_x(x), clamp_y(y), w, h))
+            rightward=x>=ax+aw
+            xs=[x]
+            for ox,oy,ow,oh in others:
+                if rightward and ox>=ax+aw:
+                    xs.append(ox+ow+gap)
+                elif not rightward and ox+ow<=ax:
+                    xs.append(ox-w-gap)
+            for xx in sorted(set(xs),key=lambda xx:abs(xx-x)):
+                for y in ys:
+                    candidates.append((clamp_x(xx), clamp_y(y), w, h))
     else:
         xs = [ax, ax + aw - w]
         for ox, oy, ow, oh in others:

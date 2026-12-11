@@ -544,7 +544,7 @@ export async function renderLegendaries(el, { compact = false, open = go } = {})
       h('div',{class:'tiny muted'},uiLabel(L.status_note))));
     return;
   }
-  mount(el, h('div', { class: 'stack', style: { maxWidth: '980px' } },
+  mount(el, h('div', { class: 'stack live-reference-main', style: { maxWidth: el.closest('#main') ? 'none' : '980px' } },
     h('div', { class: 'card stack' }, h('div', { class: 'row wrap' }, h('h2', { style: { margin: 0, fontSize: '1.15rem' } }, translateUI('ui.live_this_month', { month: monthName(cur.month, cur.year) })), h('span', { class: 'grow' }),
       sourceInfo('COMMUNITY-CYCLE')),
     h('div', { class: 'legend-pair' }, card('kanto', cur.kanto), card('johto', cur.johto)),
@@ -586,7 +586,7 @@ export async function renderCave(el, { compact = false } = {}) {
     h('div', { class: 'field' }, h('label', null, translateUI('ui.live_kind')), h('select', { class: 'input', name: 'method' }, ['Single', 'Horde', 'Pickup', 'Other'].map((method) => h('option', { value: method }, uiLabel(method)))))),
   h('div', { class: 'field' }, h('label', null, translateUI('ui.notes')), h('input', { class: 'input', name: 'notes', maxlength: 500 })),
   h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, translateUI('ui.live_save_observation')), h('span', { class: 'small muted' }, translateUI('ui.live_local_observation'))));
-  mount(el, h('div', { class: 'stack', style: { maxWidth: '980px' } },
+  mount(el, h('div', { class: 'stack live-reference-main', style: { maxWidth: el.closest('#main') ? 'none' : '980px' } },
     h('div', { class: 'card stack tight' }, h('div', { class: 'row' }, icon('crystal'), h('h2', { style: { margin: 0, fontSize: '1.15rem' } }, translateUI('ui.live_rotation')), h('span', { class: 'grow' }), badge('UNKNOWN', translateUI('ui.unknown'))),
       h('div', { style: { fontWeight: 600 } }, uiLabel(C.current.label)), h('div', { class: 'small muted' }, uiLabel(C.current.reason)),
       latest ? h('div', { class: 'small' }, translateUI('ui.live_latest', { crystal: latest.crystal || '—', species: latest.species || '—', date: relTime(latest.observed_at) }),

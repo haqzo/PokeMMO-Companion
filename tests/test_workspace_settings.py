@@ -139,6 +139,7 @@ def test_fixed_panel_size_presets():
     with pytest.raises(SettingsError):
         validate("window.workspace.panel_size","inherit")
     assert fixed_panel_size("typechart","large",(640,480))==(624,464)
+    assert fixed_panel_size("typechart","medium")==(560,560)
 
 
 def test_toolbar_preview_preferences():
@@ -172,6 +173,11 @@ def test_toolbar_orientation_and_side_placement():
     assert anchored_tool(right,(400,300),screen,orientation="vertical") == (1006,20,400,300)
     first=anchored_tool(left,(400,300),screen,orientation="vertical")
     second=anchored_tool(left,(400,300),screen,[first],orientation="vertical")
+    # A full-height tool may form another inward column before crossing sides.
+    anchor=(100,20,44,430)
+    one=anchored_tool(anchor,(400,900),screen,orientation="vertical")
+    two=anchored_tool(anchor,(400,900),screen,[one],orientation="vertical")
+    assert one[0]==152 and two[0]==560 and not _overlap(one,two)
     assert _overlap(first,second)==_overlap(left,second)==0
     assert anchored_tool((-1500,650,176,430),(400,300),(-1600,0,1600,900),orientation="vertical") == (-1316,600,400,300)
     crowded=anchored_tool((0,0,176,280),(400,300),(0,0,300,250),orientation="vertical")

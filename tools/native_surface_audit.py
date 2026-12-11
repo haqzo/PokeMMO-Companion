@@ -377,7 +377,7 @@ def main():
                         yield from ready(view,"document.querySelectorAll('.dex-card').length===1")
                         entry["actions"].append("search Pikachu")
                         yield from js(view,"(()=>{const e=document.querySelector('#dex-search');e.value='';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
-                    layout_targets={"#/tools/natures":".natures-main","#/tools/calculator":".calc-main","#/tools/typechart":".tc-layout","#/tools/notes":".notes-layout","#/settings/windows":".settings-grouped","#/news":".news-list-layout"}
+                    layout_targets={"#/tools/natures":".natures-main","#/tools/calculator":".calc-main","#/tools/typechart":".tc-layout","#/tools/notes":".notes-layout","#/settings/windows":".settings-grouped","#/news":".news-list-layout","#/tools/timers":".timer-main","#/live/legendaries":".live-reference-main","#/live/cave":".live-reference-main"}
                     if full_showcase and route in layout_targets:
                         selector=layout_targets[route]
                         yield from ready(view,"document.querySelector("+json.dumps(selector)+")")

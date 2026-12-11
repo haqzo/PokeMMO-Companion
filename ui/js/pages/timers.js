@@ -179,7 +179,7 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
   // Keep the active timer list dominant; management remains one click away.
   const top=h('div',{class:'tm-top'+(quick?' tm-quick-actions':'')},
     ...(quick?[showForm?formSection:null,presetSection]:[presetSection,showForm?formSection:null]));
-  mount(el, h('div', { class: 'tm-wrap ' + variant },
+  mount(el, h('div', { class: 'tm-wrap ' + variant + (variant === 'page' && el.closest('#main') ? ' timer-main' : '') },
     quick?listEl:top,quick?top:listEl,live,
     variant === 'page' ? h('details', { class: 'tm-help small muted' }, h('summary', null, translateUI('ui.b272_timer_help')),
       h('p', null, translateUI('ui.b272_timer_help_bg'),
