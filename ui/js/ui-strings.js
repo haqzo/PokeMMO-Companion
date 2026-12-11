@@ -1,5 +1,11 @@
 // Application UI messages, with English source and translated values kept together.
 export const UI_STRINGS = {
+  "market.item_information": ["Item information","Información del objeto","道具信息"],
+  "market.item_personal": ["Your item","Tu objeto","我的道具"],
+  "market.item_uses": ["Uses and tools","Usos y herramientas","用途和工具"],
+  "market.units_label": ["Available quantity","Cantidad disponible","挂单数量"],
+  "market.listings_label": ["Listings","Anuncios","挂单数"],
+  "market.price_label": ["Reference listing price","Precio de referencia","挂单参考价"],
   "market.item_summary": ["Item summary","Resumen del objeto","道具详情"],
   "market.source_calendar": ["Observed: {date} (source time; zone unspecified)","Observado: {date} (hora del proveedor; zona sin especificar)","观测时间：{date}（来源时间，时区未指定）"],
   "market.old_short": ["old","antiguo","较旧"],

@@ -2297,3 +2297,17 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .hub-material-row{border-bottom:var(--bw) solid var(--border-subtle);padding:4px 0}
 .hub-material-name{min-width:0;text-align:left;justify-content:flex-start;white-space:normal}
 .hub-breeding-total{font-variant-numeric:tabular-nums}
+
+/* Item Summary: reuse Pokédex summary cards and responsive columns. */
+.item-summary-columns{grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-items:start}
+.item-summary-columns:has(.hub-market[hidden]){grid-template-columns:minmax(0,1fr)}
+.item-market-column:has(.hub-market[hidden]),.item-summary-uses:empty{display:none}
+.item-summary-head{gap:var(--sp-3);align-items:center}
+.item-summary .summary-card,.item-summary .summary-disclosure{min-width:0}
+.item-summary .summary-disclosure-body{overflow-x:auto}
+.hub-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+.hub-stat{background:var(--bg-inset);border-radius:var(--radius);padding:var(--sp-2);min-width:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+.hub-main-price .hub-price{font-size:1.3rem}
+.hub-stat-value{font-size:.92rem;font-variant-numeric:tabular-nums}
+.hub-market .hub-estimate{border-top:var(--bw) solid var(--border-subtle);padding-top:var(--sp-2)}
+.popout-body .item-summary .summary-card,.popout-body .item-summary .summary-disclosure{padding:8px}

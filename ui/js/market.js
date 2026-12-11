@@ -85,7 +85,10 @@ export function marketListHeader(grid,{connect,compact=false}={}){
 export function itemMarketCard(item,{compact=false,popout=false}={}){
   const price=h('strong',{class:'hub-price','aria-live':'polite'});
   const observation=h('div',{class:'tiny muted hub-observation'});
-  const supply=h('div',{class:'small muted hub-supply'});
+  const units=h('strong',{class:'hub-stat-value'},'—'), listings=h('strong',{class:'hub-stat-value'},'—');
+  const supply=h('div',{class:'hub-supply hub-stat-grid'},
+    h('div',{class:'hub-stat'},h('span',{class:'tiny muted'},t('market.units_label')),units),
+    h('div',{class:'hub-stat'},h('span',{class:'tiny muted'},t('market.listings_label')),listings));
   const qty=h('input',{class:'input hub-estimate-qty',type:'number',min:0,max:999999,step:1,value:item.qty??1,
     'aria-label':t('market.estimate_qty')});
   const total=h('strong',{class:'hub-estimate-total','aria-live':'polite'},'—');
@@ -94,9 +97,10 @@ export function itemMarketCard(item,{compact=false,popout=false}={}){
     h('div',{class:'tiny muted'},t('market.estimate_note')));
   const estimate=compact?null:popout?h('details',{class:'hub-estimate'},h('summary',{class:'small'},t('market.estimate_total')),estimateBody):
     h('div',{class:'hub-estimate stack tight'},estimateBody);
-  const node=h('section',{class:'card inset hub-market stack tight',hidden:true},
-    h('div',{class:'row wrap'},h('span',{class:'label grow'},t('market.title')),sourceLink()),
-    price,observation,supply,estimate,h('div',{class:'tiny muted'},t('market.disclaimer')));
+  const node=h('section',{class:'card summary-card hub-market stack tight',hidden:true,dataset:{summarySection:'market'}},
+    h('div',{class:'row wrap'},h('h3',{class:'grow'},t('market.title')),sourceLink()),
+    h('div',{class:'hub-stat hub-main-price'},h('span',{class:'tiny muted'},t('market.price_label')),price,observation),
+    supply,estimate,h('div',{class:'tiny muted'},t('market.disclaimer')));
   let current=null;
   function calc(){
     const n=qty.valueAsNumber;
@@ -117,10 +121,9 @@ export function itemMarketCard(item,{compact=false,popout=false}={}){
     }else if(data.mapping_error)times.push(t('market.mapping_unavailable'));
     observation.textContent=times.join(' · ');
     observation.hidden=!times.length;
-    const bits=[];
-    if(current&&current.quantity!=null)bits.push(t('market.units',{n:number(current.quantity)}));
-    if(current&&current.listings!=null)bits.push(t('market.listings',{n:number(current.listings)}));
-    supply.textContent=bits.join(' · ');supply.hidden=!bits.length||compact;
+    units.textContent=current?.quantity!=null?t('market.units',{n:number(current.quantity)}):'—';
+    listings.textContent=current?.listings!=null?t('market.listings',{n:number(current.listings)}):'—';
+    supply.hidden=!current||compact;
     if(estimate)estimate.hidden=!value;
     calc();
   })};

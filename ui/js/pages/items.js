@@ -150,7 +150,7 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
   try { d = await get(`/api/items/${id}?lang=${lang()}`); } catch (e) { mount(pane, h('div', { class: 'detail-body' }, notice('bad', e.message))); return; }
   const description = itemDescription(d);
   const marketCard=itemMarketCard(d,{popout:!!popout,compact:mode==='compact'});
-  const qty = h('input', { class: 'input', type: 'number', min: 0, max: 999999, value: d.qty ?? '', style: { width: '110px' }, 'aria-label': t('items.owned_qty'),
+  const qty = h('input', { class: 'input', id: 'qty-'+d.id, type: 'number', min: 0, max: 999999, value: d.qty ?? '', style: { width: '110px' }, 'aria-label': t('items.owned_qty'),
     placeholder: '—', onchange: async (e) => { const v = e.target.value === '' ? null : Number(e.target.value);
       try { await api('PUT', `/api/items/${d.id}/user`, { qty: v }); cache = null; toast(t('common.saved')); } catch (err) { toast(err.message, { kind: 'warn' }); } } });
   const fav = h('button', { class: 'fav-btn' + (d.fav ? ' on' : ''), title: t('common.favourite'), 'aria-pressed': String(d.fav), onclick: async () => {
@@ -158,8 +158,18 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
     await api('PUT', `/api/items/${d.id}/user`, { favourite: d.fav }); cache = null; } }, icon('star'));
   if (d.fav) fav.querySelector('path').setAttribute('fill', 'currentColor');
   const go_ = (r) => (popout ? openRoute(r) : go(r));
+  const section=(key,label,...children)=>h('section',{class:'card stack tight summary-card',dataset:{summarySection:key}},h('h3',null,label),...children);
+  const disclosure=(key,label,...children)=>h('details',{class:'card summary-disclosure',dataset:{summarySection:key}},h('summary',null,label),h('div',{class:'stack tight summary-disclosure-body'},...children));
+  const information=section('item-info',t('market.item_information'),
+      description.fallback ? h('div', { class: 'small muted' }, translateUI('itemui.desc_english_fallback')) : null,
+      h('p', { class: 'item-desc', style: { margin: 0, whiteSpace: 'pre-line' } }, description.text || h('span', { class: 'muted small' }, translateUI(description.raw.length ? 'itemui.desc_unresolved' : 'ui.b272_item_no_desc'))),
+      description.english ? h('details', null, h('summary', { class: 'small' }, translateUI('ui.b272_item_en_desc')), h('p', { class: 'small', style: { whiteSpace: 'pre-line' } }, description.english)) : null,
+      description.raw.length ? h('details', null, h('summary', { class: 'small' }, translateUI('itemui.desc_original')), description.raw.map(text => h('p', { class: 'small', style: { whiteSpace: 'pre-line' } }, text))) : null);
+  const personal=section('item-personal',t('market.item_personal'),
+      h('div', { class: 'row wrap' }, h('label', { class: 'label grow', for: 'qty-' + d.id }, t('items.owned_qty')), qty),
+      h('span', { class: 'tiny muted' }, translateUI('ui.b272_item_qty_manual')));
   mount(pane,
-    h('div', { class: 'detail-head' },
+    h('div', { class: 'detail-head item-summary-head' },
       h('div', { class: 'art item-art' }, d.icon ? h('img', { class: 'pixel', src: d.icon, alt: '', width: 64, height: 64 }) : h('span', { class: 'item-noicon big' }, '?')),
       h('div', { class: 'grow', style: { minWidth: 0 } },
         h('div', { class: 'row wrap' }, h('span', { class: 'tiny muted' }, t('market.item_summary')), h('span', { class: 'muted nowrap' }, translateUI('itemui.item_number', { id: d.id })), h('span', { class: 'grow' }), fav,
@@ -167,28 +177,25 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
         h('h2', null, itemLabel(d)), itemLabel(d) !== d.name ? h('div', { class: 'small muted' }, d.name) : null,
         h('div', { class: 'row wrap', style: { marginTop: '4px' } }, h('span', { class: 'chip' }, itemCategory(d.category, d.category_label)),
           h('span', { class: 'tiny muted', title: translateUI('ui.b272_item_cat_basis') }, itemSource(d.category_basis))))),
-    h('div', { class: 'detail-body stack' },
-      description.fallback ? h('div', { class: 'small muted' }, translateUI('itemui.desc_english_fallback')) : null,
-      h('p', { class: 'item-desc', style: { margin: 0, whiteSpace: 'pre-line' } }, description.text || h('span', { class: 'muted small' }, translateUI(description.raw.length ? 'itemui.desc_unresolved' : 'ui.b272_item_no_desc'))),
-      description.english ? h('details', null, h('summary', { class: 'small' }, translateUI('ui.b272_item_en_desc')), h('p', { class: 'small', style: { whiteSpace: 'pre-line' } }, description.english)) : null,
-      description.raw.length ? h('details', null, h('summary', { class: 'small' }, translateUI('itemui.desc_original')), description.raw.map(text => h('p', { class: 'small', style: { whiteSpace: 'pre-line' } }, text))) : null,
-      h('div', { class: 'row wrap' }, h('label', { class: 'label', for: 'qty-' + d.id }, t('items.owned_qty')), qty,
-        h('span', { class: 'tiny muted' }, translateUI('ui.b272_item_qty_manual'))),
-      marketCard.node,
-      d.move ? h('div', { class: 'card inset' }, h('div', { class: 'label' }, translateUI('itemui.teaches')), h('div', null, h('strong', null, gameTerm('move', d.move.name)), translateUI('itemui.move_stats', { type: gameTerm('type', d.move.type), category: gameTerm('category_move', d.move.category), power: d.move.power || '—', accuracy: d.move.accuracy > 100 ? '—' : d.move.accuracy, pp: d.move.pp }))) : null,
-      d.evolution_uses.length ? h('div', { class: 'stack tight' }, h('div', { class: 'label' }, t('items.evolution')),
+    h('div', { class: 'detail-body stack summary-overview item-summary' },
+      h('div',{class:'summary-columns item-summary-columns'},
+        h('div',{class:'stack summary-column'},information,personal),
+        h('div',{class:'stack summary-column item-market-column'},marketCard.node)),
+      h('div',{class:'stack item-summary-uses'},
+      d.move ? section('item-move',translateUI('itemui.teaches'), h('div', null, h('strong', null, gameTerm('move', d.move.name)), translateUI('itemui.move_stats', { type: gameTerm('type', d.move.type), category: gameTerm('category_move', d.move.category), power: d.move.power || '—', accuracy: d.move.accuracy > 100 ? '—' : d.move.accuracy, pp: d.move.pp }))) : null,
+      d.evolution_uses.length ? section('item-evolution',t('items.evolution'),
         h('div', { class: 'row wrap' }, d.evolution_uses.map((e) => h('button', { class: 'mini-mon', onclick: () => go_('#/pokedex/' + e.to), title: `${speciesLabel(e.from, e.from_name)} → ${speciesLabel(e.to, e.to_name)} (${itemEvolutionMethod(e.method)})` },
           e.icon ? h('img', { class: 'pixel', src: e.icon, alt: '', width: 32, height: 32 }) : null, h('span', { class: 'small' }, `${speciesLabel(e.from, e.from_name)} → ${speciesLabel(e.to, e.to_name)}`))))) : null,
-      d.held_by.length ? h('div', { class: 'stack tight' }, h('div', { class: 'label' }, `${t('items.held_by')} (${d.held_by.length})`),
+      d.held_by.length ? section('item-held',`${t('items.held_by')} (${d.held_by.length})`,
         h('div', { class: 'row wrap' }, d.held_by.map((s) => h('button', { class: 'mini-mon', onclick: () => go_('#/pokedex/' + s.id), title: speciesLabel(s.id, s.name) },
           s.icon ? h('img', { class: 'pixel', src: s.icon, alt: '', width: 32, height: 32, loading: 'lazy' }) : null, h('span', { class: 'small' }, speciesLabel(s.id, s.name))))),
         h('div', { class: 'tiny muted' }, translateUI('ui.b272_item_held_data'))) : null,
-      d.breeding ? h('div', { class: 'row wrap' }, h('span', { class: 'small' }, translateUI('ui.b272_item_breeding')), h('button', { class: 'btn small', onclick: () => go_('#/tools/breeding') }, icon('egg'), translateUI('ui.b272_item_open_breeding'))) : null,
-      h('details', null, h('summary', { class: 'small' }, translateUI('ui.b272_item_records', { count: number(d.records.length) })),
+      d.breeding ? section('item-breeding',t('market.item_uses'),h('div',{class:'row wrap'},h('span', { class: 'small grow' }, translateUI('ui.b272_item_breeding')), h('button', { class: 'btn small', onclick: () => go_('#/tools/breeding') }, icon('egg'), translateUI('ui.b272_item_open_breeding')))) : null),
+      disclosure('item-records',translateUI('ui.b272_item_records', { count: number(d.records.length) }),
         h('table', { class: 'table compact' }, h('thead', null, h('tr', null, [translateUI('ui.item_id'), translateUI('ui.b272_item_region_code'), translateUI('ui.b272_item_icon_id'), translateUI('ui.b272_item_icon')].map((c) => h('th', null, c)))),
           h('tbody', null, d.records.map((r) => h('tr', null, h('td', null, r.id), h('td', null, r.region_code), h('td', null, r.icon_id), h('td', null, r.has_icon ? '✓' : translateUI('itemui.missing')))))),
         h('div', { class: 'tiny muted' }, itemSource(d.provenance))),
-      linkedNotes('item', String(d.id), itemLabel(d)),
+      disclosure('item-notes',t('notes.title'),linkedNotes('item', String(d.id), itemLabel(d))),
       !popout ? h('div', { class: 'row' }, popoutButton('items', `#/item/${d.id}`)) : null));
   if(pane.isConnected)marketOff.push(marketCard.bind());
 }
