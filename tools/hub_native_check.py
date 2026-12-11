@@ -99,6 +99,17 @@ def main():
             yield from ready(view,"document.querySelector('.hub-connection-status')?.textContent==='Snapshot available'")
             assert len(calls)==1 and ctx.settings.get("market.hub.enabled")
             yield from capture(shell.main,"02-connections-enabled")
+            yield from navigate("#/tools/market",".hub-dashboard-search")
+            yield from ready(view,"document.querySelector('.hub-dashboard-price-count')?.textContent==='8'")
+            yield from capture(shell.main,"02b-market-hub-overview")
+            yield from js(view,"(()=>{const e=document.querySelector('.hub-dashboard-search');e.value='Leppa';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+            yield from ready(view,"document.querySelector('.hub-dashboard-item[data-id=\"1138\"] .hub-dashboard-price')?.textContent.includes('1,250')")
+            yield from click(view,'.hub-dashboard-item[data-id="1138"]')
+            yield from ready(view,"document.querySelector('.item-summary-dialog .hub-price')?.textContent.includes('1,250')")
+            yield from capture(shell.main,"02c-market-hub-item-summary")
+            yield from click(view,".item-summary-dialog .detail-head button[aria-label=Close]")
+            yield from ready(view,"location.hash==='#/tools/market' && document.querySelector('.hub-dashboard-search')?.value==='Leppa'")
+            assert len(calls)==1
             yield from navigate("#/tools/items","#item-search")
             yield from js(view,"(()=>{const e=document.querySelector('#item-search');e.value='Leppa Berry';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
             yield from ready(view,"document.querySelector('.item-tile[data-id=\"1138\"] .it-market')?.textContent.includes('1,250')")
@@ -131,6 +142,22 @@ def main():
                 yield from js(pane.view,"document.querySelector('.hub-market').scrollIntoView({block:'start'});true")
                 yield from capture(pane,"05-"+orientation+("-independent-" if separate else "-attached-")+mode)
                 pane.close();yield 300
+            original_toolbar=ctx.settings.get("window.workspace.toolbar")
+            for orientation in ("horizontal","vertical"):
+                _settings_set(ctx,{"window.workspace.separate_tools":True,"window.workspace.orientation":orientation,"window.workspace.toolbar":["market"]})
+                yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==="+json.dumps(orientation)+" && document.querySelector('[data-tool=market]')")
+                shell.main.showMinimized()
+                yield from click(w.toolbar,"[data-tool=market]")
+                deadline=time.monotonic()+20
+                while "market" not in shell.popouts:
+                    if time.monotonic()>deadline:raise RuntimeError("Market toolbar did not open a native panel")
+                    yield 100
+                market_pane=shell.popouts["market"]
+                yield from ready(market_pane.view,"document.querySelector('.hub-dashboard-item[data-id=\"1138\"] .hub-dashboard-price')?.textContent.includes('1,250')")
+                assert market_pane.isFloating() and shell.main.isMinimized() and len(calls)==1
+                yield from capture(market_pane,"05-market-"+orientation+"-toolbar")
+                market_pane.close();yield 300
+            _settings_set(ctx,{"window.workspace.toolbar":original_toolbar,"window.workspace.orientation":"horizontal"})
             shell.navigate_main("#/tools/breeding?tab=plan&plan=__new")
             yield from ready(view,"document.querySelector('.hub-breeding') && !document.querySelector('.hub-breeding').hidden && document.querySelector('.table input[type=number]')")
             yield from js(view,"(()=>{const e=document.querySelector('.table input[type=number]');e.value='12345';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")

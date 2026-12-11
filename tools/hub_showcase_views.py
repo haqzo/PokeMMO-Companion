@@ -36,6 +36,18 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
         assert len(calls)==1
         yield from capture(shell.main,"hub-connection-enabled")
         entry["actions"].append("enable optional connection via actual checkbox; one shared fixture request")
+        stage("Hub • dedicated Market Hub, shared reference snapshot and item summary")
+        yield from route("#/tools/market",".hub-dashboard-search")
+        yield from ready(view,"document.querySelector('.hub-dashboard-price-count')?.textContent==='8'")
+        yield from capture(shell.main,"hub-market-dashboard")
+        yield from js(view,"(()=>{const e=document.querySelector('.hub-dashboard-search');e.value='Leppa';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+        yield from ready(view,"document.querySelector('.hub-dashboard-item[data-id=\"1138\"] .hub-dashboard-price')?.textContent.includes('1,250')")
+        yield from click('.hub-dashboard-item[data-id="1138"]')
+        yield from ready(view,"document.querySelector('.item-summary-dialog .hub-price')?.textContent.includes('1,250')")
+        yield from capture(shell.main,"hub-market-dashboard-summary")
+        yield from click(".item-summary-dialog .detail-head button[aria-label=Close]")
+        yield from ready(view,"location.hash==='#/tools/market' && document.querySelector('.hub-dashboard-search')?.value==='Leppa'")
+        entry["actions"].append("dedicated market dashboard, item summary and preserved filter")
         yield from route("#/tools/items","#item-search")
         yield from js(view,"(()=>{const e=document.querySelector('#item-search');e.focus();e.value='Leppa Berry';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
         yield from ready(view,"document.querySelector('.item-tile[data-id=\"1138\"] .it-market')?.textContent.includes('1,250')")
@@ -98,7 +110,22 @@ def hub_workspace_views(ctx,shell,w,js,ready,capture,stage,record):
                 yield from capture(pane,"hub-"+orientation+"-widget-summary")
                 entry["actions"].append(orientation+" independent widget search and summary, main minimized")
             finally:pane.close();yield 300
-        _settings_set(ctx,{"window.workspace.orientation":"horizontal"})
+        original_toolbar=ctx.settings.get("window.workspace.toolbar")
+        for orientation in ("horizontal","vertical"):
+            _settings_set(ctx,{"window.workspace.orientation":orientation,"window.workspace.toolbar":["market"]})
+            yield from ready(w.toolbar,"document.querySelector(\'[data-tool=market]\') && document.querySelector(\'.ws-bar\')?.getAttribute(\'aria-orientation\')==="+json.dumps(orientation))
+            yield from js(w.toolbar,"document.querySelector(\'[data-tool=market]\').click();true")
+            end=time.monotonic()+20
+            while "market" not in shell.popouts:
+                if time.monotonic()>end:raise RuntimeError("Market toolbar did not open a panel")
+                yield 100
+            market_pane=shell.popouts["market"]
+            try:
+                yield from ready(market_pane.view,"document.querySelector(\'.hub-dashboard-item[data-id=\"1138\"] .hub-dashboard-price\')?.textContent.includes(\'1,250\')",30)
+                yield from capture(market_pane,"hub-market-"+orientation+"-toolbar")
+                entry["actions"].append(orientation+" dedicated Market Hub via toolbar shortcut")
+            finally:market_pane.close();yield 300
+        _settings_set(ctx,{"window.workspace.toolbar":original_toolbar,"window.workspace.orientation":"horizontal"})
         yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==='horizontal'")
         shell.navigate_main("#/settings/sources")
         yield from ready(shell.main.view,"document.querySelector('.hub-connection input[type=checkbox]')?.checked")

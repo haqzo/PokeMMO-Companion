@@ -70,16 +70,16 @@ function paintGrid(grid,data){
     }
   }
 }
-export function marketListHeader(grid,{connect,compact=false}={}){
+export function marketListHeader(grid,{connect,openMarket,compact=false}={}){
   const node=h('div',{class:'hub-list-status row wrap small muted',hidden:true});
   return {node,bind:()=>watch(node,data=>{
     paintGrid(grid,data);
-    node.hidden=!data.status.enabled&&(compact||!connect);
+    node.hidden=!data.status.enabled&&(compact||!connect)&&!openMarket;
     if(!data.status.enabled){
-      mount(node,connect&&!compact?h('button',{class:'btn ghost small',onclick:connect},t('market.enable_hint')):null);
+      mount(node,connect&&!compact?h('button',{class:'btn ghost small',onclick:connect},t('market.enable_hint')):null,openMarket?h('button',{class:'btn ghost small',onclick:openMarket},t('market.hub_title')):null);
       return;
     }
-    mount(node,h('span',null,t('market.title'),' · ',stateText(data.status)),h('span',{class:'grow'}),sourceLink());
+    mount(node,h('span',null,t('market.title'),' · ',stateText(data.status)),h('span',{class:'grow'}),openMarket?h('button',{class:'btn ghost small',onclick:openMarket},t('market.hub_title')):null,sourceLink());
   })};
 }
 export function itemMarketCard(item,{compact=false,popout=false}={}){
@@ -221,3 +221,7 @@ export function breedingMarketComparison({itemLabel,openItem}){
   return {node,bind:()=>{off?.();off=watch(node,paint,{fetch:false});return ()=>{off?.();off=null;};},
     setCounts:value=>{counts=value||{};paint(data);}};
 }
+
+// Dedicated market surfaces reuse this same snapshot, subscription and demand gate.
+export { watch as watchMarket, requestMarket as refreshMarket, priceText as marketPriceText,
+  observationText as marketObservationText, stateText as marketStateText, sourceLink as marketSourceLink, date as marketDate };

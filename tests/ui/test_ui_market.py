@@ -97,3 +97,46 @@ def test_breeding_material_reference_does_not_change_plan(hub,page):
     pw.expect(price).to_have_value("12345")
     assert len(calls)==1
     assert not page.errors
+
+
+def test_market_hub_search_sort_favourite_and_shared_widget(hub,page,browser):
+    app,calls=hub
+    go(page,app,"#/tools/market")
+    pw.expect(page.locator(".hub-dashboard-status")).to_have_text("Off")
+    assert not calls
+    go(page,app,"#/settings/sources")
+    page.get_by_role("checkbox",name="Enable PokeMMO Hub market references").check()
+    pw.expect(page.locator(".hub-connection-status")).to_have_text("Snapshot available")
+    go(page,app,"#/tools/market")
+    pw.expect(page.locator(".hub-dashboard-price-count")).to_have_text("8")
+    page.get_by_role("combobox",name="Sort",exact=True).select_option("high")
+    pw.expect(page.locator(".hub-dashboard-item").first.locator(".hub-dashboard-price")).to_contain_text("4,000")
+    search=page.get_by_role("searchbox",name="Search market items")
+    search.fill("Leppa Berry")
+    row=page.locator('.hub-dashboard-item[data-id="1138"]')
+    pw.expect(row.locator(".hub-dashboard-price")).to_have_text("≈ ¥1,250")
+    pw.expect(page.locator(".hub-dashboard-item")).to_have_count(1)
+    row.click()
+    pw.expect(page.get_by_role("dialog",name="Item summary")).to_be_visible()
+    pw.expect(page.locator(".hub-price")).to_contain_text("1,250")
+    page.locator(".item-summary-dialog .fav-btn").click()
+    pw.expect(page.locator(".item-summary-dialog .fav-btn")).to_have_attribute("aria-pressed","true")
+    page.keyboard.press("Escape")
+    pw.expect(search).to_have_value("Leppa Berry")
+    page.locator(".hub-dashboard-fav").click()
+    pw.expect(row).to_be_visible()
+    pop=browser.new_page(viewport={"width":430,"height":460})
+    try:
+        pop.goto(app.srv.url("#/",popout="market",mode="standard"))
+        pop.get_by_role("searchbox",name="Search market items").fill("Leppa")
+        pw.expect(pop.locator('.hub-dashboard-item[data-id="1138"] .hub-dashboard-price')).to_have_text("≈ ¥1,250")
+        pop.locator('.hub-dashboard-item[data-id="1138"]').click()
+        pw.expect(pop.locator(".hub-price")).to_contain_text("1,250")
+        assert len(calls)==1
+        go(page,app,"#/settings/sources")
+        page.get_by_role("checkbox",name="Enable PokeMMO Hub market references").uncheck()
+        pw.expect(pop.locator(".hub-market")).to_be_hidden()
+        assert len(calls)==1
+        assert not page.errors
+    finally:pop.close()
+

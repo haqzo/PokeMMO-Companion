@@ -2322,3 +2322,18 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .popout-body .item-summary-columns{grid-template-columns:minmax(0,1fr)}
 .popout-body .item-summary-head{padding:8px;gap:8px}
 .popout-body .item-summary-head h2{font-size:1.15rem}
+
+/* Dedicated market route and compact floating view; uses existing theme tokens. */
+.market-hub-page h1,.market-hub-page h3{margin:0}
+.market-hub-page .hub-dashboard-filters .input{width:auto;min-width:0;max-width:100%}
+.market-hub-page .hub-dashboard-search{flex:1 1 180px}
+.hub-dashboard-item{width:100%;text-align:start;gap:10px;align-items:center}
+.hub-dashboard-name{min-width:0;overflow-wrap:anywhere}
+.hub-dashboard-value{flex:0 1 auto;min-width:0;text-align:end;overflow-wrap:anywhere}
+.hub-dashboard-price{font-variant-numeric:tabular-nums}
+.hub-dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.market-hub-widget .card{padding:9px}
+.market-hub-widget .hub-dashboard-item{gap:6px;padding:6px}
+.market-hub-widget .hub-dashboard-filters .input{flex:1 1 110px}
+.market-hub-widget .hub-dashboard-filters .hub-dashboard-search{flex-basis:100%}
+.market-hub-widget .hub-dashboard-value{max-width:46%}

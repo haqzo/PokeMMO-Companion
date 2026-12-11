@@ -5,7 +5,7 @@ import {POPOUT_TOOLS} from './shell.js';
 import {gameClock,pad,hms,activeReports,timeLeft} from './workspace-time.js';
 
 const defaultPinned=['pokedex','typechart','storyline','notes','timers','calculator'];
-const toolIcons={events:'calendar',pokedex:'dex',typechart:'shield',storyline:'guides',notes:'note',timers:'clock',calculator:'calc',reports:'live',phenomena:'live',breeding:'egg',legendaries:'crown',cave:'crystal',natures:'leaf',items:'bag',showcase:'sparkle',customguide:'guides',locations:'map',box:'box'};
+const toolIcons={events:'calendar',pokedex:'dex',typechart:'shield',storyline:'guides',notes:'note',timers:'clock',calculator:'calc',reports:'live',phenomena:'live',breeding:'egg',legendaries:'crown',cave:'crystal',natures:'leaf',items:'bag',market:'market',showcase:'sparkle',customguide:'guides',locations:'map',box:'box'};
 const command=(action,extra={})=>post('/api/shell/command',{action,...extra}).catch(()=>{});
 const previewTools=new Set(['timers','events','legendaries','cave','reports']);
 export function startWorkspace(root){

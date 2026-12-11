@@ -121,7 +121,7 @@ export async function render(el, route) {
   const count = h('span', { class: 'small muted nowrap' });
   const grid = h('div', { class: 'item-grid', role: 'list', 'aria-label': t('items.title') });
   const scroll = h('div', { class: 'dex-scroll' }, grid);
-  const marketHead=marketListHeader(grid,{connect:()=>go('#/settings/sources')});
+  const marketHead=marketListHeader(grid,{connect:()=>go('#/settings/sources'),openMarket:()=>go('#/tools/market')});
   const draw = () => {
     const list = applyItemFilters(data.items, F);
     count.textContent = translateUI('ui.item_counts', { count: number(list.length), total: number(data.items.filter((i) => i.category !== 'placeholder').length) });
@@ -236,7 +236,7 @@ export async function renderItemsPopout(el, mode) {
   }
   const grid = h('div', { class: 'item-grid' + (mode === 'compact' ? ' compact' : '') });
   const countEl = h('span', { class: 'tiny muted' });
-  const marketHead=marketListHeader(grid,{compact:mode==='compact'});
+  const marketHead=marketListHeader(grid,{compact:mode==='compact',openMarket:()=>openRoute('#/tools/market')});
   const draw = () => {
     const list = applyItemFilters(data.items, F);
     countEl.textContent = translateUI('itemui.count', { count: number(list.length), total: number(data.items.filter((i) => i.category !== 'placeholder').length) });
