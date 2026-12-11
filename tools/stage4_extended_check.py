@@ -43,15 +43,29 @@ def capture_nested(view,win,name,js,capture,entry,root):
         # Capture up to four positions per nested region. Long data catalogs
         # are sampled, never represented as exhaustive row-by-row screenshots.
         n=min(4,max(1,(sc["max"]+sc["view"]-1)//sc["view"]))
-        for j in range(1,n+1):
-            y=round(sc["max"]*j/n)
-            yield from js(view,target+".scrollIntoView({block:'nearest'});"+target+".scrollTop="+str(y)+";true")
-            yield 200
-            actual=yield from js(view,target+"?.scrollTop")
-            assert isinstance(actual,(int,float)) and abs(actual-y)<=3,(name,sc,y,actual)
-            yield from capture(win,name+"-nested-"+str(sc["i"]).zfill(2)+"-"+str(j))
-            entry.setdefault("nested_captures",[]).append({"region":sc["label"],"offset":actual,"max":sc["max"]})
-        yield from js(view,target+".scrollTop="+str(sc["old"])+";true")
+        try:
+            for j in range(1,n+1):
+                fraction=j/n
+                yield from js(view,target+".scrollIntoView({block:'nearest'});true")
+                # Lazy sprite/image batches and virtual lists change scrollHeight
+                # after the first scroll. Re-measure and seek the same fraction
+                # of the live extent, rather than asserting against stale pixels.
+                samples=[]
+                for attempt in range(6):
+                    live=json.loads((yield from js(view,"(()=>{const e="+target+";return JSON.stringify(e?{max:e.scrollHeight-e.clientHeight,view:e.clientHeight,offset:e.scrollTop}:null);})()")))
+                    assert live is not None,(name,sc,"scroll region disappeared")
+                    wanted=round(live["max"]*fraction)
+                    yield from js(view,target+".scrollTop="+str(wanted)+";true")
+                    yield 350
+                    actual=json.loads((yield from js(view,"(()=>{const e="+target+";return JSON.stringify(e?{max:e.scrollHeight-e.clientHeight,view:e.clientHeight,offset:e.scrollTop}:null);})()")))
+                    assert actual is not None,(name,sc,"scroll region disappeared")
+                    samples.append({"requested":wanted,**actual})
+                    if abs(actual["offset"]-round(actual["max"]*fraction))<=3:break
+                else:raise AssertionError((name,sc,"did not reach live scroll fraction",fraction,samples))
+                yield from capture(win,name+"-nested-"+str(sc["i"]).zfill(2)+"-"+str(j))
+                entry.setdefault("nested_captures",[]).append({"region":sc["label"],"fraction":fraction,"offset":actual["offset"],"max":actual["max"],"attempts":samples})
+        finally:
+            yield from js(view,"(()=>{const e="+target+";if(e)e.scrollTop="+str(sc["old"])+";return true;})()")
     yield from js(view,"document.querySelectorAll('[data-stage4-disclosure],[data-stage4-scroller]').forEach(e=>{delete e.dataset.stage4Disclosure;delete e.dataset.stage4Scroller;});true")
 
 def exercise_main(ctx,shell,route,js,ready,capture,entry):
@@ -186,13 +200,18 @@ def exercise_main(ctx,shell,route,js,ready,capture,entry):
     elif route=="#/tools/catch":
         yield from fill('input[aria-label="Species"]',"Pikachu","change")
         yield from ready(view,"document.querySelector('#main table tbody tr td:nth-child(3)')")
-        exp="document.querySelector('#main table tbody tr td:nth-child(3)').textContent"
+        # Rows are sorted by capture probability; the first row can be
+        # guaranteed both before and after the edit. Follow the same named ball.
+        exp="([...document.querySelectorAll('#main table tbody tr')].find(r=>r.cells[0].textContent.trim()==='Poké Ball')?.cells[2].textContent.trim())"
+        yield from ready(view,exp)
         before=yield from js(view,exp)
         yield from fill('input[aria-label="HP remaining"]',10)
-        yield from ready(view,exp+"!=="+json.dumps(before))
+        yield from ready(view,exp+" && "+exp+"!=="+json.dumps(before))
+        after=yield from js(view,exp)
+        assert float(after.split("%")[0])>float(before.split("%")[0]),(before,after)
         yield from capture(shell.main,"stage4-catch-low-hp")
         yield from fill("#main select","sleep","change")
-        yield from ready(view,"document.querySelector('#main table') && document.querySelector('#main').innerText.includes('Sleep')")
+        yield from ready(view,"document.querySelector('#main table') && document.querySelector('#main select').value==='sleep' && /sleep/i.test(document.querySelector('#main .grid-2 > .card:last-child').innerText)")
         yield from capture(shell.main,"stage4-catch-sleep")
         entry["actions"].append("low HP changes capture result; sleep status selected")
     elif route=="#/tools/breeding":
@@ -200,7 +219,7 @@ def exercise_main(ctx,shell,route,js,ready,capture,entry):
         yield from ready(view,"document.querySelector('input[aria-label=\"Target species\"]')")
         yield from fill('input[aria-label="Target species"]',"Pikachu","change")
         yield from ready(view,"document.querySelector('.tree-node .lbl')")
-        yield from fill('input[aria-label="Plan name"]',"QA Pikachu breeding")
+        yield from fill('#breeding-plan-name',"QA Pikachu breeding")
         yield from fill('select[aria-label="Nature"]',"Timid","change")
         yield from ready(view,"document.querySelector('.tree-node .lbl')?.innerText.includes('Timid')")
         yield from capture(shell.main,"stage4-breeding-plan-timid")
@@ -210,8 +229,8 @@ def exercise_main(ctx,shell,route,js,ready,capture,entry):
             if time.monotonic()>deadline:raise RuntimeError("breeding plan not saved")
             yield 100
         entry["actions"].append("create, calculate and save isolated Pikachu Timid breeding plan")
-        yield from js(view,"location.hash='#/tools/breeding';true")
-        yield from ready(view,"document.querySelector('#main')?.dataset.renderedRoute==='#/tools/breeding'")
+        yield from js(view,"location.hash='#/tools/breeding?tab=preview';true")
+        yield from ready(view,"document.querySelectorAll('.parent-card').length===2 && document.querySelector('.offspring-card')")
     elif route=="#/tools/items":
         yield from fill('input[aria-label="Search items"]',"Potion")
         yield from ready(view,"document.querySelectorAll('.item-tile').length>0 && [...document.querySelectorAll('.item-tile')].every(e=>e.title.toLowerCase().includes('potion'))")

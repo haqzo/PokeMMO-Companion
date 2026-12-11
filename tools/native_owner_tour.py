@@ -269,7 +269,26 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
                 panels_geometry=[p.frameGeometry() for p in shell.popouts.values()]
                 entry["multi_widget_geometry"]={"available":str(w.screen().availableGeometry()),"toolbar":str(w.frameGeometry()),"panels":[str(x) for x in panels_geometry]}
                 assert all(not x.intersects(w.frameGeometry()) for x in panels_geometry),("toolbar overlap",entry["multi_widget_geometry"])
-                assert all(not x.intersects(y) for i,x in enumerate(panels_geometry) for y in panels_geometry[i+1:]),("panel overlap",entry["multi_widget_geometry"])
+                overlaps=[(i,j) for i,x in enumerate(panels_geometry) for j,y in enumerate(panels_geometry) if i<j and x.intersects(y)]
+                if overlaps and os.environ.get("PMC_STAGE4_SCREENSHOTS")=="1":
+                    area=w.screen().availableGeometry()
+                    # If every pair is too tall to stack, all three must fit side
+                    # by side to avoid overlap. This is a geometric impossibility
+                    # on 1024x720 with the standard sizes, not a green placement test.
+                    impossible=all(x.height()+y.height()>area.height() for i,x in enumerate(panels_geometry) for y in panels_geometry[i+1:]) and sum(x.width() for x in panels_geometry)>area.width()
+                    if impossible:
+                        entry.setdefault("conditional_gates",[]).append({"name":"three standard independent widgets nonoverlap","status":"not_applicable_at_available_geometry","details":entry["multi_widget_geometry"],"overlaps":overlaps})
+                        assert all(area.contains(x) for x in panels_geometry),("offscreen constrained panel",entry["multi_widget_geometry"])
+                        # Verify every native panel can be brought forward and remains
+                        # independently visible in this crowded-screen fallback.
+                        for tool,p in shell.popouts.items():
+                            p.raise_()
+                            yield 350
+                            assert p.isVisible() and p.isFloating(),tool
+                            assert w.screen().grabWindow(0).save(str(out/("constrained-raise-"+tool+".png")))
+                        entry["actions"].append("crowded desktop: each standard panel stays on-screen and can be raised independently")
+                    else:raise AssertionError(("panel overlap with no proven geometric constraint",entry["multi_widget_geometry"]))
+                else:assert not overlaps,("panel overlap",entry["multi_widget_geometry"])
             yield from step("Three simultaneous independent vertical widgets • Pokédex, Type Matchups and Notes")
         except AssertionError as exc:
             if os.environ.get("PMC_STAGE4_SCREENSHOTS")!="1":raise

@@ -82,7 +82,7 @@ def main():
             while time.monotonic()<deadline:
                 if (yield from js(view,"Boolean("+expr+")")):return
                 yield 100
-            raise RuntimeError("render did not complete")
+            raise RuntimeError("render did not complete: "+expr)
         def fit_capture_window(win, right=False):
             area=win.screen().availableGeometry()
             if shell.caps["position"]:
@@ -94,6 +94,10 @@ def main():
             # Dismiss unrelated prior route toasts only after interaction
             # assertions; do not remove app notifications in normal use.
             if win is shell.main:
+                if stage4 and app.platformName()=="windows":
+                    win.raise_()
+                    win.activateWindow()
+                    yield 250
                 yield from js(shell.main.view,"document.querySelectorAll('.toast .icon-btn').forEach(b=>b.click());true")
             yield 1800 if video else 250
             if stage4 and win is not shell.main and hasattr(win,"separate") and not win.separate:
@@ -105,6 +109,10 @@ def main():
                 assert win.screen().grabWindow(0).save(str(out/(name+".png"))),name
                 report.setdefault("composited_attached_captures",[]).append(name+".png")
             else:
+                if stage4 and win is shell.main and app.platformName()=="windows":
+                    area=win.screen().availableGeometry()
+                    visible=area.contains(win.frameGeometry())
+                    report.setdefault("main_capture_geometry",[]).append({"file":name+".png","fully_on_screen":visible,"frame":str(win.frameGeometry()),"available":str(area)})
                 assert win.screen().grabWindow(win.winId()).save(str(out/(name+".png"))),name
         def record(entry):
             entry["elapsed_seconds"]=round(time.monotonic()-started,2)
@@ -156,7 +164,10 @@ def main():
             yield from js(shell.main.view,"location.hash='#/home';true")
             yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderedRoute==='#/home'")
             yield from js(view,"document.querySelector("+json.dumps('.popout-foot button[aria-label="Open in main"]')+").click();true")
-            yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderStatus==='ready' && location.hash==="+json.dumps(routes[tool]),30)
+            if stage4 and tool=="breeding":
+                yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderStatus==='ready' && location.hash.split('?')[0]==='#/tools/breeding' && document.querySelector('.offspring-card')",30)
+            else:
+                yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderStatus==='ready' && location.hash==="+json.dumps(routes[tool]),30)
             entry["actions"].append("Open in main → "+routes[tool])
 
         def workload():

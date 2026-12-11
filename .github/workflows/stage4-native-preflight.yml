@@ -45,6 +45,9 @@ jobs:
           PMC_REQUIRE_NATIVE_POINTER: '1'
         run: |
           xvfb-run -a -s '-screen 0 1600x1000x24' bash -c 'set -e; openbox & picom --config /dev/null --backend xrender & sleep 1; python tools/native_workspace_check.py "$1"' _ "$RUNNER_TEMP/stage4-workspace"
+      - name: Request supported Windows review desktop size
+        if: runner.os == 'Windows'
+        run: python tools/stage4_windows_display.py
       - name: Windows real Qt workspace interaction
         if: runner.os == 'Windows'
         env:
