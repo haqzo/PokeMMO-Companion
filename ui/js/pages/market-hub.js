@@ -66,7 +66,7 @@ async function drawHub(el,{popout=false,mode='standard',selected=null}={}){
   const pager=h('div',{class:'row'},count,prev,next);
   const browser=h('section',{class:'card stack tight'},h('div',{class:'row wrap hub-dashboard-filters'},search,cat,sort,fav),rows,pager);
   const history=h('div',{class:'small muted hub-dashboard-history'},t('market.hub_history_open'),' ',marketSourceLink());
-  const preview=!popout&&!selected?h('div',{class:'stack tight hub-dashboard-preview',hidden:true}):null;
+  const preview=!popout&&!selected?h('div',{class:'stack tight hub-dashboard-preview'},h('section',{class:'card small muted'},t('market.hub_history_open'))):null;
   let previewId=null,previewOff=null;
   cleanup.push(()=>previewOff?.());
   function selectHistory(item){
@@ -74,19 +74,18 @@ async function drawHub(el,{popout=false,mode='standard',selected=null}={}){
     const id=item?.id??null;
     if(id===previewId)return;
     previewOff?.();previewOff=null;previewId=id;
-    preview.hidden=id===null;
-    if(id===null){mount(preview);return;}
+    if(id===null){mount(preview,h('section',{class:'card small muted'},t('market.hub_history_open')));return;}
     const missing=h('div',{class:'small muted',hidden:true},t('market.item_unmapped'));
-    const card=itemHistoryCard(id,{onAvailability:available=>{missing.hidden=available;}});
+    const card=itemHistoryCard(id,{autoLoad:()=>true,onAvailability:available=>{missing.hidden=available;}});
     mount(preview,h('section',{class:'card row wrap hub-preview-head'},
       item.icon?h('img',{class:'pixel',src:item.icon,width:32,height:32,alt:''}):icon('bag'),
       h('strong',{class:'grow'},itemLabel(item)),
-      h('button',{class:'btn ghost small',onclick:()=>navigate(id,false)},t('market.item_summary'),icon('chev'))),
+      h('button',{class:'btn ghost small',dataset:{marketSummary:id},onclick:()=>{lastFocus=id;navigate(id,false);}},t('market.item_summary'),icon('chev'))),
       card.node,missing);
     previewOff=card.bind();
   }
   mount(el,page);
-  page.append(title,actions,summary,preview?h('div',{class:'hub-market-workbench'},browser,preview):browser,history,h('div',{class:'tiny muted'},t('market.disclaimer')));
+  page.append(title,actions,summary,preview?h('div',{class:'hub-market-workbench'},browser,preview):browser,preview?null:history,h('div',{class:'tiny muted'},t('market.disclaimer')));
   let snapshot={status:{enabled:false,state:'disabled'},items:{}}, loaded=false;
   function drawRows(){
     if(seq!==generation||!page.isConnected)return;
@@ -97,16 +96,16 @@ async function drawHub(el,{popout=false,mode='standard',selected=null}={}){
     const per=popout?(compact?5:mode==='expanded'?12:8):24;
     filters.page=Math.max(0,Math.min(filters.page,Math.max(0,Math.ceil(list.length/per)-1)));
     const from=filters.page*per,end=Math.min(from+per,list.length);
-    if(preview){const candidate=enabled?(list.find(i=>i.id===lastHistoryId)||list.find(i=>i.fav&&validPrice(values[String(i.id)]))||list.find(i=>validPrice(values[String(i.id)]))):null;selectHistory(candidate);}
+    if(preview){const candidate=enabled&&lastHistoryId!==null?(catalog.items||[]).find(i=>i.id===lastHistoryId):null;selectHistory(candidate);}
     mount(rows,list.length?list.slice(from,end).map(i=>{
       const m=values[String(i.id)],has=validPrice(m);
       const price=has?marketPriceText(m):enabled?t('market.item_'+(m?.state||'unmapped')):'—';
       const desc=has?marketObservationText(m)+(m.observation_state==='stale'?' · '+t('market.old_short'):''):'';
-      const row=h('button',{class:'list-row hub-dashboard-item',dataset:{id:i.id},onclick:()=>{lastFocus=i.id;if(!popout)lastHistoryId=i.id;navigate(i.id,popout);}},
+      const row=h('button',{class:'list-row hub-dashboard-item'+(previewId===i.id?' selected':''),dataset:preview?{id:i.id,previewItem:i.id}:{id:i.id},'aria-pressed':preview?String(previewId===i.id):null,onclick:()=>{lastFocus=i.id;if(preview&&enabled){lastHistoryId=i.id;selectHistory(i);drawRows();rows.querySelector('[data-id="'+i.id+'"]')?.focus();}else navigate(i.id,popout);}},
         i.icon?h('img',{class:'pixel',src:i.icon,alt:'',width:32,height:32,loading:'lazy'}):icon('bag'),
         h('div',{class:'grow hub-dashboard-name'},h('strong',null,itemLabel(i),i.fav?' ★':''),h('div',{class:'tiny muted'},itemCategory(i.category,i.category_label||i.category)),desc?h('div',{class:'tiny muted'},desc):null),
         h('div',{class:'hub-dashboard-value'},h('strong',{class:'hub-dashboard-price'},price),has&&m.listings!=null?h('div',{class:'tiny muted'},t('market.listings',{n:number(m.listings)})):null,has&&!compact&&m.quantity!=null?h('div',{class:'tiny muted'},t('market.units',{n:number(m.quantity)})):null));
-      return preview?h('div',{class:'row tight hub-dashboard-row'},row,h('button',{class:'btn ghost small hub-preview-select'+(previewId===i.id?' active':''),dataset:{previewItem:i.id},'aria-label':t('market.history_preview',{item:itemLabel(i)}),'aria-pressed':String(previewId===i.id),onclick:()=>{lastHistoryId=i.id;selectHistory(i);drawRows();rows.querySelector('[data-preview-item="'+i.id+'"]')?.focus();}},t('market.history_tab'))):row;
+      return row;
     }):h('div',{class:'small muted'},!loaded?t('market.item_checking'):!catalog.available?t('market.hub_unavailable'):!enabled&&!filters.fav?t('market.enable_hint'):filters.fav?t('market.hub_fav_none'):t('market.hub_none')));
     count.textContent=t('market.hub_range',{from:number(list.length?from+1:0),to:number(end),total:number(list.length)});
     prev.disabled=filters.page===0;next.disabled=end>=list.length;

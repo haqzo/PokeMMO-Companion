@@ -129,6 +129,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="companion-native-qa-", ignore_cleanup_errors=True) as temp:
         started = time.monotonic()
         ctx = AppContext(temp)
+        ctx.settings.update({"market.hub.enabled":False})
+        ctx.market.configure(False)
         patch = {"app.onboarded": True, "app.last_route": "#/home", "app.language": "en",
                  "app.restore_popouts": False, "app.start_minimized": False,
                  "sprites.motion": "on", "live.ntfy.enabled": False, "live.phenomena.enabled": False,

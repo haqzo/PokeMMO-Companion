@@ -172,7 +172,7 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
   if(!pane.isConnected)return;
   const description = itemDescription(d);
   const marketCard=itemMarketCard(d,{popout:!!popout,compact:mode==='compact'});
-  const historyCard=itemHistoryCard(d.id,{onAvailability:available=>{
+  const historyCard=itemHistoryCard(d.id,{autoLoad:()=>view==='history',onAvailability:available=>{
     historyTabs.hidden=!available;
     if(!available&&view==='history')setView('overview');
   }});
@@ -211,6 +211,7 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
     view=next;
     const showHistory=view==='history';
     overviewPane.hidden=showHistory;historyPane.hidden=!showHistory;
+    if(showHistory)historyCard.activate();
     overviewTab.classList.toggle('active',!showHistory);historyTab.classList.toggle('active',showHistory);
     overviewTab.setAttribute('aria-pressed',String(!showHistory));historyTab.setAttribute('aria-pressed',String(showHistory));
     if(pane.classList.contains('item-summary-dialog'))pane.scrollTop=0;

@@ -24,6 +24,7 @@ def hub(tmp_path,monkeypatch):
                 *[{"item_id":i,"tradable":True,"price":4000,"listings":5,"quantity":50,"last_updated":[2024,2,13,0,0]} for i in range(5289,5295)]]
     monkeypatch.setattr(market,"fetch_snapshot",fetch)
     app=Running(tmp_path)
+    app.ctx.market.history._fetcher=lambda pid,metric: []
     app.ctx.settings.update({"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,
         "app_updates.auto_check":False,"updates.auto_check":False,"reference.auto_update":False})
     try:yield app,calls
@@ -120,6 +121,8 @@ def test_market_hub_search_sort_favourite_and_shared_widget(hub,page,browser):
     pw.expect(row.locator(".hub-dashboard-price")).to_have_text("≈ ¥1,250")
     pw.expect(page.locator(".hub-dashboard-item")).to_have_count(1)
     row.click()
+    pw.expect(page.locator(".hub-dashboard-preview .hub-history")).to_be_visible()
+    page.locator('[data-market-summary="1138"]').click()
     pw.expect(page.get_by_role("dialog",name="Item summary")).to_be_visible()
     pw.expect(page.locator(".hub-price")).to_contain_text("1,250")
     page.locator(".item-summary-dialog .fav-btn").click()
@@ -302,11 +305,9 @@ def test_history_shared_ranges_conflicts_and_disable(hub,page):
     app.ctx.market.history._fetcher=fetch
     app.ctx.settings.update({"market.hub.enabled":True})
     go(page,app,"#/tools/market/1138")
+    assert not history_calls
     page.locator(".item-summary-history-tab").click()
     card=page.locator(".hub-history")
-    pw.expect(card.locator(".hub-history-load")).to_be_enabled()
-    assert not history_calls
-    card.locator(".hub-history-load").click()
     pw.expect(card.locator(".hub-history-price-plot")).to_be_visible()
     pw.expect(card.locator(".hub-history-quantity-plot")).to_be_visible()
     pw.expect(card.locator(".hub-history-readout")).to_contain_text("2 distinct values")
@@ -365,3 +366,8 @@ def test_dex_evolution_item_reference_opens_shared_summary(hub, page):
         assert not calls
     finally:
         popup.close()
+
+
+def test_stage5_market_enabled_by_default():
+    from companion.settings import DEFAULTS
+    assert DEFAULTS["market.hub.enabled"] is True

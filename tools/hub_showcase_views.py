@@ -62,12 +62,12 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
         yield from js(view,"(()=>{const e=document.querySelector('.hub-dashboard-search');e.value='Leppa';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
         yield from ready(view,"document.querySelector('.hub-dashboard-item[data-id=\"1138\"] .hub-dashboard-price')?.textContent.includes('1,250')")
         yield from click('.hub-dashboard-item[data-id="1138"]')
+        yield from ready(view,"document.querySelector('.hub-dashboard-preview .hub-history-price-plot')?.width>100")
+        yield from click('[data-market-summary="1138"]')
         yield from ready(view,"document.querySelector('.item-summary-dialog .hub-price')?.textContent.includes('1,250')")
         yield from capture(shell.main,"hub-market-dashboard-summary")
         stage("Hub • historical minimum reference price and units listed; synthetic observations")
-        assert not history_calls
         yield from click(".item-summary-history-tab")
-        yield from click(".hub-history-load")
         yield from ready(view,"document.querySelector('.hub-history-price-plot')?.width>100 && document.querySelector('.hub-history-readout')?.textContent.includes('2 distinct values')")
         yield from ready(view,"document.querySelector('.hub-history-bounds')?.getBoundingClientRect().bottom<=document.querySelector('.item-summary-dialog')?.getBoundingClientRect().bottom")
         yield from capture(shell.main,"hub-price-supply-history")
@@ -85,7 +85,7 @@ def hub_main_views(ctx,shell,js,ready,capture,stage,record):
         entry["actions"].append("all seven history periods and custom range selected through rendered controls; no additional graph requests")
         yield from click(".item-summary-overview-tab")
         assert history_calls==[(5154,"min"),(5154,"quantity")]
-        entry["actions"].append("explicit history request, price and supply plots, local date-range switch; two fixture graph calls")
+        entry["actions"].append("selection-driven history request, price and supply plots, local date-range switch; two fixture graph calls")
         yield from click(".item-summary-dialog .detail-head button[aria-label=Close]")
         yield from ready(view,"location.hash==='#/tools/market' && document.querySelector('.hub-dashboard-search')?.value==='Leppa'")
         yield from ready(view,"document.querySelector('.hub-dashboard-preview .hub-history-price-plot')?.width>100")

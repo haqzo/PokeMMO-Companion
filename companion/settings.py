@@ -136,7 +136,7 @@ DEFAULTS: dict[str, Any] = {
     "app.language": "en",
     "app.toolbar": ["language"],             # optional toolbar actions: language, notes (quick new note)
     # Connected tools
-    "market.hub.enabled": False,            # optional read-only reference market data; no startup polling
+    "market.hub.enabled": True,             # public read-only market references on demand; explicit opt-out retained
     "notes.popout_note": None,               # note shown by the Notes popout in Compact / Standard mode
     "notes.sort": "updated",                 # updated | created | title
     "items.filters": {},

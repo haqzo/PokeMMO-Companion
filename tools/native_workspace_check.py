@@ -17,6 +17,8 @@ def main():
     result={"status":"incomplete","checks":[]}
     with tempfile.TemporaryDirectory(prefix="workspace-qa-") as tmp:
         ctx=AppContext(tmp)
+        ctx.settings.update({"market.hub.enabled":False})
+        ctx.market.configure(False)
         ctx.settings.update({"window.workspace.separate_tools":False,"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
         fixture=runpy.run_path(str(ROOT/"tests/test_live_provider.py"))["_msg"]
         ctx.live.ingest(fixture("alpha","qa-alpha",ago_s=60))

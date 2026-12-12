@@ -2401,3 +2401,8 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .ws-rail-sprite {width:29px;height:29px}
 .ws-rail-sprite img,.ws-rail-sprite svg {width:28px;height:28px}
 @media(max-width:335px){.ws-bar:not(.ws-vertical) .ws-art,.ws-bar:not(.ws-vertical) .ws-art img,.ws-bar:not(.ws-vertical) .ws-art svg {width:22px;height:22px}}
+
+/* Stage 5: one market selection, one contextual history panel. */
+.hub-market-workbench{grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))}
+.hub-dashboard-item.selected{background:var(--accent-soft);border-color:var(--accent)}
+@media (min-width:1250px){.hub-market-workbench{grid-template-columns:minmax(320px,.85fr) minmax(0,1.15fr)}}

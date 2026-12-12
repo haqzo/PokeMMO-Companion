@@ -1,5 +1,5 @@
 // Provider observations, drawn locally in the active theme. No remote chart
-// library, fabricated points, automatic history fetch or inferred sales.
+// library, fabricated points, bulk history requests or inferred sales.
 import { h, mount, get, post, on } from './core.js';
 import { t, number, locale } from './i18n.js';
 import { watchMarket, marketSourceLink, marketDate } from './market.js';
@@ -121,16 +121,19 @@ export function historyGraph(data){
   return {node,dispose:()=>{disposed=true;observer.disconnect();cancelAnimationFrame(frame);}};
 }
 
-export function itemHistoryCard(id,{onAvailability=()=>{}}={}){
+export function itemHistoryCard(id,{onAvailability=()=>{},autoLoad=()=>false}={}){
   const status=h('div',{class:'small muted hub-history-status','aria-live':'polite'});
   const content=h('div',{class:'stack tight hub-history-content'});
   const path='/api/market/hub/history/'+id;
-  let active=false,enabled=false,seq=0,graph=null,key=null,timer=null;
-  const load=h('button',{class:'btn small hub-history-load',disabled:true,onclick:async()=>{
-    load.disabled=true;
+  let active=false,enabled=false,seq=0,graph=null,key=null,timer=null,autoAttempted=false,pending=false;
+  async function requestHistory(){
+    if(!active||!enabled||pending||!node.isConnected)return;
+    pending=true;load.disabled=true;
     try{await post(path,{});await read();}
-    catch{if(active){status.textContent=t('market.state_unavailable');read();}}
-  }},t('market.history_load'));
+    catch{if(active){status.textContent=t('market.state_unavailable');await read();}}
+    finally{pending=false;if(active)read();}
+  }
+  const load=h('button',{class:'btn small hub-history-load',disabled:true,onclick:requestHistory},t('market.history_load'));
   const node=h('section',{class:'card stack tight hub-history',hidden:true,dataset:{summarySection:'history'}},
     h('div',{class:'row wrap'},h('h3',{class:'grow'},t('market.history_title')),marketSourceLink()),status,load,content);
   function reset(){graph?.dispose();graph=null;key=null;mount(content);}
@@ -141,7 +144,7 @@ export function itemHistoryCard(id,{onAvailability=()=>{}}={}){
     onAvailability(!node.hidden);
     if(node.hidden){reset();return;}
     load.hidden=!!data.fetched_at&&!data.can_load;
-    load.disabled=!data.can_load;
+    load.disabled=!data.can_load||pending;
     load.textContent=t(data.fetched_at?'market.history_reload':'market.history_load');
     status.textContent=t('market.history_'+state)+(data.fetched_at?' · '+t('market.last_check',{date:marketDate(data.fetched_at)}):'')+
       (!data.can_load&&data.retry_at>Date.now()/1000&&state!=='loading'&&state!=='ready'?' · '+t('market.next_check',{date:marketDate(data.retry_at)}):'');
@@ -149,6 +152,7 @@ export function itemHistoryCard(id,{onAvailability=()=>{}}={}){
     if(next!==key){reset();if(next){graph=historyGraph(data);mount(content,graph.node);key=next;}}
     if(timer!==null)clearTimeout(timer);timer=null;
     if(!data.can_load&&data.retry_at>Date.now()/1000)timer=setTimeout(read,Math.min(2147480000,Math.max(500,data.retry_at*1000-Date.now()+250)));
+    if(data.can_load&&!autoAttempted&&!pending&&autoLoad()&&!document.hidden&&node.getClientRects().length&&!node.closest('[inert]')){autoAttempted=true;requestHistory();}
   }
   async function read(){
     if(!active||!enabled||!node.isConnected)return;
@@ -156,7 +160,7 @@ export function itemHistoryCard(id,{onAvailability=()=>{}}={}){
     try{const data=await get(path);if(request===seq)paint(data);}
     catch{if(request===seq&&active&&enabled)status.textContent=t('market.state_unavailable');}
   }
-  return {node,bind:()=>{
+  return {node,activate:read,bind:()=>{
     active=true;
     const off=watchMarket(node,data=>{
       enabled=!!data.status.enabled;
@@ -164,6 +168,7 @@ export function itemHistoryCard(id,{onAvailability=()=>{}}={}){
       else read();
     },{fetch:false});
     const event=on('market.hub.history',read);
-    return ()=>{active=false;seq++;off();event();reset();if(timer!==null)clearTimeout(timer);};
+    document.addEventListener('visibilitychange',read);
+    return ()=>{active=false;seq++;off();event();document.removeEventListener('visibilitychange',read);reset();if(timer!==null)clearTimeout(timer);};
   }};
 }

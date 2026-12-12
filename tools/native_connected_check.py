@@ -42,6 +42,8 @@ def main():
     result={"fixture":"Synthetic QA Trainer, mocked provider, no real account","checks":[],"status":"incomplete","qt_platform":app.platformName()}
     with tempfile.TemporaryDirectory(prefix="connected-qa-") as tmp:
         ctx=AppContext(tmp)
+        ctx.settings.update({"market.hub.enabled":False})
+        ctx.market.configure(False)
         # Synthetic wallet boundary; real OS store is separately tested in CI.
         ctx.shinyboard.vault=fixture["MemoryVault"]()
         ctx.settings.update({"app.onboarded":True,"app.last_route":"#/home","app.language":"en",

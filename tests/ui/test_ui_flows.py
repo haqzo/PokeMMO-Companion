@@ -21,8 +21,11 @@ CHROME = os.environ.get("CHROME_PATH") or (shutil.which("google-chrome") or shut
 
 
 class Running:
-    def __init__(self, data_dir, *, internal_reporting=False):
+    def __init__(self, data_dir, *, internal_reporting=False, market_enabled=False):
         self.ctx = AppContext(str(data_dir), internal_reporting=internal_reporting)
+        if market_enabled is not None:
+            self.ctx.settings.update({'market.hub.enabled': market_enabled})
+            self.ctx.market.configure(market_enabled)
         self.srv = CompanionServer(self.ctx, 0).start()
 
     def url(self, route="#/home"):

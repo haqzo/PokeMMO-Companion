@@ -23,6 +23,8 @@ def main():
             "commit":os.environ.get("GITHUB_SHA","local"),"checks":[]}
     with tempfile.TemporaryDirectory(prefix="hub-native-") as tmp:
         ctx=AppContext(tmp)
+        ctx.settings.update({"market.hub.enabled":False})
+        ctx.market.configure(False)
         ctx.settings.update({"app.onboarded":True,"app.language":"en","app.last_route":"#/settings/sources",
             "live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,
             "app_updates.auto_check":False,"reference.auto_update":False,"game.watch":False,
@@ -124,11 +126,11 @@ def main():
             yield from js(view,"(()=>{const e=document.querySelector('.hub-dashboard-search');e.value='Leppa';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
             yield from ready(view,"document.querySelector('.hub-dashboard-item[data-id=\"1138\"] .hub-dashboard-price')?.textContent.includes('1,250')")
             yield from click(view,'.hub-dashboard-item[data-id="1138"]')
+            yield from ready(view,"document.querySelector('.hub-dashboard-preview .hub-history-price-plot')?.width>100")
+            yield from click(view,'[data-market-summary="1138"]')
             yield from ready(view,"document.querySelector('.item-summary-dialog .hub-price')?.textContent.includes('1,250')")
             yield from capture(shell.main,"02c-market-hub-item-summary")
-            assert not history_calls
             yield from click(view,".item-summary-history-tab")
-            yield from click(view,".hub-history-load")
             yield from ready(view,"document.querySelector('.hub-history-price-plot')?.width>100 && document.querySelector('.hub-history-readout')?.textContent.includes('2 distinct values')")
             yield from ready(view,"document.querySelector('.hub-history-bounds')?.getBoundingClientRect().bottom<=document.querySelector('.item-summary-dialog')?.getBoundingClientRect().bottom")
             yield from capture(shell.main,"02d-price-supply-history")

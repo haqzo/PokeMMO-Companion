@@ -35,6 +35,8 @@ def main():
     report={"fixture":"Synthetic event reward and ShinyBoard, isolated profile","qt_platform":app.platformName(),"status":"incomplete","checks":[]}
     with tempfile.TemporaryDirectory(prefix="gameplay-qa-") as tmp:
         ctx=AppContext(tmp)
+        ctx.settings.update({"market.hub.enabled":False})
+        ctx.market.configure(False)
         initial=["live","events","roamers","quick","notes"]
         ctx.settings.update({"app.onboarded":False,"app.last_route":"#/home","app.language":"en",
             "appearance.sidebar":"full","home.sections":initial,"home.sections_schema":2,
