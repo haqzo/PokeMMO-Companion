@@ -1,6 +1,28 @@
 # Active checkpoint — clean restart, 9 December 2026
 
-## Current state
+## Active Stage 5 continuation — 12 December 2026
+
+The owner authorized ChatGPT coordination and Codex engineering, beginning at
+`1a6f817ea36650ffb9f4e769675e931b30345817` or a newer verified GitHub
+develop head. The older coordination restriction and research-only Library
+scope are superseded. Earlier entries below preserve their historical context.
+
+1. Reproduce the guide team-strip failure from Windows run 49015691415 and
+   stabilize the adaptive native toolbar against the current preflight.
+2. Build the Personal Library in dependency order. Start with revision-safe local
+   documents, draft recovery and compatible backup. Then integrate the editor,
+   real draft previews, media, tables, linking, and safe import/export into the
+   existing Notes and Custom Guides routes and workspace tools. Preserve note,
+   guide and step IDs, cycle history, teams, timers, and personal records.
+3. Audit the main window and floating workspace, all five regional walkthroughs,
+   provider and offline states, and cross-window persistence. Track actual
+   actions, native evidence, verified assertions, and missing coverage per OS.
+
+The owner reviews the isolated candidate after engineering verification. Final
+packaged Linux and Windows qualification follows that review. The public release
+and isolated launcher pin require their existing separate approvals.
+
+## Historical restart context
 Owner requested a complete restart from the working published 0.8.2 Alpha, discard the rejected Beta implementation and review a simple list of its features before selecting batches. Do not restart the old Beta refinement or create a parallel workspace system. The first proposed workspace commit 8fc4fc15d5b3d4f8b962c07d8cbeb1b06765531b was never attached to develop or main; do not adopt it.
 
 ## Verified baseline

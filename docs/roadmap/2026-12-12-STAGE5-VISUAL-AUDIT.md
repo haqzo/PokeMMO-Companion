@@ -1,6 +1,6 @@
 # Stage 5 visual audit — 2026-12-12
 
-Owner requested the latest Actions recordings, all main pages and widget refinements. Stage 5 only; no release approval; Personal Library v2 research only. Base 2e10cdde76a48f123e72ee522aa8baaea6fee9b2; public main e524478; isolated PC candidate 67e7ab2 remains unchanged.
+Owner requested the latest Actions recordings, all main pages and widget refinements. This entry records the earlier visual-audit checkpoint. The owner subsequently approved [Personal Library implementation](01-ACTIVE-DEVELOPMENT-CHECKPOINT.md#active-stage-5-continuation--12-december-2026). Base 2e10cdde76a48f123e72ee522aa8baaea6fee9b2; public main e524478; isolated PC candidate 67e7ab2 remains unchanged.
 
 ## Evidence at base
 - Full native showcase 49008762710: success; Linux xcb synthetic fixture 110 passing surface cases, 732 valid screenshots, 462 recorded actions. Main and toolbar recordings plus Hub workflow artifact.

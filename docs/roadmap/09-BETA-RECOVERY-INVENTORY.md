@@ -2,6 +2,15 @@
 
 This is the owner's review list, not authorization to implement everything. All items are candidates unless explicitly selected for the next batch. Features are development checklist entries, NOT app navigation categories. The working 0.8.2 Alpha already includes its own tools, data and settings; do not rebuild them merely to implement enhancements. Former Beta code is rejected as a base.
 
+## Stage 5 owner selection — 12 December 2026
+
+Personal Library implementation is approved across the existing Notes and Custom
+Guides flows, including the core editor, recovery, preview, portable migration
+and contextual-link requirements from the continuation handoff. Implement
+practical additional formats and reference integrations within existing source
+permissions. The full product audit and fixes are part of this selection. See the
+[active checkpoint](01-ACTIVE-DEVELOPMENT-CHECKPOINT.md#active-stage-5-continuation--12-december-2026).
+
 ## Previously developed or discussed Beta features
 - [ ] W01 Unified native floating workspace **replaces the old individual popout system**, not an additional competing system. All floating entry points use the workspace; main-only, workspace-only and both are possible. Define exact behavior before implementation.
 - [ ] W02 Workspace tool launcher with icons, optional labels, vertical/horizontal orientation, compact/expanded states and overflow handling.
