@@ -322,14 +322,30 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
   const links = h('div', { class: 'row wrap link-row' });
   const updateLinks = (saved) => {
     n.links = saved.links;
+    n.revision = saved.revision;
+    n.updated_at = saved.updated_at;
     drawLinks();
     onChange?.(n, 'links');
   };
+  const mutateLink = async (method, path, value) => {
+    editor.inert = true;
+    try {
+      if (!await flush()) return;
+      updateLinks(await api(method, path + '?expected=' + encodeURIComponent(n.revision), value));
+    } catch (e) {
+      if (e.status === 409) {
+        conflict = true;
+        retry.hidden = true;
+        keepCopy.hidden = false;
+        status.textContent = t('notes.concurrent_edit');
+      } else status.textContent = e.message;
+    } finally { editor.inert = false; }
+  };
   const drawLinks = () => mount(links, n.links.map((l) => linkChip(l, trash ? null : async () => {
-    if (await flush()) updateLinks(await api('DELETE', `/api/notes/${n.id}/links/${l.kind}/${encodeURIComponent(l.ref)}`));
+    await mutateLink('DELETE', `/api/notes/${n.id}/links/${l.kind}/${encodeURIComponent(l.ref)}`);
   })), trash ? null : h('button', { class: 'btn ghost small', onclick: async () => {
     const l = await pickLink();
-    if (l && await flush()) updateLinks(await post(`/api/notes/${n.id}/links`, l));
+    if (l) await mutateLink('POST', `/api/notes/${n.id}/links`, l);
   } }, icon('plus'), t('notes.link_add')));
   drawLinks();
   const act = async (a) => { if (!await flush()) return; const r = await post(`/api/notes/${n.id}/${a}`); onChange && onChange(r, a); return r; };
@@ -340,7 +356,11 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     onclick: (e) => { n.colour = c; [...colours.children].forEach((b) => { b.classList.remove('on'); b.setAttribute('aria-checked', 'false'); }); e.currentTarget.classList.add('on'); queue({ colour: c }); } })));
   const actions = trash ? [h('button', { class: 'btn', onclick: () => act('restore') }, icon('undo'), t('common.restore')),
     h('button', { class: 'btn danger', onclick: async () => { if (!(await confirmDialog(t('notes.purge'), translateUI('ui.b272_note_delete_forever'), t('notes.purge'), true))) return;
-      await api('DELETE', `/api/notes/${n.id}`); onChange && onChange(n, 'purge'); } }, icon('trash'), t('notes.purge'))] :
+      try { await api('DELETE', `/api/notes/${n.id}`); onChange && onChange(n, 'purge'); }
+      catch (e) {
+        status.textContent = e.status === 409 ? t('notes.recovery_before_purge') : e.message;
+        if (e.status === 409) await drawRecovery().catch(() => {});
+      } } }, icon('trash'), t('notes.purge'))] :
     [n.state === 'archived' ? h('button', { class: 'btn ghost small', onclick: () => act('unarchive') }, icon('archive'), t('common.unarchive')) :
       h('button', { class: 'btn ghost small', onclick: () => act('archive') }, icon('archive'), t('common.archive')),
     h('button', { class: 'btn ghost small', onclick: () => act('duplicate') }, t('common.duplicate')),
@@ -361,21 +381,28 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     const others = drafts.filter((d) => d.id !== draftId);
     recovery.hidden = !others.length;
     mount(recovery, h('strong', { class: 'small' }, t('notes.recovery')), others.map((d) => {
-      const path = draftRoute + '/' + d.id;
+      const path = draftRoute + '/' + d.id + '?expected=' + encodeURIComponent(d.token);
       return h('div', { class: 'row wrap' },
         h('span', { class: 'grow small' }, d.content.title || t('notes.untitled'),
           d.content.body ? ' · ' + d.content.body.replace(/\s+/g, ' ').slice(0, 100) : ''),
         h('button', { class: 'btn small', onclick: async (e) => {
           const button = e.currentTarget;
           button.disabled = true;
+          editor.inert = true;
           try { if (await flush()) openCopy(await post(path)); }
-          catch (error) { status.textContent = error.message; }
-          finally { button.disabled = false; }
+          catch (error) {
+            status.textContent = error.status === 409 ? t('personal.guide_recovery_changed') : error.message;
+            if (error.status === 409) await drawRecovery().catch(() => {});
+          }
+          finally { button.disabled = false; editor.inert = false; }
         } }, t('notes.keep_copy')),
         h('button', { class: 'btn small ghost', onclick: async () => {
           if (!await confirmDialog(t('notes.discard_draft'), t('notes.discard_draft_prompt'))) return;
           try { await api('DELETE', path); await drawRecovery(); }
-          catch (e) { status.textContent = e.message; }
+          catch (e) {
+            status.textContent = e.status === 409 ? t('personal.guide_recovery_changed') : e.message;
+            if (e.status === 409) await drawRecovery().catch(() => {});
+          }
         } }, t('common.remove')));
     }));
   };
