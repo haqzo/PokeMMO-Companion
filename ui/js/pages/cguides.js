@@ -137,14 +137,20 @@ async function copyGuideToNote(guide) {
   } catch (e) { toast(e.message, { kind: 'warn' }); }
 }
 
-export function stepRow(g, s, { onToggle, compact } = {}) {
+export function stepRow(g, s, { onToggle, compact, readOnly = false } = {}) {
+  const links = () => s.links.map((link) => {
+    const chip = linkChip(link);
+    if (readOnly) chip.querySelector('button').disabled = true;
+    return chip;
+  });
+  const image = () => !compact && s.media_url ? h('img', { src: s.media_url, alt: '', class: 'cg-img' }) : null;
   if (s.kind === 'heading') return h('h3', { class: 'cg-heading' }, s.text);
   if (s.kind === 'text') return h('p', { class: 'cg-text small', style: { marginLeft: (s.depth * 18) + 'px' } }, s.text,
-    !compact && s.links.length ? h('span', { class: 'row wrap' }, s.links.map((link) => linkChip(link))) : null);
-  const box = h('input', { type: 'checkbox', class: 'check', checked: !!s.done_at, 'aria-label': s.text, onchange: (e) => onToggle(s, e.target.checked) });
-  return h('label', { class: 'cg-check' + (s.done_at ? ' done' : ''), dataset: { step: s.id }, style: { marginLeft: (s.depth * 18) + 'px' } }, box,
-    h('span', { class: 'grow' }, s.text, !compact && s.links.length ? h('span', { class: 'row wrap', style: { marginTop: '2px' } }, s.links.map((l) => linkChip(l))) : null,
-      !compact && s.media_url ? h('img', { src: s.media_url, alt: '', class: 'cg-img' }) : null),
+    !compact && s.links.length ? h('span', { class: 'row wrap' }, links()) : null);
+  const box = h('input', { type: 'checkbox', class: 'check', checked: !!s.done_at, disabled: readOnly, 'aria-label': s.text,
+    onchange: readOnly || !onToggle ? null : (e) => onToggle(s, e.target.checked) });
+  return h('label', { class: 'cg-check' + (s.done_at ? ' done' : ''), dataset: { step: s.id || '' }, style: { marginLeft: (s.depth * 18) + 'px' } }, box,
+    h('span', { class: 'grow' }, s.text, !compact && s.links.length ? h('span', { class: 'row wrap', style: { marginTop: '2px' } }, links()) : null, image()),
     !compact && s.done_at ? h('span', { class: 'tiny muted nowrap' }, relTime(s.done_at)) : null);
 }
 
@@ -152,12 +158,19 @@ async function renderGuide(el, id, route) {
   let g;
   try { g = await get('/api/cguides/' + id); } catch (e) { mount(el, h('div', { class: 'page' }, notice('bad', t('personal.guide_unavailable')), h('button', { class: 'btn', onclick: () => go('#/guides/mine') }, t('common.back')))); return; }
   const editing = route.query.get('edit') === '1';
+  let editPane = null;
+  const leave = async (target) => {
+    if (editing && editPane?.isSaving()) return;
+    if (editing && editPane?.hasUnsavedChanges() &&
+        !await confirmDialog(t('personal.guide_discard_title'), t('personal.guide_discard_body'), t('personal.guide_discard'), true)) return;
+    go(target);
+  };
   const page = h('div', { class: 'page' });
   mount(el, page);
   const toggle = async (s, done) => { g = await post(`/api/cguides/${g.id}/mark`, { step_id: s.id, done }); draw(); };
-  const head = () => h('div', { class: 'page-head' }, h('button', { class: 'btn ghost', onclick: () => go('#/guides/mine') }, icon('back'), t('cguide.title')),
+  const head = () => h('div', { class: 'page-head' }, h('button', { class: 'btn ghost', onclick: () => leave('#/guides/mine') }, icon('back'), t('cguide.title')),
     h('div', null, h('h1', null, g.title), h('div', { class: 'sub' }, [uiLabel(g.scope_label), g.region && gameTerm('region', cap(g.region)), g.location, g.recurring ? t('personal.guide_cycle', { count: number(g.cycle?.number ?? 1) }) : null].filter(Boolean).join(' · '))),
-    h('div', { class: 'actions' }, editing ? h('button', { class: 'btn primary', onclick: () => go('#/guides/mine/' + g.id) }, t('personal.guide_done_editing')) :
+    h('div', { class: 'actions' }, editing ? h('button', { class: 'btn primary', onclick: () => leave('#/guides/mine/' + g.id) }, t('personal.guide_done_editing')) :
       h('button', { class: 'btn', onclick: () => go('#/guides/mine/' + g.id + '?edit=1') }, icon('edit'), t('common.edit')),
     h('button', { class: 'btn ghost', title: t('personal.guide_floating'), onclick: async () => { await saveSettings({ 'customguide.active': g.id }); openPopout('customguide'); } }, icon('popout'), t('common.popout')),
     editing ? null : h('button', { class: 'btn ghost', onclick: () => copyGuideToNote(g) }, t('personal.guide_copy_note')),
@@ -170,7 +183,7 @@ async function renderGuide(el, id, route) {
   const row = (s) => (s.kind === 'check' ? h('div', { class: 'cg-step-wrap' }, stepRow(g, s, { onToggle: toggle }), h('div', { style: { marginLeft: (s.depth * 18 + 28) + 'px' } }, gx.stepTimers(s.id)))
     : stepRow(g, s, { onToggle: toggle }));
   const draw = () => {
-    if (editing) { mount(body, editor(g, (ng) => { g = ng; })); return; }
+    if (editing) { editPane = editor(g, (ng) => { g = ng; }); mount(body, editPane); return; }
     mount(body, h('div', { class: 'grid-2', style: { gridTemplateColumns: 'minmax(0,1fr) minmax(260px, 370px)', alignItems: 'start' } },
       h('div', { class: 'card stack tight' }, g.description ? h('p', { class: 'small', style: { margin: 0, whiteSpace: 'pre-line' } }, g.description) : null,
         h('div', { class: 'row' }, progressBar(g.done, g.checks), h('span', { class: 'small nowrap' }, `${g.done} / ${g.checks}`)),
@@ -199,39 +212,68 @@ async function renderGuide(el, id, route) {
 
 function editor(g, onSaved) {
   const meta = { title: g.title, scope: g.scope, region: g.region || '', location: g.location || '', recurring: g.recurring, description: g.description };
-  let steps = g.steps.map((s) => ({ id: s.id, kind: s.kind, depth: s.depth, text: s.text, links: s.links, media_id: s.media_id }));
+  const editableSteps = (guide) => guide.steps.map((s) => ({ id: s.id, kind: s.kind, depth: s.depth, text: s.text, links: s.links.map((link) => ({ ...link })), media_id: s.media_id }));
+  let steps = editableSteps(g);
+  let savedGuide = g;
   const status = h('span', { class: 'tiny muted', 'aria-live': 'polite' });
   const list = h('div', { class: 'stack tight cg-edit-list' });
   let revision = g.revision;
+  let saving = false;
+  const snapshot = () => JSON.stringify({ ...meta, steps });
+  let savedSnapshot = snapshot();
+  const dirty = () => snapshot() !== savedSnapshot;
+  const updateDirty = () => { if (!saving) status.textContent = dirty() ? t('personal.guide_unsaved') : t('common.saved'); };
+  const draftSteps = () => steps.filter((s) => s.text.trim() || s.kind === 'heading');
+  const previewDraft = () => {
+    const marks = new Map(savedGuide.steps.map((s) => [s.id, s.done_at]));
+    const rows = draftSteps().map((s) => ({ ...s, done_at: s.kind === 'check' ? marks.get(s.id) : null,
+      media_url: s.media_id ? '/media/' + encodeURIComponent(s.media_id) : null }));
+    const checks = rows.filter((s) => s.kind === 'check');
+    const done = checks.filter((s) => s.done_at).length;
+    return modal({ title: t('personal.guide_preview'), wide: true,
+      body: h('div', { class: 'stack tight cg-draft-preview' },
+        notice('info', t('personal.guide_preview_hint')),
+        h('div', { class: 'card stack tight' },
+          h('h3', null, meta.title || t('notes.untitled')),
+          meta.description ? h('p', { class: 'small', style: { whiteSpace: 'pre-line', margin: 0 } }, meta.description) : null,
+          h('div', { class: 'row' }, progressBar(done, checks.length), h('span', { class: 'small nowrap' }, String(done) + ' / ' + String(checks.length))),
+          rows.length ? rows.map((s) => stepRow(savedGuide, s, { readOnly: true })) : h('div', { class: 'empty' }, t('personal.guide_no_steps')))),
+      actions: [{ label: t('ui.close'), kind: 'primary', value: true }] });
+  };
   const save = async () => {
-    const values = () => ({ ...meta, steps: steps.filter((s) => s.text.trim() || s.kind === 'heading') });
-    const data = values();
-    const submitted = JSON.stringify(data);
+    if (saving) return;
+    const data = { ...meta, steps: draftSteps() };
+    const submittedMeta = { ...meta };
+    const submitted = snapshot();
+    saving = true;
     saveButton.disabled = true;
     status.textContent = t('common.saving');
     try {
       const ng = await api('PATCH', '/api/cguides/' + g.id, { ...data, revision });
       revision = ng.revision;
-      const savedSteps = ng.steps.map((s) => ({ id: s.id, kind: s.kind, depth: s.depth, text: s.text, links: s.links, media_id: s.media_id }));
-      const unchanged = submitted === JSON.stringify(values());
+      const savedSteps = editableSteps(ng);
+      const unchanged = submitted === snapshot();
       if (unchanged) {
         steps = savedSteps;
+        savedSnapshot = snapshot();
         drawList();
       } else {
-        data.steps.forEach((s, i) => { if (!s.id) s.id = savedSteps[i].id; });
+        data.steps.forEach((s, i) => { if (!s.id && savedSteps[i]) s.id = savedSteps[i].id; });
+        savedSnapshot = JSON.stringify({ ...submittedMeta, steps: savedSteps });
       }
+      savedGuide = ng;
       onSaved(ng);
       status.textContent = unchanged ? t('common.saved') : t('personal.guide_unsaved');
     } catch (e) {
       status.textContent = e.status === 409 ? t('personal.guide_concurrent_edit') : uiLabel(e.message);
-    } finally { saveButton.disabled = false; }
+    } finally { saving = false; saveButton.disabled = false; }
   };
   const saveButton = h('button', { class: 'btn primary', onclick: save }, t('common.save'));
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= steps.length) return; [steps[i], steps[j]] = [steps[j], steps[i]]; drawList(); };
-  const drawList = () => mount(list, steps.map((s, i) => h('div', { class: 'cg-edit-row', style: { marginLeft: (s.depth * 18) + 'px' } },
-    h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('personal.guide_step_kind'), onchange: (e) => { s.kind = e.target.value; } },
+  const drawList = () => { mount(list, steps.map((s, i) => h('div', { class: 'cg-edit-row', style: { marginLeft: (s.depth * 18) + 'px' } },
+    h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('personal.guide_step_kind'), onchange: (e) => { s.kind = e.target.value; updateDirty(); } },
       [['check', '☐'], ['heading', 'H'], ['text', '¶']].map(([a, b]) => h('option', { value: a, selected: s.kind === a ? 'selected' : null }, b))),
-    h('input', { class: 'input grow', value: s.text, maxlength: 4000, 'aria-label': t('personal.guide_step_index', { count: number(i + 1) }), oninput: (e) => { s.text = e.target.value; },
+    h('input', { class: 'input grow', value: s.text, maxlength: 4000, 'aria-label': t('personal.guide_step_index', { count: number(i + 1) }), oninput: (e) => { s.text = e.target.value; updateDirty(); },
       onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); steps.splice(i + 1, 0, { kind: s.kind === 'heading' ? 'check' : s.kind, depth: s.depth, text: '', links: [] }); drawList(); list.querySelectorAll('input.grow')[i + 1].focus(); }
         if (e.key === 'Tab') { e.preventDefault(); s.depth = Math.max(0, Math.min(3, s.depth + (e.shiftKey ? -1 : 1))); drawList(); list.querySelectorAll('input.grow')[i].focus(); } } }),
     s.links.map((l, li) => linkChip(l, () => { s.links.splice(li, 1); drawList(); })),
@@ -241,20 +283,25 @@ function editor(g, onSaved) {
       try { const m = await post('/api/media', { filename: f.name, data_b64: await fileToBase64(f) }); s.media_id = m.id; drawList(); } catch (x) { toast(x.message, { kind: 'warn' }); } } }, icon('eye')),
     h('button', { class: 'icon-btn sm', title: t('ui.move_up'), 'aria-label': t('ui.move_up'), onclick: () => move(i, -1) }, '↑'),
     h('button', { class: 'icon-btn sm', title: t('ui.move_down'), 'aria-label': t('ui.move_down'), onclick: () => move(i, 1) }, '↓'),
-    h('button', { class: 'icon-btn sm', title: t('common.remove'), 'aria-label': t('common.remove'), onclick: () => { steps.splice(i, 1); drawList(); } }, '✕'))));
+    h('button', { class: 'icon-btn sm', title: t('common.remove'), 'aria-label': t('common.remove'), onclick: () => { steps.splice(i, 1); drawList(); } }, '✕')))); updateDirty(); };
   drawList();
-  return h('div', { class: 'card stack tight' },
-    h('div', { class: 'grid-2' }, h('div', null, h('label', { class: 'label' }, t('ui.title')), h('input', { class: 'input', value: meta.title, 'aria-label': t('ui.title'), maxlength: 120, oninput: (e) => { meta.title = e.target.value; } })),
-      h('div', null, h('label', { class: 'label' }, t('personal.guide_type')), h('select', { class: 'input', 'aria-label': t('personal.guide_type'), onchange: (e) => { meta.scope = e.target.value; } }, SCOPES.map(([a, b]) => h('option', { value: a, selected: meta.scope === a ? 'selected' : null }, uiLabel(b)))))),
-    h('div', { class: 'grid-3' }, h('div', null, h('label', { class: 'label' }, t('ui.region')), h('select', { class: 'input', 'aria-label': t('ui.region'), onchange: (e) => { meta.region = e.target.value; } }, REGIONS.map((r) => h('option', { value: r, selected: meta.region === r ? 'selected' : null }, r ? gameTerm('region', cap(r)) : '—')))),
-      h('div', null, h('label', { class: 'label' }, t('ui.location')), h('input', { class: 'input', value: meta.location, 'aria-label': t('ui.location'), maxlength: 80, oninput: (e) => { meta.location = e.target.value; } })),
-      h('label', { class: 'row', style: { alignSelf: 'end' } }, h('input', { type: 'checkbox', class: 'check', checked: meta.recurring, onchange: (e) => { meta.recurring = e.target.checked; } }), t('personal.guide_repeatable'))),
-    h('label', { class: 'label' }, t('ui.description')), h('textarea', { class: 'input', 'aria-label': t('ui.description'), rows: 2, maxlength: 4000, oninput: (e) => { meta.description = e.target.value; } }, meta.description),
+  const pane = h('div', { class: 'card stack tight' },
+    h('div', { class: 'grid-2' }, h('div', null, h('label', { class: 'label' }, t('ui.title')), h('input', { class: 'input', value: meta.title, 'aria-label': t('ui.title'), maxlength: 120, oninput: (e) => { meta.title = e.target.value; updateDirty(); } })),
+      h('div', null, h('label', { class: 'label' }, t('personal.guide_type')), h('select', { class: 'input', 'aria-label': t('personal.guide_type'), onchange: (e) => { meta.scope = e.target.value; updateDirty(); } }, SCOPES.map(([a, b]) => h('option', { value: a, selected: meta.scope === a ? 'selected' : null }, uiLabel(b)))))),
+    h('div', { class: 'grid-3' }, h('div', null, h('label', { class: 'label' }, t('ui.region')), h('select', { class: 'input', 'aria-label': t('ui.region'), onchange: (e) => { meta.region = e.target.value; updateDirty(); } }, REGIONS.map((r) => h('option', { value: r, selected: meta.region === r ? 'selected' : null }, r ? gameTerm('region', cap(r)) : '—')))),
+      h('div', null, h('label', { class: 'label' }, t('ui.location')), h('input', { class: 'input', value: meta.location, 'aria-label': t('ui.location'), maxlength: 80, oninput: (e) => { meta.location = e.target.value; updateDirty(); } })),
+      h('label', { class: 'row', style: { alignSelf: 'end' } }, h('input', { type: 'checkbox', class: 'check', checked: meta.recurring, onchange: (e) => { meta.recurring = e.target.checked; updateDirty(); } }), t('personal.guide_repeatable'))),
+    h('label', { class: 'label' }, t('ui.description')), h('textarea', { class: 'input', 'aria-label': t('ui.description'), rows: 2, maxlength: 4000, oninput: (e) => { meta.description = e.target.value; updateDirty(); } }, meta.description),
     h('div', { class: 'tiny muted' }, t('personal.guide_editor_help')),
     list,
     h('div', { class: 'row wrap' }, h('button', { class: 'btn small', onclick: () => { steps.push({ kind: 'check', depth: 0, text: '', links: [] }); drawList(); list.querySelector('.cg-edit-row:last-child input.grow').focus(); } }, icon('plus'), t('personal.guide_step')),
       h('button', { class: 'btn small ghost', onclick: () => { steps.push({ kind: 'heading', depth: 0, text: '', links: [] }); drawList(); } }, icon('plus'), t('personal.guide_heading')),
-      h('span', { class: 'grow' }), status, saveButton));
+      h('span', { class: 'grow' }), status,
+      h('button', { class: 'btn ghost small', onclick: previewDraft }, t('personal.guide_preview')),
+      saveButton));
+  pane.hasUnsavedChanges = dirty;
+  pane.isSaving = () => saving;
+  return pane;
 }
 
 // --------------------------------------------------------------- popout

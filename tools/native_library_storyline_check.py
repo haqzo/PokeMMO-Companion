@@ -137,6 +137,33 @@ def main():
             yield from ready(view, "document.querySelector('.tiptap[contenteditable=false] strong')")
             yield from capture(shell.main, "note-formatted-preview")
 
+            guide = ctx.cguides.create({"title": "Saved rerun guide", "recurring": True,
+                                         "steps": [{"text": "Brock"}, {"text": "Misty"}]})
+            before_guide = ctx.cguides.mark(guide["id"], guide["steps"][0]["id"], True)
+            guide_path = f"#/guides/mine/{guide['id']}?edit=1"
+            yield from js(view, f"location.hash={json.dumps(guide_path)}; true")
+            yield from ready(view, "document.querySelector('.cg-edit-row input.grow')")
+            yield from js(view, """(() => {
+                const input = document.querySelectorAll('.cg-edit-row input.grow')[1];
+                input.value = 'Draft route';
+                input.dispatchEvent(new Event('input', {bubbles:true}));
+                [...document.querySelectorAll('#main button')].find(e=>e.textContent==='Preview draft').click();
+                return true;
+            })()""")
+            yield from ready(view, "document.querySelector('.cg-draft-preview input[disabled][aria-label=\"Draft route\"]')")
+            assert (yield from js(view, "document.querySelector('.cg-draft-preview input[aria-label=Brock]').checked"))
+            assert ctx.cguides.get(guide["id"]) == before_guide
+            yield from capture(shell.main, "guide-unsaved-draft-preview")
+            yield from click(view, ".modal .m-foot .btn.primary")
+            yield from ready(view, "!document.querySelector('.cg-draft-preview')")
+            assert (yield from js(view, "document.querySelectorAll('.cg-edit-row input.grow')[1].value")) == "Draft route"
+            yield from js(view, "[...document.querySelectorAll('#main button')].find(e=>e.textContent==='Done editing').click(); true")
+            yield from ready(view, "document.querySelector('.modal[aria-label=\"Leave without saving?\"]')")
+            yield from capture(shell.main, "guide-discard-confirmation")
+            yield from click(view, ".modal .m-foot .btn.danger")
+            yield from ready(view, "!document.querySelector('.cg-edit-row')")
+            assert ctx.cguides.get(guide["id"]) == before_guide
+
             run = ctx.guides.create_run("Native walkthrough QA")["id"]
             ctx.settings.update({"guides.active_run": run})
             pane = None

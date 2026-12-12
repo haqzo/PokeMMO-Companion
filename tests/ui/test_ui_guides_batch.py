@@ -305,3 +305,31 @@ def test_existing_note_link_picker_form_alias_keyboard_and_canonical_ref(app, pa
     search.press("Escape")
     assert not page.locator(".modal-back").count()
     assert len(app.ctx.notes.get(note["id"])["links"]) == 1
+
+
+def test_guide_draft_preview_and_leave_without_mutation(app, page):
+    guide = app.ctx.cguides.create({"title": "Saved guide", "recurring": True, "steps": [
+        {"text": "Brock"}, {"text": "Misty"}]})
+    sid = guide["steps"][0]["id"]
+    saved = app.ctx.cguides.mark(guide["id"], sid, True)
+    go(page, app, f"#/guides/mine/{guide['id']}?edit=1")
+    page.get_by_role("textbox", name="Title", exact=True).fill("Draft guide")
+    page.locator(".cg-edit-row input.grow").nth(1).fill("Draft route")
+    page.get_by_role("button", name="Preview draft").click()
+    preview = page.get_by_role("dialog", name="Preview draft")
+    assert preview.get_by_role("heading", name="Draft guide").is_visible()
+    assert preview.get_by_role("checkbox", name="Brock").is_checked()
+    assert preview.get_by_role("checkbox", name="Brock").is_disabled()
+    assert preview.get_by_role("checkbox", name="Draft route").is_disabled()
+    assert app.ctx.cguides.get(guide["id"]) == saved
+    assert not app.ctx.timers.list("cg:" + guide["id"])["timers"]
+    preview.locator(".m-foot").get_by_role("button", name="Close").click()
+    assert page.get_by_role("textbox", name="Title", exact=True).input_value() == "Draft guide"
+    page.get_by_role("button", name="Done editing").click()
+    discard = page.get_by_role("dialog", name="Leave without saving?")
+    discard.get_by_role("button", name="Cancel").click()
+    assert page.get_by_role("textbox", name="Title", exact=True).input_value() == "Draft guide"
+    page.get_by_role("button", name="Done editing").click()
+    discard.get_by_role("button", name="Discard changes").click()
+    page.wait_for_selector("h1:has-text('Saved guide')")
+    assert app.ctx.cguides.get(guide["id"]) == saved
