@@ -499,10 +499,9 @@ def test_quick_access_pin_reorder_unpin_and_persist(app, page):
     page.keyboard.press("Escape")
     page.wait_for_selector(".quick .qa-item")
     pw.expect(page.locator(".quick .qa-item .label")).to_have_text(dropped + ["Pikachu"])
-    page.locator(".quick .qa-item", has_text="Type matchups").focus()
-    page.keyboard.press("Delete")
-    page.wait_for_timeout(500)
-    assert "Type matchups" not in page.locator(".quick").inner_text()
+    pw.expect(page.locator(".dex-summary-back")).to_have_count(0)
+    page.locator(".quick .qa-item", has_text="Type matchups").press("Delete")
+    pw.expect(page.locator(".quick .qa-item", has_text="Type matchups")).to_have_count(0)
     page.locator(".quick .qa-item", has_text="Natures").click()
     page.wait_for_timeout(400)
     assert page.url.endswith("#/tools/natures")
@@ -628,3 +627,24 @@ def test_rejected_text_scale_restores_saved_value(app, page):
     assert slider.input_value() == '100'
     assert page.evaluate("document.documentElement.style.getPropertyValue('--scale')") == '1'
     assert app.ctx.settings.get('appearance.text_scale') == 100
+
+
+def test_pokedex_summary_close_keeps_new_sidebar_focus(app, page):
+    app.ctx.settings.update({"nav.quick_access": [{"kind": "tool", "id": "typechart"}],
+                             "appearance.nav": "vertical", "pokedex.filters": {}})
+    go(page, app, "#/pokedex")
+    card = page.locator('.dex-card[data-entry="25"]')
+    summary = page.locator('.dex-summary .detail-head h2')
+    card.click()
+    summary.wait_for()
+    page.keyboard.press('Escape')
+    pw.expect(page.locator('.dex-summary-back')).to_have_count(0)
+    pw.expect(card).to_be_focused()
+    card.click()
+    summary.wait_for()
+    page.evaluate("""() => {
+      location.hash = '#/pokedex';
+      document.querySelector('.quick .qa-item').focus();
+    }""")
+    pw.expect(page.locator('.dex-summary-back')).to_have_count(0)
+    pw.expect(page.locator('.quick .qa-item')).to_be_focused()

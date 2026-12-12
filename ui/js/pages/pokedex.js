@@ -139,9 +139,12 @@ function routeKey(route) {
 function closeIfStale() { if (!/^#\/pokedex\/\d/.test(location.hash)) closeSummary(); }
 function closeSummary() {
   const back = document.querySelector('#main .dex-summary-back');
-  if (back) back.remove();
+  const active = document.activeElement;
+  const restoreFocus = back && (active === document.body || back.contains(active));
+  back?.remove();
   document.querySelector('#main .dex-page')?.removeAttribute('aria-hidden');
-  if (lastFocus && lastFocus.isConnected) lastFocus.focus({ preventScroll: true });
+  if (restoreFocus && lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
+  lastFocus = null;
 }
 async function openSummary(el, sel, selForm) {
   const host = el.querySelector('.dex-page');

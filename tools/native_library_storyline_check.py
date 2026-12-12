@@ -310,6 +310,20 @@ def main():
                 yield from visible_workspace_objective(pane.view)
                 yield from capture(pane, f"{region}-workspace-complete", region=region, step=steps[-1])
 
+            _settings_set(ctx, {"nav.quick_access": [{"kind": "tool", "id": "typechart"}]})
+            yield from js(view, "location.hash='#/pokedex'; true")
+            yield from ready(view, "document.querySelector('.dex-card[data-entry=\"25\"]') && document.querySelector('.quick .qa-item')")
+            yield from js(view, """(() => {
+                const card = document.querySelector('.dex-card[data-entry="25"]');
+                card.focus();
+                card.click();
+                return true;
+            })()""")
+            yield from ready(view, "document.querySelector('.dex-summary .detail-head h2')")
+            yield from js(view, "location.hash='#/pokedex'; document.querySelector('.quick .qa-item').focus(); true")
+            yield from ready(view, "!document.querySelector('.dex-summary-back') && document.activeElement.matches('.quick .qa-item')")
+            yield from capture(shell.main, "pokedex-return-quick-access-focus")
+
             for locale, title in (("es", "¿Eres un Shuckle?"), ("zh", "你是壶壶吗？")):
                 _settings_set(ctx, {"app.language": locale})
                 route = f"#/events/forum-event-202118?audit_locale={locale}"
