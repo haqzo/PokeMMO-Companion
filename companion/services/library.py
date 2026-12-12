@@ -174,7 +174,17 @@ def prepare_notes_archive(archive: Any) -> list[dict]:
         if not isinstance(pinned, bool):
             raise LibraryError("Invalid pinned value")
         links, omitted = [], []
-        for link in _links(record.get("links")):
+        raw_links = record.get("links")
+        if raw_links is not None and (
+            not isinstance(raw_links, list) or any(
+                not isinstance(link, dict) or not isinstance(link.get("kind"), str)
+                or not isinstance(link.get("ref"), str)
+                or (link.get("label") is not None and not isinstance(link["label"], str))
+                for link in raw_links
+            )
+        ):
+            raise LibraryError("Invalid notes JSON link")
+        for link in _links(raw_links):
             kind, target = link["kind"], link["ref"]
             portable = (
                 (kind in ("species", "item") and re.fullmatch(r"[1-9][0-9]{0,9}", target))

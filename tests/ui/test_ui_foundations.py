@@ -330,6 +330,13 @@ def test_note_csv_import_previews_literal_data_and_opens_formatted_table(app, pa
     assert preview.get_by_role("cell", name="=1+2").is_visible()
     assert len(app.ctx.notes.list()["notes"]) == before
     preview.get_by_role("button", name="Import").click()
+    page.get_by_role("button", name="Preview", exact=True).click()
+    reader = page.locator(".note-preview .tiptap")
+    reader.get_by_role("cell", name="=1+2").wait_for()
+    assert reader.get_attribute("contenteditable") == "false"
+    assert reader.get_attribute("aria-readonly") == "true"
+    page.get_by_role("button", name="Edit", exact=True).click()
+    assert reader.count() == 0
     page.get_by_role("button", name="Formatted editor").click()
     page.get_by_role("textbox", name="Formatted editor").get_by_role("cell", name="=1+2").wait_for()
     assert len(app.ctx.notes.list()["notes"]) == before + 1

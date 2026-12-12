@@ -136,6 +136,7 @@ def test_notes_json_archive_preview_roundtrip_and_atomic_validation(client, ctx)
     assert client.call("POST", import_path, {**archive, "notes": [archive["notes"][0]] * 2})[0] == 400
     assert client.call("POST", import_path, {**archive, "notes": [archive["notes"][0], {**archive["notes"][1], "colour": "invalid"}]})[0] == 400
     assert client.call("POST", import_path, {**archive, "format": "foreign"})[0] == 400
+    assert client.call("POST", import_path, {**archive, "notes": [{**archive["notes"][0], "links": [{"kind": [], "ref": "25"}]}]})[0] == 400
     assert ctx.notes.list(state="all")["notes"] == original
     code, result = client.call("POST", import_path, archive)
     assert code == 200

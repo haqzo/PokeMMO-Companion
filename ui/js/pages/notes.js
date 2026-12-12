@@ -206,19 +206,57 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     onkeydown: (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); flush(); } } }, n.body);
   const preview = h('div', { class: 'note-preview', hidden: true });
   let previewing = false;
+  let reader = null;
+  let readerObserver = null;
+  let readerGeneration = 0;
   let formatted = null;
   let openingFormat = false;
   let detachObserver = null;
   const formatToolbar = h('div', { class: 'row wrap tight', role: 'toolbar', 'aria-label': t('notes.formatting'), hidden: true });
   const formatHost = h('div', { class: 'note-format-host input', hidden: true,
     onkeydown: (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); flush(); } } });
+  const closeReader = () => {
+    readerGeneration++;
+    readerObserver?.disconnect();
+    readerObserver = null;
+    reader?.close();
+    reader = null;
+  };
+  const showReader = async () => {
+    const generation = readerGeneration;
+    const markdown = body.value;
+    // Keep an immediately usable fallback if loading or parsing fails.
+    const fallback = renderNoteText(markdown);
+    mount(preview, fallback);
+    let host = null;
+    try {
+      const { readOnlyNote } = await import('../library-document.js');
+      if (generation !== readerGeneration || !previewing || formatted || !preview.isConnected) return;
+      host = h('div', { class: 'note-format-host note-reader-host', hidden: true });
+      preview.append(host);
+      reader = readOnlyNote({ element: host, markdown, label: translateUI('noteui.preview') });
+      fallback.remove();
+      host.hidden = false;
+      if (reader.normalized) preview.prepend(notice('info', t('notes.preview_normalized')));
+      readerObserver = new MutationObserver(() => { if (!host.isConnected) closeReader(); });
+      readerObserver.observe(document.body, { childList: true, subtree: true });
+    } catch (error) {
+      if (generation !== readerGeneration) return;
+      closeReader();
+      host?.remove();
+      if (preview.isConnected && previewing && !formatted) {
+        mount(preview, notice('info', t('notes.preview_fallback')), fallback);
+      }
+    }
+  };
   const updatePresentation = () => {
+    closeReader();
     preview.hidden = !previewing || !!formatted;
     body.hidden = previewing || !!formatted;
     formatHost.hidden = !formatted;
     formatToolbar.hidden = !formatted || previewing;
     formatBtn.hidden = previewing;
-    if (previewing && !formatted) mount(preview, renderNoteText(body.value));
+    if (previewing && !formatted) void showReader();
     formatted?.preview(previewing);
     prevBtn.textContent = previewing ? t('common.edit') : translateUI('noteui.preview');
   };

@@ -64,3 +64,18 @@ export function formattedNote({ element, toolbar, markdown, label, onChange }) {
     },
   };
 }
+
+
+/** A read-only view of the current draft using the same offline document schema.
+ * Normalization is reported, not saved back to the source Markdown. */
+export function readOnlyNote({ element, markdown, label }) {
+  const editor = createDocumentEditor({ element, content: markdown, label, editable: false });
+  try {
+    editor.view.dom.setAttribute('aria-readonly', 'true');
+    const normalized = editor.getMarkdown().trimEnd() !== markdown.trimEnd();
+    return { normalized, close: () => editor.destroy() };
+  } catch (error) {
+    editor.destroy();
+    throw error;
+  }
+}

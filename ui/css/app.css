@@ -2208,7 +2208,13 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
 #main .notes-page {display:flex;flex-direction:column}
 #main .notes-page .notes-layout {flex:1;min-height:0}
 #main .notes-pane .note-editor {min-height:100%}
-#main .notes-pane .note-body {flex:1 1 260px}
+#main .notes-pane :is(.note-body,.note-format-host,.note-preview) {flex:1 1 260px;min-width:0}
+#main .notes-pane .note-format-host {display:flex;flex-direction:column}
+#main .notes-pane .note-format-host .tiptap {flex:1 1 auto}
+#main .notes-pane .note-preview {display:flex;flex-direction:column;gap:8px;overflow:auto}
+#main .notes-pane .note-reader-host {flex:1 0 auto;min-height:0}
+#main .notes-pane .note-reader-host .tiptap {min-height:0}
+#main .notes-pane .note-editor [hidden] {display:none}
 #main .calc-main {max-width:none;min-width:0}
 #main .calc-main .calc-library {min-width:0}
 @container page (max-width:1099px) {

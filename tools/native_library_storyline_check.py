@@ -137,6 +137,15 @@ def main():
             yield from ready(view, "document.querySelector('.tiptap[contenteditable=false] strong')")
             yield from capture(shell.main, "note-formatted-preview")
 
+            table_note = ctx.notes.create({"title": "Budget table", "body": "| Item | Price |\n| --- | --- |\n| Great Ball | 1200 |"})
+            table_path = f"#/tools/notes/{table_note['id']}"
+            yield from js(view, f"location.hash={json.dumps(table_path)}; true")
+            yield from ready(view, "document.querySelector('.note-body')?.value.includes('Great Ball')")
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Preview').click(); true")
+            yield from ready(view, "document.querySelector('.note-preview .tiptap[contenteditable=false] td')?.textContent==='Great Ball'")
+            assert ctx.notes.get(table_note["id"])["body"] == table_note["body"]
+            yield from capture(shell.main, "note-markdown-table-reader")
+
             guide = ctx.cguides.create({"title": "Saved rerun guide", "recurring": True,
                                          "steps": [{"text": "Brock"}, {"text": "Misty"}]})
             before_guide = ctx.cguides.mark(guide["id"], guide["steps"][0]["id"], True)

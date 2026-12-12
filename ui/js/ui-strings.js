@@ -2162,6 +2162,8 @@ export const UI_STRINGS = {
   'notes.format_table_column': ["Add column", "Añadir columna", "添加列"],
   'notes.format_undo': ["Undo", "Deshacer", "撤销"],
   'notes.format_redo': ["Redo", "Rehacer", "重做"],
+  'notes.preview_normalized': ["Some Markdown syntax may look different in this preview. The original source is unchanged.", "Algunas partes de Markdown pueden verse distintas en esta vista previa. El original no cambia.", "某些 Markdown 语法在预览中的显示可能不同，原始内容未改变。"],
+  'notes.preview_fallback': ["The formatted preview could not be opened. Showing a basic preview; the source is unchanged.", "No se pudo abrir la vista previa con formato. Se muestra una vista básica sin cambiar el original.", "无法打开格式化预览。显示基本预览，原始内容未改变。"],
   'notes.archive_limit': ["Choose a Companion notes JSON file up to 5 MB.", "Elige un archivo JSON de notas de Companion de hasta 5 MB.", "请选择不超过 5 MB 的 Companion 笔记 JSON 文件。"],
   'notes.archive_invalid': ["This file is not valid UTF-8 JSON.", "Este archivo no es JSON UTF-8 válido.", "此文件不是有效的 UTF-8 JSON。"],
   'notes.archive_single': ["Import one Companion JSON export at a time.", "Importa una exportación JSON de Companion cada vez.", "每次导入一个 Companion JSON 导出文件。"],

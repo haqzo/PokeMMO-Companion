@@ -129,6 +129,10 @@ Owner explicitly requested ChatGPT Web to resume engineering when Codex reached 
 
 Reuse the existing production step renderer for a read-only preview of unsaved guide metadata and steps, including saved check marks on surviving step IDs. The preview does not create cycles, run timers, change settings, or persist edits. Links in the preview are disabled. The editor now reports unsaved changes immediately and requires confirmation on its Back and Done editing controls when dirty; it blocks those controls while saving. Other route changes and application shutdown still need persistent guide draft recovery (not claimed complete). This is document preview, not the full dynamic workspace preview. Added Chromium and native Qt probe coverage; CI required.
 
+### Shared note reader and visual density
+
+Recovered both native artifacts for `98d39d6` (23 captures each, reports pass). Visual review found the formatted editor and preview used markedly less vertical space than the plain editor. Make the rich host and reader flex with the main note editor, preserving hidden controls and compact workspace styles. Plain Markdown preview now uses the same offline Tiptap document schema read-only, including tables; normalization is disclosed and the original source is never rewritten by preview. Fall back to the basic preview if parsing/loading fails. Tighten malformed archive link validation. Browser and native probe coverage added for read-only table preview. This is still not the requested actual dynamic-workspace draft preview. No owner review or release approval.
+
 ## Historical restart context
 Owner requested a complete restart from the working published 0.8.2 Alpha, discard the rejected Beta implementation and review a simple list of its features before selecting batches. Do not restart the old Beta refinement or create a parallel workspace system. The first proposed workspace commit 8fc4fc15d5b3d4f8b962c07d8cbeb1b06765531b was never attached to develop or main; do not adopt it.
 
