@@ -692,7 +692,7 @@ def main():
             glance_geometry=w.geometry()
             yield from capture("27b-horizontal-glance")
             yield from js(w.toolbar,"document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerenter'));true")
-            yield from ready(w.toolbar,"!document.querySelector('.ws-glance') && document.querySelector('.ws-rail-reports').hidden")
+            yield from ready(w.toolbar,"!document.querySelector('.ws-glance') && document.querySelectorAll('.ws-rail-report').length===3")
             assert w.geometry()==glance_geometry
             _settings_set(ctx,{"window.workspace.live_glance":False,"window.workspace.follow_panel_width":True,"window.workspace.launcher_width":430})
             yield 400

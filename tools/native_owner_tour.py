@@ -218,12 +218,24 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         stage("Actual clock, timer, three synthetic live reports • ticker rotation")
         yield 11000
         entry["actions"].append("shared live data, clock, active timer and rotating reports")
-        yield from setting("window.workspace.timer_activity",False,toolbar+" input[type=checkbox]")
+        yield from setting("window.workspace.timer_activity",False,'[data-setting-key="window.workspace.timer_activity"]')
         yield from ready(w.toolbar,"document.querySelector('.ws-timer-activity').hidden")
         yield from step("Timer activity disabled")
-        yield from setting("window.workspace.timer_activity",True,toolbar+" input[type=checkbox]")
+        yield from setting("window.workspace.timer_activity",True,'[data-setting-key="window.workspace.timer_activity"]')
         yield from ready(w.toolbar,"!document.querySelector('.ws-timer-activity').hidden")
         yield from step("Timer activity enabled")
+        yield from setting("window.workspace.follow_panel_width",True,'[data-setting-key="window.workspace.follow_panel_width"]')
+        yield from step("Follow widget width enabled")
+        yield from setting("window.workspace.follow_panel_width",False,'[data-setting-key="window.workspace.follow_panel_width"]')
+        yield from step("Independent horizontal width restored")
+        yield from setting("window.workspace.live_glance",True,'[data-setting-key="window.workspace.live_glance"]')
+        yield from js(w.toolbar,"document.activeElement?.blur();document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerleave'));true")
+        yield from ready(w.toolbar,"document.querySelector('.ws-glance')")
+        yield from step("Information-first idle mode")
+        yield from js(w.toolbar,"document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerenter'));true")
+        yield from ready(w.toolbar,"!document.querySelector('.ws-glance')")
+        yield from step("Hover restores shortcuts with live targets retained")
+        yield from setting("window.workspace.live_glance",False,'[data-setting-key="window.workspace.live_glance"]')
         yield from js(view,"(()=>{const e=document.querySelector('.workspace-toolbar-customization');if(!e.open)e.querySelector('summary').click();return true;})()")
         yield from ui('[data-toolbar-tool=typechart] button')
         yield from ready(view,"document.querySelector('.workspace-toolbar-prefs [data-toolbar-tool]')?.dataset.toolbarTool==='typechart'")
@@ -324,6 +336,12 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         assert not w.hover_label.isVisible()
         yield from setting("window.workspace.toolbar_labels","icons","[data-toolbar-labels] [role=radio]",0)
         yield from ready(w.toolbar,"!document.querySelector('.ws-bar.ws-labels')")
+        for value in (64,48):
+            yield from number("window.workspace.rail_width",value,'input[aria-label="Vertical icon toolbar width"]')
+            yield from step("Vertical icon width "+str(value)+" px")
+        for value in (70,0):
+            yield from number("window.workspace.live_divider",value,'input[aria-label="Vertical live divider position"]')
+            yield from step("Vertical live divider "+str(value)+"%")
         # Demonstrate the short-height behavior and overflow using the actual size field.
         for value in (280,600):
             yield from number("window.workspace.launcher_height",value,'input[aria-label="Vertical launcher height"]')
@@ -500,7 +518,7 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         assert w.separate
         yield from step("Default independent layout restored")
         for pane in list(shell.popouts.values()):pane.close()
-        _settings_set(ctx,{"window.workspace.launcher_width":430,"window.workspace.launcher_height":430})
+        _settings_set(ctx,{"window.workspace.launcher_width":430,"window.workspace.launcher_height":430,"window.workspace.follow_panel_width":True,"window.workspace.live_glance":False})
         shell.navigate_main("#/home")
         yield from ready(view,"document.querySelector('#main[data-render-status=ready]')")
         entry["status"]="failed" if entry.get("failures") else "passed"

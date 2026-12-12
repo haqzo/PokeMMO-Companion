@@ -206,3 +206,10 @@ def test_stage5_adaptive_toolbar_preferences():
     assert validate("window.workspace.live_filter", "alpha") == "alpha"
     with pytest.raises(SettingsError):
         validate("window.workspace.live_filter", "invalid")
+
+
+def test_adaptive_glance_is_opt_in():
+    from companion.settings import DEFAULTS
+    assert DEFAULTS["window.workspace.live_glance"] is False
+    assert validate("window.workspace.live_glance", True) is True
+    assert validate("window.workspace.live_glance", False) is False

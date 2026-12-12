@@ -2409,5 +2409,10 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 
 /* Opt-in glance mode: leave geometry, clock and overflow controls intact. */
 .ws-glance .ws-tools [data-tool]{display:none!important}
-.ws-glance:not(.ws-vertical) .ws-live{max-width:none;flex:1 1 auto;min-width:0}
-.ws-glance:not(.ws-vertical) .ws-rail-reports{flex-direction:row;max-width:108px;max-height:none;overflow-x:auto;overflow-y:hidden;flex-shrink:0}
+.ws-glance:not(.ws-vertical) .ws-live{max-width:none;flex:1 1 auto;min-width:0;justify-content:flex-end}
+.ws-adaptive:not(.ws-vertical) .ws-rail-reports{flex-direction:row;max-width:108px;max-height:none;overflow-x:auto;overflow-y:hidden;flex-shrink:0}
+
+/* Keep the live targets anchored while idle shortcuts appear/disappear. */
+.ws-adaptive.ws-vertical.ws-auto-divider .ws-live{margin-top:auto}
+.ws-adaptive.ws-vertical.ws-auto-divider .ws-clock{margin-top:0}
+.ws-adaptive:not(.ws-vertical) .ws-live:has(.ws-callout[hidden]){justify-content:flex-end}

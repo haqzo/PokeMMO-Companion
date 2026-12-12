@@ -861,6 +861,7 @@ class Workspace(QMainWindow):
             scale = max(1,(self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
             target=max(target,round(850*zoom*scale))
             if self.screen():target=min(target,self.screen().availableGeometry().width())
+        if self.screen():target=min(target,self.screen().availableGeometry().width())
         if self.width()!=target:
             self.resize(target,self.height())
         if self.shell.caps["position"] and self.screen():

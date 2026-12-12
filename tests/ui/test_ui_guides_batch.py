@@ -19,10 +19,18 @@ def test_one_guides_destination_and_old_routes(app, page):  # noqa: F811
     g = app.ctx.cguides.create({"title": "Old bookmark guide", "scope": "money"})
     go(page, app, "#/home")
     page.wait_for_selector(".nav-item")
-    assert page.locator(".nav-item[data-nav=guides]").count() == 1
+    assert page.locator(".nav-item[data-nav=guides]").count() == 0
+    assert page.locator(".nav-item[data-nav=market]").count() == 1
     go(page, app, "#/tools")
     page.wait_for_selector(".page-head")
     assert "My guides" not in page.locator("#main").inner_text()       # no duplicate entry in Tools
+    guides = page.locator(".tool-main").filter(has_text="Guides")
+    guides.wait_for()
+    assert guides.count() == 1
+    guides.click()
+    _until(page, "location.hash === '#/guides'")
+    page.wait_for_selector(".guides-all")
+    assert page.locator(".nav-item[data-nav=tools]").get_attribute("aria-current") == "page"
     # old My guides links (bookmarks, notes, Quick access) redirect
     go(page, app, f"#/tools/cguides/{g['id']}")
     _until(page, f"location.hash === '#/guides/mine/{g['id']}'")
