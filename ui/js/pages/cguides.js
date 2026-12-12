@@ -350,24 +350,31 @@ function editor(g, onSaved) {
     recovery.hidden = !others.length;
     if (!others.length) { mount(recovery); return; }
     mount(recovery, h('strong', { class: 'small' }, t('notes.recovery')), others.map(d => {
-      const path = draftRoute + '/' + d.id;
+      const path = draftRoute + '/' + d.id + '?expected=' + encodeURIComponent(d.token);
       return h('div', { class: 'row wrap' },
         h('span', { class: 'grow small' }, d.content.title || t('notes.untitled'), ' · ', fmtDate(d.updated_at, true),
           ' · ', number(d.content.steps.length)),
         h('button', { class: 'btn small', onclick: async e => {
           const button = e.currentTarget;
           button.disabled = true;
+          pane.inert = true;
           try {
             if (!await flushRecovery()) return;
             const copy = await post(path);
             go('#/guides/mine/' + copy.id + '?edit=1');
-          } catch (err) { toast(uiLabel(err.message), { kind: 'warn' }); }
-          finally { button.disabled = false; }
+          } catch (err) {
+            toast(err.status === 409 ? t('personal.guide_recovery_changed') : uiLabel(err.message), { kind: 'warn' });
+            if (err.status === 409) await drawRecovery().catch(e => console.warn(e));
+          }
+          finally { button.disabled = false; pane.inert = false; }
         } }, t('notes.keep_copy')),
         h('button', { class: 'btn small ghost', onclick: async () => {
           if (!await confirmDialog(t('notes.discard_draft'), t('personal.guide_recovery_discard'))) return;
           try { await api('DELETE', path); await drawRecovery(); }
-          catch (err) { toast(uiLabel(err.message), { kind: 'warn' }); }
+          catch (err) {
+            toast(err.status === 409 ? t('personal.guide_recovery_changed') : uiLabel(err.message), { kind: 'warn' });
+            if (err.status === 409) await drawRecovery().catch(e => console.warn(e));
+          }
         } }, t('common.remove')));
     }));
   };
