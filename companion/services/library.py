@@ -85,7 +85,7 @@ def _links(v: Any) -> list[dict]:
         raise LibraryError("links must be a list of at most 50 entries")
     out = []
     for l in v:
-        if not isinstance(l, dict) or l.get("kind") not in LINK_KINDS:
+        if not isinstance(l, dict) or not isinstance(l.get("kind"), str) or l["kind"] not in LINK_KINDS:
             raise LibraryError(f"Unknown link kind: {l.get('kind') if isinstance(l, dict) else l}")
         r = str(l.get("ref", "")).strip()
         if not r or len(r) > 80:
@@ -776,7 +776,7 @@ class CustomGuideService:
         content["steps"] = []
         seen = set()
         for step in steps:
-            if not isinstance(step, dict) or step.get("kind") not in STEP_KINDS:
+            if not isinstance(step, dict) or not isinstance(step.get("kind"), str) or step["kind"] not in STEP_KINDS:
                 raise LibraryError("Unknown step kind")
             sid = step.get("id")
             if sid is not None:
