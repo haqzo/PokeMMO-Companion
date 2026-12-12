@@ -351,3 +351,22 @@ def test_guide_recovery_survives_reload_as_copy(app, page):
     expect(page.get_by_role("textbox", name="Title", exact=True)).to_have_value("Recovery copy")
     assert app.ctx.cguides.get(guide["id"]) == guide
     assert not app.ctx.cguides.drafts(guide["id"])
+
+
+def test_guide_recovery_refreshes_stale_entry_without_consuming_it(app, page):
+    g = app.ctx.cguides.create({"title": "Saved guide", "steps": [{"text": "Brock"}]})
+    did = "a" * 32
+    draft = {"title": "First recovery", "scope": "custom", "revision": g["revision"],
+             "steps": [{"kind": "check", "text": "Brock"}]}
+    app.ctx.cguides.save_draft(g["id"], did, draft)
+    go(page, app, f"#/guides/mine/{g['id']}?edit=1")
+    page.get_by_text("First recovery", exact=False).wait_for()
+    app.ctx.cguides.save_draft(g["id"], did, {**draft, "title": "New recovery"})
+    page.get_by_role("button", name="Keep a copy", exact=True).click()
+    page.get_by_text("New recovery", exact=False).wait_for()
+    expect(page.get_by_role("textbox", name="Title", exact=True)).to_have_value("Saved guide")
+    assert app.ctx.cguides.drafts(g["id"])[0]["content"]["title"] == "New recovery"
+    page.get_by_role("button", name="Keep a copy", exact=True).click()
+    expect(page.get_by_role("textbox", name="Title", exact=True)).to_have_value("New recovery")
+    assert app.ctx.cguides.get(g["id"]) == g
+    assert not app.ctx.cguides.drafts(g["id"])
