@@ -135,7 +135,11 @@ async function windows(b) {
   const s = state.settings;
   if(caps.mode==='qt'){
     const workspaceSwitch=(key,label)=>{
-      const control=switchEl(!!setting(key),set(key));
+      const control=switchEl(!!setting(key),async v=>{
+        const previous=!v;
+        try{await saveSettings({[key]:v});toast(t('ui.saved'),{timeout:1200});}
+        catch(e){state.settings[key]=previous;control.querySelector('input').checked=previous;toast(e.message,{kind:'warn'});}
+      });
       const input=control.querySelector('input');input.dataset.settingKey=key;input.setAttribute('aria-label',label);
       return control;
     };
@@ -187,14 +191,14 @@ async function windows(b) {
       section('toolbar',t('workspace.settings_toolbar'),'layout',
         row(t('workspace.orientation'),t('workspace.orientation_help'),h('div',{dataset:{toolbarOrientation:'true'}},seg([['horizontal',t('workspace.horizontal')],['vertical',t('workspace.vertical')]],s['window.workspace.orientation']||'horizontal',set('window.workspace.orientation')))),
         row(t('workspace.toolbar_labels'),t('workspace.toolbar_labels_help'),h('div',{dataset:{toolbarLabels:'true'}},seg([['icons',t('workspace.icons_only')],['full',t('workspace.icons_text')],['hover',t('workspace.labels_hover')]],s['window.workspace.toolbar_labels']||'icons',set('window.workspace.toolbar_labels'),t('workspace.toolbar_labels')))),
-        row(t('workspace.launcher_height'),t('workspace.launcher_height_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:280,max:760,step:10,value:s['window.workspace.launcher_height'],style:{width:'90px'},'aria-label':t('workspace.launcher_height'),onchange:e=>set('window.workspace.launcher_height')(Number(e.target.value))}),'px')),
-        row(t('workspace.launcher_width'),t('workspace.idle_width_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:380,max:760,step:10,value:s['window.workspace.launcher_width'],style:{width:'90px'},'aria-label':t('workspace.launcher_width'),onchange:e=>saveSettings({'window.workspace.launcher_width':Number(e.target.value),'window.workspace.follow_panel_width':false}).then(()=>{const follow=b.querySelector('[data-setting-key="window.workspace.follow_panel_width"]');if(follow)follow.checked=false;toast(t('ui.saved'));}).catch(e=>toast(e.message,{kind:'warn'}))}),'px')),
+        row(t('workspace.launcher_height'),t('workspace.launcher_height_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:280,max:760,step:10,value:s['window.workspace.launcher_height'],dataset:{settingKey:'window.workspace.launcher_height'},style:{width:'90px'},'aria-label':t('workspace.launcher_height'),onchange:e=>set('window.workspace.launcher_height')(Number(e.target.value))}),'px')),
+        row(t('workspace.launcher_width'),t('workspace.idle_width_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:380,max:760,step:10,value:s['window.workspace.launcher_width'],dataset:{settingKey:'window.workspace.launcher_width'},style:{width:'90px'},'aria-label':t('workspace.launcher_width'),onchange:e=>saveSettings({'window.workspace.launcher_width':Number(e.target.value),'window.workspace.follow_panel_width':false}).then(()=>{const follow=b.querySelector('[data-setting-key="window.workspace.follow_panel_width"]');if(follow)follow.checked=false;toast(t('ui.saved'));}).catch(e=>toast(e.message,{kind:'warn'}))}),'px')),
         row(t('workspace.follow_panel_width'),t('workspace.follow_panel_width_help'),workspaceSwitch('window.workspace.follow_panel_width',t('workspace.follow_panel_width'))),
         row(t('workspace.rail_width'),null,rangeCell('window.workspace.rail_width',44,96,false,t('workspace.rail_width'),'px',2)),
         row(t('workspace.rail_label_width'),null,rangeCell('window.workspace.rail_label_width',120,260,false,t('workspace.rail_label_width'),'px',2)),
         row(t('workspace.live_divider'),t('workspace.live_divider_help'),rangeCell('window.workspace.live_divider',0,85,false,t('workspace.live_divider'))),
         row(t('workspace.live_glance'),t('workspace.live_glance_help'),workspaceSwitch('window.workspace.live_glance',t('workspace.live_glance'))),
-        row(t('workspace.live_filter'),null,seg([['all',t('common.all')],['alpha',t('ui.live_alpha')],['swarm',t('ui.live_swarm')]],s['window.workspace.live_filter']||'all',set('window.workspace.live_filter'))),
+        row(t('workspace.live_filter'),null,h('div',{dataset:{toolbarFilter:'true'}},seg([['all',t('common.all')],['alpha',t('ui.live_alpha')],['swarm',t('ui.live_swarm')]],s['window.workspace.live_filter']||'all',set('window.workspace.live_filter')))),
         row(t('workspace.timer_activity'),t('workspace.timer_activity_help'),workspaceSwitch('window.workspace.timer_activity',t('workspace.timer_activity'))),
         h('details',{class:'workspace-toolbar-customization'},h('summary',null,t('workspace.shortcuts')),toolbarPrefs)),
       section('panels',t('workspace.settings_panels'),'popout',
@@ -216,6 +220,27 @@ async function windows(b) {
         h('details',{class:'workspace-platform-options'},h('summary',null,t('settings.platform',{name:caps.platform})),
           row(t('ui.b272_settings_028'),t('ui.b272_settings_029'),seg([['auto',t('settings.auto')],['xwayland','XWayland'],['wayland',t('ui.b272_settings_030')]],s['app.window_backend'],set('app.window_backend'))),
           (caps.notes||[]).map(n=>h('p',{class:'small muted'},capabilityNote(n))))));
+    // Native menu and Settings edit the same preferences. Synchronize only the
+    // controls that changed; do not rebuild the page or interrupt another edit.
+    const syncWorkspaceControls=e=>{
+      if(!b.isConnected)return;
+      const keys=Object.keys(e.detail||{});
+      if(!keys.length)return;
+      for(const input of b.querySelectorAll('[data-setting-key]')){
+        const key=input.dataset.settingKey;if(!keys.includes(key))continue;
+        if(input.type==='checkbox')input.checked=!!setting(key);
+        else if(document.activeElement!==input){input.value=String(setting(key));const out=input.parentElement.querySelector('[data-range-unit]');if(out)out.textContent=input.value+out.dataset.rangeUnit;}
+      }
+      for(const [key,selector,values] of [
+        ['window.workspace.orientation','[data-toolbar-orientation]',['horizontal','vertical']],
+        ['window.workspace.toolbar_labels','[data-toolbar-labels]',['icons','full','hover']],
+        ['window.workspace.live_filter','[data-toolbar-filter]',['all','alpha','swarm']]]){
+        if(!keys.includes(key))continue;
+        b.querySelectorAll(selector+' [role=radio]').forEach((btn,i)=>{const active=setting(key)===values[i];btn.classList.toggle('active',active);btn.setAttribute('aria-checked',String(active));});
+      }
+    };
+    document.addEventListener('settings-changed',syncWorkspaceControls);
+    unsub.push(()=>document.removeEventListener('settings-changed',syncWorkspaceControls));
     drawOverride();return;
   }
   const capRow = (label, ok) => h('div', { class: 'row small' }, h('span', { class: 'dot ' + (ok ? 'connected' : '') }), label, h('span', { class: 'muted' }, ok ? translateUI('settings.supported') : translateUI('settings.not_available')));
@@ -261,8 +286,8 @@ function toolPrefCard(toolId, def, caps) {
       h('span', { class: 'label' }, translateUI('ui.text_size')), rangeCell(`window.${toolId}.text_scale`, 70, 180, false, translateUI('ui.text_size'))));
 }
 function rangeCell(key, min, max, disabled, label = key, unit = '%', step = null) {
-  const lbl = h('span', { class: 'tiny muted', style: { width: '34px', display: 'inline-block' } }, state.settings[key] + unit);
-  return h('div', { class: 'row', style: { minWidth: '140px' } }, h('input', { type: 'range', min, max, step: step ?? (key.endsWith('opacity') ? 1 : 5), value: state.settings[key], disabled: disabled ? 'disabled' : null, 'aria-label': label,
+  const lbl = h('span', { class: 'tiny muted', dataset:{rangeUnit:unit}, style: { width: '42px', display: 'inline-block' } }, state.settings[key] + unit);
+  return h('div', { class: 'row', style: { minWidth: '140px' } }, h('input', { type: 'range', min, max, step: step ?? (key.endsWith('opacity') ? 1 : 5), value: state.settings[key], dataset:{settingKey:key}, disabled: disabled ? 'disabled' : null, 'aria-label': label,
     oninput: (e) => { lbl.textContent = e.target.value + unit; }, onchange: (e) => set(key)(Number(e.target.value)) }), lbl);
 }
 

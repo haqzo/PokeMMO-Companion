@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from PySide6.QtCore import QCoreApplication,QTimer,Qt
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication,QMenu,QInputDialog
 from companion.app import AppContext
 from companion.server import CompanionServer
 from companion.shell.qt_shell import QtShell,QSS,_settings_set
@@ -44,6 +44,21 @@ def main():
         def capture(name):
             yield 1800 if video else 400
             w.screen().grabWindow(w.winId()).save(str(out/(name+".png")))
+        def menu_number(label,value,accept=True):
+            # Use the same native QAction and real modal number dialog as the owner.
+            menu=QMenu(w);w.populate_toolbar_size_menu(menu)
+            action=next(a for a in menu.actions() if a.text().startswith(shell.tr_ui(label)+' · '))
+            seen=[]
+            def choose():
+                dialog=app.activeModalWidget()
+                if isinstance(dialog,QInputDialog):
+                    seen.append(True);dialog.setIntValue(value)
+                    if accept:dialog.accept()
+                    else:dialog.reject()
+                elif dialog is not None:dialog.close()
+            QTimer.singleShot(400,choose)
+            action.trigger();menu.deleteLater()
+            assert seen, ('native toolbar sizing dialog missing',label)
         def workload():
             nonlocal w
             yield from ready(w.toolbar,"document.querySelector('.ws-counts[data-alpha=\\'1\\'][data-swarm=\\'2\\']')")
@@ -615,10 +630,15 @@ def main():
             # Exercise the actual native geometry rather than just saved settings.
             original_geometry=w.geometry()
             original_top=yield from js(w.toolbar,"document.querySelector('.ws-live').getBoundingClientRect().top")
-            _settings_set(ctx,{"window.workspace.rail_width":64,"window.workspace.launcher_height":620,"window.workspace.live_divider":70})
+            menu_number("Vertical toolbar width",64)
+            menu_number("Vertical toolbar height",620)
+            menu_number("Live divider position (0 = automatic)",70)
+            menu_number("Vertical toolbar width",90,accept=False)
+            assert ctx.settings.get("window.workspace.rail_width")==64
             yield 600
             assert w.width()>original_geometry.width() and w.width()==w.vertical_dimensions()[0]
             assert w.height()>original_geometry.height()
+            yield from ready(shell.main.view,"document.querySelector('[data-setting-key=\\\"window.workspace.rail_width\\\"]').value==='64'")
             assert (yield from js(w.toolbar,"document.querySelector('.ws-live').getBoundingClientRect().top"))>original_top
             yield from capture("26d-vertical-manual-size")
             _settings_set(ctx,{"window.workspace.live_filter":"alpha"})
@@ -684,16 +704,22 @@ def main():
             yield 400
             assert w.height()<=36 and w.width()==independent.width()
             assert ctx.settings.get("window.workspace.orientation")=="horizontal"
-            _settings_set(ctx,{"window.workspace.follow_panel_width":False,"window.workspace.launcher_width":660,"window.workspace.live_glance":True})
+            menu_number("Horizontal toolbar width",660)
+            assert ctx.settings.get("window.workspace.follow_panel_width") is False
+            _settings_set(ctx,{"window.workspace.live_glance":True})
             yield 500
             assert w.width()==660
             yield from js(w.toolbar,"document.activeElement?.blur();document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerleave'));true")
             yield from ready(w.toolbar,"document.querySelector('.ws-glance') && document.querySelectorAll('.ws-rail-report').length===3")
             glance_geometry=w.geometry()
+            live_before=yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-rail-report')].map(e=>[e.dataset.reportId,Math.round(e.getBoundingClientRect().right)]))")
             yield from capture("27b-horizontal-glance")
             yield from js(w.toolbar,"document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerenter'));true")
             yield from ready(w.toolbar,"!document.querySelector('.ws-glance') && document.querySelectorAll('.ws-rail-report').length===3")
             assert w.geometry()==glance_geometry
+            live_after=yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-rail-report')].map(e=>[e.dataset.reportId,Math.round(e.getBoundingClientRect().right)]))")
+            assert live_before==live_after,("report targets moved during hover",live_before,live_after)
+            result["checks"].append("native context-menu width/height/divider, cancel, live settings synchronization, stable adaptive report targets")
             _settings_set(ctx,{"window.workspace.live_glance":False,"window.workspace.follow_panel_width":True,"window.workspace.launcher_width":430})
             yield 400
             yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[1].click();true")

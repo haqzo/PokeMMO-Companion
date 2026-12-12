@@ -13,7 +13,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 22
     env:
       COMPANION_NO_SPAWN: '1'
       PYTHONUTF8: '1'
@@ -30,3 +30,5 @@ jobs:
           python -m playwright install chromium
       - name: Guide, timer, storyline and library regressions
         run: python -m pytest -q -rs tests/test_guides_batch.py tests/test_storyline_progress.py tests/test_timers_news.py tests/test_library.py tests/ui/test_ui_guides_batch.py tests/test_shinyboard.py tests/ui/test_ui_connected_profile.py tests/ui/test_ui_home_order.py tests/ui/test_ui_eventhub.py
+      - name: Stage 5 workspace settings, navigation and sprite regressions
+        run: python -m pytest -q -rs tests/test_workspace_settings.py tests/ui/test_ui_layout.py tests/ui/test_ui_dashboard.py tests/ui/test_ui_sprites.py

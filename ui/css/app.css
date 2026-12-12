@@ -2416,3 +2416,7 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .ws-adaptive.ws-vertical.ws-auto-divider .ws-live{margin-top:auto}
 .ws-adaptive.ws-vertical.ws-auto-divider .ws-clock{margin-top:0}
 .ws-adaptive:not(.ws-vertical) .ws-live:has(.ws-callout[hidden]){justify-content:flex-end}
+
+/* Adaptive vertical timer and reports stay together on the same anchor. */
+.ws-adaptive.ws-vertical.ws-auto-divider:has(.ws-timer-activity:not([hidden])) .ws-timer-activity{margin-top:auto}
+.ws-adaptive.ws-vertical.ws-auto-divider:has(.ws-timer-activity:not([hidden])) .ws-live{margin-top:0}
