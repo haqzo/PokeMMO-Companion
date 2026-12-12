@@ -88,6 +88,20 @@ def main():
         def objective(target, selector, step):
             yield from ready(target, f"document.querySelector({json.dumps(selector)})?.dataset.objective === {json.dumps(step)}")
 
+        def visible_workspace_objective(target):
+            # Require timer controls to be loaded, not just the early objective ID.
+            # An unusually tall objective may scroll, but its beginning must be readable.
+            yield from ready(target, """(() => {
+                const scroller = document.querySelector('.story-pop-scroll');
+                const current = scroller?.querySelector('.step.current');
+                if (!current || !current.closest('.pop-step')?.querySelector('.gx-add-step')) return false;
+                const view = scroller.getBoundingClientRect();
+                const row = current.getBoundingClientRect();
+                return row.height > view.height - 4
+                    ? Math.abs(row.top - view.top) <= 8
+                    : row.top >= view.top - 1 && row.bottom <= view.bottom + 1;
+            })()""")
+
         def workload():
             yield from ready(view, "document.querySelector('#main[data-render-status=ready]')")
             note = ctx.notes.create({"title": "Route notes", "body": "Original plan"})
@@ -227,6 +241,7 @@ def main():
                 ctx.guides.progress_steps(run, region, steps[2:midpoint], True, source="walkthrough")
                 pane.view.reload()
                 yield from objective(pane.view, ".story-pop-scroll", steps[midpoint])
+                yield from visible_workspace_objective(pane.view)
                 yield from capture(pane, f"{region}-workspace-midpoint", region=region, step=steps[midpoint])
                 ctx.guides.progress_steps(run, region, steps[midpoint:-1], True, source="walkthrough")
                 pane.view.reload()
@@ -234,6 +249,7 @@ def main():
                 yield from click(pane.view, ".pop-step:has(.step.current) input.check")
                 yield from ready(pane.view, "document.querySelector('.story-pop-nav')?.textContent.includes('All displayed steps completed')")
                 assert ctx.guides.state(run, region)["finished"]
+                yield from visible_workspace_objective(pane.view)
                 yield from capture(pane, f"{region}-workspace-complete", region=region, step=steps[-1])
 
             for locale, title in (("es", "¿Eres un Shuckle?"), ("zh", "你是壶壶吗？")):
