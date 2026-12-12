@@ -39,6 +39,16 @@ def _check_revision(current: dict, patch: dict) -> None:
         raise LibraryConflict("This document changed in another window. Keep a copy of your edits before reloading.")
 
 
+def _draft_token(content: str, updated_at: str) -> str:
+    # Content matters even if two writes have the same timestamp.
+    return hashlib.sha256((updated_at + "\n" + content).encode("utf-8")).hexdigest()
+
+
+def _check_draft_token(row, expected: str | None) -> None:
+    if expected is not None and (row is None or _draft_token(row[0], row[1]) != expected):
+        raise LibraryConflict("This recovery draft changed in another window. Review it again.")
+
+
 def _id() -> str:
     return uuid.uuid4().hex[:12]
 
@@ -337,7 +347,8 @@ class NotesService:
         self.get(nid)
         rows = self.db.query("SELECT id, content, updated_at FROM note_drafts WHERE note_id=? ORDER BY updated_at DESC, id",
                              (nid,))
-        return [{**row, "content": json.loads(row["content"])} for row in rows]
+        return [{**row, "content": json.loads(row["content"]),
+                 "token": _draft_token(row["content"], row["updated_at"])} for row in rows]
 
     @staticmethod
     def _draft_id(value: Any) -> str:
@@ -361,13 +372,18 @@ class NotesService:
             c.execute("INSERT INTO note_drafts VALUES(?,?,?,?) ON CONFLICT(note_id,id) DO UPDATE SET "
                       "content=excluded.content, updated_at=excluded.updated_at", (nid, did, json.dumps(content), utcnow()))
 
-    def discard_draft(self, nid: str, did: str) -> None:
-        self.db.execute("DELETE FROM note_drafts WHERE note_id=? AND id=?", (nid, self._draft_id(did)))
+    def discard_draft(self, nid: str, did: str, expected: str | None = None) -> None:
+        key = (nid, self._draft_id(did))
+        with self.db.tx() as c:
+            row = c.execute("SELECT content, updated_at FROM note_drafts WHERE note_id=? AND id=?", key).fetchone()
+            _check_draft_token(row, expected)
+            c.execute("DELETE FROM note_drafts WHERE note_id=? AND id=?", key)
 
-    def copy_draft(self, nid: str, did: str) -> dict:
+    def copy_draft(self, nid: str, did: str, expected: str | None = None) -> dict:
         with self.db.tx() as c:
             key = (nid, self._draft_id(did))
-            row = c.execute("SELECT content FROM note_drafts WHERE note_id=? AND id=?", key).fetchone()
+            row = c.execute("SELECT content, updated_at FROM note_drafts WHERE note_id=? AND id=?", key).fetchone()
+            _check_draft_token(row, expected)
             if row is None:
                 raise KeyError(did)
             draft = json.loads(row[0])
@@ -375,17 +391,32 @@ class NotesService:
             c.execute("DELETE FROM note_drafts WHERE note_id=? AND id=?", key)
             return copy
 
-    def add_link(self, nid: str, link: dict) -> dict:
+    def add_link(self, nid: str, link: dict, expected: str | None = None) -> dict:
         l = _links([link])[0]
-        self.get(nid)
-        self.db.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
-                        (nid, l["kind"], l["ref"], l["label"], utcnow()))
-        self.db.execute("UPDATE lib_notes SET updated_at=? WHERE id=?", (utcnow(), nid))
-        return self.get(nid)
+        with self.db.tx() as c:
+            cur = self.get(nid)
+            if expected is not None:
+                _check_revision(cur, {"revision": expected})
+            if cur["state"] == "trash":
+                raise LibraryError("Restore the note from the trash before editing it")
+            now = utcnow()
+            changed = c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
+                                (nid, l["kind"], l["ref"], l["label"], now)).rowcount
+            if changed:
+                c.execute("UPDATE lib_notes SET updated_at=?, revision=? WHERE id=?", (now, uuid.uuid4().hex, nid))
+            return self.get(nid)
 
-    def remove_link(self, nid: str, kind: str, ref_: str) -> dict:
-        self.db.execute("DELETE FROM note_links WHERE note_id=? AND kind=? AND ref=?", (nid, kind, ref_))
-        return self.get(nid)
+    def remove_link(self, nid: str, kind: str, ref_: str, expected: str | None = None) -> dict:
+        with self.db.tx() as c:
+            cur = self.get(nid)
+            if expected is not None:
+                _check_revision(cur, {"revision": expected})
+            if cur["state"] == "trash":
+                raise LibraryError("Restore the note from the trash before editing it")
+            changed = c.execute("DELETE FROM note_links WHERE note_id=? AND kind=? AND ref=?", (nid, kind, ref_)).rowcount
+            if changed:
+                c.execute("UPDATE lib_notes SET updated_at=?, revision=? WHERE id=?", (utcnow(), uuid.uuid4().hex, nid))
+            return self.get(nid)
 
     def set_state(self, nid: str, action: str) -> dict:
         if action not in ("archive", "unarchive", "trash", "restore"):
@@ -402,7 +433,8 @@ class NotesService:
             cur = self.get(nid)
             if cur["state"] != "trash":
                 raise LibraryError("Only notes in the trash can be deleted permanently")
-            c.execute("DELETE FROM note_drafts WHERE note_id=?", (nid,))
+            if c.execute("SELECT 1 FROM note_drafts WHERE note_id=? LIMIT 1", (nid,)).fetchone():
+                raise LibraryConflict("Resolve note recovery drafts before deleting this note.")
             c.execute("DELETE FROM note_links WHERE note_id=?", (nid,))
             c.execute("DELETE FROM lib_notes WHERE id=?", (nid,))
         return True
@@ -754,7 +786,7 @@ class CustomGuideService:
         self.get(gid)
         rows = self.db.query("SELECT id, content, updated_at FROM guide_drafts WHERE guide_id=? ORDER BY updated_at DESC, id", (gid,))
         return [{**row, "content": json.loads(row["content"]),
-                 "token": self._draft_token(row["content"], row["updated_at"])} for row in rows]
+                 "token": _draft_token(row["content"], row["updated_at"])} for row in rows]
 
     def save_draft(self, gid: str, did: str, body: dict) -> None:
         did = NotesService._draft_id(did)
@@ -800,27 +832,18 @@ class CustomGuideService:
             c.execute("INSERT INTO guide_drafts VALUES(?,?,?,?) ON CONFLICT(guide_id,id) DO UPDATE SET "
                       "content=excluded.content, updated_at=excluded.updated_at", (gid, did, encoded, utcnow()))
 
-    @staticmethod
-    def _draft_token(content: str, updated_at: str) -> str:
-        # Content matters even if two writes have the same timestamp.
-        return hashlib.sha256((updated_at + "\\n" + content).encode("utf-8")).hexdigest()
-
-    def _check_draft_token(self, row, expected: str | None) -> None:
-        if expected is not None and (row is None or self._draft_token(row[0], row[1]) != expected):
-            raise LibraryConflict("This recovery draft changed in another window. Review it again.")
-
     def discard_draft(self, gid: str, did: str, expected: str | None = None) -> None:
         key = (gid, NotesService._draft_id(did))
         with self.db.tx() as c:
             row = c.execute("SELECT content, updated_at FROM guide_drafts WHERE guide_id=? AND id=?", key).fetchone()
-            self._check_draft_token(row, expected)
+            _check_draft_token(row, expected)
             c.execute("DELETE FROM guide_drafts WHERE guide_id=? AND id=?", key)
 
     def copy_draft(self, gid: str, did: str, expected: str | None = None) -> dict:
         with self.db.tx() as c:
             key = (gid, NotesService._draft_id(did))
             row = c.execute("SELECT content, updated_at FROM guide_drafts WHERE guide_id=? AND id=?", key).fetchone()
-            self._check_draft_token(row, expected)
+            _check_draft_token(row, expected)
             if row is None:
                 raise KeyError(did)
             draft = json.loads(row[0])
