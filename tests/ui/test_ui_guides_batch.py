@@ -333,3 +333,17 @@ def test_guide_draft_preview_and_leave_without_mutation(app, page):
     discard.get_by_role("button", name="Discard changes").click()
     page.wait_for_selector("h1:has-text('Saved guide')")
     assert app.ctx.cguides.get(guide["id"]) == saved
+
+
+def test_guide_recovery_survives_reload_as_copy(app, page):
+    guide = app.ctx.cguides.create({"title": "Saved guide", "steps": [{"text": "Brock"}]})
+    path = f"#/guides/mine/{guide['id']}?edit=1"
+    go(page, app, path)
+    page.get_by_role("textbox", name="Title", exact=True).fill("Recovery copy")
+    page.get_by_text("Recovery draft saved locally", exact=True).wait_for()
+    page.reload()
+    page.get_by_text("Recovery drafts", exact=True).wait_for()
+    page.get_by_role("button", name="Keep a copy", exact=True).click()
+    page.wait_for_function("document.querySelector('input[aria-label=Title]')?.value === 'Recovery copy'")
+    assert app.ctx.cguides.get(guide["id"]) == guide
+    assert not app.ctx.cguides.drafts(guide["id"])

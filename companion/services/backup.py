@@ -42,11 +42,11 @@ KEEP_SQLITE = 15
 TABLES = ["runs", "run_regions", "step_status", "favourites", "notes", "documents", "legendary_progress",
           "cave_observations", "dex_progress", "roster_checks", "character_milestones",
           # v3 connected tools
-          "note_drafts", "lib_notes", "note_links", "item_user", "owned_pokemon", "showcases", "custom_guides", "custom_guide_steps",
+          "note_drafts", "lib_notes", "note_links", "item_user", "owned_pokemon", "showcases", "guide_drafts", "custom_guides", "custom_guide_steps",
           "guide_cycles", "guide_cycle_marks", "media", "dex_observations", "bookmarks"]
 # Tables copied verbatim on import (stable string ids; merge keeps existing rows with the same key).
 GENERIC = {"lib_notes": ("id",), "note_drafts": ("note_id", "id"), "note_links": ("note_id", "kind", "ref"), "item_user": ("item_id",),
-           "owned_pokemon": ("id",), "showcases": ("id",), "custom_guides": ("id",), "custom_guide_steps": ("id",),
+           "owned_pokemon": ("id",), "showcases": ("id",), "custom_guides": ("id",), "guide_drafts": ("guide_id", "id"), "custom_guide_steps": ("id",),
            "guide_cycles": ("id",), "guide_cycle_marks": ("cycle_id", "step_id"), "media": ("id",), "dex_observations": ("id",),
            "bookmarks": ("id",)}
 

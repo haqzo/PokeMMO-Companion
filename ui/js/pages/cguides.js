@@ -161,8 +161,10 @@ async function renderGuide(el, id, route) {
   let editPane = null;
   const leave = async (target) => {
     if (editing && editPane?.isSaving()) return;
-    if (editing && editPane?.hasUnsavedChanges() &&
-        !await confirmDialog(t('personal.guide_discard_title'), t('personal.guide_discard_body'), t('personal.guide_discard'), true)) return;
+    if (editing && editPane?.hasUnsavedChanges()) {
+      if (!await confirmDialog(t('personal.guide_discard_title'), t('personal.guide_discard_body'), t('personal.guide_discard'), true)) return;
+      if (!await editPane.discardRecovery()) return;
+    }
     go(target);
   };
   const page = h('div', { class: 'page' });
@@ -202,7 +204,8 @@ async function renderGuide(el, id, route) {
         h('div', { class: 'row wrap' }, h('button', { class: 'btn ghost small', onclick: async () => { g = await post(`/api/cguides/${g.id}/archive`, { archived: !g.archived_at }); draw(); } },
           icon('archive'), g.archived_at ? t('common.unarchive') : t('common.archive')),
         h('button', { class: 'btn danger ghost small', onclick: async () => { if (await confirmDialog(t('personal.guide_delete_prompt'), t('personal.guide_delete_body'), t('common.delete'), true)) {
-          await api('DELETE', '/api/cguides/' + g.id); go('#/guides/mine'); } } }, icon('trash'), t('common.delete'))))));
+          try { await api('DELETE', '/api/cguides/' + g.id); go('#/guides/mine'); }
+          catch (e) { toast(uiLabel(e.message), { kind: 'warn' }); } } } }, icon('trash'), t('common.delete'))))));
   };
   page.append(head(), body);
   draw();
@@ -222,7 +225,52 @@ function editor(g, onSaved) {
   const snapshot = () => JSON.stringify({ ...meta, steps });
   let savedSnapshot = snapshot();
   const dirty = () => snapshot() !== savedSnapshot;
-  const updateDirty = () => { if (!saving) status.textContent = dirty() ? t('personal.guide_unsaved') : t('common.saved'); };
+  const draftId = crypto.randomUUID().replaceAll('-', '');
+  const draftRoute = `/api/cguides/${g.id}/drafts`;
+  const ownDraft = draftRoute + '/' + draftId;
+  let queued = undefined;
+  let writer = null;
+  let lastQueued = savedSnapshot;
+  const recoveryStatus = h('span', { class: 'tiny muted', 'aria-live': 'polite' });
+  const retryRecovery = h('button', { class: 'btn small ghost', hidden: true, onclick: () => flushRecovery() }, t('notes.retry_save'));
+  const flushRecovery = () => {
+    if (!writer && queued !== undefined) {
+      writer = (async () => {
+        while (queued !== undefined) {
+          const content = queued;
+          queued = undefined;
+          try {
+            if (content === null) await api('DELETE', ownDraft);
+            else await api('PUT', ownDraft, content);
+            retryRecovery.hidden = true;
+            recoveryStatus.textContent = content !== null ? t('personal.guide_recovery_saved') : '';
+          } catch (e) {
+            if (queued === undefined) queued = content;
+            retryRecovery.hidden = false;
+            recoveryStatus.textContent = t('personal.guide_recovery_failed') + ' · ' + uiLabel(e.message);
+            return false;
+          }
+        }
+        return true;
+      })().finally(() => { writer = null; });
+    }
+    return writer || Promise.resolve(true);
+  };
+  const updateDirty = () => {
+    if (saving) return;
+    status.textContent = dirty() ? t('personal.guide_unsaved') : t('common.saved');
+    const current = snapshot();
+    if (current === lastQueued) return;
+    lastQueued = current;
+    queued = dirty() ? { ...JSON.parse(current), revision } : null;
+    recoveryStatus.textContent = t('common.saving');
+    flushRecovery();
+  };
+  const discardRecovery = async () => {
+    if (writer) await writer;
+    queued = null;
+    return flushRecovery();
+  };
   const draftSteps = () => steps.filter((s) => s.text.trim() || s.kind === 'heading');
   const previewDraft = () => {
     const marks = new Map(savedGuide.steps.map((s) => [s.id, s.done_at]));
@@ -247,9 +295,15 @@ function editor(g, onSaved) {
     const submitted = snapshot();
     saving = true;
     saveButton.disabled = true;
+    pane.inert = true;
     status.textContent = t('common.saving');
     try {
-      const ng = await api('PATCH', '/api/cguides/' + g.id, { ...data, revision });
+      // A successful explicit save atomically clears only this editor's draft.
+      await flushRecovery();
+      const ng = await api('PATCH', '/api/cguides/' + g.id, { ...data, revision, draft_id: draftId });
+      queued = undefined;
+      retryRecovery.hidden = true;
+      recoveryStatus.textContent = '';
       revision = ng.revision;
       const savedSteps = editableSteps(ng);
       const unchanged = submitted === snapshot();
@@ -262,11 +316,12 @@ function editor(g, onSaved) {
         savedSnapshot = JSON.stringify({ ...submittedMeta, steps: savedSteps });
       }
       savedGuide = ng;
+      lastQueued = snapshot();
       onSaved(ng);
       status.textContent = unchanged ? t('common.saved') : t('personal.guide_unsaved');
     } catch (e) {
       status.textContent = e.status === 409 ? t('personal.guide_concurrent_edit') : uiLabel(e.message);
-    } finally { saving = false; saveButton.disabled = false; }
+    } finally { saving = false; saveButton.disabled = false; pane.inert = false; }
   };
   const saveButton = h('button', { class: 'btn primary', onclick: save }, t('common.save'));
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= steps.length) return; [steps[i], steps[j]] = [steps[j], steps[i]]; drawList(); };
@@ -285,7 +340,37 @@ function editor(g, onSaved) {
     h('button', { class: 'icon-btn sm', title: t('ui.move_down'), 'aria-label': t('ui.move_down'), onclick: () => move(i, 1) }, '↓'),
     h('button', { class: 'icon-btn sm', title: t('common.remove'), 'aria-label': t('common.remove'), onclick: () => { steps.splice(i, 1); drawList(); } }, '✕')))); updateDirty(); };
   drawList();
+  const recovery = h('div', { class: 'stack tight', hidden: true });
+  const drawRecovery = async () => {
+    const { drafts } = await get(draftRoute);
+    const others = drafts.filter(d => d.id !== draftId);
+    recovery.hidden = !others.length;
+    mount(recovery, h('strong', { class: 'small' }, t('notes.recovery')), others.map(d => {
+      const path = draftRoute + '/' + d.id;
+      return h('div', { class: 'row wrap' },
+        h('span', { class: 'grow small' }, d.content.title || t('notes.untitled'), ' · ', fmtDate(d.updated_at, true),
+          ' · ', number(d.content.steps.length)),
+        h('button', { class: 'btn small', onclick: async e => {
+          const button = e.currentTarget;
+          button.disabled = true;
+          try {
+            if (!await flushRecovery()) return;
+            const copy = await post(path);
+            go('#/guides/mine/' + copy.id + '?edit=1');
+          } catch (err) { toast(uiLabel(err.message), { kind: 'warn' }); }
+          finally { button.disabled = false; }
+        } }, t('notes.keep_copy')),
+        h('button', { class: 'btn small ghost', onclick: async () => {
+          if (!await confirmDialog(t('notes.discard_draft'), t('personal.guide_recovery_discard'))) return;
+          try { await api('DELETE', path); await drawRecovery(); }
+          catch (err) { toast(uiLabel(err.message), { kind: 'warn' }); }
+        } }, t('common.remove')));
+    }));
+  };
+  drawRecovery().catch(e => { recoveryStatus.textContent = uiLabel(e.message); });
   const pane = h('div', { class: 'card stack tight' },
+    recovery,
+    h('div', { class: 'row wrap' }, recoveryStatus, retryRecovery),
     h('div', { class: 'grid-2' }, h('div', null, h('label', { class: 'label' }, t('ui.title')), h('input', { class: 'input', value: meta.title, 'aria-label': t('ui.title'), maxlength: 120, oninput: (e) => { meta.title = e.target.value; updateDirty(); } })),
       h('div', null, h('label', { class: 'label' }, t('personal.guide_type')), h('select', { class: 'input', 'aria-label': t('personal.guide_type'), onchange: (e) => { meta.scope = e.target.value; updateDirty(); } }, SCOPES.map(([a, b]) => h('option', { value: a, selected: meta.scope === a ? 'selected' : null }, uiLabel(b)))))),
     h('div', { class: 'grid-3' }, h('div', null, h('label', { class: 'label' }, t('ui.region')), h('select', { class: 'input', 'aria-label': t('ui.region'), onchange: (e) => { meta.region = e.target.value; updateDirty(); } }, REGIONS.map((r) => h('option', { value: r, selected: meta.region === r ? 'selected' : null }, r ? gameTerm('region', cap(r)) : '—')))),
@@ -299,6 +384,7 @@ function editor(g, onSaved) {
       h('span', { class: 'grow' }), status,
       h('button', { class: 'btn ghost small', onclick: previewDraft }, t('personal.guide_preview')),
       saveButton));
+  pane.discardRecovery = discardRecovery;
   pane.hasUnsavedChanges = dirty;
   pane.isSaving = () => saving;
   return pane;

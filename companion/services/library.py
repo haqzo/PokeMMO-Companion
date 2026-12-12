@@ -737,18 +737,82 @@ class CustomGuideService:
                 "description": _text(body.get("description"), "description", 4000)}
 
     def create(self, body: dict) -> dict:
+        with self.db.tx() as c:
+            return self.get(self._create(c, body))
+
+    def _create(self, c, body: dict) -> str:
         m = self._meta(body)
         gid = _id()
         now = utcnow()
-        # The guide and all its imported steps are one transaction. Invalid input
-        # must not leave an empty or partially imported guide behind.
-        steps = body.get("steps", [])
+        c.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at) "
+                  "VALUES(?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
+                                                 m["description"], _text(body.get("source"), "source", 200) or None, now, now))
+        self._write_steps(c, gid, body.get("steps", []), now, set())
+        return gid
+
+    def drafts(self, gid: str) -> list[dict]:
+        self.get(gid)
+        rows = self.db.query("SELECT id, content, updated_at FROM guide_drafts WHERE guide_id=? ORDER BY updated_at DESC, id", (gid,))
+        return [{**row, "content": json.loads(row["content"])} for row in rows]
+
+    def save_draft(self, gid: str, did: str, body: dict) -> None:
+        did = NotesService._draft_id(did)
+        if not isinstance(body, dict) or not isinstance(body.get("revision"), str) or len(body["revision"]) > 64:
+            raise LibraryError("Invalid guide draft")
+        # Preserve unfinished text without changing the saved guide or cycle.
+        def raw(value, limit):
+            if not isinstance(value, str) or len(value) > limit or "\x00" in value:
+                raise LibraryError("Invalid guide draft text")
+            return value
+        content = {key: raw(body.get(key, ""), limit) for key, limit in
+                   (("title", 120), ("description", 4000), ("location", 80))}
+        content.update(revision=body["revision"], scope=body.get("scope"), region=body.get("region") or "",
+                       recurring=bool(body.get("recurring")))
+        if not isinstance(content["scope"], str) or content["scope"] not in SCOPES or not isinstance(content["region"], str) or (content["region"] and content["region"] not in ref.REGIONS):
+            raise LibraryError("Invalid guide draft metadata")
+        steps = body.get("steps")
+        if not isinstance(steps, list) or len(steps) > 2000:
+            raise LibraryError("A guide can have at most 2000 steps")
+        content["steps"] = []
+        seen = set()
+        for step in steps:
+            if not isinstance(step, dict) or step.get("kind") not in STEP_KINDS:
+                raise LibraryError("Unknown step kind")
+            sid = step.get("id")
+            if sid is not None:
+                if not isinstance(sid, str) or not re.fullmatch(r"[a-f0-9]{12}", sid) or sid in seen:
+                    raise LibraryError("Invalid draft step identifier")
+                seen.add(sid)
+            media = step.get("media_id")
+            if media is not None and (not isinstance(media, str) or not re.fullmatch(r"[a-f0-9]{12}", media)):
+                raise LibraryError("Invalid draft media identifier")
+            content["steps"].append({"id": sid, "kind": step["kind"], "depth": _opt_int(step.get("depth", 0), "indent", 0, 3) or 0,
+                                     "text": raw(step.get("text", ""), 4000), "links": _links(step.get("links")), "media_id": media})
+        encoded = json.dumps(content, ensure_ascii=False)
+        if len(encoded.encode("utf-8")) > 2_000_000:
+            raise LibraryError("Guide recovery draft exceeds 2 MB")
         with self.db.tx() as c:
-            c.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at) "
-                      "VALUES(?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
-                                                     m["description"], _text(body.get("source"), "source", 200) or None, now, now))
-            self._write_steps(c, gid, steps, now, set())
-        return self.get(gid)
+            self.get(gid)
+            current = c.execute("SELECT id FROM guide_drafts WHERE guide_id=?", (gid,)).fetchall()
+            if len(current) >= 10 and all(row[0] != did for row in current):
+                raise LibraryConflict("This guide has ten recovery drafts. Resolve a draft before saving another.")
+            c.execute("INSERT INTO guide_drafts VALUES(?,?,?,?) ON CONFLICT(guide_id,id) DO UPDATE SET "
+                      "content=excluded.content, updated_at=excluded.updated_at", (gid, did, encoded, utcnow()))
+
+    def discard_draft(self, gid: str, did: str) -> None:
+        self.db.execute("DELETE FROM guide_drafts WHERE guide_id=? AND id=?", (gid, NotesService._draft_id(did)))
+
+    def copy_draft(self, gid: str, did: str) -> dict:
+        with self.db.tx() as c:
+            key = (gid, NotesService._draft_id(did))
+            row = c.execute("SELECT content FROM guide_drafts WHERE guide_id=? AND id=?", key).fetchone()
+            if row is None:
+                raise KeyError(did)
+            draft = json.loads(row[0])
+            draft["title"] = draft["title"].strip() or self.get(gid)["title"]
+            copy = self.get(self._create(c, draft))
+            c.execute("DELETE FROM guide_drafts WHERE guide_id=? AND id=?", key)
+            return copy
 
     def update(self, gid: str, body: dict) -> dict:
         """Save the guide and optional replacement steps in the same transaction."""
@@ -767,6 +831,8 @@ class CustomGuideService:
             if "steps" in body:
                 existing = {r[0] for r in c.execute("SELECT id FROM custom_guide_steps WHERE guide_id=?", (gid,))}
                 self._write_steps(c, gid, body["steps"], now, existing)
+            if "draft_id" in body:
+                c.execute("DELETE FROM guide_drafts WHERE guide_id=? AND id=?", (gid, NotesService._draft_id(body["draft_id"])))
             return self.get(gid)
 
     def put_steps(self, gid: str, steps: list) -> dict:
@@ -841,6 +907,8 @@ class CustomGuideService:
 
     def delete(self, gid: str) -> bool:
         with self.db.tx() as c:
+            if c.execute("SELECT 1 FROM guide_drafts WHERE guide_id=? LIMIT 1", (gid,)).fetchone():
+                raise LibraryConflict("Resolve guide recovery drafts before deleting this guide.")
             for cy in c.execute("SELECT id FROM guide_cycles WHERE guide_id=?", (gid,)).fetchall():
                 c.execute("DELETE FROM guide_cycle_marks WHERE cycle_id=?", (cy[0],))
             c.execute("DELETE FROM guide_cycles WHERE guide_id=?", (gid,))

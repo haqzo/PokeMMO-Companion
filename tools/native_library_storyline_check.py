@@ -162,6 +162,8 @@ def main():
             yield from ready(view, "document.querySelector('.cg-draft-preview input[disabled][aria-label=\"Draft route\"]')")
             assert (yield from js(view, "document.querySelector('.cg-draft-preview input[aria-label=Brock]').checked"))
             assert ctx.cguides.get(guide["id"]) == before_guide
+            yield from ready(view, "[...document.querySelectorAll('#main span')].some(e=>e.textContent==='Recovery draft saved locally')")
+            assert ctx.cguides.drafts(guide["id"])[0]["content"]["steps"][1]["text"] == "Draft route"
             yield from capture(shell.main, "guide-unsaved-draft-preview")
             yield from click(view, ".modal .m-foot .btn.primary")
             yield from ready(view, "!document.querySelector('.cg-draft-preview')")
@@ -172,6 +174,7 @@ def main():
             yield from click(view, ".modal .m-foot .btn.danger")
             yield from ready(view, "!document.querySelector('.cg-edit-row')")
             assert ctx.cguides.get(guide["id"]) == before_guide
+            assert not ctx.cguides.drafts(guide["id"])
 
             run = ctx.guides.create_run("Native walkthrough QA")["id"]
             ctx.settings.update({"guides.active_run": run})

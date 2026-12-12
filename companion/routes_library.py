@@ -298,6 +298,10 @@ def register(r, ctx, ApiError, Request) -> None:
         return g
     add("POST", "/api/cguides", lambda req: cg_pub(req, ctx.cguides.create(req.body or {})))
     add("PATCH", "/api/cguides/<gid>", lambda req: cg_pub(req, ctx.cguides.update(req.params["gid"], req.body or {})))
+    add("GET", "/api/cguides/<gid>/drafts", lambda req: {"drafts": ctx.cguides.drafts(req.params["gid"])})
+    add("PUT", "/api/cguides/<gid>/drafts/<did>", lambda req: ctx.cguides.save_draft(req.params["gid"], req.params["did"], req.body))
+    add("DELETE", "/api/cguides/<gid>/drafts/<did>", lambda req: ctx.cguides.discard_draft(req.params["gid"], req.params["did"]))
+    add("POST", "/api/cguides/<gid>/drafts/<did>", lambda req: cg_pub(req, ctx.cguides.copy_draft(req.params["gid"], req.params["did"])))
     add("PUT", "/api/cguides/<gid>/steps", lambda req: cg_pub(req, ctx.cguides.put_steps(req.params["gid"], req.json("steps", []))))
     add("POST", "/api/cguides/<gid>/mark", lambda req: cg_pub(req, ctx.cguides.mark(req.params["gid"], str(req.json("step_id")), bool(req.json("done")))))
     add("POST", "/api/cguides/<gid>/complete", lambda req: cg_pub(req, ctx.cguides.complete_cycle(req.params["gid"], req.json("note", ""))))

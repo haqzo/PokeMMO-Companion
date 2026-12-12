@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 MIGRATIONS: dict[int, list[str]] = {
     1: [
@@ -172,6 +172,12 @@ MIGRATIONS: dict[int, list[str]] = {
                note_id TEXT NOT NULL REFERENCES lib_notes(id) ON DELETE CASCADE,
                id TEXT NOT NULL, content TEXT NOT NULL, updated_at TEXT NOT NULL,
                PRIMARY KEY (note_id, id))""",
+    ],
+    12: [
+        """CREATE TABLE guide_drafts (
+               guide_id TEXT NOT NULL REFERENCES custom_guides(id) ON DELETE CASCADE,
+               id TEXT NOT NULL, content TEXT NOT NULL, updated_at TEXT NOT NULL,
+               PRIMARY KEY (guide_id, id))""",
     ],
 }
 

@@ -413,3 +413,7 @@ Current runtime 90548ccbe66c7f73802277031945cd58210da5fc (Market Hub page/widget
 
 ## Connected ecosystem research continuation — 11 December 2026
 Read [Stage 4 connected ecosystem adoption](STAGE-4-CONNECTED-ECOSYSTEM.md) and [Hub batch](STAGE-4-HUB-MARKET-BATCH.md). Continue existing Stage 4, not a restart or new toolbar design. da77f0e QA verified both platforms; this next bounded runtime slice pending exact CI and native frame review. Home opt-in watchlist, exact local held-item links and local search ranking foundation. Stage 5 owner visual audit, Stage 6 release QA. No public/pin changes.
+
+
+## Stage 5B — guide recovery checkpoint (12 December 2026)
+Baseline 5985c40: Windows regression 49026230735 passed 423, skipped 10; public main and owner pin unchanged. Add local per-editor guide recovery drafts, schema 12, backup inclusion, serial coalesced writes, explicit discard, atomic saved-guide cleanup and recovery as a new independent guide (no cycle, timer or team history copied). Recovery is not a saved guide edit; existing stable step IDs retained in the draft and normal save path. Limits: ten drafts per guide, 2 MB per draft, no silent eviction. Delete blocked while drafts remain. Unacknowledged writes at abrupt shutdown, same-guide resume/compare, real workspace preview and full migration/whole-product audit remain open. Test and native CI pending exact revision. No release or owner candidate promotion.

@@ -503,3 +503,33 @@ def test_guide_document_preview_reads_valid_odt(client):
     })
     assert code == 200 and [s["kind"] for s in r["steps"]] == ["heading", "check"]
     assert r["steps"][1]["text"] == "Catch Rattata"
+
+
+def test_guide_recovery_drafts_are_isolated_and_survive_backup(client, ctx):
+    guide = ctx.cguides.create({"title": "Original", "recurring": True, "steps": [{"text": "Brock"}, {"text": "Misty"}]})
+    guide = ctx.cguides.mark(guide["id"], guide["steps"][0]["id"], True)
+    base = f"/api/cguides/{guide['id']}"
+    a, b = "a" * 32, "b" * 32
+    draft = {"title": "", "description": "  路线  ", "location": "", "scope": "custom", "region": "",
+             "recurring": True, "revision": guide["revision"],
+             "steps": [{"id": guide["steps"][0]["id"], "kind": "check", "text": "Brock", "depth": 0},
+                       {"kind": "text", "text": "  new draft  ", "depth": 0}]}
+    assert client.call("PUT", base + "/drafts/" + a, draft)[0] == 200
+    assert client.call("PUT", base + "/drafts/" + b, {**draft, "title": "Other window"})[0] == 200
+    assert ctx.cguides.get(guide["id"]) == guide
+    assert client.call("DELETE", base)[0] == 409
+    assert client.call("PUT", base + "/drafts/" + a, {**draft, "steps": draft["steps"] + [draft["steps"][0]]})[0] == 400
+    assert client.call("PATCH", base, {"title": "New title", "revision": guide["revision"], "draft_id": b})[0] == 200
+    assert client.call("PATCH", base, {"title": "Stale", "revision": guide["revision"], "draft_id": a})[0] == 409
+    backup.import_all(ctx.storage, backup.export_all(ctx.storage), "replace")
+    recovered = ctx.cguides.drafts(guide["id"])
+    assert [d["id"] for d in recovered] == [a]
+    assert recovered[0]["content"]["description"] == "  路线  "
+    assert recovered[0]["content"]["steps"][0]["id"] == guide["steps"][0]["id"]
+    saved = ctx.cguides.get(guide["id"])
+    code, copied = client.call("POST", base + "/drafts/" + a)
+    assert code == 200 and copied["id"] != guide["id"]
+    assert copied["steps"][0]["id"] != guide["steps"][0]["id"] and copied["cycle"] is None
+    assert copied["steps"][1]["text"] == "new draft"
+    assert ctx.cguides.get(guide["id"]) == saved
+    assert saved["done"] == 1 and not ctx.cguides.drafts(guide["id"])
