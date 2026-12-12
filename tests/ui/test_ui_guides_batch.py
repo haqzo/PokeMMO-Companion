@@ -370,3 +370,20 @@ def test_guide_recovery_refreshes_stale_entry_without_consuming_it(app, page):
     expect(page.get_by_role("textbox", name="Title", exact=True)).to_have_value("New recovery")
     assert app.ctx.cguides.get(g["id"]) == g
     assert not app.ctx.cguides.drafts(g["id"])
+
+
+def test_note_recovery_refreshes_stale_row_without_consuming_it(app, page):
+    n = app.ctx.notes.create({"title": "Saved note", "body": "original"})
+    did = "a" * 32
+    app.ctx.notes.save_draft(n["id"], {"id": did, "content": {"title": "First recovery", "body": "First"}})
+    go(page, app, f"#/tools/notes/{n['id']}")
+    page.get_by_text("First recovery", exact=False).wait_for()
+    app.ctx.notes.save_draft(n["id"], {"id": did, "content": {"title": "New recovery", "body": "New"}})
+    page.get_by_role("button", name="Keep a copy", exact=True).click()
+    page.get_by_text("New recovery", exact=False).wait_for()
+    expect(page.locator(".note-title")).to_have_value("Saved note")
+    assert app.ctx.notes.drafts(n["id"])[0]["content"]["title"] == "New recovery"
+    page.get_by_role("button", name="Keep a copy", exact=True).click()
+    expect(page.locator(".note-title")).to_have_value("New recovery")
+    assert app.ctx.notes.get(n["id"]) == n
+    assert not app.ctx.notes.drafts(n["id"])
