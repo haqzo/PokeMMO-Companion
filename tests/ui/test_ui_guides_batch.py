@@ -207,6 +207,28 @@ def test_import_preview_all_pages_and_cancel(app, page):
     assert not [e for e in page.errors if "favicon" not in e]
 
 
+def test_copy_guide_to_note_previews_and_keeps_source_progress(app, page):
+    guide = app.ctx.cguides.create({"title": "Weekly rerun", "recurring": True, "steps": [{"text": "Brock"}]})
+    sid = guide["steps"][0]["id"]
+    saved = app.ctx.cguides.mark(guide["id"], sid, True)
+    before = len(app.ctx.notes.list()["notes"])
+    go(page, app, f"#/guides/mine/{guide['id']}")
+    preview = page.get_by_role("dialog", name="Copy to note")
+    for action in ("Cancel", "New note"):
+        page.get_by_role("button", name="Copy to note").click()
+        assert "- [x] Brock" in preview.get_by_role("textbox", name="Preview").input_value()
+        assert len(app.ctx.notes.list()["notes"]) == before
+        preview.get_by_role("button", name=action).click()
+        preview.wait_for(state="hidden")
+
+    editor = page.locator(".note-editor")
+    editor.wait_for()
+    copy = app.ctx.notes.get(editor.get_attribute("data-id"))
+    assert copy["title"] == "Weekly rerun" and "- [x] Brock" in copy["body"]
+    assert copy["links"] == [{"kind": "custom_guide", "ref": guide["id"], "label": "Weekly rerun"}]
+    assert app.ctx.cguides.get(guide["id"]) == saved
+
+
 def test_story_timer_opens_own_character_and_missing_is_read_only(app, page):
     previous = app.ctx.settings.get("guides.active_run")
     first = app.ctx.guides.create_run("QA timer owner", "A", "kanto")

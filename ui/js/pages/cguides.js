@@ -103,6 +103,26 @@ async function importDialog() {
   } catch (e) { toast(uiLabel(e.message), { kind: 'warn' }); }
 }
 
+async function copyGuideToNote(guide) {
+  try {
+    const { markdown } = await get(`/api/cguides/${guide.id}/export`);
+    if ([...markdown].length > 200_000) {
+      toast(t('personal.guide_note_too_long'), { kind: 'warn' });
+      return;
+    }
+    const accepted = await modal({ title: t('personal.guide_copy_note'),
+      body: h('div', { class: 'stack tight' }, t('personal.guide_copy_note_hint'),
+        h('textarea', { class: 'input note-import-excerpt', readonly: true, rows: 10,
+          'aria-label': t('noteui.preview') }, markdown)),
+      actions: [{ label: t('common.cancel'), value: false, kind: 'ghost' },
+        { label: t('notes.new'), value: true, kind: 'primary' }] });
+    if (!accepted) return;
+    const note = await post('/api/notes', { title: guide.title, body: markdown,
+      links: [{ kind: 'custom_guide', ref: guide.id, label: guide.title }] });
+    go('#/tools/notes/' + note.id);
+  } catch (e) { toast(e.message, { kind: 'warn' }); }
+}
+
 export function stepRow(g, s, { onToggle, compact } = {}) {
   if (s.kind === 'heading') return h('h3', { class: 'cg-heading' }, s.text);
   if (s.kind === 'text') return h('p', { class: 'cg-text small', style: { marginLeft: (s.depth * 18) + 'px' } }, s.text);
@@ -125,6 +145,7 @@ async function renderGuide(el, id, route) {
     h('div', { class: 'actions' }, editing ? h('button', { class: 'btn primary', onclick: () => go('#/guides/mine/' + g.id) }, t('personal.guide_done_editing')) :
       h('button', { class: 'btn', onclick: () => go('#/guides/mine/' + g.id + '?edit=1') }, icon('edit'), t('common.edit')),
     h('button', { class: 'btn ghost', title: t('personal.guide_floating'), onclick: async () => { await saveSettings({ 'customguide.active': g.id }); openPopout('customguide'); } }, icon('popout'), t('common.popout')),
+    editing ? null : h('button', { class: 'btn ghost', onclick: () => copyGuideToNote(g) }, t('personal.guide_copy_note')),
     h('button', { class: 'btn ghost', onclick: async () => { const r = await get(`/api/cguides/${g.id}/export`); downloadText(`${g.title.replace(/[^\w-]+/g, '_')}.md`, r.markdown); } }, icon('download'), 'Markdown')));
   const body = h('div');
   const gx = guideExtras({ key: 'cg:' + g.id, title: g.title, steps: Object.fromEntries(g.steps.map((s) => [s.id, s.text.slice(0, 40)])),

@@ -65,6 +65,29 @@ This slice covers local text files. Rich documents and workspace draft previews,
 portable Library archives, directory and Office migration, sprites, and typed
 tables still need implementation and native verification.
 
+### Formatted Notes and guide copy
+
+The existing note editor can opt into a locally bundled Tiptap editor. It
+provides inline formatting, headings, bullet and numbered lists, checklists,
+tables, undo and redo. Preview shows the same open document with editing
+disabled. Markdown remains the storage and export format. Formatted mode opens
+only when parsing and serializing the existing note preserves its text apart
+from trailing whitespace. An unsaved formatting session shares the existing
+revision checks and conflict recovery. Install the pinned build dependencies
+with `npm ci --ignore-scripts` in `tools/library-editor` and regenerate the
+bundle and license notices with `npm run build`.
+
+My Guides can preview a copy of the current checklist as a new note. The note
+links back to the source guide and the copy operation retains the source guide's
+existing records and active cycle. The reverse conversion and shared workspace
+renderer remain to be built. The rich editor still needs broader keyboard,
+assistive technology and input-method verification.
+
+The original Windows toolbar preflight passed its assertions, but reviewing
+its PNGs found cached or black regions in some transparent-window grabs.
+Windows workspace captures now use the visible desktop crop. The library probe
+runs independently of earlier workspace test failures.
+
 ## Historical restart context
 Owner requested a complete restart from the working published 0.8.2 Alpha, discard the rejected Beta implementation and review a simple list of its features before selecting batches. Do not restart the old Beta refinement or create a parallel workspace system. The first proposed workspace commit 8fc4fc15d5b3d4f8b962c07d8cbeb1b06765531b was never attached to develop or main; do not adopt it.
 

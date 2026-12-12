@@ -118,7 +118,6 @@ DEFAULTS: dict[str, Any] = {
     "app_updates.auto_check": True,          # look for new Companion releases (never installs by itself)
     "app_updates.channel": "stable" if release_channel(__version__) == "stable" else "prerelease",
     # Sidebar Quick Access (ordered list of {kind, id}); horizontal nav shows the same items as a strip
-    # (Type matchups, Notes and Collection are in the main navigation since 2026-11-23, so not repeated here.)
     "nav.quick_access": [{"kind": "tool", "id": "typechart"}, {"kind": "tool", "id": "notes"}, {"kind": "tool", "id": "breeding"}, {"kind": "guide", "id": "current"}],
     # Pokédex
     "pokedex.scope": "reference",            # reference (all 649, default) | pokemmo (hide species YOU marked "Not listed")

@@ -62,6 +62,8 @@ jobs:
           tests/ui/test_ui_storyline_progress.py
           tests/ui/test_ui_guides_batch.py
           tests/ui/test_ui_foundations.py::test_note_conflict_preserves_draft_across_reopen
+          tests/ui/test_ui_foundations.py::test_library_text_import_preview_cancel_then_copy_and_focus
+          tests/ui/test_ui_foundations.py::test_formatted_note_tables_and_undo_survive_roundtrip
           tests/ui/test_ui_dashboard.py
           tests/ui/test_ui_flows.py
           tests/ui/test_ui_native_fixes.py

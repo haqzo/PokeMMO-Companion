@@ -3,7 +3,7 @@ import json,sys,tempfile,time,runpy,os,traceback,shutil,subprocess
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from PySide6.QtCore import QCoreApplication,QTimer,Qt
+from PySide6.QtCore import QCoreApplication,QPoint,QRect,QTimer,Qt
 from PySide6.QtWidgets import QApplication,QMenu,QInputDialog
 from companion.app import AppContext
 from companion.server import CompanionServer
@@ -46,7 +46,17 @@ def main():
             raise RuntimeError("not ready: "+expr+"; state="+str(state))
         def capture(name):
             yield 1800 if video else 400
-            w.screen().grabWindow(w.winId()).save(str(out/(name+".png")))
+            screen = w.screen()
+            if app.platformName() == "windows":
+                # Grabbing the transparent HWND can return a cached corner
+                # with black pixels in place of current WebEngine content.
+                bounds = QRect(w.mapToGlobal(QPoint()), w.size())
+                assert screen.geometry().contains(bounds), (name, bounds, screen.geometry())
+                origin = screen.geometry().topLeft()
+                pixmap = screen.grabWindow(0, bounds.x()-origin.x(), bounds.y()-origin.y(), bounds.width(), bounds.height())
+            else:
+                pixmap = screen.grabWindow(w.winId())
+            assert not pixmap.isNull() and pixmap.save(str(out/(name+".png"))), name
         def menu_number(label,value,accept=True):
             # Use the same native QAction and real modal number dialog as the owner.
             menu=QMenu(w);w.populate_toolbar_size_menu(menu)

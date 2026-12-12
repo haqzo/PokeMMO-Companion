@@ -147,9 +147,67 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     onkeydown: (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); flush(); } } }, n.body);
   const preview = h('div', { class: 'note-preview', hidden: true });
   let previewing = false;
-  const togglePreview = () => { previewing = !previewing; preview.hidden = !previewing; body.hidden = previewing;
-    if (previewing) mount(preview, renderNoteText(body.value)); prevBtn.textContent = previewing ? t('common.edit') : translateUI('noteui.preview'); };
-  const prevBtn = h('button', { class: 'btn ghost small', onclick: togglePreview }, translateUI('noteui.preview'));
+  let formatted = null;
+  let openingFormat = false;
+  let detachObserver = null;
+  const formatToolbar = h('div', { class: 'row wrap tight', role: 'toolbar', 'aria-label': t('notes.formatting'), hidden: true });
+  const formatHost = h('div', { class: 'note-format-host input', hidden: true,
+    onkeydown: (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); flush(); } } });
+  const updatePresentation = () => {
+    preview.hidden = !previewing || !!formatted;
+    body.hidden = previewing || !!formatted;
+    formatHost.hidden = !formatted;
+    formatToolbar.hidden = !formatted || previewing;
+    formatBtn.hidden = previewing;
+    if (previewing && !formatted) mount(preview, renderNoteText(body.value));
+    formatted?.preview(previewing);
+    prevBtn.textContent = previewing ? t('common.edit') : translateUI('noteui.preview');
+  };
+  const prevBtn = h('button', { class: 'btn ghost small', onclick: () => {
+    previewing = !previewing;
+    updatePresentation();
+  } }, translateUI('noteui.preview'));
+  const closeFormatting = () => {
+    formatted?.close();
+    formatted = null;
+    detachObserver?.disconnect();
+    detachObserver = null;
+  };
+  const formatBtn = h('button', { class: 'btn ghost small', onclick: async () => {
+    if (formatted) {
+      closeFormatting();
+      updatePresentation();
+      formatBtn.textContent = t('notes.formatted_editor');
+      body.focus({ preventScroll: true });
+      return;
+    }
+    if (openingFormat) return;
+    openingFormat = true;
+    formatBtn.disabled = true;
+    try {
+      const { formattedNote } = await import('../library-document.js');
+      if (!formatBtn.isConnected) return;
+      formatted = formattedNote({ element: formatHost, toolbar: formatToolbar, markdown: body.value,
+        label: t('notes.formatted_editor'),
+        onChange: (value) => {
+          if (body.value !== value) {
+            body.value = value;
+            queue({ body: value });
+          }
+        },
+      });
+      if (!formatted) {
+        toast(t('notes.formatted_unsupported'), { kind: 'warn' });
+        return;
+      }
+      detachObserver = new MutationObserver(() => { if (!formatHost.isConnected) closeFormatting(); });
+      detachObserver.observe(document.body, { childList: true, subtree: true });
+      updatePresentation();
+      formatBtn.textContent = t('notes.markdown_editor');
+      formatted.focus();
+    } catch (e) { toast(e.message, { kind: 'warn' }); }
+    finally { openingFormat = false; formatBtn.disabled = false; }
+  } }, t('notes.formatted_editor'));
   const focusBtn = h('button', { class: 'btn ghost small', 'aria-pressed': 'false', onclick: () => {
     const layout = focusBtn.closest('.notes-layout');
     if (!layout) return;
@@ -157,7 +215,10 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     layout.querySelector('.notes-side').inert = focused;
     focusBtn.setAttribute('aria-pressed', String(focused));
     focusBtn.textContent = t(focused ? 'notes.exit_focus' : 'notes.focus');
-    if (focused && !previewing) body.focus({ preventScroll: true });
+    if (focused && !previewing) {
+      if (formatted) formatted.focus();
+      else body.focus({ preventScroll: true });
+    }
   } }, t('notes.focus'));
   const tags = h('input', { class: 'input', value: n.tags.join(', '), placeholder: translateUI('noteui.tags'), 'aria-label': t('common.tags'), disabled: trash ? 'disabled' : null,
     onchange: (e) => queue({ tags: e.target.value }) });
@@ -220,12 +281,12 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     trash ? notice('warn', translateUI('ui.b272_note_trash_edit')) : null,
     recovery,
     h('div', { class: 'row' }, title, pin),
-    body, preview,
+    body, formatToolbar, formatHost, preview,
     compact ? null : h('div', { class: 'row wrap' }, h('span', { class: 'label' }, t('common.tags')), tags),
     compact ? null : h('div', { class: 'stack tight' }, h('span', { class: 'label' }, t('common.links')), links),
     compact ? null : colours,
-    h('div', { class: 'row wrap' }, status, retry, keepCopy, h('span', { class: 'grow' }), !popout && !trash ? focusBtn : null, compact ? null : prevBtn, compact ? null : actions));
-  editor.hasUncommittedEdits = () => Boolean(saving || Object.keys(pending).length);
+    h('div', { class: 'row wrap' }, status, retry, keepCopy, h('span', { class: 'grow' }), !popout && !trash ? [focusBtn, formatBtn] : null, compact ? null : prevBtn, compact ? null : actions));
+  editor.hasUncommittedEdits = () => Boolean(formatted || saving || Object.keys(pending).length);
   if (!popout) queueMicrotask(() => {
     if (!editor.closest('.notes-layout.note-focused')) return;
     focusBtn.setAttribute('aria-pressed', 'true');

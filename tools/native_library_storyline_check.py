@@ -119,6 +119,23 @@ def main():
             yield from capture(shell.main, "note-focus-editor")
             yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Show note list').click(); true")
             yield from ready(view, "!document.querySelector('.notes-layout.note-focused')")
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Formatted editor').click(); true")
+            yield from ready(view, "document.querySelector('.tiptap[contenteditable=true]')")
+            yield from js(view, """(() => {
+                const editor = document.querySelector('.tiptap');
+                editor.focus();
+                const range = document.createRange();
+                range.selectNodeContents(editor);
+                document.getSelection().removeAllRanges();
+                document.getSelection().addRange(range);
+                return true;
+            })()""")
+            yield from click(view, '[aria-label="Text formatting"] button[aria-pressed=false]')
+            yield from ready(view, "document.querySelector('.tiptap strong')?.textContent==='Draft from this window'")
+            yield from capture(shell.main, "note-formatted-editor")
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Preview').click(); true")
+            yield from ready(view, "document.querySelector('.tiptap[contenteditable=false] strong')")
+            yield from capture(shell.main, "note-formatted-preview")
 
             run = ctx.guides.create_run("Native walkthrough QA")["id"]
             ctx.settings.update({"guides.active_run": run})

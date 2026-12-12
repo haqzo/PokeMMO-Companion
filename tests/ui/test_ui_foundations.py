@@ -275,6 +275,44 @@ def test_library_text_import_preview_cancel_then_copy_and_focus(app, page):
     page.get_by_role("heading", name="Personal Library").wait_for()
 
 
+def test_formatted_note_tables_and_undo_survive_roundtrip(app, page):
+    note = app.ctx.notes.create({"title": "Formatted note", "body": "Route plan"})
+    go(page, app, f"#/tools/notes/{note['id']}")
+    page.get_by_role("button", name="Formatted editor").click()
+    editor = page.get_by_role("textbox", name="Formatted editor")
+    editor.wait_for()
+    editor.press("Control+a")
+    bar = page.get_by_role("toolbar", name="Text formatting")
+    bar.get_by_role("button", name="Bold").click()
+    assert editor.locator("strong").inner_text() == "Route plan"
+    bar.get_by_role("button", name="Undo").click()
+    assert editor.locator("strong").count() == 0
+    bar.get_by_role("button", name="Redo").click()
+    assert editor.locator("strong").inner_text() == "Route plan"
+    editor.press("Control+End")
+    bar.get_by_role("button", name="Insert table").click()
+    editor.locator("th").first.click()
+    page.keyboard.insert_text("路线")
+    bar.get_by_role("button", name="Add row").click()
+    assert editor.locator("tr").count() == 3
+    page.get_by_role("button", name="Preview", exact=True).click()
+    assert editor.get_attribute("contenteditable") == "false"
+    assert not bar.is_visible()
+    page.get_by_role("button", name="Edit", exact=True).click()
+    assert editor.get_attribute("contenteditable") == "true"
+    page.get_by_role("button", name="Markdown editor").click()
+    markdown = page.locator(".note-body").input_value()
+    assert "**Route plan**" in markdown and "路线" in markdown and "|" in markdown
+    from playwright.sync_api import expect
+    editor_status = page.locator(".note-editor [aria-live]")
+    expect(editor_status).to_have_text("Saved")
+    assert app.ctx.notes.get(note["id"])["body"] == markdown
+    page.reload()
+    page.get_by_role("button", name="Formatted editor").click()
+    editor.wait_for()
+    assert editor.locator("tr").count() == 3 and editor.locator("th").first.inner_text() == "路线"
+
+
 def test_websites_add_validate_edit_delete(app, page):
     go(page, app, "#/tools/links")
     page.wait_for_selector(".bm-card")
