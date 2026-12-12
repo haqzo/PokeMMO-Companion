@@ -57,6 +57,7 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.rail_label_width": 156,
     "window.workspace.live_divider": 0,
     "window.workspace.live_filter": "all",
+    "window.workspace.live_glance": False,
     "window.workspace.orientation": "horizontal",
     "window.workspace.toolbar_labels": "icons",
     "window.workspace.launcher_height": 430,

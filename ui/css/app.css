@@ -2406,3 +2406,8 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .hub-market-workbench{grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))}
 .hub-dashboard-item.selected{background:var(--accent-soft);border-color:var(--accent)}
 @media (min-width:1250px){.hub-market-workbench{grid-template-columns:minmax(320px,.85fr) minmax(0,1.15fr)}}
+
+/* Opt-in glance mode: leave geometry, clock and overflow controls intact. */
+.ws-glance .ws-tools [data-tool]{display:none!important}
+.ws-glance:not(.ws-vertical) .ws-live{max-width:none;flex:1 1 auto;min-width:0}
+.ws-glance:not(.ws-vertical) .ws-rail-reports{flex-direction:row;max-width:108px;max-height:none;overflow-x:auto;overflow-y:hidden;flex-shrink:0}

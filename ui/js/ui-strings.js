@@ -123,6 +123,8 @@ export const UI_STRINGS = {
   "workspace.rail_label_width": ["Vertical labelled toolbar width","Ancho de barra vertical con texto","垂直文字工具栏宽度"],
   "workspace.live_divider": ["Vertical live divider position","Posición del separador vertical","垂直实时分隔线位置"],
   "workspace.live_divider_help": ["0 = automatic; otherwise preferred percentage of toolbar height. Controls and live information retain space.","0 = automático; de lo contrario, porcentaje de altura preferido. Se reserva espacio para los controles y avisos.","0 = 自动；否则为首选高度百分比，保留控件和实时信息空间。"],
+  "workspace.live_glance": ["Information-first idle mode","Información prioritaria en reposo","空闲时优先显示信息"],
+  "workspace.live_glance_help": ["When active information is available, show it while idle. Hover or focus to restore shortcuts. All tools remain accessible.","Con información activa, muéstrala en reposo. Pasa el cursor o enfoca para restaurar los accesos.","有实时信息时优先显示；悬停或聚焦恢复快捷方式。"],
   "workspace.live_filter": ["Live report filter","Filtro de avisos","实时报告筛选"],
   "workspace.no_filtered_reports": ["No matching live reports","No hay avisos coincidentes","没有匹配的实时报告"],
   "workspace.launcher_height": ["Vertical launcher height","Altura de la barra vertical","垂直工具栏高度"],

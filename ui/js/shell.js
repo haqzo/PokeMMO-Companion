@@ -323,6 +323,7 @@ export function popoutButton(tool, extraHash = '') {
 // ---------------------------------------------------------- Quick access
 // Ordered, persistent list of pinned tools / pages / Pokémon (settings key nav.quick_access).
 export const QA_TOOLS = {
+  guides: { label: 'Guides', icon: 'guides', route: '#/guides' },
   typechart: { label: 'Type matchups', icon: 'shield', route: '#/tools/typechart', popout: 'typechart' },
   natures: { label: 'Natures', icon: 'leaf', route: '#/tools/natures', popout: 'natures' },
   breeding: { label: 'Breeding planner', icon: 'egg', route: '#/tools/breeding', popout: 'breeding' },

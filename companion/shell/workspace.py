@@ -1266,6 +1266,8 @@ class Workspace(QMainWindow):
                 follow.setCheckable(True);follow.setChecked(bool(self.pref("follow_panel_width")))
                 follow.toggled.connect(lambda v:_settings_set(self.shell.ctx,{"window.workspace.follow_panel_width":v}))
         menu.addSeparator()
+        glance=menu.addAction(tr("Information-first idle mode"));glance.setCheckable(True);glance.setChecked(bool(self.pref("live_glance")))
+        glance.triggered.connect(lambda checked:_settings_set(self.shell.ctx,{"window.workspace.live_glance":checked}))
         for value,label in (("all","All live reports"),("alpha","Alpha reports"),("swarm","Swarm reports")):
             action=menu.addAction(tr(label));action.setCheckable(True);action.setChecked(self.pref("live_filter")==value)
             action.triggered.connect(lambda _=False,v=value:_settings_set(self.shell.ctx,{"window.workspace.live_filter":v}))

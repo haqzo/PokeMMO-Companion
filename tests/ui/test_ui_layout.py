@@ -40,8 +40,8 @@ def test_sidebar_collapses_by_width_and_preference_without_reload(clean, pg):  #
     assert pg.locator(".app.nav-collapsed").count() == 0
     pg.set_viewport_size({"width": 820, "height": 700})
     _until(pg, "document.querySelector('.app').classList.contains('nav-collapsed')")
-    assert pg.locator(".nav-item[data-nav=guides] .label").is_hidden()
-    assert pg.locator(".nav-item[data-nav=guides]").get_attribute("title").startswith("Guides")
+    assert pg.locator(".nav-item[data-nav=market] .label").is_hidden()
+    assert pg.locator(".nav-item[data-nav=market]").get_attribute("title").startswith("Market Hub")
     pg.set_viewport_size({"width": 1500, "height": 950})
     _until(pg, "!document.querySelector('.app').classList.contains('nav-collapsed')")
     clean.ctx.settings.update({"appearance.sidebar": "icons"})

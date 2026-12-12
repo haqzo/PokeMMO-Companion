@@ -185,9 +185,10 @@ async function windows(b) {
         row(t('workspace.launcher_height'),t('workspace.launcher_height_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:280,max:760,step:10,value:s['window.workspace.launcher_height'],style:{width:'90px'},'aria-label':t('workspace.launcher_height'),onchange:e=>set('window.workspace.launcher_height')(Number(e.target.value))}),'px')),
         row(t('workspace.launcher_width'),t('workspace.idle_width_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:380,max:760,step:10,value:s['window.workspace.launcher_width'],style:{width:'90px'},'aria-label':t('workspace.launcher_width'),onchange:e=>saveSettings({'window.workspace.launcher_width':Number(e.target.value),'window.workspace.follow_panel_width':false}).then(()=>toast(t('ui.saved'))).catch(e=>toast(e.message,{kind:'warn'}))}),'px')),
         row(t('workspace.follow_panel_width'),t('workspace.follow_panel_width_help'),switchEl(s['window.workspace.follow_panel_width']!==false,set('window.workspace.follow_panel_width'))),
-        row(t('workspace.rail_width'),null,rangeCell('window.workspace.rail_width',44,96,false,t('workspace.rail_width'))),
-        row(t('workspace.rail_label_width'),null,rangeCell('window.workspace.rail_label_width',120,260,false,t('workspace.rail_label_width'))),
+        row(t('workspace.rail_width'),null,rangeCell('window.workspace.rail_width',44,96,false,t('workspace.rail_width'),'px',2)),
+        row(t('workspace.rail_label_width'),null,rangeCell('window.workspace.rail_label_width',120,260,false,t('workspace.rail_label_width'),'px',2)),
         row(t('workspace.live_divider'),t('workspace.live_divider_help'),rangeCell('window.workspace.live_divider',0,85,false,t('workspace.live_divider'))),
+        row(t('workspace.live_glance'),t('workspace.live_glance_help'),switchEl(!!s['window.workspace.live_glance'],set('window.workspace.live_glance'))),
         row(t('workspace.live_filter'),null,seg([['all',t('common.all')],['alpha',t('ui.live_alpha')],['swarm',t('ui.live_swarm')]],s['window.workspace.live_filter']||'all',set('window.workspace.live_filter'))),
         row(t('workspace.timer_activity'),t('workspace.timer_activity_help'),switchEl(!!s['window.workspace.timer_activity'],set('window.workspace.timer_activity'))),
         h('details',{class:'workspace-toolbar-customization'},h('summary',null,t('workspace.shortcuts')),toolbarPrefs)),
@@ -254,10 +255,10 @@ function toolPrefCard(toolId, def, caps) {
       h('span', { class: 'label' }, translateUI('ui.window')), rangeCell(`window.${toolId}.window_opacity`, 40, 100, !caps.window_opacity, translateUI('ui.window')),
       h('span', { class: 'label' }, translateUI('ui.text_size')), rangeCell(`window.${toolId}.text_scale`, 70, 180, false, translateUI('ui.text_size'))));
 }
-function rangeCell(key, min, max, disabled, label = key) {
-  const lbl = h('span', { class: 'tiny muted', style: { width: '34px', display: 'inline-block' } }, state.settings[key] + '%');
-  return h('div', { class: 'row', style: { minWidth: '140px' } }, h('input', { type: 'range', min, max, step: key.endsWith('opacity') ? 1 : 5, value: state.settings[key], disabled: disabled ? 'disabled' : null, 'aria-label': label,
-    oninput: (e) => { lbl.textContent = e.target.value + '%'; }, onchange: (e) => set(key)(Number(e.target.value)) }), lbl);
+function rangeCell(key, min, max, disabled, label = key, unit = '%', step = null) {
+  const lbl = h('span', { class: 'tiny muted', style: { width: '34px', display: 'inline-block' } }, state.settings[key] + unit);
+  return h('div', { class: 'row', style: { minWidth: '140px' } }, h('input', { type: 'range', min, max, step: step ?? (key.endsWith('opacity') ? 1 : 5), value: state.settings[key], disabled: disabled ? 'disabled' : null, 'aria-label': label,
+    oninput: (e) => { lbl.textContent = e.target.value + unit; }, onchange: (e) => set(key)(Number(e.target.value)) }), lbl);
 }
 
 // --------------------------------------------------------- notifications

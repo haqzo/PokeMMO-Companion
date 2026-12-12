@@ -76,6 +76,11 @@ export function startWorkspace(root){
   bindHover(counts);
   const railReports=h('div',{class:'ws-rail-reports',hidden:true,role:'group','aria-label':t('ui.alpha_swarm_reports')});
   const railNodes=new Map();
+  let pointerInside=false,glanceInfo=false;
+  function syncGlance(){
+    const active=!!setting('window.workspace.live_glance')&&!pointerInside&&!bar.contains(document.activeElement)&&glanceInfo;
+    if(bar.classList.contains('ws-glance')!==active){bar.classList.toggle('ws-glance',active);fitTools();}
+  }
   function reportArt(r){
     const still=r.species_icon||r.species_front||r.species_still?.url||null;
     return (!setting('appearance.reduced_motion')&&animatedIn('report_active')&&r.species_ani)||still;
@@ -86,7 +91,7 @@ export function startWorkspace(root){
     container.dataset.art=url||'';
     if(!url){mount(container,icon('live'));return;}
     const img=h('img',{src:url,class:'pixel',alt:'',decoding:'async'});
-    img.addEventListener('error',()=>{if(!img.isConnected)return;if(fallback&&url!==fallback)img.src=fallback;else mount(container,icon('live'));},{once:true});
+    img.addEventListener('error',()=>{if(!img.isConnected)return;if(fallback&&img.getAttribute('src')!==fallback)img.src=fallback;else mount(container,icon('live'));});
     mount(container,img);
   }
   const status=h('div',{class:'ws-live',onmouseenter:()=>hover=true,onmouseleave:()=>hover=false},ticker,railReports,counts);
@@ -94,14 +99,14 @@ export function startWorkspace(root){
     return (r.kind==='alpha'?t('ui.live_alpha'):t('ui.live_swarm'))+' · '+(r.species_name||r.title)+' · '+[r.region,r.location].filter(Boolean).join(' · ')+' · ~'+hms(left.seconds)+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
   }
   function updateRail(rows,now,healthy,info){
-    const visible=vertical()&&!labels()&&rows.length>0;
+    const visible=rows.length>0&&((vertical()&&!labels())||(!vertical()&&bar.classList.contains('ws-glance')&&root.clientWidth>=600));
     const wasHidden=railReports.hidden;
     railReports.hidden=!visible;
-    ticker.hidden=visible;
+    ticker.hidden=visible&&vertical();
     if(!visible){if(railNodes.size){railNodes.clear();mount(railReports);}return wasHidden!==railReports.hidden;}
     let changed=wasHidden;
     const ids=new Set(rows.map(r=>r.id));
-    for(const [id,b] of railNodes)if(!ids.has(id)){b.remove();railNodes.delete(id);changed=true;}
+    for(const [id,b] of railNodes)if(!ids.has(id)){if(hoverTarget===b)clearHover();b.remove();railNodes.delete(id);changed=true;}
     // One stable, individually selectable sprite per active report. No carousel in icon rail.
     for(let i=0;i<rows.length;i++){
       const r=rows[i],left=timeLeft(r,now);
@@ -234,6 +239,10 @@ export function startWorkspace(root){
   const bar=h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse);
   function updateOrientation(){bar.classList.toggle("ws-vertical",vertical());bar.classList.toggle("ws-labels",labels());bar.classList.toggle("ws-hover-labels",hoverLabels());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
   mount(root,bar);
+  bar.addEventListener('pointerenter',()=>{pointerInside=true;syncGlance();tick();});
+  bar.addEventListener('pointerleave',()=>{pointerInside=false;syncGlance();tick();});
+  bar.addEventListener('focusin',()=>{syncGlance();tick();});
+  bar.addEventListener('focusout',()=>queueMicrotask(()=>{syncGlance();tick();}));
   updateOrientation();drawPages();drawTools();
   new ResizeObserver(()=>{drawPages();updateTimer();fitTools();}).observe(root);
   const geometryObserver=new ResizeObserver(()=>syncDrag());
@@ -255,6 +264,7 @@ export function startWorkspace(root){
     const now=Date.now(),g=gameClock(now),allRows=activeReports(snapshot,now+offset);
     const filter=setting('window.workspace.live_filter')||'all';
     const rows=filter==='all'?allRows:allRows.filter(r=>r.kind===filter);
+    glanceInfo=rows.length>0||!timerActivity.hidden;syncGlance();
     clock.textContent=pad(g.hour)+':'+pad(g.minute);
     phase.textContent=g.phase==='night'?'☾':'☀';
     phase.dataset.phase=g.phase;
@@ -277,7 +287,6 @@ export function startWorkspace(root){
     swarmCount.textContent=rail?'S'+swarm:swarmCount.title;
     counts.dataset.alpha=String(alpha);counts.dataset.swarm=String(swarm);
     liveLabel(counts,t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info));
-    counts.setAttribute('aria-label',counts.title);
     status.classList.toggle('stale',!healthy);
     const railChanged=updateRail(rows,now+offset,healthy,info);
     if(!r){

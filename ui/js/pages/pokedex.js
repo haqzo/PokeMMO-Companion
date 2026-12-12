@@ -1114,7 +1114,7 @@ function moves(d, { preview = false } = {}) {
 // The service returns a depth-first traversal. For branching families,
  // retain each parent and its own transition method, rather than a detached
  // list of arrows and a long column of unrelated target cards.
-function navigateEvolution(id) { if(POPOUT)location.hash='#/species/'+id;else go('#/pokedex/'+id); }
+function navigateEvolution(id) { ui.shinyFor=id;ui.anim=null;ui.female=false;if(POPOUT)location.hash='#/species/'+id;else go('#/pokedex/'+id); }
 // Keep species navigation and item actions separate (never nest buttons).
 function evolutionItemLinks(d) {
   if(d.form)return null;
