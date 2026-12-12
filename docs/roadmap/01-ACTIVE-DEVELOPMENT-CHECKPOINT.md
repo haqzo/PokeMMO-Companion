@@ -429,3 +429,10 @@ Original 3ba68ec Windows/Linux archives and 58c3224 Linux native captures inspec
 
 ### Stage 5B — stale recovery action guard (12 December 2026)
 Baseline ee22fa1 native run 49030766941 passed both OS; original 56 PNGs revalidated. Intermediate a38c6a0 full Windows run 49030443334 completed 426 passed, 10 skipped, 1 warning (493.45s); not latest revision evidence. A recovery row could be copied/removed after another editor changed it without review. Guard the displayed snapshot with a content/timestamp SHA-256 token, check atomically before copy/remove, refresh on conflict and temporarily freeze the current editor during recovery-copy navigation. Own-editor cleanup remains idempotent and existing API callers without tokens retain compatibility; active-window lease and abrupt-close guarantees remain open. New backend and real browser assertions cover stale rejection and newer draft preservation. Run exact full Windows regression and focused native both OS. No new provider traffic, no main/version/pin promotion. Real workspace preview, migration and full product audit still open. No owner visual approval inferred.
+
+
+### 12 December — Notes recovery and contextual-link consistency
+- Extend the guide recovery snapshot guard to Notes: changed recovery rows are rejected atomically and refreshed rather than copied or removed unseen.
+- Contextual link add/remove advances the note revision only when data changes; the editor sends its expected revision and freezes during the operation. Trashed notes cannot be changed through the dedicated link routes.
+- Permanent deletion of a trashed note with recovery drafts is blocked until the user explicitly copies or removes the drafts. Localized status feedback; no schema or provider changes.
+- Added two API regression tests and one browser recovery test. Full Windows regression and native Library QA requested at this exact revision; no pass claim until verified. No active-editor lease, abrupt-close guarantee, or full migration/preview acceptance yet.
