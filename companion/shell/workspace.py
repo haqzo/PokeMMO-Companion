@@ -605,8 +605,9 @@ class Workspace(QMainWindow):
         self.hover_label.hide()
         if not self.shell.caps["position"]:QToolTip.hideText()
 
-    def show_hover_label(self,tool,rect):
-        if tool not in TOOL_TITLES or self.pref("toolbar_labels")!="hover" or not self.isVisible():
+    def show_hover_label(self,tool,rect,report_label=None):
+        live=tool=="reports" and isinstance(report_label,str) and bool(report_label.strip())
+        if tool not in TOOL_TITLES or (not live and self.pref("toolbar_labels")!="hover") or not self.isVisible():
             self.hide_hover_label()
             return
         if not isinstance(rect,list) or len(rect)!=4:
@@ -618,11 +619,13 @@ class Workspace(QMainWindow):
             return
         if bounds.isEmpty() or not self.toolbar.rect().contains(bounds):
             return
-        label=self.shell.tr_ui(TOOL_TITLES[tool])
+        label="".join(c for c in report_label if c.isprintable())[:220] if live else self.shell.tr_ui(TOOL_TITLES[tool])
         if not self.shell.caps["position"] or self.screen() is None:
-            QToolTip.showText(QCursor.pos(),label,self.toolbar,bounds,2500)
+            from html import escape
+            QToolTip.showText(QCursor.pos(),"<span>"+escape(label)+"</span>",self.toolbar,bounds,2500)
             return
         self.hover_animation.stop()
+        self.hover_label.setTextFormat(Qt.PlainText)
         self.hover_label.setText(label)
         font=self.hover_label.font()
         font.setPixelSize(max(10,round(12*zoom*max(1,(self.shell.ctx.settings.get("appearance.text_scale") or 100)/100))))

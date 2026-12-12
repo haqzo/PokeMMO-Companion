@@ -25,11 +25,17 @@ export function startWorkspace(root){
     if(hoverSent){hoverSent=false;sendHover();}
   }
   function revealHover(button){
-    if(!hoverLabels())return;
+    const live=button.dataset.liveHover==='true';
+    if(!live&&!hoverLabels())return;
     clearHover();hoverTarget=button;
     hoverDelay=setTimeout(()=>{
-      if(!hoverLabels()||hoverTarget!==button||!button.isConnected||!button.getClientRects().length)return;
+      if((!live&&!hoverLabels())||hoverTarget!==button||!button.isConnected||!button.getClientRects().length)return;
       const r=button.getBoundingClientRect();
+      if(live){
+        if(!button.dataset.hoverText)return;
+        button.classList.add('ws-reveal-outside');hoverSent=true;
+        sendHover({tool:'reports',report_label:button.dataset.hoverText,rect:[r.x,r.y,r.width,r.height]});return;
+      }
       if(!vertical()){
         // Reveal inside the selected button if the existing toolbar has room.
         // Later shortcuts may shift; never change the launcher geometry or
@@ -56,16 +62,18 @@ export function startWorkspace(root){
     button.addEventListener('blur',()=>{if(hoverTarget===button)clearHover();});
     button.addEventListener('click',clearHover);
   }
-  const ticker=h('button',{class:'ws-callout',type:'button',onclick:()=>{
+  function liveLabel(button,label){button.dataset.hoverText=label;button.setAttribute('aria-label',label);}
+  const ticker=h('button',{class:'ws-callout',type:'button',dataset:{liveHover:'true'},onclick:()=>{
     if(selected)command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+selected});
     else command('workspace_active');
   }});
   const art=h('span',{class:'ws-art'}),name=h('span',{class:'ws-name ellipsis'}),ring=h('span',{class:'ws-ring'},h('span'));
   const location=h('span',{class:'ws-location ellipsis'});
   const copy=h('span',{class:'ws-report-copy'},name,location);
-  mount(ticker,art,copy,ring);
+  mount(ticker,art,copy,ring);bindHover(ticker);
   const alphaCount=h('span',{class:'ws-alpha-count'}),swarmCount=h('span',{class:'ws-swarm-count'});
-  const counts=h('button',{class:'ws-counts',type:'button',onclick:()=>command('workspace_active')},alphaCount,swarmCount);
+  const counts=h('button',{class:'ws-counts',type:'button',dataset:{liveHover:'true'},onclick:()=>command('workspace_active')},alphaCount,swarmCount);
+  bindHover(counts);
   const railReports=h('div',{class:'ws-rail-reports',hidden:true,role:'group','aria-label':t('ui.alpha_swarm_reports')});
   const railNodes=new Map();
   function reportArt(r){
@@ -101,14 +109,14 @@ export function startWorkspace(root){
       if(!b){
         const sprite=h('span',{class:'ws-rail-sprite'});
         drawReportArt(sprite,r);
-        b=h('button',{class:'ws-rail-report',type:'button',dataset:{reportId:r.id,kind:r.kind},onclick:()=>command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+r.id})},sprite);
-        railNodes.set(r.id,b);changed=true;
+        b=h('button',{class:'ws-rail-report',type:'button',dataset:{reportId:r.id,kind:r.kind,liveHover:'true'},onclick:()=>command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+r.id})},sprite);
+        bindHover(b);railNodes.set(r.id,b);changed=true;
       }
       if(railReports.children[i]!==b){railReports.insertBefore(b,railReports.children[i]||null);changed=true;}
       drawReportArt(b.firstElementChild,r);
       b.dataset.kind=r.kind;
       b.style.setProperty('--remaining',String(left.fraction*360)+'deg');
-      b.title=reportTitle(r,left,healthy,info);b.setAttribute('aria-label',b.title);
+      liveLabel(b,reportTitle(r,left,healthy,info));
     }
     return changed;
   }
@@ -268,14 +276,14 @@ export function startWorkspace(root){
     alphaCount.textContent=rail?'α'+alpha:alphaCount.title;
     swarmCount.textContent=rail?'S'+swarm:swarmCount.title;
     counts.dataset.alpha=String(alpha);counts.dataset.swarm=String(swarm);
-    counts.title=t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
+    liveLabel(counts,t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info));
     counts.setAttribute('aria-label',counts.title);
     status.classList.toggle('stale',!healthy);
     const railChanged=updateRail(rows,now+offset,healthy,info);
     if(!r){
       if(shown!==null||!art.firstElementChild){mount(art,icon('live'));shown=null;delete art.dataset.art;}
       const hadRing=!ring.hidden;
-      name.textContent=info;name.removeAttribute('data-kind');location.textContent='';location.hidden=true;ring.hidden=true;ticker.title=info;ticker.setAttribute('aria-label',info);
+      name.textContent=info;name.removeAttribute('data-kind');location.textContent='';location.hidden=true;ring.hidden=true;liveLabel(ticker,info);
       if(hadRing||railChanged)fitTools();return;
     }
     shown=r.id;
@@ -292,8 +300,7 @@ export function startWorkspace(root){
     ring.dataset.urgency=left.urgency;
     ring.firstElementChild.textContent=left.seconds>=60?Math.ceil(left.seconds/60)+'m':'<1m';
     ring.title='~'+hms(left.seconds);
-    ticker.title=reportTitle(r,left,healthy,info);
-    ticker.setAttribute('aria-label',ticker.title);
+    liveLabel(ticker,reportTitle(r,left,healthy,info));
     if(showRing||railChanged)fitTools();
   }
   for(const event of ['live.report','live.source','live.community'])on(event,refresh);

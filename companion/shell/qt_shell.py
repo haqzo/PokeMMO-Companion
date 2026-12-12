@@ -550,7 +550,7 @@ class QtShell:
         elif a == "workspace_content_size" and self.workspace is not None:
             self.workspace.content_size_hint(tool, cmd.get("fit_id"))
         elif a == "workspace_hover_label" and self.workspace is not None:
-            self.workspace.show_hover_label(tool,cmd.get("rect"))
+            self.workspace.show_hover_label(tool,cmd.get("rect"),cmd.get("report_label"))
         elif a == "workspace_toolbar_layout" and self.workspace is not None:
             self.workspace._drag_timer.start(50)
         elif a == "open_workspace":
