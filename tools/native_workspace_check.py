@@ -719,7 +719,24 @@ def main():
             assert w.geometry()==glance_geometry
             live_after=yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-rail-report')].map(e=>[e.dataset.reportId,Math.round(e.getBoundingClientRect().right)]))")
             assert live_before==live_after,("report targets moved during hover",live_before,live_after)
-            result["checks"].append("native context-menu width/height/divider, cancel, live settings synchronization, stable adaptive report targets")
+            # At the regular narrow size, the single report target must also
+            # stay in place when information-first mode reveals the shortcuts.
+            menu_number("Horizontal toolbar width",430)
+            _settings_set(ctx,{"appearance.reduced_motion":True})
+            yield 500
+            assert w.width()==430
+            yield from js(w.toolbar,"document.activeElement?.blur();document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerleave'));true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-glance') && !document.querySelector('.ws-callout').hidden")
+            callout_bounds="JSON.stringify([...document.querySelectorAll('.ws-callout,.ws-counts,.ws-clock')].map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.right)]}))"
+            narrow_before=yield from js(w.toolbar,callout_bounds)
+            yield from capture("27c-horizontal-narrow-glance")
+            yield from js(w.toolbar,"document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerenter'));true")
+            yield from ready(w.toolbar,"!document.querySelector('.ws-glance')")
+            narrow_after=yield from js(w.toolbar,callout_bounds)
+            assert narrow_before==narrow_after,("narrow report target moved during hover",narrow_before,narrow_after)
+            yield from capture("27d-horizontal-narrow-reveal")
+            _settings_set(ctx,{"appearance.reduced_motion":False})
+            result["checks"].append("native context-menu width/height/divider, cancel, live settings synchronization, stable adaptive report targets at wide and normal sizes")
             _settings_set(ctx,{"window.workspace.live_glance":False,"window.workspace.follow_panel_width":True,"window.workspace.launcher_width":430})
             yield 400
             yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[1].click();true")

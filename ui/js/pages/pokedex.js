@@ -207,10 +207,12 @@ export async function render(el, route) {
     await openSummary(el, sel, selForm);
     if (seq !== renderSeq) return;
   }
-  const refresh = async () => { await loadList(true); if (gridEl && gridEl.isConnected) rerender(); };
+  const renderedGrid = gridEl;
+  const refresh = async () => { await loadList(true); if (gridEl === renderedGrid && renderedGrid.isConnected) rerender(); };
   unsub.push(on('favourites', refresh), on('shinyboard', async () => {
     const connected = await loadBoardContext();
-    if (seq !== renderSeq || !gridEl?.isConnected || !location.hash.startsWith('#/pokedex')) return;
+    // Opening a Summary changes the route sequence but keeps this exact grid.
+    if (gridEl !== renderedGrid || !renderedGrid.isConnected || !location.hash.startsWith('#/pokedex')) return;
     if (JSON.stringify(boardContext) !== JSON.stringify(connected)) {
       boardContext = connected; cardCache.cards.clear(); drawGrid(all);
     }

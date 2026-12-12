@@ -2431,3 +2431,13 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 }
 /* Align event actions in each card row without changing compact widgets. */
 .eventhub-grid .eventhub-card > button:last-child {margin-top:auto}
+
+
+/* The single report callout must not jump underneath a pointer when idle
+   shortcuts reveal. Keep its actual normal measured width; the existing
+   multi-report strip can still use the extra space to its left. */
+.ws-glance:not(.ws-vertical) .ws-live:has(.ws-callout:not([hidden])) {
+  flex:0 1 var(--ws-normal-live-width,170px);
+  max-width:var(--ws-normal-live-width,170px);
+  justify-content:flex-start;
+}

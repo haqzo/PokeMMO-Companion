@@ -51,7 +51,7 @@ def test_sidebar_collapses_by_width_and_preference_without_reload(clean, pg):  #
         pg.wait_for_selector(".app.nav-vertical:not(.nav-collapsed)")
         pg.locator(".sidebar-label-toggle").click()
         pg.wait_for_selector(".app.nav-vertical.nav-collapsed")
-        _until(pg, "document.querySelector('.sidebar-label-toggle')?.getAttribute('aria-expanded') === 'false'")
+        _until(pg, "document.querySelector('.sidebar-label-toggle:not([disabled])')?.getAttribute('aria-expanded') === 'false'")
         assert clean.ctx.settings.get("appearance.sidebar") == "icons"
         pg.reload()
         pg.wait_for_selector(".app.nav-vertical.nav-collapsed")

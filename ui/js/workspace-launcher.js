@@ -175,6 +175,11 @@ export function startWorkspace(root){
     });
   }
   function fitTools(){
+    // Measure the normal horizontal layout even when idle CSS hides shortcuts.
+    // Restore the idle class synchronously, before paint. This also keeps full
+    // translated label measurements meaningful while information-first is active.
+    const idleHorizontal=!vertical()&&bar.classList.contains('ws-glance');
+    if(idleHorizontal)bar.classList.remove('ws-glance');
     status.style.removeProperty('margin-top');
     const width=root.clientWidth;
     let count=Math.max(width>=335&&pageButton.hidden?1:0,Math.floor((width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:27))/24)-1);
@@ -208,6 +213,10 @@ export function startWorkspace(root){
         const current=status.getBoundingClientRect().top-bar.getBoundingClientRect().top+bar.scrollTop;
         status.style.marginTop=Math.max(0,Math.min(root.clientHeight-used,root.clientHeight*desired/100-current))+'px';
       }
+    }
+    if(idleHorizontal){
+      status.style.setProperty('--ws-normal-live-width',status.getBoundingClientRect().width+'px');
+      bar.classList.add('ws-glance');
     }
     if(hoverTarget&&!hoverTarget.getClientRects().length)clearHover();
     syncDrag();
