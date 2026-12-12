@@ -3,7 +3,7 @@ import { h,mount,icon,get,fmtDate,extLink,notice } from '../core.js';
 import { t,uiLabel,lang } from '../i18n.js';
 import { go,popoutButton,pinButton } from '../shell.js';
 import { openRoute,openItemSummary } from '../links.js';
-import { pickArt,artImage } from './pokedex.js';
+import { pickArt,artImage } from '../species-art.js';
 import { animatedIn } from '../sprites.js';
 const kind=e=>e.kind==='tournament'?'pvp':e.kind==='competition'&&e.targets?'catch':'other';
 const active=e=>['upcoming','window_open'].includes(e.status?.code);
@@ -15,9 +15,15 @@ const scheduled=iso=>iso&&iso.length>10?when(iso)+' ('+new Date(iso).toISOString
 const signed=n=>n==null?'—':(n>0?'+':'')+String(n);
 let version=0;
 export function dispose(){version++;}
-async function loadArt(events){
+async function loadArt(events,detail=false){
   const ids=new Set();
-  for(const e of events){for(const x of e.targets||[])if(x.species_id)ids.add(x.species_id);for(const p of e.prizes||[])for(const r of p.rewards||[])if(r.kind==='pokemon'&&r.species_id)ids.add(r.species_id);}
+  for(const e of events){
+    const primary=mainReward(e);
+    if(primary?.species_id)ids.add(primary.species_id);
+    if(!detail)continue;
+    for(const x of e.targets||[])if(x.species_id)ids.add(x.species_id);
+    for(const p of e.prizes||[])for(const r of p.rewards||[])if(r.kind==='pokemon'&&r.species_id)ids.add(r.species_id);
+  }
   const rows=await Promise.all([...ids].slice(0,100).map(async id=>[id,await get('/api/dex/species/'+id+'?run=none').catch(()=>null)]));
   return new Map(rows);
 }
@@ -94,7 +100,7 @@ export async function render(el,route){
   const seq=++version,page=h('div',{class:'page eventhub'});mount(el,page);
   const n=await get('/api/news');if(seq!==version||!page.isConnected)return;
   const events=[...(n.events||[])].sort(order),selected=route.parts[0];
-  const [arts,items]=await Promise.all([loadArt(selected?events.filter(e=>e.id===selected):events),loadItems(events.find(e=>e.id===selected))]);
+  const [arts,items]=await Promise.all([loadArt(selected?events.filter(e=>e.id===selected):events,!!selected),loadItems(events.find(e=>e.id===selected))]);
   if(seq!==version||!page.isConnected)return;
   if(selected){
     const e=events.find(x=>x.id===selected);

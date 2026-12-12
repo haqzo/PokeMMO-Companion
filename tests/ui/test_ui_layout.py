@@ -37,7 +37,11 @@ def test_every_page_reachable_without_sideways_scroll(clean, pg, w, h):  # noqa:
 def test_sidebar_collapses_by_width_and_preference_without_reload(clean, pg):  # noqa: F811
     pg.goto(clean.url("#/home"))
     pg.wait_for_selector(".app.nav-vertical")
-    assert pg.locator(".app.nav-collapsed").count() == 0
+    # Icons-only is the owner-approved default; auto is a separate preference.
+    assert pg.locator(".app.nav-collapsed").count() == 1
+    clean.ctx.settings.update({"appearance.sidebar": "auto"})
+    pg.reload()
+    _until(pg, "!document.querySelector('.app').classList.contains('nav-collapsed')")
     pg.set_viewport_size({"width": 820, "height": 700})
     _until(pg, "document.querySelector('.app').classList.contains('nav-collapsed')")
     assert pg.locator(".nav-item[data-nav=market] .label").is_hidden()
@@ -47,7 +51,7 @@ def test_sidebar_collapses_by_width_and_preference_without_reload(clean, pg):  #
     clean.ctx.settings.update({"appearance.sidebar": "icons"})
     pg.reload()
     pg.wait_for_selector(".app.nav-collapsed")
-    clean.ctx.settings.update({"appearance.sidebar": "auto"})
+    clean.ctx.settings.update({"appearance.sidebar": "icons"})
 
 
 def test_short_window_sidebar_scrolls_to_settings(clean, pg):  # noqa: F811
@@ -102,8 +106,10 @@ def test_location_explorer_panes_and_state_survive_resize(clean, pg):  # noqa: F
     pg.get_by_label("Search locations").fill("Route")
     _until(pg, "document.querySelectorAll('.loc-card').length < 60")
     # medium: filters fold, search stays visible, the selection stays
-    pg.set_viewport_size({"width": 1350, "height": 800})
+    # The collapsed icon rail leaves more content width than the former full sidebar.
+    pg.set_viewport_size({"width": 1150, "height": 800})
     _until(pg, "document.querySelector('.loc-dir').dataset.mode === 'medium'")
+    assert 900 <= pg.locator(".loc-dir").evaluate("e => e.clientWidth") < 1240
     assert pg.get_by_label("Search locations").is_visible() and pg.get_by_label("Search locations").input_value() == "Route"
     assert pg.locator(".loc-filters").is_hidden() and pg.locator(".loc-filter-toggle").is_visible()
     assert pg.locator(".loc-detail h2").inner_text() == "Route 24"

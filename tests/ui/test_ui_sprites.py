@@ -117,7 +117,12 @@ def test_returning_to_pokedex_releases_cards_without_refetching_data(app, page):
     page.evaluate("location.hash = '#/pokedex'")
     _until(page, "document.querySelectorAll('.dex-grid .dex-card').length === 649")
     assert page.evaluate("document.querySelector('.dex-card[data-id=\"25\"]').__probe === undefined")  # detached DOM is released on page exit
-    assert not [u for u in reqs if "/api/dex/species" in u]  # Home and the return trip use the cached list
+    # Home may request the primary reward artwork for visible event rows, but
+    # the full species list must remain cached across the round trip.
+    from urllib.parse import urlsplit
+    dex_paths = [urlsplit(u).path for u in reqs if "/api/dex/species" in u]
+    assert "/api/dex/species" not in dex_paths
+    assert len(set(dex_paths)) <= 3  # Home shows at most three event rows
     # A card still included in the filter is reused; excluded cards must not stay cached.
     page.evaluate("document.querySelector('.dex-card[data-id=\"25\"]').__probe = 2")
     page.get_by_role("radio", name="I", exact=True).click()
@@ -201,7 +206,11 @@ def test_summary_plays_animated_form_sprite_with_shiny_and_still(app, page, libr
     w = img.evaluate("e => e.getBoundingClientRect().width")
     tier = app.ctx.dex.size_tier(479)["tier"]  # forms use the parent's tier
     fill = {"xs": 0.4, "s": 0.55, "m": 0.74, "l": 0.94}[tier]
-    assert abs(w - 40 * min(max(fill * 210 / 40, 1), 4)) < 1.5  # shared size rule, 40 px synthetic art
+    assert page.locator(".dex-summary .summary-compact-head").is_visible()
+    fw, fh = _art(page).evaluate("""e => {const s=getComputedStyle(e); return [e.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight), e.clientHeight-parseFloat(s.paddingTop)-parseFloat(s.paddingBottom)];}""")
+    assert 0 < fw <= 144 and 0 < fh <= 120  # approved compact Summary frame
+    expected = 40 * min(max(fill * min(fw, fh) / 40, 1), fw / 40, fh / 40, 4)
+    assert abs(w - expected) < 1.5  # same shared rule, actual frame, 40px synthetic art
     ctl = page.locator(".dex-summary .art-controls")       # labelled switches replace the floating buttons (2026-11-24)
     assert ctl.get_by_role("button", name="Animated", exact=True).get_attribute("aria-pressed") == "true"
     assert page.locator(".dex-summary .art-src").count() == 0 and "your sprite library" not in page.locator(".dex-summary").inner_text()
