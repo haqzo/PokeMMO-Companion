@@ -149,3 +149,59 @@ def test_auto_backup_interval_and_retention(two):
     assert len(list(a.paths.backups.glob("*-auto.zip"))) == backup.KEEP_AUTO
     a.settings.update({"backup.auto_hours": 0})
     assert not ab.due()
+
+
+@pytest.mark.parametrize("member", ["backup.json", "manifest.json", "media"])
+def test_archive_rejects_duplicate_members(two, member):
+    a, _ = two
+    *_, m = _seed(a)
+    p = backup.write_archive(a.storage, a.paths.media, a.paths.backups, "manual")
+    duplicate = f"media/{m['id']}.png" if member == "media" else member
+    bad = p.with_name("duplicate.zip")
+    with zipfile.ZipFile(p) as src, zipfile.ZipFile(bad, "w") as dst:
+        for entry in src.infolist():
+            dst.writestr(entry, src.read(entry))
+        with pytest.warns(UserWarning, match="Duplicate name"):
+            dst.writestr(duplicate, src.read(duplicate))
+    with pytest.raises(ValueError, match="duplicate file names"):
+        backup.read_archive(bad)
+
+
+@pytest.mark.parametrize("local_bytes", [b"x" * len(PNG), b"local media"])
+def test_merge_media_collision_preserves_profile_and_replace_restores_bytes(two, local_bytes):
+    a, b = two
+    *_, m = _seed(a)
+    p = backup.write_archive(a.storage, a.paths.media, a.paths.backups, "manual")
+    backup.restore_archive(b.storage, b.paths.media, p, "replace", b.restore_marker)
+    # Simulate different local bytes for the same persisted media ID, including equal length.
+    dst = b.paths.media / f"{m['id']}.png"
+    dst.write_bytes(local_bytes)
+    before = b.storage.query("SELECT * FROM runs")
+    media_before = b.storage.query("SELECT * FROM media")
+    with pytest.raises(ValueError, match="Backup media conflicts"):
+        backup.restore_archive(b.storage, b.paths.media, p, "merge", b.restore_marker)
+    assert b.storage.query("SELECT * FROM runs") == before
+    assert b.storage.query("SELECT * FROM media") == media_before
+    assert dst.read_bytes() == local_bytes and not b.restore_marker.exists()
+    st = backup.restore_archive(b.storage, b.paths.media, p, "replace", b.restore_marker)
+    assert st["media_files"] == 1 and dst.read_bytes() == PNG
+    assert backup.restore_archive(b.storage, b.paths.media, p, "merge", b.restore_marker)["media_files"] == 0
+
+
+@pytest.mark.parametrize("mode, should_restore", [("merge", False), ("replace", True), (None, False)])
+def test_interrupted_media_restore_respects_mode(two, mode, should_restore):
+    a, b = two
+    *_, m = _seed(a)
+    p = backup.write_archive(a.storage, a.paths.media, a.paths.backups, "manual")
+    backup.import_all(b.storage, backup.read_archive(p)[0], "replace")
+    dst = b.paths.media / f"{m['id']}.png"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    local = b"x" * len(PNG)
+    dst.write_bytes(local)
+    marker = {"archive": str(p), "stage": "media"}
+    if mode is not None:
+        marker["mode"] = mode
+    b.restore_marker.write_text(json.dumps(marker))
+    result = backup.finish_interrupted(b.storage, b.paths.media, b.restore_marker)
+    assert result["recovered"] is should_restore
+    assert dst.read_bytes() == (PNG if should_restore else local)

@@ -249,6 +249,8 @@ def read_archive(path: Path) -> tuple[dict, dict[str, bytes]]:
         if len(infos) > MAX_ARCHIVE_ENTRIES or sum(i.file_size for i in infos) > MAX_ARCHIVE_UNCOMPRESSED:
             raise ValueError("Backup archive is too large")
         names = {i.filename for i in infos}
+        if len(names) != len(infos):
+            raise ValueError("Backup archive contains duplicate file names")
         if "backup.json" not in names or "manifest.json" not in names:
             raise ValueError("Not a PokeMMO Companion backup archive")
         manifest = json.loads(z.read("manifest.json"))
@@ -278,23 +280,42 @@ def restore_archive(db: Storage, media_dir: Path, path: Path, mode: str = "merge
     """Restore a complete archive. The database part is one transaction; image files are written afterwards with
     a restore marker, so an interruption is finished on the next start (finish_interrupted)."""
     payload, media = read_archive(path)
+    if mode not in ("merge", "replace"):
+        raise ValueError("mode must be merge or replace")
+    # Merge preserves the existing media row and file. Reject a collision before
+    # importing any other personal records; replacement is a separate explicit choice.
+    if mode == "merge":
+        _check_merge_media(Path(media_dir), media)
     if marker:
-        marker.write_text(json.dumps({"archive": str(path), "stage": "database", "started_at": utcnow()}), encoding="utf-8")
+        marker.write_text(json.dumps({"archive": str(path), "stage": "database", "mode": mode, "started_at": utcnow()}), encoding="utf-8")
     stats = import_all(db, payload, mode)
     if marker:
-        marker.write_text(json.dumps({"archive": str(path), "stage": "media", "safety_backup": stats["safety_backup"]}), encoding="utf-8")
-    stats["media_files"] = _write_media(Path(media_dir), media)
+        marker.write_text(json.dumps({"archive": str(path), "stage": "media", "mode": mode, "safety_backup": stats["safety_backup"]}), encoding="utf-8")
+    stats["media_files"] = _write_media(Path(media_dir), media, mode=mode)
     if marker:
         marker.unlink(missing_ok=True)
     return stats
 
 
-def _write_media(media_dir: Path, media: dict[str, bytes]) -> int:
+def _same_media(dst: Path, data: bytes) -> bool:
+    return dst.is_file() and dst.stat().st_size == len(data) and dst.read_bytes() == data
+
+
+def _check_merge_media(media_dir: Path, media: dict[str, bytes]) -> None:
+    for name, data in media.items():
+        dst = media_dir / name
+        if dst.exists() and not _same_media(dst, data):
+            raise ValueError(f"Backup media conflicts with existing local media: {name}")
+
+
+def _write_media(media_dir: Path, media: dict[str, bytes], *, mode: str) -> int:
+    if mode == "merge":
+        _check_merge_media(media_dir, media)
     media_dir.mkdir(parents=True, exist_ok=True)
     n = 0
     for name, data in media.items():
         dst = media_dir / name
-        if dst.is_file() and dst.stat().st_size == len(data):
+        if _same_media(dst, data):
             continue
         tmp = dst.with_suffix(dst.suffix + ".part")
         tmp.write_bytes(data)
@@ -317,7 +338,10 @@ def finish_interrupted(db: Storage, media_dir: Path, marker: Path) -> dict | Non
     if info.get("stage") == "media" and Path(info.get("archive", "")).is_file():
         try:
             _, media = read_archive(Path(info["archive"]))
-            result["media_files"] = _write_media(media_dir, media)
+            # Legacy markers do not identify the restore mode. Preserve any
+            # conflicting local media rather than guessing that overwrite was approved.
+            mode = "replace" if info.get("mode") == "replace" else "merge"
+            result["media_files"] = _write_media(media_dir, media, mode=mode)
         except Exception as exc:  # pragma: no cover - reported, never fatal
             result.update(recovered=False, reason=str(exc)[:200])
     marker.unlink(missing_ok=True)
