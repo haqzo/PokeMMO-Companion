@@ -1123,7 +1123,11 @@ def make_handler(ctx: AppContext, router: Router, gate: RequestGate | None = Non
             if not self._host_ok():
                 return self._send(403, b"Forbidden host", "text/plain")
             url = urlparse(self.path)
-            query = parse_qs(url.query)
+            # Preserve explicitly supplied empty optimistic-concurrency tokens from
+            # pre-revision records, without changing blank handling for other queries.
+            query = {key: values if key == "expected" else [v for v in values if v]
+                     for key, values in parse_qs(url.query, keep_blank_values=True).items()
+                     if key == "expected" or any(values)}
             path = url.path
             if path.startswith("/api/"):
                 if not self._authed(query):

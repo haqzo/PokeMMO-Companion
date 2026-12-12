@@ -304,8 +304,8 @@ class NotesService:
         text = _text(body.get("body"), "body", 200_000)
         tags = _tags(body.get("tags"))
         links = _links(body.get("links"))
-        c.execute("INSERT INTO lib_notes(id, title, body, tags, pinned, colour, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
-                  (nid, title, text, json.dumps(tags), int(bool(body.get("pinned"))), body.get("colour"), now, now))
+        c.execute("INSERT INTO lib_notes(id, title, body, tags, pinned, colour, created_at, updated_at, revision) VALUES(?,?,?,?,?,?,?,?,?)",
+                  (nid, title, text, json.dumps(tags), int(bool(body.get("pinned"))), body.get("colour"), now, now, uuid.uuid4().hex))
         for l in links:
             c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
                       (nid, l["kind"], l["ref"], l["label"], now))
@@ -776,9 +776,9 @@ class CustomGuideService:
         m = self._meta(body)
         gid = _id()
         now = utcnow()
-        c.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at) "
-                  "VALUES(?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
-                                                 m["description"], _text(body.get("source"), "source", 200) or None, now, now))
+        c.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at, revision) "
+                  "VALUES(?,?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
+                                                   m["description"], _text(body.get("source"), "source", 200) or None, now, now, uuid.uuid4().hex))
         self._write_steps(c, gid, body.get("steps", []), now, set())
         return gid
 

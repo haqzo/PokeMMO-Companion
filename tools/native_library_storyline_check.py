@@ -104,6 +104,39 @@ def main():
 
         def workload():
             yield from ready(view, "document.querySelector('#main[data-render-status=ready]')")
+            # Actual setup navigation in the native shell. Transport is stubbed so
+            # automated checks never consume production provider quotas.
+            ctx.live.apply_settings = lambda: None
+            ctx.market.refresh = lambda manual=False: ctx.market.status()
+            yield from js(view, "location.hash='#/settings/startup'; true")
+            yield from ready(view, "[...document.querySelectorAll('#main button')].some(b=>b.textContent==='Open setup guide')")
+            yield from js(view, "[...document.querySelectorAll('#main button')].find(b=>b.textContent==='Open setup guide').click(); true")
+            yield from ready(view, "location.hash==='#/home?setup=1' && document.querySelector('[data-welcome-hub] input')")
+            assert ctx.settings.get("app.onboarded")
+            assert ctx.settings.get("guides.active_run") is None
+            assert (yield from js(view, "[...document.querySelectorAll('.sidebar-middle nav .nav-item')].map(b=>b.dataset.nav)")) == ["home", "pokedex", "collection", "tools", "live", "events", "market"]
+            yield from capture(shell.main, "setup-reopened")
+            yield from click(view, "[data-welcome-feed]")
+            yield from ready(view, "document.querySelector('.modal-back .m-foot .btn.ghost')")
+            yield from capture(shell.main, "setup-alphapedia-consent")
+            yield from click(view, ".modal-back .m-foot .btn.ghost")
+            yield from ready(view, "!document.querySelector('.modal-back')")
+            assert not ctx.settings.get("live.ntfy.consented")
+            yield from click(view, "[data-welcome-feed]")
+            yield from click(view, ".modal-back .m-foot .btn.primary")
+            yield from ready(view, "document.querySelector('.get-started')?.innerText.includes('Read-only community reports are enabled.')")
+            assert ctx.settings.get("live.ntfy.enabled") and ctx.settings.get("live.ntfy.consented")
+            yield from ready(view, "document.querySelector('[data-welcome-hub] input') && !document.querySelector('[data-welcome-hub] input').checked")
+            yield from click(view, "[data-welcome-hub] input")
+            yield from ready(view, "document.querySelector('[data-welcome-hub] input')?.checked && !document.querySelector('[data-welcome-hub] input').disabled")
+            assert ctx.settings.get("market.hub.enabled")
+            yield from capture(shell.main, "setup-provider-preferences")
+            yield from click(view, "[data-welcome-hub] input")
+            yield from ready(view, "document.querySelector('[data-welcome-hub] input') && !document.querySelector('[data-welcome-hub] input').checked && !document.querySelector('[data-welcome-hub] input').disabled")
+            assert not ctx.settings.get("market.hub.enabled")
+            yield from js(view, "[...document.querySelectorAll('.get-started button')].find(b=>b.textContent==='Done — hide setup').click(); true")
+            yield from ready(view, "location.hash==='#/home' && !document.querySelector('.get-started')")
+            ctx.settings.update({"live.ntfy.enabled":False,"live.ntfy.consented":False})
             note = ctx.notes.create({"title": "Route notes", "body": "Original plan"})
             path = f"#/tools/notes/{note['id']}"
             yield from js(view, f"location.hash={json.dumps(path)}; true")

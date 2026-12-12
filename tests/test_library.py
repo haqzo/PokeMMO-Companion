@@ -621,3 +621,23 @@ def test_note_recovery_stale_actions_and_purge_preserve_draft(client, ctx):
     assert code == 200 and copy["id"] != note["id"] and copy["body"] == "Newer"
     assert client.call("DELETE", base)[0] == 200
     assert ctx.notes.get(copy["id"])["body"] == "Newer"
+
+
+def test_legacy_empty_revision_is_not_an_absent_guard(client, ctx):
+    note = ctx.notes.create({"title": "Legacy note"})
+    guide = ctx.cguides.create({"title": "New guide", "steps": [{"text": "Brock"}]})
+    assert len(note["revision"]) == len(guide["revision"]) == 32
+    ctx.storage.execute("UPDATE lib_notes SET revision='' WHERE id=?", (note["id"],))
+    base = f"/api/notes/{note['id']}"
+    link = {"kind": "species", "ref": "25", "label": "Pikachu"}
+    code, linked = client.call("POST", base + "/links?expected=", link)
+    assert code == 200 and linked["revision"] and linked["links"] == [link]
+    assert client.call("DELETE", base + "/links/species/25?expected=")[0] == 409
+    assert client.call("POST", base + "/links?expected=", link)[0] == 409
+    assert ctx.notes.get(note["id"]) == linked
+    did = "a" * 32
+    draft_path = base + "/drafts/" + did
+    assert client.call("PUT", draft_path, {"title": "Draft", "body": "Keep"})[0] == 200
+    assert client.call("DELETE", draft_path + "?expected=")[0] == 409
+    assert client.call("POST", draft_path + "?expected=")[0] == 409
+    assert ctx.notes.drafts(note["id"])[0]["content"]["body"] == "Keep"

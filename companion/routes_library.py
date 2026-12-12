@@ -209,22 +209,22 @@ def register(r, ctx, ApiError, Request) -> None:
     add("GET", "/api/notes/<nid>/drafts", lambda req: {"drafts": ctx.notes.drafts(req.params["nid"])})
     add("PUT", "/api/notes/<nid>/drafts/<did>", lambda req: ctx.notes.save_draft(
         req.params["nid"], {"id": req.params["did"], "content": req.body}))
-    add("DELETE", "/api/notes/<nid>/drafts/<did>", lambda req: ctx.notes.discard_draft(req.params["nid"], req.params["did"], req.q("expected") or None))
+    add("DELETE", "/api/notes/<nid>/drafts/<did>", lambda req: ctx.notes.discard_draft(req.params["nid"], req.params["did"], req.q("expected")))
 
     def notes_draft_copy(req):
-        n = ctx.notes.copy_draft(req.params["nid"], req.params["did"], req.q("expected") or None)
+        n = ctx.notes.copy_draft(req.params["nid"], req.params["did"], req.q("expected"))
         bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
         return n
     add("POST", "/api/notes/<nid>/drafts/<did>", notes_draft_copy)
 
     def note_link_add(req):
-        n = ctx.notes.add_link(req.params["nid"], req.body or {}, req.q("expected") or None)
+        n = ctx.notes.add_link(req.params["nid"], req.body or {}, req.q("expected"))
         bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
         return n
     add("POST", "/api/notes/<nid>/links", note_link_add)
 
     def note_link_del(req):
-        n = ctx.notes.remove_link(req.params["nid"], req.params["kind"], unquote(req.params["ref"]), req.q("expected") or None)
+        n = ctx.notes.remove_link(req.params["nid"], req.params["kind"], unquote(req.params["ref"]), req.q("expected"))
         bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
         return n
     add("DELETE", "/api/notes/<nid>/links/<kind>/<ref>", note_link_del)
@@ -300,8 +300,8 @@ def register(r, ctx, ApiError, Request) -> None:
     add("PATCH", "/api/cguides/<gid>", lambda req: cg_pub(req, ctx.cguides.update(req.params["gid"], req.body or {})))
     add("GET", "/api/cguides/<gid>/drafts", lambda req: {"drafts": ctx.cguides.drafts(req.params["gid"])})
     add("PUT", "/api/cguides/<gid>/drafts/<did>", lambda req: ctx.cguides.save_draft(req.params["gid"], req.params["did"], req.body))
-    add("DELETE", "/api/cguides/<gid>/drafts/<did>", lambda req: ctx.cguides.discard_draft(req.params["gid"], req.params["did"], req.q("expected") or None))
-    add("POST", "/api/cguides/<gid>/drafts/<did>", lambda req: cg_pub(req, ctx.cguides.copy_draft(req.params["gid"], req.params["did"], req.q("expected") or None)))
+    add("DELETE", "/api/cguides/<gid>/drafts/<did>", lambda req: ctx.cguides.discard_draft(req.params["gid"], req.params["did"], req.q("expected")))
+    add("POST", "/api/cguides/<gid>/drafts/<did>", lambda req: cg_pub(req, ctx.cguides.copy_draft(req.params["gid"], req.params["did"], req.q("expected"))))
     add("PUT", "/api/cguides/<gid>/steps", lambda req: cg_pub(req, ctx.cguides.put_steps(req.params["gid"], req.json("steps", []))))
     add("POST", "/api/cguides/<gid>/mark", lambda req: cg_pub(req, ctx.cguides.mark(req.params["gid"], str(req.json("step_id")), bool(req.json("done")))))
     add("POST", "/api/cguides/<gid>/complete", lambda req: cg_pub(req, ctx.cguides.complete_cycle(req.params["gid"], req.json("note", ""))))
