@@ -805,6 +805,8 @@ svg.inline-ic { width: 12px; height: 12px; vertical-align: -1px; }
 .popout .showcase { margin: -4px; }
 
 /* custom guides */
+.row > .cg-progress { flex: 1; min-width: 0; }
+.cg-editor [hidden], .cg-recovery-status:has(> span:empty):has(> button[hidden]) { display: none; }
 .cg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 10px; }
 .cg-card { text-align: left; display: flex; flex-direction: column; gap: 6px; cursor: pointer; color: inherit; }
 .cg-card:hover { border-color: var(--border-strong); }

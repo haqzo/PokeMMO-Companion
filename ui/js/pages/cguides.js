@@ -15,7 +15,7 @@ export function dispose() { unsub.forEach((u) => u()); unsub = []; }
 
 function progressBar(done, total) {
   const pct = total ? Math.round(done / total * 100) : 0;
-  return h('div', { class: 'progress', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span', { style: { width: pct + '%' } }));
+  return h('div', { class: 'progress cg-progress', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('span', { style: { width: pct + '%' } }));
 }
 
 export async function render(el, route) {
@@ -243,7 +243,7 @@ function editor(g, onSaved) {
             if (content === null) await api('DELETE', ownDraft);
             else await api('PUT', ownDraft, content);
             retryRecovery.hidden = true;
-            recoveryStatus.textContent = content !== null ? t('personal.guide_recovery_saved') : '';
+            recoveryStatus.textContent = queued !== undefined ? t('common.saving') : content !== null ? t('personal.guide_recovery_saved') : '';
           } catch (e) {
             if (queued === undefined) queued = content;
             retryRecovery.hidden = false;
@@ -267,9 +267,12 @@ function editor(g, onSaved) {
     flushRecovery();
   };
   const discardRecovery = async () => {
-    if (writer) await writer;
-    queued = null;
-    return flushRecovery();
+    pane.inert = true;
+    try {
+      if (writer) await writer;
+      queued = null;
+      return await flushRecovery();
+    } finally { pane.inert = false; }
   };
   const draftSteps = () => steps.filter((s) => s.text.trim() || s.kind === 'heading');
   const previewDraft = () => {
@@ -345,6 +348,7 @@ function editor(g, onSaved) {
     const { drafts } = await get(draftRoute);
     const others = drafts.filter(d => d.id !== draftId);
     recovery.hidden = !others.length;
+    if (!others.length) { mount(recovery); return; }
     mount(recovery, h('strong', { class: 'small' }, t('notes.recovery')), others.map(d => {
       const path = draftRoute + '/' + d.id;
       return h('div', { class: 'row wrap' },
@@ -368,9 +372,9 @@ function editor(g, onSaved) {
     }));
   };
   drawRecovery().catch(e => { recoveryStatus.textContent = uiLabel(e.message); });
-  const pane = h('div', { class: 'card stack tight' },
+  const pane = h('div', { class: 'card stack tight cg-editor' },
     recovery,
-    h('div', { class: 'row wrap' }, recoveryStatus, retryRecovery),
+    h('div', { class: 'row wrap cg-recovery-status' }, recoveryStatus, retryRecovery),
     h('div', { class: 'grid-2' }, h('div', null, h('label', { class: 'label' }, t('ui.title')), h('input', { class: 'input', value: meta.title, 'aria-label': t('ui.title'), maxlength: 120, oninput: (e) => { meta.title = e.target.value; updateDirty(); } })),
       h('div', null, h('label', { class: 'label' }, t('personal.guide_type')), h('select', { class: 'input', 'aria-label': t('personal.guide_type'), onchange: (e) => { meta.scope = e.target.value; updateDirty(); } }, SCOPES.map(([a, b]) => h('option', { value: a, selected: meta.scope === a ? 'selected' : null }, uiLabel(b)))))),
     h('div', { class: 'grid-3' }, h('div', null, h('label', { class: 'label' }, t('ui.region')), h('select', { class: 'input', 'aria-label': t('ui.region'), onchange: (e) => { meta.region = e.target.value; updateDirty(); } }, REGIONS.map((r) => h('option', { value: r, selected: meta.region === r ? 'selected' : null }, r ? gameTerm('region', cap(r)) : '—')))),

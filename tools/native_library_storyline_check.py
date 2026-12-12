@@ -152,6 +152,8 @@ def main():
             guide_path = f"#/guides/mine/{guide['id']}?edit=1"
             yield from js(view, f"location.hash={json.dumps(guide_path)}; true")
             yield from ready(view, "document.querySelector('.cg-edit-row input.grow')")
+            yield from ready(view, "getComputedStyle(document.querySelector('.cg-recovery-status')).display === 'none'")
+            assert (yield from js(view, "getComputedStyle(document.querySelector('.cg-editor button[hidden]')).display === 'none'"))
             yield from js(view, """(() => {
                 const input = document.querySelectorAll('.cg-edit-row input.grow')[1];
                 input.value = 'Draft route';
@@ -162,6 +164,7 @@ def main():
             yield from ready(view, "document.querySelector('.cg-draft-preview input[disabled][aria-label=\"Draft route\"]')")
             assert (yield from js(view, "document.querySelector('.cg-draft-preview input[aria-label=Brock]').checked"))
             assert ctx.cguides.get(guide["id"]) == before_guide
+            assert (yield from js(view, "document.querySelector('.cg-draft-preview .cg-progress').getBoundingClientRect().width > 40"))
             yield from ready(view, "[...document.querySelectorAll('#main span')].some(e=>e.textContent==='Recovery draft saved locally')")
             assert ctx.cguides.drafts(guide["id"])[0]["content"]["steps"][1]["text"] == "Draft route"
             yield from capture(shell.main, "guide-unsaved-draft-preview")
@@ -175,6 +178,26 @@ def main():
             yield from ready(view, "!document.querySelector('.cg-edit-row')")
             assert ctx.cguides.get(guide["id"]) == before_guide
             assert not ctx.cguides.drafts(guide["id"])
+
+            yield from js(view, f"location.hash={json.dumps(guide_path)}; true")
+            yield from ready(view, "document.querySelector('.cg-edit-row input.grow')")
+            yield from js(view, """(() => {
+                const input = document.querySelectorAll('.cg-edit-row input.grow')[1];
+                input.value = 'Recovered route';
+                input.dispatchEvent(new Event('input', {bubbles:true}));
+                return true;
+            })()""")
+            yield from ready(view, "[...document.querySelectorAll('#main span')].some(e=>e.textContent==='Recovery draft saved locally')")
+            yield from js(view, "location.hash='#/guides/mine'; true")
+            yield from ready(view, "!document.querySelector('.cg-editor')")
+            yield from js(view, f"location.hash={json.dumps(guide_path)}; true")
+            yield from ready(view, "[...document.querySelectorAll('.cg-editor button')].some(e=>e.textContent==='Keep a copy' && e.getBoundingClientRect().width>0)")
+            yield from capture(shell.main, "guide-recovery-after-navigation")
+            yield from js(view, "[...document.querySelectorAll('.cg-editor button')].find(e=>e.textContent==='Keep a copy').click(); true")
+            yield from ready(view, "document.querySelectorAll('.cg-edit-row input.grow')[1]?.value === 'Recovered route'")
+            assert ctx.cguides.get(guide['id']) == before_guide
+            assert not ctx.cguides.drafts(guide['id'])
+            yield from capture(shell.main, "guide-recovered-copy")
 
             run = ctx.guides.create_run("Native walkthrough QA")["id"]
             ctx.settings.update({"guides.active_run": run})
