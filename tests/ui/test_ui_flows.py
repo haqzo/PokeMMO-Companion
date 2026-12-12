@@ -159,12 +159,17 @@ def test_pokedex_search_detail_and_favourite(app, page):
 
 def test_pokedex_filters_show_and_clear(app, page):
     go(page, app, "#/pokedex")
-    page.get_by_role("radio", name="V", exact=True).click()
-    page.wait_for_timeout(400)
-    assert "156 of 649 Pokémon shown" in page.locator(".dex-info").inner_text()  # one tile per Gen V species
-    page.locator(".active-filters button", has_text="Clear all").click()
-    page.wait_for_timeout(400)
-    assert "649 of 649 Pokémon shown" in page.locator(".dex-info").inner_text()
+    def filters_saved(response):
+        request = response.request
+        return response.ok and request.method == "PATCH" and "pokedex.filters" in (request.post_data_json or {})
+
+    with page.expect_response(filters_saved):
+        page.get_by_role("radio", name="V", exact=True).click()
+    pw.expect(page.locator(".dex-info")).to_contain_text("156 of 649 Pokémon shown")
+    with page.expect_response(filters_saved):
+        page.locator(".active-filters button", has_text="Clear all").click()
+    pw.expect(page.locator(".dex-info")).to_contain_text("649 of 649 Pokémon shown")
+    assert app.ctx.settings.get("pokedex.filters")["gen"] == "all"
 
 
 def _create_run(page, name, label):
@@ -296,6 +301,7 @@ def test_hide_species_you_marked_not_listed(app, page):
 
 @pytest.mark.parametrize("mode", ["compact", "standard", "expanded"])
 def test_pokedex_popout_has_no_cap_in_any_mode(app, browser, mode):
+    app.ctx.settings.update({"pokedex.filters": {}, "pokedex.scope": "reference"})
     pop = browser.new_context(viewport={"width": 460, "height": 600}).new_page()
     pop.goto(app.srv.base_url + f"?token={app.ctx.token}&popout=pokedex&mode={mode}&shell=browser")
     cards = pop.locator(".popout-body .dex-card")
@@ -605,3 +611,20 @@ def test_reopenable_setup_opt_in_and_navigation(browser, tmp_path, monkeypatch):
     finally:
         context.close()
         app.stop()
+
+
+def test_rejected_text_scale_restores_saved_value(app, page):
+    app.ctx.settings.update({'appearance.text_scale': 100})
+    go(page, app, '#/settings/layout')
+    slider = page.get_by_role('slider', name='Text size', exact=True)
+    slider.wait_for()
+
+    def reject_settings(route):
+        route.fulfill(status=400, json={'error': 'Text scale rejected by test'})
+
+    page.route('**/api/settings?origin=*', reject_settings)
+    slider.fill('125')
+    page.get_by_text('Text scale rejected by test', exact=True).wait_for()
+    assert slider.input_value() == '100'
+    assert page.evaluate("document.documentElement.style.getPropertyValue('--scale')") == '1'
+    assert app.ctx.settings.get('appearance.text_scale') == 100

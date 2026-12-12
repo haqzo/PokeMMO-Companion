@@ -4,7 +4,7 @@ import { gameTerm } from '../game-locale.js';
 // The bundled storyline guides and character runs are untouched; these are separate records.
 import { guideExtras } from '../guide-extras.js';
 import { h, mount, icon, get, api, post, setting, saveSettings, on, notice, toast, relTime, fmtDate, cap, confirmDialog, modal, WINDOW_ID } from '../core.js';
-import { go, popoutButton, pinButton, openPopout } from '../shell.js';
+import { go, popoutButton, pinButton, openPopout, popoutSize } from '../shell.js';
 import { linkChip, pickLink, linkedNotes, fileToBase64, pickFile, downloadText, openRoute } from '../links.js';
 
 export const SCOPES = [['custom', 'Custom'], ['gym_rerun', 'Gym rerun'], ['elite_four', 'Elite Four rerun'], ['money', 'Money-making'], ['farming', 'Farming'],
@@ -275,12 +275,39 @@ function editor(g, onSaved) {
     } finally { pane.inert = false; }
   };
   const draftSteps = () => steps.filter((s) => s.text.trim() || s.kind === 'heading');
-  const previewDraft = () => {
+  const previewDraft = (workspace = false) => {
     const marks = new Map(savedGuide.steps.map((s) => [s.id, s.done_at]));
     const rows = draftSteps().map((s) => ({ ...s, done_at: s.kind === 'check' ? marks.get(s.id) : null,
       media_url: s.media_id ? '/media/' + encodeURIComponent(s.media_id) : null }));
     const checks = rows.filter((s) => s.kind === 'check');
     const done = checks.filter((s) => s.done_at).length;
+    if (workspace) {
+      const modes = ['compact', 'standard', 'expanded'];
+      const currentMode = setting('window.customguide.mode');
+      const panel = h('div', { class: 'cg-workspace-draft', style: { display: 'flex', flexDirection: 'column',
+        maxWidth: '100%', border: '1px solid var(--border)', borderRadius: 'var(--radius)', background: 'var(--panel)' } });
+      const title = meta.title.trim() || t('notes.untitled');
+      const guide = { ...meta, title, steps: rows, done, checks: checks.length };
+      const draw = (mode) => {
+        const [width, height] = popoutSize('customguide', mode);
+        panel.className = 'cg-workspace-draft mode-' + mode;
+        panel.style.width = `${width}px`;
+        panel.style.maxHeight = `min(${height}px, 50vh)`;
+        const area = h('div', { class: 'popout-body readable', tabindex: '0' });
+        const picker = h('select', { class: 'input', disabled: true, 'aria-label': t('personal.guide_picker') },
+          h('option', null, title));
+        renderGuideWidget(area, guide, mode, { picker,
+          row: (step, compact) => stepRow(guide, step, { compact, readOnly: true }) });
+        mount(panel, area);
+      };
+      const display = h('select', { class: 'input', 'aria-label': t('settings.mode'), onchange: (e) => draw(e.target.value) },
+        modes.map((mode) => h('option', { value: mode }, t('ui.' + mode))));
+      display.value = modes.includes(currentMode) ? currentMode : 'standard';
+      draw(display.value);
+      return modal({ title: t('personal.workspace_preview'), wide: true,
+        body: h('div', { class: 'stack tight' }, notice('info', t('personal.guide_preview_hint')), display, panel),
+        actions: [{ label: t('ui.close'), kind: 'primary', value: true }] });
+    }
     return modal({ title: t('personal.guide_preview'), wide: true,
       body: h('div', { class: 'stack tight cg-draft-preview' },
         notice('info', t('personal.guide_preview_hint')),
@@ -393,7 +420,8 @@ function editor(g, onSaved) {
     h('div', { class: 'row wrap' }, h('button', { class: 'btn small', onclick: () => { steps.push({ kind: 'check', depth: 0, text: '', links: [] }); drawList(); list.querySelector('.cg-edit-row:last-child input.grow').focus(); } }, icon('plus'), t('personal.guide_step')),
       h('button', { class: 'btn small ghost', onclick: () => { steps.push({ kind: 'heading', depth: 0, text: '', links: [] }); drawList(); } }, icon('plus'), t('personal.guide_heading')),
       h('span', { class: 'grow' }), status,
-      h('button', { class: 'btn ghost small', onclick: previewDraft }, t('personal.guide_preview')),
+      h('button', { class: 'btn ghost small', onclick: () => previewDraft() }, t('personal.guide_preview')),
+      h('button', { class: 'btn ghost small', onclick: () => previewDraft(true) }, t('personal.workspace_preview')),
       saveButton));
   pane.discardRecovery = discardRecovery;
   pane.hasUnsavedChanges = dirty;
@@ -402,6 +430,21 @@ function editor(g, onSaved) {
 }
 
 // --------------------------------------------------------------- popout
+function renderGuideWidget(el, guide, mode, { picker, row, nextCycle, extras }) {
+  const progress = h('span', { class: 'small nowrap' }, `${guide.done}/${guide.checks}`);
+  const bar = progressBar(guide.done, guide.checks);
+  const next = guide.steps.find((step) => step.kind === 'check' && !step.done_at);
+  if (mode === 'compact') {
+    mount(el, h('div', { class: 'row' }, h('strong', { class: 'grow ellipsis' }, guide.title), progress), bar,
+      next ? row(next, true) : h('div', { class: 'small' }, t('personal.guide_all_done'), nextCycle), extras);
+    return;
+  }
+  mount(el, h('div', { class: 'row' }, picker, progress), bar,
+    h('div', { class: 'stack tight', style: { marginTop: '6px' } }, guide.steps.map((step) => row(step, mode !== 'expanded'))),
+    nextCycle, extras);
+  if (next?.id) el.querySelector(`[data-step="${next.id}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+
 export async function renderCustomGuidePopout(el, mode) {
   const list = await get('/api/cguides');
   let id = setting('customguide.active');
@@ -415,21 +458,16 @@ export async function renderCustomGuidePopout(el, mode) {
       cycle: async (create) => { if (create && !g.cycle) g.cycle = await post(`/api/cguides/${g.id}/cycle`); return g.cycle ? g.cycle.id : null; } }, { open: mode === 'expanded' });
     const row = (s, compact) => (s.kind === 'check' ? h('div', null, stepRow(g, s, { onToggle: toggle, compact }), h('div', { style: { marginLeft: (s.depth * 18 + 28) + 'px' } }, gx.stepTimers(s.id)))
       : stepRow(g, s, { onToggle: toggle, compact }));
-    const checks = g.steps.filter((s) => s.kind === 'check');
-    const next = checks.find((s) => !s.done_at);
     const picker = h('select', { class: 'input', 'aria-label': t('personal.guide_picker'), onchange: async (e) => { await saveSettings({ 'customguide.active': e.target.value }); renderCustomGuidePopout(el, mode); } },
       list.guides.map((x) => h('option', { value: x.id, selected: x.id === g.id ? 'selected' : null }, x.title)));
     const toggle = async (s, done) => { g = await post(`/api/cguides/${g.id}/mark`, { step_id: s.id, done }); draw(); };
-    if (mode === 'compact') {
-      mount(el, h('div', { class: 'row' }, h('strong', { class: 'grow ellipsis' }, g.title), h('span', { class: 'small nowrap' }, `${g.done}/${g.checks}`)), progressBar(g.done, g.checks),
-        next ? row(next, true) : h('div', { class: 'small' }, t('personal.guide_all_done'), g.recurring ? h('button', { class: 'btn small', style: { marginLeft: '6px' }, onclick: async () => { g = await post(`/api/cguides/${g.id}/complete`, {}); draw(); } }, t('personal.guide_new_cycle')) : null), extrasBox);
-      return;
-    }
-    mount(el, h('div', { class: 'row' }, picker, h('span', { class: 'small nowrap' }, `${g.done}/${g.checks}`)), progressBar(g.done, g.checks),
-      h('div', { class: 'stack tight', style: { marginTop: '6px' } }, g.steps.map((s) => row(s, mode !== 'expanded'))),
-      g.done === g.checks && g.checks && g.recurring ? h('button', { class: 'btn primary small', onclick: async () => { g = await post(`/api/cguides/${g.id}/complete`, {}); draw(); } }, t('personal.guide_next_cycle')) : null,
-      extrasBox);
-    const n = el.querySelector(`[data-step="${next && next.id}"]`); if (n) n.scrollIntoView({ block: 'nearest' });
+    const complete = async () => { g = await post(`/api/cguides/${g.id}/complete`, {}); draw(); };
+    const nextCycle = g.recurring && g.done === g.checks && (mode === 'compact' || g.checks)
+      ? (mode === 'compact'
+        ? h('button', { class: 'btn small', style: { marginLeft: '6px' }, onclick: complete }, t('personal.guide_new_cycle'))
+        : h('button', { class: 'btn primary small', onclick: complete }, t('personal.guide_next_cycle')))
+      : null;
+    renderGuideWidget(el, g, mode, { picker, row, nextCycle, extras: extrasBox });
   };
   draw();
   on('cguides', async (d, ev) => { if (ev.origin !== WINDOW_ID && d.id === g.id && el.isConnected) { g = await get('/api/cguides/' + g.id); draw(); } });

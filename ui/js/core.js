@@ -164,6 +164,11 @@ const API_ERROR_KEYS = {
   "Another bookmark already uses this address": "errorui.web_used",
   "order must be a list of bookmark ids": "errorui.web_order",
   "Expected an object of settings": "errorui.settings",
+  "Backup archive contains duplicate file names": "errorui.backup_duplicate_files",
+  "The restore archive is missing": "errorui.backup_restore_missing",
+  "Backup archive is missing a listed image file": "errorui.backup_image_missing",
+  "The restore archive's image files have changed": "errorui.backup_images_changed",
+  "The database restore could not be verified": "errorui.backup_database_unverified",
   "folder is required": "errorui.folder_required",
   "Choose a folder first": "errorui.choose_folder",
   "Run not found": "errorui.run_missing",
@@ -238,6 +243,8 @@ export function apiErrorText(message) {
     { combo: conflict[1], action: shortcutLabel(conflict[2]) });
   const reserved = /^([^\n]+) is reserved by the system or the Companion$/.exec(message);
   if (reserved) return translateUI('errorui.shortcut_reserved', { combo: reserved[1] });
+  const mediaConflict = /^Backup media conflicts with existing local media: (.+)$/.exec(message);
+  if (mediaConflict) return translateUI('errorui.backup_media_conflict', { file: mediaConflict[1] });
   const checksum = /^Backup archive is damaged \(checksum mismatch in (.+)\)$/.exec(message);
   if (checksum) return translateUI('errorui.backup_checksum', { file: checksum[1] });
   const status = /^Request failed \((\d+)\)$/.exec(message);
@@ -404,15 +411,19 @@ export async function loadBoot() {
   return state.boot;
 }
 export function setting(key) { return state.settings[key]; }
-export async function saveSettings(patch) {
-  Object.assign(state.settings, patch);
-  applyAppearance();
-  const res = await api('PATCH', '/api/settings', patch);
-  Object.assign(state.settings, res.applied);
-  return res;
+let settingsWrite = Promise.resolve();
+export function saveSettings(patch) {
+  const write = settingsWrite.then(async () => {
+    const res = await api('PATCH', '/api/settings', patch);
+    Object.assign(state.settings, res.applied);
+    applyAppearance();
+    return res;
+  });
+  settingsWrite = write.catch(() => {});
+  return write;
 }
-export function applyAppearance() {
-  const s = state.settings, root = document.documentElement;
+export function applyAppearance(s = state.settings) {
+  const root = document.documentElement;
   let scale = (s['appearance.text_scale'] || 100) / 100;
   if (POPOUT) scale *= (s[`window.${POPOUT}.text_scale`] || 100) / 100;
   root.style.setProperty('--scale', String(scale));

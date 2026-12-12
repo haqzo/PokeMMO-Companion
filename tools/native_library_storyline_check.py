@@ -220,6 +220,22 @@ def main():
             yield from capture(shell.main, "guide-unsaved-draft-preview")
             yield from click(view, ".modal .m-foot .btn.primary")
             yield from ready(view, "!document.querySelector('.cg-draft-preview')")
+            yield from js(view, "[...document.querySelectorAll('#main button')].find(e=>e.textContent==='Preview Guide widget').click(); true")
+            mode_before = ctx.settings.get("window.customguide.mode")
+            for mode in ("compact", "standard", "expanded"):
+                yield from js(view, """(() => {
+                    const mode = document.querySelector('.modal select[aria-label=Mode]');
+                    mode.value = %s;
+                    mode.dispatchEvent(new Event('change', {bubbles:true}));
+                    return true;
+                })()""" % json.dumps(mode))
+                yield from ready(view, f"document.querySelector('.cg-workspace-draft.mode-{mode} input[disabled][aria-label=\"Draft route\"]')")
+                assert (yield from js(view, "Boolean(document.querySelector('.cg-workspace-draft input[aria-label=Brock]')?.checked)")) == (mode != "compact")
+                yield from capture(shell.main, "guide-workspace-draft-" + mode)
+            yield from click(view, ".modal .m-foot .btn.primary")
+            assert ctx.settings.get("window.customguide.mode") == mode_before
+            assert ctx.cguides.get(guide["id"]) == before_guide
+            assert not ctx.timers.list("cg:" + guide["id"])["timers"]
             assert (yield from js(view, "document.querySelectorAll('.cg-edit-row input.grow')[1].value")) == "Draft route"
             yield from js(view, "[...document.querySelectorAll('#main button')].find(e=>e.textContent==='Done editing').click(); true")
             yield from ready(view, "document.querySelector('.modal[aria-label=\"Leave without saving?\"]')")

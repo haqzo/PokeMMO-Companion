@@ -327,6 +327,23 @@ def test_guide_draft_preview_and_leave_without_mutation(app, page):
     assert not app.ctx.timers.list("cg:" + guide["id"])["timers"]
     preview.locator(".m-foot").get_by_role("button", name="Close").click()
     assert page.get_by_role("textbox", name="Title", exact=True).input_value() == "Draft guide"
+    modes_before = app.ctx.settings.get("window.customguide.mode")
+    page.get_by_role("button", name="Preview Guide widget").click()
+    widget = page.get_by_role("dialog", name="Preview Guide widget")
+    modes = widget.get_by_role("combobox", name="Mode", exact=True)
+    modes.select_option("compact")
+    expect(widget.get_by_text("Draft guide", exact=True)).to_be_visible()
+    expect(widget.get_by_role("checkbox", name="Brock")).to_have_count(0)
+    expect(widget.get_by_role("checkbox", name="Draft route")).to_be_disabled()
+    for mode in ("standard", "expanded"):
+        modes.select_option(mode)
+        expect(widget.get_by_role("checkbox", name="Brock")).to_be_checked()
+        expect(widget.get_by_role("checkbox", name="Brock")).to_be_disabled()
+    widget.locator(".m-foot").get_by_role("button", name="Close").click()
+    assert app.ctx.settings.get("window.customguide.mode") == modes_before
+    assert app.ctx.cguides.get(guide["id"]) == saved
+    assert not app.ctx.timers.list("cg:" + guide["id"])["timers"]
+    assert page.get_by_role("textbox", name="Title", exact=True).input_value() == "Draft guide"
     page.get_by_role("button", name="Done editing").click()
     discard = page.get_by_role("dialog", name="Leave without saving?")
     discard.get_by_role("button", name="Cancel").click()

@@ -242,9 +242,24 @@ export function layoutSec(b) {
   };
   const pct = (label, desc, key, min, max, live) => {
     const lbl = h('span', { class: 'small', style: { width: '52px' } }, (s[key] || 100) + '%');
-    return row(label, desc, h('div', { class: 'row' }, h('input', { type: 'range', min, max, step: 5, value: s[key] || 100, 'aria-label': label,
-      oninput: (e) => { lbl.textContent = e.target.value + '%'; if (live) { state.settings[key] = Number(e.target.value); applyAppearance(); } },
-      onchange: (e) => saveSettings({ [key]: Number(e.target.value) }).catch((er) => toast(er.message, { kind: 'warn' })) }), lbl,
+    let edit = 0;
+    const input = h('input', { type: 'range', min, max, step: 5, value: s[key] || 100, 'aria-label': label,
+      oninput: (e) => {
+        edit++;
+        lbl.textContent = e.target.value + '%';
+        if (live) applyAppearance({ ...state.settings, [key]: Number(e.target.value) });
+      },
+      onchange: async (e) => {
+        const version = edit;
+        try { await saveSettings({ [key]: Number(e.target.value) }); }
+        catch (error) { toast(error.message, { kind: 'warn' }); }
+        if (version === edit) {
+          input.value = state.settings[key] || 100;
+          lbl.textContent = input.value + '%';
+          applyAppearance();
+        }
+      } });
+    return row(label, desc, h('div', { class: 'row' }, input, lbl,
       (s[key] || 100) !== 100 ? h('button', { class: 'btn ghost small', onclick: async () => { await saveSettings({ [key]: 100 }); redraw(); } }, translateUI('ui.reset')) : null));
   };
   mount(b, h('h2', { style: { marginTop: 0 } }, translateUI('ui.layout_scaling')),

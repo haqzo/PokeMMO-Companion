@@ -205,3 +205,63 @@ def test_interrupted_media_restore_respects_mode(two, mode, should_restore):
     result = backup.finish_interrupted(b.storage, b.paths.media, b.restore_marker)
     assert result["recovered"] is should_restore
     assert dst.read_bytes() == (PNG if should_restore else local)
+
+
+def test_merge_rejects_same_media_id_with_different_metadata(two):
+    a, b = two
+    *_, media = _seed(a)
+    archive = backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+    mid = media['id']
+    local = b'GIF89a local picture'
+    (b.paths.media / f'{mid}.gif').write_bytes(local)
+    b.storage.execute('INSERT INTO media SELECT ?, ?, ?, ?, ?, ?, ?',
+                      (mid, 'local.gif', 'image/gif', len(local), 'local digest', '', '2026-12-12'))
+    before = backup.export_all(b.storage)['tables']
+    with pytest.raises(ValueError, match='media conflicts'):
+        backup.restore_archive(b.storage, b.paths.media, archive, 'merge', b.restore_marker)
+    assert backup.export_all(b.storage)['tables'] == before
+    assert (b.paths.media / f'{mid}.gif').read_bytes() == local
+    assert not (b.paths.media / f'{mid}.png').exists()
+
+
+def test_interrupted_restore_reports_missing_archive(two, tmp_path):
+    _, b = two
+    b.restore_marker.write_text(json.dumps({'archive': str(tmp_path / 'missing.zip'), 'stage': 'media', 'mode': 'replace'}))
+    result = backup.finish_interrupted(b.storage, b.paths.media, b.restore_marker)
+    assert not result['recovered']
+    assert 'missing' in result['reason']
+
+
+def test_interruption_after_database_commit_retries_media(two, monkeypatch):
+    a, b = two
+    _, guide, _, _, _, media = _seed(a)
+    archive = backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+
+    def interrupted(*args, **kwargs):
+        raise OSError('simulated stop before media stage')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(backup, '_write_media', interrupted)
+        with pytest.raises(OSError, match='simulated stop'):
+            backup.restore_archive(b.storage, b.paths.media, archive, 'replace', b.restore_marker)
+    assert b.cguides.get(guide['id'])['title'] == guide['title']
+    assert not b.restore_marker.exists()
+    assert b.media.path(media['id']) is None
+    archive.rename(archive.with_suffix('.hold'))
+    assert not backup.finish_interrupted(b.storage, b.paths.media, b.restore_marker)['recovered']
+    archive.with_suffix('.hold').rename(archive)
+    assert backup.finish_interrupted(b.storage, b.paths.media, b.restore_marker)['recovered']
+    assert b.media.path(media['id'])[0].read_bytes() == PNG
+    assert backup.finish_interrupted(b.storage, b.paths.media, b.restore_marker) is None
+
+
+def test_archive_rejects_missing_image_listed_in_manifest(two):
+    a, _ = two
+    _seed(a)
+    source = backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+    incomplete = source.with_name('incomplete.zip')
+    with zipfile.ZipFile(source) as src, zipfile.ZipFile(incomplete, 'w') as dst:
+        for name in ('backup.json', 'manifest.json'):
+            dst.writestr(name, src.read(name))
+    with pytest.raises(ValueError, match='missing a listed image file'):
+        backup.read_archive(incomplete)

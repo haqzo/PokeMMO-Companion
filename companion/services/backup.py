@@ -35,6 +35,8 @@ SINGLETON_KINDS = {"map_layout", "map_draft", "guide_extras"}
 MAX_ARCHIVE_ENTRIES = 20000
 MAX_ARCHIVE_UNCOMPRESSED = 1_000_000_000      # 1 GB
 MAX_JSON_BYTES = 200_000_000
+_RESTORE_LOCK = threading.Lock()
+_RESTORE_META = "pending_archive_restore"
 MEDIA_NAME = re.compile(r"^media/([0-9a-f]{12})\.(png|jpg|gif|webp)$")
 KEEP_AUTO = 7
 KEEP_OTHER = 10
@@ -59,7 +61,7 @@ def export_all(db: Storage) -> dict:
             "app_version": __version__, "schema": SCHEMA_VERSION, "exported_at": utcnow(), "tables": data, "settings": settings}
 
 
-def import_all(db: Storage, payload: dict, mode: str = "merge") -> dict:
+def import_all(db: Storage, payload: dict, mode: str = "merge", *, pending_restore: dict | None = None) -> dict:
     if not isinstance(payload, dict) or payload.get("format") != FORMAT:
         raise ValueError("Not a PokeMMO Companion backup file")
     if int(payload.get("format_version", 0)) > FORMAT_VERSION:
@@ -70,6 +72,11 @@ def import_all(db: Storage, payload: dict, mode: str = "merge") -> dict:
     safety = str(db.backup(f"before-import-{mode}"))
     stats: dict = {"mode": mode, "safety_backup": safety, "runs_added": 0, "runs_renamed": 0}
     with db.tx() as c:
+        if pending_restore is not None and mode == "merge":
+            for media in tables.get("media", []):
+                local = c.execute("SELECT mime, bytes, sha256 FROM media WHERE id=?", (media["id"],)).fetchone()
+                if local is not None and tuple(local) != (media["mime"], media["bytes"], media["sha256"]):
+                    raise ValueError(f"Backup media conflicts with existing local media: {media['id']}")
         if mode == "replace":
             for t in TABLES:
                 c.execute(f"DELETE FROM {t}")
@@ -175,6 +182,10 @@ def import_all(db: Storage, payload: dict, mode: str = "merge") -> dict:
                     v = id_map.get(v, v)
                 c.execute("INSERT OR REPLACE INTO settings(key, value, updated_at) VALUES(?,?,?)",
                           (k, json.dumps(v), utcnow()))
+        if pending_restore is not None:
+            record = {**pending_restore, "safety_backup": safety}
+            c.execute("INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)",
+                      (_RESTORE_META, json.dumps(record)))
     return stats
 
 
@@ -260,6 +271,10 @@ def read_archive(path: Path) -> tuple[dict, dict[str, bytes]]:
         if len(body) > MAX_JSON_BYTES:
             raise ValueError("Backup data is too large")
         sums = manifest.get("files", {})
+        if not isinstance(sums, dict):
+            raise ValueError("Not a PokeMMO Companion backup archive")
+        if any(name.startswith("media/") and name not in names for name in sums):
+            raise ValueError("Backup archive is missing a listed image file")
         if sums.get("backup.json") != hashlib.sha256(body).hexdigest():
             raise ValueError("Backup archive is damaged (checksum mismatch in backup.json)")
         media: dict[str, bytes] = {}
@@ -277,24 +292,25 @@ def read_archive(path: Path) -> tuple[dict, dict[str, bytes]]:
 
 
 def restore_archive(db: Storage, media_dir: Path, path: Path, mode: str = "merge", marker: Path | None = None) -> dict:
-    """Restore a complete archive. The database part is one transaction; image files are written afterwards with
-    a restore marker, so an interruption is finished on the next start (finish_interrupted)."""
-    payload, media = read_archive(path)
-    if mode not in ("merge", "replace"):
-        raise ValueError("mode must be merge or replace")
-    # Merge preserves the existing media row and file. Reject a collision before
-    # importing any other personal records; replacement is a separate explicit choice.
-    if mode == "merge":
-        _check_merge_media(Path(media_dir), media)
-    if marker:
-        marker.write_text(json.dumps({"archive": str(path), "stage": "database", "mode": mode, "started_at": utcnow()}), encoding="utf-8")
-    stats = import_all(db, payload, mode)
-    if marker:
-        marker.write_text(json.dumps({"archive": str(path), "stage": "media", "mode": mode, "safety_backup": stats["safety_backup"]}), encoding="utf-8")
-    stats["media_files"] = _write_media(Path(media_dir), media, mode=mode)
-    if marker:
-        marker.unlink(missing_ok=True)
-    return stats
+    """Record pending media in the same transaction as the restored database."""
+    with _RESTORE_LOCK:
+        payload, media = read_archive(path)
+        if mode not in ("merge", "replace"):
+            raise ValueError("mode must be merge or replace")
+        if mode == "merge":
+            _check_merge_media(Path(media_dir), media)
+        record = {"archive": str(path.resolve()), "stage": "media", "mode": mode,
+                  "media_checksums": _media_checksums(media)}
+        stats = import_all(db, payload, mode, pending_restore=record)
+        stats["media_files"] = _write_media(Path(media_dir), media, mode=mode)
+        if marker:
+            marker.unlink(missing_ok=True)
+        db.execute("DELETE FROM meta WHERE key=?", (_RESTORE_META,))
+        return stats
+
+
+def _media_checksums(media: dict[str, bytes]) -> dict[str, str]:
+    return {name: hashlib.sha256(data).hexdigest() for name, data in media.items()}
 
 
 def _same_media(dst: Path, data: bytes) -> bool:
@@ -325,27 +341,38 @@ def _write_media(media_dir: Path, media: dict[str, bytes], *, mode: str) -> int:
 
 
 def finish_interrupted(db: Storage, media_dir: Path, marker: Path) -> dict | None:
-    """Called at start-up. Database stage interrupted → the transaction never committed, nothing to do.
-    Media stage interrupted → write the remaining image files from the same archive."""
-    if not marker.is_file():
+    """Retry pending media writes from a committed restore or a legacy marker."""
+    pending = db.query_one("SELECT value FROM meta WHERE key=?", (_RESTORE_META,))
+    if not pending and not marker.is_file():
         return None
     try:
-        info = json.loads(marker.read_text(encoding="utf-8"))
+        info = json.loads(pending["value"] if pending else marker.read_text(encoding="utf-8"))
+        if not isinstance(info, dict) or info.get("stage") not in ("database", "media"):
+            raise ValueError("invalid restore record")
     except (OSError, ValueError):
-        marker.unlink(missing_ok=True)
         return {"recovered": False, "reason": "unreadable marker"}
     result = {"stage": info.get("stage"), "recovered": True}
-    if info.get("stage") == "media" and Path(info.get("archive", "")).is_file():
+    if info.get("stage") == "media":
         try:
-            _, media = read_archive(Path(info["archive"]))
-            # Legacy markers do not identify the restore mode. Preserve any
-            # conflicting local media rather than guessing that overwrite was approved.
+            archive_name = info.get("archive")
+            if not isinstance(archive_name, str) or not Path(archive_name).is_file():
+                raise ValueError("The restore archive is missing")
+            _, media = read_archive(Path(archive_name))
+            if pending and _media_checksums(media) != info.get("media_checksums"):
+                raise ValueError("The restore archive's image files have changed")
+            # Older markers did not record whether the user authorized replacement.
             mode = "replace" if info.get("mode") == "replace" else "merge"
             result["media_files"] = _write_media(media_dir, media, mode=mode)
-        except Exception as exc:  # pragma: no cover - reported, never fatal
+        except (OSError, ValueError, zipfile.BadZipFile) as exc:
             result.update(recovered=False, reason=str(exc)[:200])
-    marker.unlink(missing_ok=True)
-    log.warning("Finished an interrupted restore: %s", result)
+    elif info.get("stage") == "database":
+        # Legacy file markers could survive either side of the database commit.
+        result.update(recovered=False, reason="The database restore could not be verified")
+    if result["recovered"]:
+        marker.unlink(missing_ok=True)
+        if pending:
+            db.execute("DELETE FROM meta WHERE key=?", (_RESTORE_META,))
+    log.warning("Interrupted restore status: %s", result)
     return result
 
 
