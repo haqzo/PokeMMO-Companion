@@ -313,6 +313,25 @@ def test_formatted_note_tables_and_undo_survive_roundtrip(app, page):
     assert editor.locator("tr").count() == 3 and editor.locator("th").first.inner_text() == "路线"
 
 
+def test_note_csv_import_previews_literal_data_and_opens_formatted_table(app, page):
+    before = len(app.ctx.notes.list()["notes"])
+    go(page, app, "#/tools/notes")
+    with page.expect_file_chooser() as chooser:
+        page.locator(".page-head").get_by_role("button", name="Import", exact=True).click()
+    chooser.value.set_files({"name": "Budget.csv", "mimeType": "text/csv", "buffer": b"Item;Price\nGreat Ball;=1+2"})
+    options = page.get_by_role("dialog", name="Table import options")
+    options.get_by_label("Delimiter").select_option(";")
+    options.get_by_role("button", name="Next").click()
+    preview = page.get_by_role("dialog", name="Review notes to import")
+    preview.get_by_text("Budget", exact=True).click()
+    assert preview.get_by_role("cell", name="=1+2").is_visible()
+    assert len(app.ctx.notes.list()["notes"]) == before
+    preview.get_by_role("button", name="Import").click()
+    page.get_by_role("button", name="Formatted editor").click()
+    page.get_by_role("textbox", name="Formatted editor").get_by_role("cell", name="=1+2").wait_for()
+    assert len(app.ctx.notes.list()["notes"]) == before + 1
+
+
 def test_websites_add_validate_edit_delete(app, page):
     go(page, app, "#/tools/links")
     page.wait_for_selector(".bm-card")

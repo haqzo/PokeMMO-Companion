@@ -71,9 +71,25 @@ async function createDialog(prefill = {}) {
 async function importDialog() {
   const file = await pickFile('.txt,.md,.markdown,.odt,.docx,.html,.htm');
   if (!file) return;
-  let prev;
-  try { prev = await post('/api/cguides/import/preview', { filename: file.name, content_b64: await fileToBase64(file) }); } catch (e) { toast(uiLabel(e.message), { kind: 'warn' }); return; }
-  const title = h('input', { class: 'input', 'aria-label': t('ui.title'), value: prev.title });
+  try {
+    const preview = await post('/api/cguides/import/preview', { filename: file.name, content_b64: await fileToBase64(file) });
+    await reviewGuideImport(preview, { source: file.name });
+  } catch (e) { toast(uiLabel(e.message), { kind: 'warn' }); }
+}
+
+export async function copyNoteToGuide(note) {
+  const preview = await post('/api/cguides/import/preview', { text: note.body });
+  if (preview.steps.length >= 2000) throw new Error(t('personal.note_copy_limit'));
+  const title = note.title || preview.title;
+  const source = t('personal.guide_source_note');
+  const link = { kind: 'note', ref: note.id, label: [...(note.title || t('notes.untitled'))].slice(0, 120).join('') };
+  const linked = { kind: 'text', depth: 0, text: source, links: [link] };
+  await reviewGuideImport({ ...preview, title, count: preview.count + 1, steps: [linked, ...preview.steps] },
+    { source: title, copyingNote: true });
+}
+
+async function reviewGuideImport(prev, { source, copyingNote = false }) {
+  const title = h('input', { class: 'input', 'aria-label': t('ui.title'), maxlength: 120, value: [...prev.title].slice(0, 120).join('') });
   const size = 60;
   let pageIndex = 0;
   const pages = Math.max(1, Math.ceil(prev.steps.length / size));
@@ -84,23 +100,21 @@ async function importDialog() {
   function showPage(index) {
     pageIndex = Math.max(0, Math.min(pages - 1, index));
     const start = pageIndex * size, end = Math.min(start + size, prev.steps.length);
-    mount(preview, prev.steps.slice(start, end).map((s) => h('div', { class: 'cg-step k-' + s.kind, style: { paddingLeft: (s.depth * 16) + 'px' } }, s.kind === 'check' ? '☐ ' : '', s.text)));
+    mount(preview, prev.steps.slice(start, end).map((s) => h('div', { class: 'cg-step k-' + s.kind, style: { paddingLeft: (s.depth * 16) + 'px' } }, s.kind === 'check' ? '☐ ' : '', s.text, s.links?.length ? ' · ' + s.links.map((link) => link.label).join(', ') : '')));
     preview.scrollTop = 0;
     status.textContent = t('personal.guide_import_range', { first: number(prev.steps.length ? start + 1 : 0), last: number(end), total: number(prev.steps.length) });
     previous.disabled = pageIndex === 0;
     next.disabled = pageIndex === pages - 1;
   }
   showPage(0);
-  const ok = await modal({ title: t('personal.guide_import'), wide: true, body: h('div', { class: 'stack tight' },
-    h('div', { class: 'small' }, plural('personal.guide_import_summary', prev.count, { file: file.name })),
+  const ok = await modal({ title: t(copyingNote ? 'personal.note_copy_guide' : 'personal.guide_import'), wide: true, body: h('div', { class: 'stack tight' },
+    h('div', { class: 'small' }, plural('personal.guide_import_summary', prev.count, { file: source })),
     prev.warnings.map((w) => notice('info', uiLabel(w))), h('label', { class: 'label' }, t('ui.title')), title,
     preview, h('div', { class: 'row wrap tight cg-preview-pages' }, status, h('span', { class: 'grow' }), pages > 1 ? [previous, next] : null)),
-  actions: [{ label: t('common.cancel'), kind: 'ghost', value: false }, { label: t('common.import'), kind: 'primary', value: true }] });
+  actions: [{ label: t('common.cancel'), kind: 'ghost', value: false }, { label: t(copyingNote ? 'cguide.new' : 'common.import'), kind: 'primary', value: true }] });
   if (!ok) return;
-  try {
-    const g = await post('/api/cguides', { title: title.value.trim() || prev.title, steps: prev.steps, source: file.name });
-    go('#/guides/mine/' + g.id);
-  } catch (e) { toast(uiLabel(e.message), { kind: 'warn' }); }
+  const g = await post('/api/cguides', { title: title.value.trim() || [...prev.title].slice(0, 120).join(''), steps: prev.steps, source });
+  go('#/guides/mine/' + g.id);
 }
 
 async function copyGuideToNote(guide) {
@@ -125,7 +139,8 @@ async function copyGuideToNote(guide) {
 
 export function stepRow(g, s, { onToggle, compact } = {}) {
   if (s.kind === 'heading') return h('h3', { class: 'cg-heading' }, s.text);
-  if (s.kind === 'text') return h('p', { class: 'cg-text small', style: { marginLeft: (s.depth * 18) + 'px' } }, s.text);
+  if (s.kind === 'text') return h('p', { class: 'cg-text small', style: { marginLeft: (s.depth * 18) + 'px' } }, s.text,
+    !compact && s.links.length ? h('span', { class: 'row wrap' }, s.links.map((link) => linkChip(link))) : null);
   const box = h('input', { type: 'checkbox', class: 'check', checked: !!s.done_at, 'aria-label': s.text, onchange: (e) => onToggle(s, e.target.checked) });
   return h('label', { class: 'cg-check' + (s.done_at ? ' done' : ''), dataset: { step: s.id }, style: { marginLeft: (s.depth * 18) + 'px' } }, box,
     h('span', { class: 'grow' }, s.text, !compact && s.links.length ? h('span', { class: 'row wrap', style: { marginTop: '2px' } }, s.links.map((l) => linkChip(l))) : null,

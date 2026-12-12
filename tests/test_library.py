@@ -105,6 +105,18 @@ def test_import_notes_creates_independent_copies_or_rolls_back_batch(client, ctx
     assert len({n["id"] for n in ctx.notes.list()["notes"]}) == 3
 
 
+def test_table_preview_quotes_unicode_and_literal_formulas(client, ctx):
+    payload = {"text": 'Name;Value\n"路线;Kanto";"A|B"\nPrice;=1+2', "delimiter": ";", "header": True}
+    code, table = client.call("POST", "/api/notes/table-preview", payload)
+    assert code == 200 and table["headers"] == ["Name", "Value"]
+    assert table["sample"] == [["路线;Kanto", "A|B"], ["Price", "=1+2"]]
+    assert r"A\|B" in table["body"] and "=1+2" in table["body"]
+    assert ctx.notes.list()["notes"] == []
+    assert client.call("POST", "/api/notes/table-preview", {**payload, "text": "a;b\nc"})[0] == 400
+    assert client.call("POST", "/api/notes/table-preview", {**payload, "text": '"a\nb";c'})[0] == 400
+    assert client.call("POST", "/api/notes/table-preview", {**payload, "text": "a;b", "header": False})[1]["headers"] == ["1", "2"]
+
+
 def test_species_notes_stay_separate(client, ctx):
     client.call("PUT", "/api/dex/species/25/note", {"body": "old per-species note"})
     assert client.call("GET", "/api/notes")[1]["notes"] == []

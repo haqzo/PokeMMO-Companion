@@ -37,13 +37,38 @@ async function newNote(extra = {}) {
   return n;
 }
 
+async function tableImportOptions() {
+  const delimiter = h('select', { class: 'input' }, [
+    ['', 'notes.table_by_extension'], [',', 'notes.table_comma'], ['\t', 'notes.table_tab'], [';', 'notes.table_semicolon'],
+  ].map(([value, name]) => h('option', { value }, t(name))));
+  const header = h('input', { type: 'checkbox', checked: true });
+  const body = h('div', { class: 'stack' },
+    h('label', { class: 'field' }, t('notes.table_delimiter'), delimiter),
+    h('label', { class: 'row tight' }, header, t('notes.table_header')),
+    h('p', { class: 'small muted' }, t('notes.table_import_hint')));
+  const accepted = await modal({ title: t('notes.table_import_options'), body,
+    actions: [{ label: t('common.cancel'), kind: 'ghost', value: false },
+      { label: t('ui.next'), kind: 'primary', value: true }] });
+  return accepted ? { delimiter: delimiter.value, header: header.checked } : null;
+}
+
+function tableSample(table) {
+  return h('div', { class: 'note-import-excerpt' }, h('table', { class: 'table compact' },
+    h('thead', null, h('tr', null, table.headers.map((value) => h('th', { scope: 'col' }, value)))),
+    h('tbody', null, table.sample.map((row) => h('tr', null, row.map((value) => h('td', null, value)))))));
+}
+
 async function importNotes() {
-  const files = await pickFiles('.txt,.md,.markdown');
+  const files = await pickFiles('.txt,.md,.markdown,.csv,.tsv');
   if (!files.length) return;
   try {
-    if (files.length > 10 || files.some((file) => file.size > 800_000 || !/\.(?:txt|md|markdown)$/i.test(file.name))) {
+    const acceptedFile = /\.(?:txt|md|markdown|csv|tsv)$/i;
+    const tableFile = /\.(?:csv|tsv)$/i;
+    if (files.length > 10 || files.some((file) => file.size > 800_000 || !acceptedFile.test(file.name))) {
       throw new Error(t('notes.import_limit'));
     }
+    const options = files.some((file) => tableFile.test(file.name)) ? await tableImportOptions() : null;
+    if (!options && files.some((file) => tableFile.test(file.name))) return;
     const decoder = new TextDecoder('utf-8', { fatal: true });
     const documents = [];
     for (const file of files) {
@@ -51,17 +76,21 @@ async function importNotes() {
       try { body = decoder.decode(await file.arrayBuffer()); }
       catch (_) { throw new Error(t('notes.import_encoding', { name: file.name })); }
       if ([...body].length > 200_000 || body.includes('\0')) throw new Error(t('notes.import_limit'));
-      const title = [...file.name.replace(/\.(?:txt|md|markdown)$/i, '')].slice(0, 200).join('');
-      documents.push({ title, body });
+      const title = [...file.name.replace(acceptedFile, '')].slice(0, 200).join('');
+      if (tableFile.test(file.name)) {
+        const delimiter = options.delimiter || (/\.tsv$/i.test(file.name) ? '\t' : ',');
+        const table = await post('/api/notes/table-preview', { text: body, delimiter, header: options.header });
+        documents.push({ title, body: table.body, table });
+      } else documents.push({ title, body });
     }
     const list = h('div', { class: 'stack tight' }, t('notes.import_new_copies'), documents.map((doc) =>
       h('details', null, h('summary', null, doc.title || t('notes.untitled')),
-        h('pre', { class: 'note-import-excerpt' }, doc.body.slice(0, 1200)))));
+        doc.table ? tableSample(doc.table) : h('pre', { class: 'note-import-excerpt' }, doc.body.slice(0, 1200)))));
     const confirmed = await modal({ title: t('notes.import_preview'), body: list,
       actions: [{ label: t('common.cancel'), kind: 'ghost', value: false },
         { label: t('common.import'), kind: 'primary', value: true }] });
     if (!confirmed) return;
-    const { notes } = await post('/api/notes/import', { documents });
+    const { notes } = await post('/api/notes/import', { documents: documents.map(({ title, body }) => ({ title, body })) });
     st.state = 'active';
     go('#/tools/notes/' + notes[0].id);
   } catch (e) { toast(e.message, { kind: 'warn' }); }
@@ -247,6 +276,12 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     [n.state === 'archived' ? h('button', { class: 'btn ghost small', onclick: () => act('unarchive') }, icon('archive'), t('common.unarchive')) :
       h('button', { class: 'btn ghost small', onclick: () => act('archive') }, icon('archive'), t('common.archive')),
     h('button', { class: 'btn ghost small', onclick: () => act('duplicate') }, t('common.duplicate')),
+    popout ? null : h('button', { class: 'btn ghost small', onclick: async () => {
+      try {
+        const { copyNoteToGuide } = await import('./cguides.js');
+        await copyNoteToGuide({ ...n, title: title.value, body: body.value });
+      } catch (e) { toast(e.message, { kind: 'warn' }); }
+    } }, t('personal.note_copy_guide')),
     h('button', { class: 'btn ghost small', onclick: async () => { if (!await flush()) return; const r = await get(`/api/notes/export?ids=${n.id}`); downloadText(`${(n.title || 'note').replace(/[^\w-]+/g, '_')}.md`, r.markdown); } }, icon('download'), 'Markdown'),
     !popout ? h('button', { class: 'btn ghost small', title: translateUI('ui.b272_note_float'), onclick: async () => { if (!await flush()) return; await saveSettings({ 'notes.popout_note': n.id }); openPopout('notes', '#/note/' + n.id); } }, icon('popout'), t('common.popout')) : null,
     h('button', { class: 'btn ghost small', onclick: async () => { const r = await act('trash');

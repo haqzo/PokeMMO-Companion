@@ -12,7 +12,9 @@ Every record is local, stable-ID based, included in backups, and validated here 
 from __future__ import annotations
 
 import base64
+import csv
 import hashlib
+import io
 import json
 import re
 import uuid
@@ -90,6 +92,52 @@ def _links(v: Any) -> list[dict]:
             raise LibraryError("Link reference missing")
         out.append({"kind": l["kind"], "ref": r, "label": _text(l.get("label"), "link label", 120)})
     return out
+
+
+def preview_note_table(text: Any, delimiter: str, header: bool) -> dict:
+    """Convert bounded UTF-8 table text to a portable Markdown content table."""
+    if delimiter not in (",", "\t", ";") or not isinstance(text, str) or len(text) > 200_000 or "\x00" in text:
+        raise LibraryError("Choose CSV or TSV text and a supported delimiter")
+    try:
+        reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
+        rows = []
+        for row in reader:
+            if not row:
+                continue
+            if len(rows) >= 500 or len(row) > 20:
+                raise LibraryError("A note table can have at most 500 rows and 20 columns")
+            if rows and len(row) != len(rows[0]):
+                raise LibraryError("The table has inconsistent column counts. Check the delimiter.")
+            if any("\n" in cell or "\r" in cell for cell in row):
+                raise LibraryError("Multiline cells cannot be copied to a Markdown table")
+            rows.append(row)
+    except csv.Error as exc:
+        raise LibraryError(f"Unable to read the table: {exc}") from exc
+    if not rows:
+        raise LibraryError("The table is empty")
+
+    labels = rows[0] if header else [str(i + 1) for i in range(len(rows[0]))]
+    data = rows[1:] if header else rows
+
+    def escape(cell):
+        return (re.sub(r"([|\\`*_~\[\]!:])", r"\\\1", cell.strip())
+                .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+    def utf16_width(cell):
+        return len(cell) + sum(ord(char) > 0xFFFF for char in cell)
+
+    escaped = [[escape(cell) for cell in row] for row in [labels, *data]]
+    widths = [max(3, *(utf16_width(cell) for cell in column)) for column in zip(*escaped)]
+    if (sum(widths) + 3 * len(widths) + 2) * (len(escaped) + 1) > 200_000:
+        raise LibraryError("The resulting note would exceed 200,000 characters")
+
+    def line(cells):
+        padded = [cell + " " * (width - utf16_width(cell)) for cell, width in zip(cells, widths)]
+        return "| " + " | ".join(padded) + " |"
+
+    lines = [line(escaped[0]), line(["-" * width for width in widths]), *(line(row) for row in escaped[1:])]
+    markdown = "\n" + "\n".join(lines) + "\n"
+    return {"body": markdown, "headers": labels, "sample": data[:5], "rows": len(data)}
 
 
 # ================================================================== notes

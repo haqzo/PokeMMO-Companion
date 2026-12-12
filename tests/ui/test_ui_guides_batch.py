@@ -229,6 +229,28 @@ def test_copy_guide_to_note_previews_and_keeps_source_progress(app, page):
     assert app.ctx.cguides.get(guide["id"]) == saved
 
 
+def test_copy_note_to_guide_previews_steps_and_links_back(app, page):
+    note = app.ctx.notes.create({"title": "Gym notes", "body": "## Kanto\n- [x] Brock"})
+    before = len(app.ctx.cguides.list())
+    go(page, app, f"#/tools/notes/{note['id']}")
+    preview = page.get_by_role("dialog", name="Copy to guide")
+    for action in ("Cancel", "New guide"):
+        page.get_by_role("button", name="Copy to guide").click()
+        assert "Source note" in preview.locator(".cg-preview").inner_text()
+        assert "Brock" in preview.locator(".cg-preview").inner_text()
+        assert len(app.ctx.cguides.list()) == before
+        preview.get_by_role("button", name=action).click()
+        preview.wait_for(state="hidden")
+
+    page.wait_for_selector("h1:has-text('Gym notes')")
+    page.get_by_role("button", name="Gym notes", exact=True).wait_for()
+    guide_id = page.url.split("#/guides/mine/")[-1]
+    result = app.ctx.cguides.get(guide_id)
+    assert result["checks"] == 1 and result["done"] == 0
+    assert result["steps"][0]["links"] == [{"kind": "note", "ref": note["id"], "label": "Gym notes"}]
+    assert app.ctx.notes.get(note["id"]) == note
+
+
 def test_story_timer_opens_own_character_and_missing_is_read_only(app, page):
     previous = app.ctx.settings.get("guides.active_run")
     first = app.ctx.guides.create_run("QA timer owner", "A", "kanto")

@@ -88,6 +88,19 @@ its PNGs found cached or black regions in some transparent-window grabs.
 Windows workspace captures now use the visible desktop crop. The library probe
 runs independently of earlier workspace test failures.
 
+### Table migration and reciprocal guide links
+
+CSV and TSV import previews use an explicit delimiter and header choice. The
+import produces a Markdown content table, with a five-row sample before save.
+Cells are literal text and leading/trailing spaces are trimmed. The importer
+rejects ragged, oversized and multiline tables before committing any changes.
+Typed columns and office workbook import are separate work.
+
+Copy to guide reuses the paginated guide preview and shows the original
+document link as a separate reference row. A new guide starts with unchecked
+steps even when a source note has checked boxes. Both copy directions have
+cancellation and source-record preservation regression coverage.
+
 ## Historical restart context
 Owner requested a complete restart from the working published 0.8.2 Alpha, discard the rejected Beta implementation and review a simple list of its features before selecting batches. Do not restart the old Beta refinement or create a parallel workspace system. The first proposed workspace commit 8fc4fc15d5b3d4f8b962c07d8cbeb1b06765531b was never attached to develop or main; do not adopt it.
 

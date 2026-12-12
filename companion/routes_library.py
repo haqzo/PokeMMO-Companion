@@ -16,7 +16,7 @@ from urllib.parse import unquote
 
 from .services import importer
 from .services.external_links import open_external_url
-from .services.library import LibraryConflict, LibraryError, parse_guide_text, validate_observation
+from .services.library import LibraryConflict, LibraryError, parse_guide_text, preview_note_table, validate_observation
 from .storage import utcnow
 
 
@@ -169,6 +169,8 @@ def register(r, ctx, ApiError, Request) -> None:
         bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
         return {"notes": notes}
     add("POST", "/api/notes/import", notes_import)
+    add("POST", "/api/notes/table-preview", lambda req: preview_note_table(
+        req.json("text"), req.json("delimiter", ","), bool(req.json("header", True))))
 
     def notes_export(req):
         ids = [x for x in (req.q("ids") or "").split(",") if x]
