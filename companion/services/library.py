@@ -753,7 +753,8 @@ class CustomGuideService:
     def drafts(self, gid: str) -> list[dict]:
         self.get(gid)
         rows = self.db.query("SELECT id, content, updated_at FROM guide_drafts WHERE guide_id=? ORDER BY updated_at DESC, id", (gid,))
-        return [{**row, "content": json.loads(row["content"])} for row in rows]
+        return [{**row, "content": json.loads(row["content"]),
+                 "token": self._draft_token(row["content"], row["updated_at"])} for row in rows]
 
     def save_draft(self, gid: str, did: str, body: dict) -> None:
         did = NotesService._draft_id(did)
@@ -799,13 +800,27 @@ class CustomGuideService:
             c.execute("INSERT INTO guide_drafts VALUES(?,?,?,?) ON CONFLICT(guide_id,id) DO UPDATE SET "
                       "content=excluded.content, updated_at=excluded.updated_at", (gid, did, encoded, utcnow()))
 
-    def discard_draft(self, gid: str, did: str) -> None:
-        self.db.execute("DELETE FROM guide_drafts WHERE guide_id=? AND id=?", (gid, NotesService._draft_id(did)))
+    @staticmethod
+    def _draft_token(content: str, updated_at: str) -> str:
+        # Content matters even if two writes have the same timestamp.
+        return hashlib.sha256((updated_at + "\\n" + content).encode("utf-8")).hexdigest()
 
-    def copy_draft(self, gid: str, did: str) -> dict:
+    def _check_draft_token(self, row, expected: str | None) -> None:
+        if expected is not None and (row is None or self._draft_token(row[0], row[1]) != expected):
+            raise LibraryConflict("This recovery draft changed in another window. Review it again.")
+
+    def discard_draft(self, gid: str, did: str, expected: str | None = None) -> None:
+        key = (gid, NotesService._draft_id(did))
+        with self.db.tx() as c:
+            row = c.execute("SELECT content, updated_at FROM guide_drafts WHERE guide_id=? AND id=?", key).fetchone()
+            self._check_draft_token(row, expected)
+            c.execute("DELETE FROM guide_drafts WHERE guide_id=? AND id=?", key)
+
+    def copy_draft(self, gid: str, did: str, expected: str | None = None) -> dict:
         with self.db.tx() as c:
             key = (gid, NotesService._draft_id(did))
-            row = c.execute("SELECT content FROM guide_drafts WHERE guide_id=? AND id=?", key).fetchone()
+            row = c.execute("SELECT content, updated_at FROM guide_drafts WHERE guide_id=? AND id=?", key).fetchone()
+            self._check_draft_token(row, expected)
             if row is None:
                 raise KeyError(did)
             draft = json.loads(row[0])
