@@ -561,3 +561,25 @@ def test_guide_recovery_rejects_malformed_kinds_and_preserves_draft_limit(client
     assert client.call("DELETE", base + "/drafts/" + first)[0] == 200
     assert client.call("PUT", base + "/drafts/" + extra, draft)[0] == 200
     assert ctx.cguides.get(guide["id"]) == guide
+
+
+def test_guide_recovery_stale_actions_preserve_newer_draft(client, ctx):
+    g = ctx.cguides.create({"title": "Original", "steps": [{"text": "Brock"}]})
+    base = f"/api/cguides/{g['id']}/drafts"
+    path = base + "/" + "a" * 32
+    draft = {"title": "First draft", "scope": "custom", "revision": g["revision"],
+             "steps": [{"kind": "check", "text": "Brock"}]}
+    assert client.call("PUT", path, draft)[0] == 200
+    old = client.call("GET", base)[1]["drafts"][0]["token"]
+    assert client.call("PUT", path, {**draft, "title": "Newer draft"})[0] == 200
+    newer = client.call("GET", base)[1]["drafts"][0]
+    assert old != newer["token"]
+    for method in ("DELETE", "POST"):
+        assert client.call(method, path + "?expected=" + old)[0] == 409
+        assert client.call("GET", base)[1]["drafts"] == [newer]
+    assert ctx.cguides.get(g["id"]) == g
+    code, copied = client.call("POST", path + "?expected=" + newer["token"])
+    assert code == 200 and copied["title"] == "Newer draft" and copied["id"] != g["id"]
+    assert client.call("GET", base)[1]["drafts"] == []
+    assert client.call("DELETE", path + "?expected=" + newer["token"])[0] == 409
+    assert ctx.cguides.get(g["id"]) == g
