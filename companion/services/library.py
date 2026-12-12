@@ -152,6 +152,16 @@ class NotesService:
         with self.db.tx() as c:
             return self.get(self._create(c, body))
 
+    def import_notes(self, documents: list) -> list[dict]:
+        """Import each reviewed text file as a separate note in one transaction."""
+        if not isinstance(documents, list) or not 1 <= len(documents) <= 10:
+            raise LibraryError("Choose one to ten notes")
+        if any(not isinstance(doc, dict) or not isinstance(doc.get("title"), str)
+               or not isinstance(doc.get("body"), str) for doc in documents):
+            raise LibraryError("Each imported note requires a title and text")
+        with self.db.tx() as c:
+            return [self.get(self._create(c, {"title": doc["title"], "body": doc["body"]})) for doc in documents]
+
     @staticmethod
     def _create(c, body: dict) -> str:
         now = utcnow()

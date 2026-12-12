@@ -1,11 +1,11 @@
 // Global Notes (docs/design/18 §2): create / edit (autosave) / pin / tag / link / archive /
 // trash → restore → delete forever, search, Markdown export, floating note windows.
 // Per-species Pokédex notes stay a separate feature and are listed read-only here.
-import { h, mount, icon, get, api, post, setting, saveSettings, on, notice, debounce, toast, relTime, confirmDialog, WINDOW_ID, POPOUT } from '../core.js';
+import { h, mount, icon, get, api, post, setting, saveSettings, on, notice, debounce, toast, relTime, confirmDialog, modal, WINDOW_ID, POPOUT } from '../core.js';
 import { go, popoutButton, pinButton, openPopout } from '../shell.js';
 import { t, t as translateUI, lang } from '../i18n.js';
 import { speciesLabel } from '../game-locale.js';
-import { linkChip, pickLink, downloadText, openRoute } from '../links.js';
+import { linkChip, pickLink, downloadText, openRoute, pickFiles } from '../links.js';
 
 const COLOURS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'grey'];
 let unsub = [];
@@ -35,6 +35,49 @@ export function renderNoteText(text) {
 async function newNote(extra = {}) {
   const n = await post('/api/notes', { title: '', body: '', ...extra });
   return n;
+}
+
+async function importNotes() {
+  const files = await pickFiles('.txt,.md,.markdown');
+  if (!files.length) return;
+  try {
+    if (files.length > 10 || files.some((file) => file.size > 800_000 || !/\.(?:txt|md|markdown)$/i.test(file.name))) {
+      throw new Error(t('notes.import_limit'));
+    }
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const documents = [];
+    for (const file of files) {
+      let body;
+      try { body = decoder.decode(await file.arrayBuffer()); }
+      catch (_) { throw new Error(t('notes.import_encoding', { name: file.name })); }
+      if ([...body].length > 200_000 || body.includes('\0')) throw new Error(t('notes.import_limit'));
+      const title = [...file.name.replace(/\.(?:txt|md|markdown)$/i, '')].slice(0, 200).join('');
+      documents.push({ title, body });
+    }
+    const list = h('div', { class: 'stack tight' }, t('notes.import_new_copies'), documents.map((doc) =>
+      h('details', null, h('summary', null, doc.title || t('notes.untitled')),
+        h('pre', { class: 'note-import-excerpt' }, doc.body.slice(0, 1200)))));
+    const confirmed = await modal({ title: t('notes.import_preview'), body: list,
+      actions: [{ label: t('common.cancel'), kind: 'ghost', value: false },
+        { label: t('common.import'), kind: 'primary', value: true }] });
+    if (!confirmed) return;
+    const { notes } = await post('/api/notes/import', { documents });
+    st.state = 'active';
+    go('#/tools/notes/' + notes[0].id);
+  } catch (e) { toast(e.message, { kind: 'warn' }); }
+}
+
+async function exportNotes() {
+  const format = await modal({ title: t('common.export'), body: h('p', null, t('notes.export_formats')),
+    actions: [{ label: t('common.cancel'), kind: 'ghost', value: null },
+      { label: 'JSON', kind: 'ghost', value: 'json' }, { label: 'Markdown', kind: 'primary', value: 'md' }] });
+  if (!format) return;
+  try {
+    const data = await get('/api/notes/export');
+    const filename = `pokemmo-notes-${new Date().toISOString().slice(0, 10)}.${format}`;
+    if (format === 'json') downloadText(filename, JSON.stringify(data.json, null, 2), 'application/json');
+    else downloadText(filename, data.markdown);
+  } catch (e) { toast(e.message, { kind: 'warn' }); }
 }
 
 /** Editor for one note; used by the page, the popout and quick capture. */
@@ -107,6 +150,15 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
   const togglePreview = () => { previewing = !previewing; preview.hidden = !previewing; body.hidden = previewing;
     if (previewing) mount(preview, renderNoteText(body.value)); prevBtn.textContent = previewing ? t('common.edit') : translateUI('noteui.preview'); };
   const prevBtn = h('button', { class: 'btn ghost small', onclick: togglePreview }, translateUI('noteui.preview'));
+  const focusBtn = h('button', { class: 'btn ghost small', 'aria-pressed': 'false', onclick: () => {
+    const layout = focusBtn.closest('.notes-layout');
+    if (!layout) return;
+    const focused = layout.classList.toggle('note-focused');
+    layout.querySelector('.notes-side').inert = focused;
+    focusBtn.setAttribute('aria-pressed', String(focused));
+    focusBtn.textContent = t(focused ? 'notes.exit_focus' : 'notes.focus');
+    if (focused && !previewing) body.focus({ preventScroll: true });
+  } }, t('notes.focus'));
   const tags = h('input', { class: 'input', value: n.tags.join(', '), placeholder: translateUI('noteui.tags'), 'aria-label': t('common.tags'), disabled: trash ? 'disabled' : null,
     onchange: (e) => queue({ tags: e.target.value }) });
   const links = h('div', { class: 'row wrap link-row' });
@@ -172,8 +224,13 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     compact ? null : h('div', { class: 'row wrap' }, h('span', { class: 'label' }, t('common.tags')), tags),
     compact ? null : h('div', { class: 'stack tight' }, h('span', { class: 'label' }, t('common.links')), links),
     compact ? null : colours,
-    h('div', { class: 'row wrap' }, status, retry, keepCopy, h('span', { class: 'grow' }), compact ? null : prevBtn, compact ? null : actions));
+    h('div', { class: 'row wrap' }, status, retry, keepCopy, h('span', { class: 'grow' }), !popout && !trash ? focusBtn : null, compact ? null : prevBtn, compact ? null : actions));
   editor.hasUncommittedEdits = () => Boolean(saving || Object.keys(pending).length);
+  if (!popout) queueMicrotask(() => {
+    if (!editor.closest('.notes-layout.note-focused')) return;
+    focusBtn.setAttribute('aria-pressed', 'true');
+    focusBtn.textContent = t('notes.exit_focus');
+  });
   return editor;
 }
 
@@ -192,10 +249,12 @@ export async function render(el, route) {
   mount(el, page);
   page.append(h('div', { class: 'page-head', style: { padding: '14px 18px 4px' } },
     h('button', { class: 'btn ghost', onclick: () => go('#/tools') }, icon('back'), t('tools.title')),
-    h('div', null, h('h1', null, t('notes.title')), h('div', { class: 'sub' }, t('notes.desc'))),
+    h('div', null, h('h1', null, t('notes.library')), h('div', { class: 'sub' }, t('notes.title'))),
     h('div', { class: 'actions' },
       h('button', { class: 'btn primary', onclick: async () => { const n = await newNote(); st.state = 'active'; go('#/tools/notes/' + n.id); } }, icon('plus'), t('notes.new')),
-      h('button', { class: 'btn ghost', onclick: async () => { const r = await get('/api/notes/export'); downloadText(`pokemmo-notes-${new Date().toISOString().slice(0, 10)}.md`, r.markdown); } }, icon('download'), t('common.export')),
+      h('a', { class: 'btn ghost', href: '#/guides/mine' }, t('cguide.title')),
+      h('button', { class: 'btn ghost', onclick: importNotes }, t('common.import')),
+      h('button', { class: 'btn ghost', onclick: exportNotes }, icon('download'), t('common.export')),
       pinButton({ kind: 'tool', id: 'notes' }), popoutButton('notes'))));
   const layout = h('div', { class: 'notes-layout' });
   page.append(layout);
@@ -234,6 +293,10 @@ export async function render(el, route) {
       try {
         const n = await get('/api/notes/' + st.sel);
         if (version !== drawVersion || !page.isConnected || editor?.hasUncommittedEdits?.()) return;
+        if (n.state === 'trash') {
+          layout.classList.remove('note-focused');
+          side.inert = false;
+        }
         mount(pane, noteEditor(n, { onChange: (x, a) => { if (['archive', 'unarchive', 'trash', 'restore', 'purge', 'duplicate', 'links'].includes(a) || a === 'edit') {
           if (a === 'purge') st.sel = null; if (a === 'duplicate') { go('#/tools/notes/' + x.id); return; }
           if (a !== 'edit') draw(); else { const row = side.querySelector(`.note-row[data-id="${x.id}"]`); if (row) row.replaceWith(noteRow(x, st.sel, () => go('#/tools/notes/' + x.id))); } } } }));

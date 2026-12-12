@@ -51,6 +51,20 @@ exercised table insertion and complete document undo in both Tiptap 3.35.2 and
 Lexical 0.54.0 using QtWebEngine 6.12.1. Rich editing, draft recovery after
 application shutdown, and guide draft persistence remain open.
 
+### Personal Library entry and text migration
+
+The Notes shortcut retains its route and opens Personal Library. The page links
+to My Guides, which links back. Focus mode expands the same note editor in place
+and retains the current text selection. The local import picker previews up to
+ten UTF-8 TXT or Markdown files, then creates independent notes in one transaction
+after confirmation. Bulk export offers the existing Markdown format and the
+Companion JSON export. Browser and backend tests cover import cancellation, atomic
+rollback, Unicode, duplicate names, focus, routing and JSON download.
+
+This slice covers local text files. Rich documents and workspace draft previews,
+portable Library archives, directory and Office migration, sprites, and typed
+tables still need implementation and native verification.
+
 ## Historical restart context
 Owner requested a complete restart from the working published 0.8.2 Alpha, discard the rejected Beta implementation and review a simple list of its features before selecting batches. Do not restart the old Beta refinement or create a parallel workspace system. The first proposed workspace commit 8fc4fc15d5b3d4f8b962c07d8cbeb1b06765531b was never attached to develop or main; do not adopt it.
 

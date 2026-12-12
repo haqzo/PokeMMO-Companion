@@ -240,6 +240,41 @@ def test_note_conflict_preserves_draft_across_reopen(app, page):
     assert app.ctx.notes.get(n["id"])["body"] == "saved elsewhere"
 
 
+def test_library_text_import_preview_cancel_then_copy_and_focus(app, page):
+    before = len(app.ctx.notes.list()["notes"])
+    go(page, app, "#/tools/notes")
+    preview = page.get_by_role("dialog", name="Review notes to import")
+    payload = [{"name": "Route plan.md", "mimeType": "text/markdown", "buffer": b"## Kanto"},
+               {"name": "Johto.txt", "mimeType": "text/plain", "buffer": "路线".encode()}]
+    for action in ("Cancel", "Import"):
+        with page.expect_file_chooser() as chooser:
+            page.locator(".page-head").get_by_role("button", name="Import", exact=True).click()
+        chooser.value.set_files(payload)
+        preview.get_by_text("Route plan", exact=True).click()
+        assert preview.get_by_text("## Kanto", exact=True).is_visible()
+        assert len(app.ctx.notes.list()["notes"]) == before
+        preview.get_by_role("button", name=action, exact=True).click()
+        preview.wait_for(state="hidden")
+
+    page.wait_for_selector(".note-editor")
+    assert len(app.ctx.notes.list()["notes"]) == before + 2
+    body = page.locator(".note-body")
+    assert body.input_value() == "## Kanto"
+    body.evaluate("(el) => el.setSelectionRange(3, 8)")
+    page.get_by_role("button", name="Focus editor").click()
+    assert not page.locator(".notes-side").is_visible()
+    assert body.evaluate("(el) => [el.selectionStart, el.selectionEnd]") == [3, 8]
+    page.get_by_role("button", name="Show note list").click()
+    assert page.locator(".notes-side").is_visible()
+    with page.expect_download() as downloaded:
+        page.locator(".page-head").get_by_role("button", name="Export", exact=True).click()
+        page.get_by_role("dialog", name="Export").get_by_role("button", name="JSON").click()
+    assert downloaded.value.suggested_filename.endswith(".json")
+    page.get_by_role("link", name="My guides").click()
+    page.get_by_role("link", name="Personal Library").click()
+    page.get_by_role("heading", name="Personal Library").wait_for()
+
+
 def test_websites_add_validate_edit_delete(app, page):
     go(page, app, "#/tools/links")
     page.wait_for_selector(".bm-card")

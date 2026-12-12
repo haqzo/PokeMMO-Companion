@@ -29,6 +29,7 @@ export async function render(el, route) {
     h('div', null, h('h1', null, t('personal.guide_title')), h('div', { class: 'sub' }, t('personal.guide_intro'))),
     h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => createDialog() }, icon('plus'), t('cguide.new')),
       h('button', { class: 'btn', onclick: () => importDialog() }, icon('download'), t('common.import')),
+      h('a', { class: 'btn ghost', href: '#/tools/notes' }, t('notes.library')),
       pinButton({ kind: 'tool', id: 'cguides' }), popoutButton('customguide'))));
   const cat = route.query.get('cat') || '';
   const used = [...new Set(res.guides.map((g) => g.scope))];

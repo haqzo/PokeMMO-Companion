@@ -132,12 +132,15 @@ export function linkedNotes(kind, ref, label) {
 export function fileToBase64(file) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(file); });
 }
-export function pickFile(accept) {
-  return new Promise((res) => { const i = h('input', { type: 'file', accept, style: { display: 'none' } });
-    const finish = (file) => { i.remove(); res(file); };
-    i.addEventListener('change', () => finish(i.files[0] || null), { once: true });
-    i.addEventListener('cancel', () => finish(null), { once: true });
+export function pickFiles(accept, multiple = true) {
+  return new Promise((res) => { const i = h('input', { type: 'file', accept, multiple, style: { display: 'none' } });
+    const finish = (files) => { i.remove(); res(files); };
+    i.addEventListener('change', () => finish([...i.files]), { once: true });
+    i.addEventListener('cancel', () => finish([]), { once: true });
     document.body.append(i); i.click(); });
+}
+export async function pickFile(accept) {
+  return (await pickFiles(accept, false))[0] || null;
 }
 export function downloadText(name, text, mime = 'text/markdown') {
   const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: mime + ';charset=utf-8' })), download: name });

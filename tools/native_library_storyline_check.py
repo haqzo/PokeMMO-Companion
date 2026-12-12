@@ -112,6 +112,13 @@ def main():
             assert ctx.notes.get(note["id"])["body"] == "Plan saved elsewhere"
             assert not ctx.notes.drafts(note["id"])
             yield from capture(shell.main, "note-recovered-copy")
+            yield from js(view, "document.querySelector('.note-body').setSelectionRange(0, 5); true")
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Focus editor').click(); true")
+            yield from ready(view, "document.querySelector('.notes-layout.note-focused') && document.querySelector('.notes-side').inert")
+            assert (yield from js(view, "document.querySelector('.note-body').selectionEnd")) == 5
+            yield from capture(shell.main, "note-focus-editor")
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Show note list').click(); true")
+            yield from ready(view, "!document.querySelector('.notes-layout.note-focused')")
 
             run = ctx.guides.create_run("Native walkthrough QA")["id"]
             ctx.settings.update({"guides.active_run": run})

@@ -164,6 +164,12 @@ def register(r, ctx, ApiError, Request) -> None:
         return n
     add("POST", "/api/notes", notes_create)
 
+    def notes_import(req):
+        notes = ctx.notes.import_notes(req.json("documents"))
+        bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
+        return {"notes": notes}
+    add("POST", "/api/notes/import", notes_import)
+
     def notes_export(req):
         ids = [x for x in (req.q("ids") or "").split(",") if x]
         return {"markdown": ctx.notes.export_markdown(ids or None),

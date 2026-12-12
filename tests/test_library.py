@@ -94,6 +94,17 @@ def test_conflicting_note_draft_survives_backup_and_is_copied_atomically(client,
     assert client.call("GET", base)[1]["body"] == newer["body"]
 
 
+def test_import_notes_creates_independent_copies_or_rolls_back_batch(client, ctx):
+    notes = [{"title": "Notes", "body": "Café"}, {"title": "Notes", "body": "路线"}]
+    original = ctx.notes.create(notes[0])
+    path = "/api/notes/import"
+    assert client.call("POST", path, {"documents": [notes[0], {"title": "Too long", "body": "x" * 200001}]})[0] == 400
+    assert [n["id"] for n in ctx.notes.list()["notes"]] == [original["id"]]
+    code, imported = client.call("POST", path, {"documents": notes})
+    assert code == 200 and [n["body"] for n in imported["notes"]] == ["Café", "路线"]
+    assert len({n["id"] for n in ctx.notes.list()["notes"]}) == 3
+
+
 def test_species_notes_stay_separate(client, ctx):
     client.call("PUT", "/api/dex/species/25/note", {"body": "old per-species note"})
     assert client.call("GET", "/api/notes")[1]["notes"] == []
