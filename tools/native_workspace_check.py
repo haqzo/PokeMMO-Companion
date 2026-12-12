@@ -612,6 +612,29 @@ def main():
             yield 150
             assert not w._drag_rect.isEmpty() and w._drag_rect.width()<=52
             yield from capture("26-vertical-toolbar")
+            # Exercise the actual native geometry rather than just saved settings.
+            original_geometry=w.geometry()
+            original_top=yield from js(w.toolbar,"document.querySelector('.ws-live').getBoundingClientRect().top")
+            _settings_set(ctx,{"window.workspace.rail_width":64,"window.workspace.launcher_height":620,"window.workspace.live_divider":70})
+            yield 600
+            assert w.width()>original_geometry.width() and w.width()==w.vertical_dimensions()[0]
+            assert w.height()>original_geometry.height()
+            assert (yield from js(w.toolbar,"document.querySelector('.ws-live').getBoundingClientRect().top"))>original_top
+            yield from capture("26d-vertical-manual-size")
+            _settings_set(ctx,{"window.workspace.live_filter":"alpha"})
+            yield from ready(w.toolbar,"document.querySelectorAll('.ws-rail-report').length===1 && document.querySelector('.ws-rail-report[data-kind=alpha]')")
+            _settings_set(ctx,{"window.workspace.live_filter":"all","window.workspace.rail_width":48,"window.workspace.launcher_height":430,"window.workspace.live_divider":0,"window.workspace.live_glance":True})
+            yield 450
+            yield from js(w.toolbar,"document.activeElement?.blur();document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerleave'));true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-glance') && [...document.querySelectorAll('.ws-tools [data-tool]')].every(b=>!b.getClientRects().length)")
+            glance_geometry=w.geometry()
+            assert (yield from js(w.toolbar,"document.querySelector('.ws-tools > :last-child').getClientRects().length>0"))
+            yield from capture("26e-vertical-glance")
+            yield from js(w.toolbar,"document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerenter'));true")
+            yield from ready(w.toolbar,"!document.querySelector('.ws-glance') && [...document.querySelectorAll('.ws-tools [data-tool]')].some(b=>b.getClientRects().length)")
+            assert w.geometry()==glance_geometry
+            _settings_set(ctx,{"window.workspace.live_glance":False})
+            yield 300
             yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[1].click();true")
             yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels') && document.querySelector('.ws-rail-reports').hidden && !document.querySelector('.ws-callout').hidden")
             yield 400
@@ -661,6 +684,18 @@ def main():
             yield 400
             assert w.height()<=36 and w.width()==independent.width()
             assert ctx.settings.get("window.workspace.orientation")=="horizontal"
+            _settings_set(ctx,{"window.workspace.follow_panel_width":False,"window.workspace.launcher_width":660,"window.workspace.live_glance":True})
+            yield 500
+            assert w.width()==660
+            yield from js(w.toolbar,"document.activeElement?.blur();document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerleave'));true")
+            yield from ready(w.toolbar,"document.querySelector('.ws-glance') && document.querySelectorAll('.ws-rail-report').length===3")
+            glance_geometry=w.geometry()
+            yield from capture("27b-horizontal-glance")
+            yield from js(w.toolbar,"document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerenter'));true")
+            yield from ready(w.toolbar,"!document.querySelector('.ws-glance') && document.querySelector('.ws-rail-reports').hidden")
+            assert w.geometry()==glance_geometry
+            _settings_set(ctx,{"window.workspace.live_glance":False,"window.workspace.follow_panel_width":True,"window.workspace.launcher_width":430})
+            yield 400
             yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[1].click();true")
             yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-labels:not(.ws-vertical)')")
             yield 400
