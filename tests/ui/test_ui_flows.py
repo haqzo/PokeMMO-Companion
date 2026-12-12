@@ -576,6 +576,12 @@ def test_reopenable_setup_opt_in_and_navigation(browser, tmp_path, monkeypatch):
         pw.expect(hub).to_be_enabled()
         pw.expect(hub).to_be_checked()
         assert app.ctx.settings.get("market.hub.enabled")
+        # The fixture has no provider snapshot: enabled is not available.
+        hub_step = welcome.locator(".gs-step", has=page.locator("[data-welcome-hub]"))
+        pw.expect(hub_step.locator(".hub-connection-status")).to_have_text("Unavailable")
+        assert "done" not in hub_step.get_attribute("class").split()
+        pw.expect(page.locator(".home-personal")).to_be_visible()
+        assert page.locator(".home-personal").get_by_text("Connect ShinyBoard", exact=True).count() == 0
         hub.uncheck()
         pw.expect(hub).to_be_enabled()
         pw.expect(hub).not_to_be_checked()
@@ -583,6 +589,7 @@ def test_reopenable_setup_opt_in_and_navigation(browser, tmp_path, monkeypatch):
         welcome.get_by_role("button", name="Done — hide setup").click()
         pw.expect(welcome).to_have_count(0)
         assert app.ctx.settings.get("app.onboarded")
+        pw.expect(page.locator(".home-personal").get_by_text("Connect ShinyBoard", exact=True)).to_be_visible()
         assert page.locator(".sidebar-middle nav .nav-item").evaluate_all(
             "nodes => nodes.map(n => n.dataset.nav)") == ["home", "pokedex", "collection", "tools", "live", "events", "market"]
         assert page.locator('.nav-item[data-nav="tools"]').count() == 1

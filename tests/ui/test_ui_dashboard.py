@@ -123,9 +123,11 @@ def test_main_navigation_entries_and_active_state(app, page):
     go(page, app, "#/home")
     page.wait_for_selector("aside.sidebar nav .nav-item")
     labels = page.locator("aside.sidebar nav .nav-item .label").all_inner_texts()
-    assert labels == ["Home", "Pokédex", "Collection", "Live", "Event Hub", "Market Hub"]
+    assert labels == ["Home", "Pokédex", "Collection", "Tools", "Live", "Event Hub", "Market Hub"]
     assert page.locator('aside.sidebar .profile-nav').count() == 1
-    assert page.locator('aside.sidebar .sidebar-footer .nav-item[data-nav="tools"]').count() == 1
+    assert page.locator('aside.sidebar nav .nav-item[data-nav="tools"]').count() == 1
+    assert page.locator('aside.sidebar .sidebar-footer .nav-item[data-nav="tools"]').count() == 0
+    assert page.locator('.nav-item[data-nav="tools"]').count() == 1
     page.locator('aside.sidebar nav .nav-item[data-nav="events"]').click()
     page.wait_for_selector(".eventhub-filters")
     assert page.locator('.nav-item[data-nav="events"]').get_attribute("aria-current") == "page"
@@ -158,7 +160,8 @@ def test_horizontal_navigation_never_overflows(app, browser, width):  # noqa: F8
             const gear = t.querySelector('.icon-btn[aria-label=Settings]').getBoundingClientRect();
             return [t.scrollWidth <= t.clientWidth + 1, n.scrollWidth <= n.clientWidth + 1, gear.right <= innerWidth + 1]; }""")
         assert fits == [True, True, True], width
-        assert pg.locator(".topbar nav .nav-item").count() == 8
+        assert pg.locator(".topbar nav .nav-item").evaluate_all(
+            "nodes => nodes.map(n => n.dataset.nav)") == ["profile", "home", "pokedex", "collection", "tools", "live", "events", "market"]
         assert pg.locator('.topbar nav .nav-item[data-nav="events"]').count() == 1
         pg.context.close()
     finally:

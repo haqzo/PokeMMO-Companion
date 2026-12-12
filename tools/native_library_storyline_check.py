@@ -131,6 +131,8 @@ def main():
             yield from click(view, "[data-welcome-hub] input")
             yield from ready(view, "document.querySelector('[data-welcome-hub] input')?.checked && !document.querySelector('[data-welcome-hub] input').disabled")
             assert ctx.settings.get("market.hub.enabled")
+            yield from ready(view, "document.querySelector('[data-welcome-hub] .hub-connection-status')?.textContent==='Unavailable' && !document.querySelector('[data-welcome-hub]').closest('.gs-step').classList.contains('done')")
+            yield from ready(view, "document.querySelector('.home-personal') && !document.querySelector('.home-personal').innerText.includes('Connect ShinyBoard')")
             yield from capture(shell.main, "setup-provider-preferences")
             yield from click(view, "[data-welcome-hub] input")
             yield from ready(view, "document.querySelector('[data-welcome-hub] input') && !document.querySelector('[data-welcome-hub] input').checked && !document.querySelector('[data-welcome-hub] input').disabled")

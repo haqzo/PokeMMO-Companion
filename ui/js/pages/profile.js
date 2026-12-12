@@ -32,13 +32,13 @@ function freshness(b) {
   return h('div',{class:'small muted'},source(),' · ',stateText(b),b.updated_at?' · '+fmtDate(b.updated_at):'',
     Object.values(b.sections||{}).some(s=>s.error)?' · '+t('profile.partial'):'',b.error?' · '+error(b.error):'',b.credential_error?' · '+error(b.credential_error):'');
 }
-export async function personalCard(runs) {
+export async function personalCard(runs, { showConnect = true } = {}) {
   const b=await get('/api/shinyboard').catch(()=>({}));
   const run=runs.runs.find(x=>x.id===runs.active);
   return h('section',{class:'card home-personal'},
     h('div',{class:'card-head'},h('span',{class:'home-profile-avatar'},profileArt('avatar')),h('h2',null,b.identity?.name||run?.character_name||t('profile.overview')),
       h('div',{class:'right'},link(t('nav.profile'),'#/profile','btn ghost small'))),
-    b.identity?[metrics(b),freshness(b)]:h('div',{class:'row wrap'},h('div',{class:'grow small muted'},t('profile.optional')),link(t('profile.connect'),'#/profile')),
+    b.identity?[metrics(b),freshness(b)]:h('div',{class:'row wrap'},h('div',{class:'grow small muted'},t('profile.optional')),showConnect?link(t('profile.connect'),'#/profile'):null),
     run?h('div',{class:'row wrap small'},h('span',{class:'grow muted'},run.display),link(t('nav.guides'),'#/guides/storyline?jump=1','btn ghost small')):null);
 }
 function connection(b,redraw,message='') {

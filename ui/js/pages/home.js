@@ -106,7 +106,7 @@ async function renderHome(el, setup = false) {
   let marketCard=null;
   const build = {
     market: () => {marketCard=homeMarketCard({openItem:openItemSummary,openMarket:()=>go('#/tools/market'),connect:()=>go('#/settings/sources')});return marketCard.node;},
-    personal: () => personalCard(runs),
+    personal: () => personalCard(runs, { showConnect: !welcoming }),
     roamers: () => roamersCard(leg), live: () => liveCard(cur),
     update: async () => n.latest ? updateCard(n, () => { newsCache = null; rerender(); }) : null,
     events: () => eventsCard(n), quick: () => quickCard(),
@@ -378,10 +378,12 @@ function getStarted(board, live, runs, game, rerender, setup) {
   const connected = !!(board?.identity && board.authorized && !board.error);
   const boardStatus = board ? boardStateText(board) : translateUI('profile.error.unavailable');
   let hubStep;
-  const hub = marketConnection({ setup: true, onStatus: enabled => {
+  const hub = marketConnection({ setup: true, onStatus: status => {
     if (!hubStep) return;
-    hubStep.classList.toggle('done', enabled);
-    mount(hubStep.querySelector('.gs-dot'), enabled ? icon('check') : null);
+    // Opt-in is not proof of available data; cached/unavailable remain explicit in the status text.
+    const available = !!status.enabled && status.state === 'available';
+    hubStep.classList.toggle('done', available);
+    mount(hubStep.querySelector('.gs-dot'), available ? icon('check') : null);
   } });
   const activeRun = runs.runs.find(r => r.id === runs.active);
   const connectFeed = async (e) => {
@@ -403,12 +405,12 @@ function getStarted(board, live, runs, game, rerender, setup) {
     step(!!(game && game.chosen), 'PokeMMO', game && game.chosen ? translateUI('ui.b272_game_found', { game: game.chosen.label }) : translateUI('ui.b272_game_not_found'),
       game && game.chosen ? h('button', { class: 'btn small', onclick: async () => { try { const r = await post('/api/game/launch'); toast(r.already_running ? translateUI('ui.b272_game_running') : r.already_starting ? translateUI('ui.b272_game_starting') : translateUI('ui.b272_game_start')); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, icon('play'), translateUI('ui.b272_game_launch')) : null,
       h('button', { class: 'btn small ghost', onclick: () => go('#/settings/startup') }, translateUI('ui.b272_startup_settings'))),
-    step(!!live.enabled, 'Alphapedia · ' + translateUI('ui.b272_alpha_alerts'), translateUI(live.enabled ? 'ui.welcome_feed_enabled' : 'ui.b272_alpha_optional'),
+    step(!!live.enabled && live.status === 'connected', 'Alphapedia · ' + translateUI('ui.b272_alpha_alerts'), translateUI(live.enabled ? 'ui.welcome_feed_enabled' : 'ui.b272_alpha_optional'),
       live.enabled ? h('button', { class: 'btn small', onclick: () => go('#/live/reports') }, translateUI('ui.open_live'))
         : h('button', { class: 'btn small', dataset: { welcomeFeed: 'connect' }, onclick: connectFeed }, translateUI('ui.live_connect')),
       h('button', { class: 'btn small ghost', onclick: () => go('#/settings/sources') }, translateUI('ui.welcome_connections')),
       live.enabled ? h('button', { class: 'btn small ghost', onclick: async () => { try { await post('/api/live/test', { kind: 'alpha' }); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.b272_test_notice')) : null),
-    hubStep = step(!!setting('market.hub.enabled'), 'PokeMMO Hub', translateUI('market.privacy'), hub.node),
+    hubStep = step(false, 'PokeMMO Hub', translateUI('market.privacy'), hub.node),
     step(!!activeRun, translateUI('ui.welcome_character'), activeRun
       ? h('span', null, activeRun.display, ' · ', translateUI('ui.welcome_character_help'))
       : translateUI('ui.welcome_character_help'),

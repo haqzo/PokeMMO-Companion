@@ -158,7 +158,7 @@ export function marketConnection({setup=false,onStatus}={}){
     const s=data.status;
     input.checked=!!s.enabled;
     status.textContent=stateText(s);
-    onStatus?.(!!s.enabled);
+    onStatus?.(s);
     const bits=[];
     if(s.enabled&&s.checked_at)bits.push(t('market.last_check',{date:date(s.checked_at)}));
     if(s.enabled&&s.error)bits.push(t(s.error==='rate_limited'?'market.rate_limited':'market.unavailable_hint'));
