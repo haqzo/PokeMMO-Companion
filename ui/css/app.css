@@ -2393,3 +2393,11 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .item-summary-tabs{align-self:center;flex:0 0 auto}
 .popout-body .item-summary-history-pane .hub-history-price-plot{height:112px}
 .popout-body .item-summary-history-pane .hub-history-quantity-plot{height:76px}
+
+/* Stage 5: slightly larger live art, without widening the toolbar on hover. */
+.ws-art,.ws-art img,.ws-art svg {width:29px;height:29px}
+.ws-vertical:not(.ws-labels) .ws-art,.ws-vertical:not(.ws-labels) .ws-art img,.ws-vertical:not(.ws-labels) .ws-art svg {width:29px;height:29px}
+.ws-rail-report {width:33px;height:33px}
+.ws-rail-sprite {width:29px;height:29px}
+.ws-rail-sprite img,.ws-rail-sprite svg {width:28px;height:28px}
+@media(max-width:335px){.ws-bar:not(.ws-vertical) .ws-art,.ws-bar:not(.ws-vertical) .ws-art img,.ws-bar:not(.ws-vertical) .ws-art svg {width:22px;height:22px}}

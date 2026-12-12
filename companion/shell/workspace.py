@@ -518,7 +518,7 @@ class Workspace(QMainWindow):
         scale = max(1, (self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
         zoom = _ui_zoom(self.shell.ctx.settings)
         # Icon rail stays close to the horizontal bar's thickness; labels opt in to width.
-        width = round((156 if self.pref("toolbar_labels") == "full" else 44) * zoom * scale)
+        width = round(int(self.pref("rail_label_width") if self.pref("toolbar_labels") == "full" else self.pref("rail_width")) * zoom * scale)
         height = round(int(self.pref("launcher_height") or 430) * zoom * scale)
         if self.screen():
             a = self.screen().availableGeometry()
@@ -660,7 +660,7 @@ class Workspace(QMainWindow):
         zoom = _ui_zoom(self.shell.ctx.settings)
         self.toolbar.setZoomFactor(zoom)
         vertical = self.vertical_toolbar()
-        height = round(34 * zoom * scale)
+        height = round(36 * zoom * scale)
         if vertical:
             width, height = self.vertical_dimensions()
             self.setFixedWidth(width)
@@ -849,9 +849,9 @@ class Workspace(QMainWindow):
                           min(max(self.y(),a.top()),max(a.top(),a.bottom()-self.height()+1)))
             return
         target=int(self.pref("launcher_width") or 430)
-        if not self.collapsed and pane is not None:
+        if self.pref("follow_panel_width") and not self.collapsed and pane is not None:
             target=width if width is not None else pane.width()
-        if self.pref("toolbar_labels") == "full":
+        if self.pref("toolbar_labels") == "full" and self.pref("follow_panel_width"):
             # Keep the existing panel-width relationship in icon mode. Labels may
             # extend the bar, but never resize the independent widget itself.
             zoom = _ui_zoom(self.shell.ctx.settings)
@@ -1243,12 +1243,38 @@ class Workspace(QMainWindow):
                             (a.x(),a.y(),a.width(),a.height()),gap=6,orientation="vertical")
         return QPoint(x,y)
 
+    def populate_toolbar_size_menu(self, menu):
+        """Keep manual sizing local to the toolbar, with the original panel-follow mode optional."""
+        tr=self.shell.tr_ui
+        def number(label,key,lo,hi,step=1,extra=None):
+            def choose():
+                value,ok=QInputDialog.getInt(self,tr(label),tr(label),int(self.pref(key)),lo,hi,step)
+                if ok:_settings_set(self.shell.ctx,{"window.workspace."+key:value,**(extra or {})})
+            menu.addAction(tr(label)+" · "+str(self.pref(key)),choose)
+        if self.vertical_toolbar():
+            key="rail_label_width" if self.pref("toolbar_labels")=="full" else "rail_width"
+            number("Vertical toolbar width",key,120 if key=="rail_label_width" else 44,260 if key=="rail_label_width" else 96,2)
+            number("Vertical toolbar height","launcher_height",280,760,10)
+            number("Live divider position (0 = automatic)","live_divider",0,85,5)
+        else:
+            number("Horizontal toolbar width","launcher_width",380,760,10,{"window.workspace.follow_panel_width":False})
+            if self.separate:
+                follow=menu.addAction(tr("Follow open widget width"))
+                follow.setCheckable(True);follow.setChecked(bool(self.pref("follow_panel_width")))
+                follow.toggled.connect(lambda v:_settings_set(self.shell.ctx,{"window.workspace.follow_panel_width":v}))
+        menu.addSeparator()
+        for value,label in (("all","All live reports"),("alpha","Alpha reports"),("swarm","Swarm reports")):
+            action=menu.addAction(tr(label));action.setCheckable(True);action.setChecked(self.pref("live_filter")==value)
+            action.triggered.connect(lambda _=False,v=value:_settings_set(self.shell.ctx,{"window.workspace.live_filter":v}))
+
     def menu(self, controls=False):
         menu=QMenu(self)
         if controls:
             menu.addAction(self.shell.tr_ui("Show Companion"),lambda:self.shell.navigate_main(None))
             menu.addAction(self.shell.tr_ui("Settings"),lambda:self.shell.navigate_main("#/settings/windows"))
             self.populate_pages_menu(menu.addMenu(self.shell.tr_ui("Workspace pages")))
+            sizing=menu.addMenu(self.shell.tr_ui("Toolbar size and live feed"))
+            self.populate_toolbar_size_menu(sizing)
             pin=menu.addAction(self.shell.tr_ui("Always on top"))
             pin.setCheckable(True)
             pin.setChecked(bool(self.pref("pinned")))

@@ -661,7 +661,7 @@ class DexService:
             n = self.species.get(node)
             if not n or depth > 4:
                 return
-            out.append({"id": node, "name": n["name"], "depth": depth, "via": via, "icon": self.sprite_url(node)})
+            out.append({"id": node, "name": n["name"], "depth": depth, "via": via, "icon": self.sprite_url(node), "icon_shiny": self.sprite_url(node, "icon_shiny")})
             for e in n.get("evolutions", []):
                 if 1 <= e["to"] <= 649:
                     walk(e["to"], depth + 1, {"method": e["method"], "value": e["value"], "item": e["item"]})

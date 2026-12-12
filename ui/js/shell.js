@@ -28,12 +28,12 @@ export const NAV = [
   { id: 'collection', label: 'Collection', icon: 'box', page: PAGES.collection },
   { id: 'tools', label: 'Tools', icon: 'tools', page: PAGES.tools },
   { id: 'live', label: 'Live', icon: 'live', page: PAGES.live },
-  { id: 'guides', label: 'Guides', icon: 'guides', page: PAGES.guides },
+  { id: 'market', label: 'Market Hub', icon: 'market', route: '#/tools/market' },
   { id: 'events', label: 'Event Hub', icon: 'calendar', page: PAGES.events },
 ];
 const navRoute = (n) => n.route || '#/' + n.id;
 // Preserve existing shortcut order. Display order is independent.
-const primaryNav = ['home','pokedex','collection','live','events','guides'].map(id => NAV.find(n => n.id === id));
+const primaryNav = ['home','pokedex','collection','live','events','market'].map(id => NAV.find(n => n.id === id));
 const toolsNav = NAV.find(n => n.id === 'tools');
 function profileButton(active) {
   const name = h('span', { class: 'ellipsis' }, t('nav.profile'));
@@ -56,6 +56,8 @@ function refreshProfileButtons() { document.querySelectorAll('.profile-nav').for
 /** Which main-nav entry a route belongs to (tool pages that have their own entry light that entry). */
 export function navIdFor(r) {
   if (r.page === 'news') return 'home';
+  if (r.page === 'tools' && r.parts[0] === 'market') return 'market';
+  if (r.page === 'guides') return 'tools';
   if (r.page === 'tools' && ['typechart', 'notes'].includes(r.parts[0])) return 'tools';
   if (r.page === 'tools' && ['box', 'showcase'].includes(r.parts[0])) return 'collection';
   return r.page;

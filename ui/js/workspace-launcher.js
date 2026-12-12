@@ -3,6 +3,7 @@ import {h,mount,icon,get,post,on,setting} from './core.js';
 import {t,uiLabel} from './i18n.js';
 import {POPOUT_TOOLS} from './shell.js';
 import {gameClock,pad,hms,activeReports,timeLeft} from './workspace-time.js';
+import {animatedIn} from './sprites.js';
 
 const defaultPinned=['pokedex','typechart','storyline','notes','timers','calculator'];
 const toolIcons={events:'calendar',pokedex:'dex',typechart:'shield',storyline:'guides',notes:'note',timers:'clock',calculator:'calc',reports:'live',phenomena:'live',breeding:'egg',legendaries:'crown',cave:'crystal',natures:'leaf',items:'bag',market:'market',showcase:'sparkle',customguide:'guides',locations:'map',box:'box'};
@@ -67,6 +68,19 @@ export function startWorkspace(root){
   const counts=h('button',{class:'ws-counts',type:'button',onclick:()=>command('workspace_active')},alphaCount,swarmCount);
   const railReports=h('div',{class:'ws-rail-reports',hidden:true,role:'group','aria-label':t('ui.alpha_swarm_reports')});
   const railNodes=new Map();
+  function reportArt(r){
+    const still=r.species_icon||r.species_front||r.species_still?.url||null;
+    return (!setting('appearance.reduced_motion')&&animatedIn('report_active')&&r.species_ani)||still;
+  }
+  function drawReportArt(container,r){
+    const url=reportArt(r),fallback=r.species_icon||r.species_front||null;
+    if(container.dataset.art===(url||''))return;
+    container.dataset.art=url||'';
+    if(!url){mount(container,icon('live'));return;}
+    const img=h('img',{src:url,class:'pixel',alt:'',decoding:'async'});
+    img.addEventListener('error',()=>{if(!img.isConnected)return;if(fallback&&url!==fallback)img.src=fallback;else mount(container,icon('live'));},{once:true});
+    mount(container,img);
+  }
   const status=h('div',{class:'ws-live',onmouseenter:()=>hover=true,onmouseleave:()=>hover=false},ticker,railReports,counts);
   function reportTitle(r,left,healthy,info){
     return (r.kind==='alpha'?t('ui.live_alpha'):t('ui.live_swarm'))+' · '+(r.species_name||r.title)+' · '+[r.region,r.location].filter(Boolean).join(' · ')+' · ~'+hms(left.seconds)+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
@@ -86,13 +100,12 @@ export function startWorkspace(root){
       let b=railNodes.get(r.id);
       if(!b){
         const sprite=h('span',{class:'ws-rail-sprite'});
-        const url=r.species_icon||r.species_still;
-        if(url){const img=h('img',{src:url,class:'pixel',alt:'',decoding:'async'});img.addEventListener('error',()=>{if(img.isConnected)mount(sprite,icon('live'));},{once:true});mount(sprite,img);}
-        else mount(sprite,icon('live'));
+        drawReportArt(sprite,r);
         b=h('button',{class:'ws-rail-report',type:'button',dataset:{reportId:r.id,kind:r.kind},onclick:()=>command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+r.id})},sprite);
         railNodes.set(r.id,b);changed=true;
       }
       if(railReports.children[i]!==b){railReports.insertBefore(b,railReports.children[i]||null);changed=true;}
+      drawReportArt(b.firstElementChild,r);
       b.dataset.kind=r.kind;
       b.style.setProperty('--remaining',String(left.fraction*360)+'deg');
       b.title=reportTitle(r,left,healthy,info);b.setAttribute('aria-label',b.title);
@@ -146,6 +159,7 @@ export function startWorkspace(root){
     });
   }
   function fitTools(){
+    status.style.removeProperty('margin-top');
     const width=root.clientWidth;
     let count=Math.max(width>=335&&pageButton.hidden?1:0,Math.floor((width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:27))/24)-1);
     const shortcuts=[...controls.querySelectorAll('[data-tool]')];
@@ -155,7 +169,11 @@ export function startWorkspace(root){
       const style=getComputedStyle(bar);
       const reserve=siblings.reduce((n,e)=>n+e.getBoundingClientRect().height,0)+gap*(siblings.length+1)+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
       const rowHeight=(controls.lastElementChild?.getBoundingClientRect().height||24)+2;
-      count=Math.max(0,Math.floor((root.clientHeight-reserve)/rowHeight)-1);
+      const desired=Number(setting('window.workspace.live_divider'))||0;
+      const before=[pageButton,timerActivity].filter(e=>!e.hidden).reduce((n,e)=>n+e.getBoundingClientRect().height+gap,0)+parseFloat(style.paddingTop)+gap;
+      const available=Math.max(0,root.clientHeight-reserve);
+      const budget=desired?Math.min(available,Math.max(rowHeight,root.clientHeight*desired/100-before)):available;
+      count=Math.max(0,Math.floor(budget/rowHeight)-1);
     }else if(labels()){
       // Measure real translated labels; reserve the live strip, clock, controls,
       // overflow and active timer. Hide a suffix, never compress text into icons.
@@ -165,6 +183,16 @@ export function startWorkspace(root){
       for(const b of shortcuts){left-=b.getBoundingClientRect().width+1;if(left<0)break;count++;}
     }
     shortcuts.forEach((b,i)=>{b.style.display=i<count?(labels()?'flex':'grid'):'none';});
+    if(vertical()){
+      const desired=Number(setting('window.workspace.live_divider'))||0;
+      if(desired){
+        const style=getComputedStyle(bar),gap=parseFloat(style.rowGap)||2;
+        const nodes=[...bar.children].filter(e=>!e.hidden);
+        const used=nodes.reduce((n,e)=>n+e.getBoundingClientRect().height,0)+gap*(nodes.length-1)+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
+        const current=status.getBoundingClientRect().top-bar.getBoundingClientRect().top+bar.scrollTop;
+        status.style.marginTop=Math.max(0,Math.min(root.clientHeight-used,root.clientHeight*desired/100-current))+'px';
+      }
+    }
     if(hoverTarget&&!hoverTarget.getClientRects().length)clearHover();
     syncDrag();
   }
@@ -203,6 +231,7 @@ export function startWorkspace(root){
   const geometryObserver=new ResizeObserver(()=>syncDrag());
   for(const node of bar.children)geometryObserver.observe(node);
   bar.addEventListener('scroll',()=>{clearHover();syncDrag();},{passive:true});
+  status.addEventListener('contextmenu',e=>{e.preventDefault();command('workspace_controls');});
   window.addEventListener('blur',clearHover);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clearHover();});
   on('workspace.changed',d=>{activeTools=d?.tools||[];collapsed=d?.collapsed!==false;pages=d?.pages||[];activePage=d?.active_page;drawPages();drawTools();});
@@ -215,7 +244,9 @@ export function startWorkspace(root){
   let shown=null;
   function tick(){
     updateTimer();
-    const now=Date.now(),g=gameClock(now),rows=activeReports(snapshot,now+offset);
+    const now=Date.now(),g=gameClock(now),allRows=activeReports(snapshot,now+offset);
+    const filter=setting('window.workspace.live_filter')||'all';
+    const rows=filter==='all'?allRows:allRows.filter(r=>r.kind===filter);
     clock.textContent=pad(g.hour)+':'+pad(g.minute);
     phase.textContent=g.phase==='night'?'☾':'☀';
     phase.dataset.phase=g.phase;
@@ -228,9 +259,9 @@ export function startWorkspace(root){
       selected=rows[(rows.findIndex(r=>r.id===selected)+1)%rows.length].id;lastRotation=now;
     }
     const r=rows.find(x=>x.id===selected);
-    const alpha=rows.filter(x=>x.kind==='alpha').length,swarm=rows.length-alpha;
+    const alpha=allRows.filter(x=>x.kind==='alpha').length,swarm=allRows.length-alpha;
     const healthy=snapshot?.source?.enabled&&snapshot?.source?.status==='connected'&&!failed;
-    const info=failed?t('workspace.feed_unavailable'):!snapshot?.source?.enabled?t('workspace.feed_off'):healthy?t('workspace.no_reports'):t('workspace.feed_unavailable');
+    const info=failed?t('workspace.feed_unavailable'):!snapshot?.source?.enabled?t('workspace.feed_off'):healthy?(filter==='all'?t('workspace.no_reports'):t('workspace.no_filtered_reports')):t('workspace.feed_unavailable');
     const rail=vertical()&&!labels();
     alphaCount.title=t('workspace.alpha_count',{count:alpha});
     swarmCount.title=t('workspace.swarm_count',{count:swarm});
@@ -242,21 +273,13 @@ export function startWorkspace(root){
     status.classList.toggle('stale',!healthy);
     const railChanged=updateRail(rows,now+offset,healthy,info);
     if(!r){
-      if(shown!==null||!art.firstElementChild){mount(art,icon('live'));shown=null;}
+      if(shown!==null||!art.firstElementChild){mount(art,icon('live'));shown=null;delete art.dataset.art;}
       const hadRing=!ring.hidden;
       name.textContent=info;name.removeAttribute('data-kind');location.textContent='';location.hidden=true;ring.hidden=true;ticker.title=info;ticker.setAttribute('aria-label',info);
       if(hadRing||railChanged)fitTools();return;
     }
-    if(shown!==r.id){
-      shown=r.id;
-      // Menu-sized icons have less transparent padding than battle artwork.
-      const url=r.species_icon||r.species_still;
-      if(url){
-        const img=h('img',{src:url,class:'pixel',alt:'',width:22,height:22,decoding:'async'});
-        img.addEventListener('error',()=>{if(img.isConnected)mount(art,icon('live'));},{once:true});
-        mount(art,img);
-      }else mount(art,icon('live'));
-    }
+    shown=r.id;
+    drawReportArt(art,r);
     name.textContent=r.species_name||r.title||'?';
     name.dataset.kind=r.kind;
     // Keep the species first; the secondary line is a compact location hint.

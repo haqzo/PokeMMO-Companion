@@ -9,7 +9,7 @@ export const LANGS = [
 ];
 
 const ES = {
-  'nav.home': 'Inicio', 'nav.pokedex': 'Pokédex', 'nav.tools': 'Herramientas', 'nav.live': 'En vivo', 'nav.guides': 'Guías', 'nav.settings': 'Ajustes',
+  'nav.home': 'Inicio', 'nav.pokedex': 'Pokédex', 'nav.tools': 'Herramientas', 'nav.live': 'En vivo', 'nav.guides': 'Guías', 'nav.market': 'Mercado', 'nav.settings': 'Ajustes',
   'nav.quick': 'Acceso rápido', 'nav.quick_empty': 'Arrastra herramientas aquí desde Herramientas o usa «Fijar en la barra».',
   'lang.menu': 'Idioma', 'lang.beta': 'beta · traducción sin revisar', 'lang.game_names': 'Se muestran nombres localizados cuando están disponibles.',
   'common.search': 'Buscar', 'common.save': 'Guardar', 'common.saved': 'Guardado', 'common.saving': 'Guardando…', 'common.cancel': 'Cancelar', 'common.delete': 'Eliminar',
@@ -38,7 +38,7 @@ const ES = {
 };
 
 const ZH = {
-  'nav.home': '主页', 'nav.pokedex': '图鉴', 'nav.tools': '工具', 'nav.live': '实时', 'nav.guides': '攻略', 'nav.settings': '设置',
+  'nav.home': '主页', 'nav.pokedex': '图鉴', 'nav.tools': '工具', 'nav.live': '实时', 'nav.guides': '攻略', 'nav.market': '市场', 'nav.settings': '设置',
   'nav.quick': '快速访问', 'nav.quick_empty': '从“工具”页拖动工具到这里，或使用“固定到侧栏”。',
   'lang.menu': '语言', 'lang.beta': '测试版 · 译文未经审校', 'lang.game_names': '有已核实的本地化名称时，将显示该名称。',
   'common.search': '搜索', 'common.save': '保存', 'common.saved': '已保存', 'common.saving': '正在保存…', 'common.cancel': '取消', 'common.delete': '删除',
@@ -67,7 +67,7 @@ const ZH = {
 };
 
 const EN = {
-  'nav.home': 'Home', 'nav.pokedex': 'Pokédex', 'nav.tools': 'Tools', 'nav.live': 'Live', 'nav.guides': 'Guides', 'nav.settings': 'Settings',
+  'nav.home': 'Home', 'nav.pokedex': 'Pokédex', 'nav.tools': 'Tools', 'nav.live': 'Live', 'nav.guides': 'Guides', 'nav.market': 'Market Hub', 'nav.settings': 'Settings',
   'nav.quick': 'Quick access', 'nav.quick_empty': 'Drag tools here from the Tools page, or use “Pin to sidebar”.',
   'lang.menu': 'Language', 'lang.beta': 'beta · translation not reviewed', 'lang.game_names': 'Verified localized game names are shown where available.',
   'common.search': 'Search', 'common.save': 'Save', 'common.saved': 'Saved', 'common.saving': 'Saving…', 'common.cancel': 'Cancel', 'common.delete': 'Delete',

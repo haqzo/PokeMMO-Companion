@@ -1147,7 +1147,7 @@ function overviewEvolution(d) {
   }
   const node=(n,method)=>h('button',{class:'evo-branch-node'+(n.id===d.id?' selected':''),type:'button',
     dataset:{evolutionId:n.id},'aria-current':n.id===d.id?'true':null,onclick:()=>navigateEvolution(n.id)},
-    spriteOrFallback(n.icon,{id:n.id,name:n.name,types:[]},40),
+    spriteOrFallback(ui.shiny ? n.icon_shiny : n.icon,{id:n.id,name:n.name,types:[]},40),
     h('span',{class:'evo-branch-copy'},h('strong',{class:'small'},speciesLabel(n.id,n.name)),
       method?h('span',{class:'tiny muted evo-branch-method'},evoText(n.via)):null));
   return h('div',{class:'stack tight evo evo-branching'},
@@ -1166,7 +1166,7 @@ function evolution(d) {
   Object.keys(byDepth).sort().forEach((depth, i) => {
     if (i > 0) row.append(h('div', { class: 'arrow' }, byDepth[depth].map((n) => h('div', null, '→ ', evoText(n.via)))));
     row.append(h('div', { class: 'stack tight' }, byDepth[depth].map((n) => h('div', { class: 'node', role: 'button', tabindex: '0', onclick: () => navigateEvolution(n.id), onkeydown: e => { if(e.key==='Enter'||e.key===' '){e.preventDefault();navigateEvolution(n.id);} },
-      style: n.id === d.id ? { borderColor: 'var(--accent)' } : null }, spriteOrFallback(n.icon, { id: n.id, name: n.name, types: [] }, 48), h('span', { class: 'small' }, speciesLabel(n.id, n.name))))));
+      style: n.id === d.id ? { borderColor: 'var(--accent)' } : null }, spriteOrFallback(ui.shiny ? n.icon_shiny : n.icon, { id: n.id, name: n.name, types: [] }, 48), h('span', { class: 'small' }, speciesLabel(n.id, n.name))))));
   });
   return h('div', { class: 'stack' }, row, evolutionItemLinks(d), h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('dex.evolution_help')));
 }

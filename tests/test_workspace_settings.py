@@ -192,3 +192,17 @@ def test_hover_label_geometry_keeps_launcher_clear():
         label=hover_label_rect(button,toolbar,(114,26),screen,vertical)
         assert _overlap(label,toolbar)==0
         assert _overlap(label,screen)==label[2]*label[3]
+
+
+def test_stage5_adaptive_toolbar_preferences():
+    from companion.settings import DEFAULTS
+    assert DEFAULTS["window.workspace.follow_panel_width"] is True
+    assert DEFAULTS["window.workspace.rail_width"] == 48
+    assert validate("window.workspace.rail_width", 200) == 96
+    assert validate("window.workspace.rail_width", 1) == 44
+    assert validate("window.workspace.rail_label_width", 400) == 260
+    assert validate("window.workspace.live_divider", 90) == 85
+    assert validate("window.workspace.live_divider", -5) == 0
+    assert validate("window.workspace.live_filter", "alpha") == "alpha"
+    with pytest.raises(SettingsError):
+        validate("window.workspace.live_filter", "invalid")
