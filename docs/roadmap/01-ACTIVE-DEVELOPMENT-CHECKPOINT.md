@@ -22,6 +22,10 @@ The owner reviews the isolated candidate after engineering verification. Final
 packaged Linux and Windows qualification follows that review. The public release
 and isolated launcher pin require their existing separate approvals.
 
+### December 12 — Windows regression follow-up
+
+Run 49024900508: 421 passed, 10 skipped, one failed archive preservation assertion. List and detail note-link queries lacked tie-breakers when creation timestamps were identical. Both now order by timestamp, kind and reference; the regression forces identical timestamps and verifies original notes before and after import. Correction is source-reviewed; rerun required. Focused native runs 49024900569, 49025332681 and 49025754081 passed both operating systems. These are not complete release or product-wide native qualification.
+
 ### Guide team save
 
 Windows run 49015691415 at runtime `106a135` waited for a linked team strip

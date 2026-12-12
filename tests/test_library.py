@@ -124,7 +124,10 @@ def test_notes_json_archive_preview_roundtrip_and_atomic_validation(client, ctx)
     ctx.notes.add_link(first["id"], {"kind": "species", "ref": "25", "label": "Pikachu"})
     ctx.notes.add_link(first["id"], {"kind": "owned", "ref": "foreign", "label": "Private box entry"})
     ctx.notes.set_state(second["id"], "archive")
+    # Force timestamp ties to verify deterministic list/detail ordering.
+    ctx.storage.execute("UPDATE note_links SET created_at=? WHERE note_id=?", ("2026-01-01T00:00:00Z", first["id"]))
     original = ctx.notes.list(state="all")["notes"]
+    assert all(ctx.notes.get(n["id"]) == n for n in original)
     _, exported = client.call("GET", "/api/notes/export")
     archive = exported["json"]
     preview_path = "/api/notes/archive-preview"

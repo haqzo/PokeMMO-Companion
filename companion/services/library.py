@@ -212,7 +212,7 @@ class NotesService:
         return out
 
     def links(self, note_id: str) -> list[dict]:
-        return self.db.query("SELECT kind, ref, label FROM note_links WHERE note_id=? ORDER BY created_at", (note_id,))
+        return self.db.query("SELECT kind, ref, label FROM note_links WHERE note_id=? ORDER BY created_at, kind, ref", (note_id,))
 
     def list(self, q: str = "", tag: str = "", state: str = "active", kind: str = "", ref_: str = "") -> dict:
         if state not in self.STATES:
@@ -230,7 +230,7 @@ class NotesService:
         rows = self.db.query("SELECT * FROM lib_notes" + (" WHERE " + " AND ".join(where) if where else "") +
                              " ORDER BY pinned DESC, updated_at DESC", params)
         links: dict[str, list] = {}
-        for l in self.db.query("SELECT note_id, kind, ref, label FROM note_links ORDER BY created_at"):
+        for l in self.db.query("SELECT note_id, kind, ref, label FROM note_links ORDER BY created_at, kind, ref"):
             links.setdefault(l["note_id"], []).append({"kind": l["kind"], "ref": l["ref"], "label": l["label"]})
         notes = [self._row(r, links) for r in rows]
         if tag:
