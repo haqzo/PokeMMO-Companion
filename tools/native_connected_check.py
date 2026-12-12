@@ -47,7 +47,7 @@ def main():
         # Synthetic wallet boundary; real OS store is separately tested in CI.
         ctx.shinyboard.vault=fixture["MemoryVault"]()
         ctx.settings.update({"app.onboarded":True,"app.last_route":"#/home","app.language":"en",
-            "appearance.sidebar":"full","live.ntfy.enabled":False,"live.phenomena.enabled":False,
+            "appearance.sidebar":"full","appearance.nav":"vertical","live.ntfy.enabled":False,"live.phenomena.enabled":False,
             "updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,
             "backup.auto_hours":0,"game.watch":False})
         run=ctx.guides.create_run("QA Local", "", "kanto")
@@ -96,7 +96,8 @@ def main():
             yield from js("Array.from(document.querySelectorAll('#main button')).find(b=>b.textContent==='Open setup guide').click();true")
             yield from ready("location.hash==='#/home?setup=1' && document.querySelector('[data-welcome-hub] input')")
             assert ctx.settings.get("app.onboarded")
-            assert (yield from js("Array.from(document.querySelectorAll('.sidebar-middle nav .nav-item')).map(b=>b.dataset.nav)"))==["home","pokedex","collection","tools","live","events","market"]
+            order=yield from js("Array.from(document.querySelectorAll('.sidebar-middle nav .nav-item')).map(b=>b.dataset.nav).join(',')")
+            assert order=="home,pokedex,collection,tools,live,events,market", repr(order)
             yield from capture("01a-setup-local")
             yield from js("document.querySelector('[data-welcome-feed]').click();true")
             yield from ready("document.querySelector('.modal-back .m-foot .btn.ghost')")

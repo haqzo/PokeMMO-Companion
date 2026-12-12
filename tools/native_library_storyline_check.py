@@ -37,7 +37,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="library-storyline-qa-") as directory:
         ctx = AppContext(directory)
         ctx.settings.update({
-            "app.onboarded": True, "app.language": "en", "market.hub.enabled": False,
+            "app.onboarded": True, "app.language": "en", "appearance.nav": "vertical", "market.hub.enabled": False,
             "live.ntfy.enabled": False, "live.phenomena.enabled": False, "updates.auto_check": False,
             "reference.auto_update": False, "app_updates.auto_check": False, "backup.auto_hours": 0,
             "game.watch": False, "window.workspace.separate_tools": True,
@@ -114,7 +114,8 @@ def main():
             yield from ready(view, "location.hash==='#/home?setup=1' && document.querySelector('[data-welcome-hub] input')")
             assert ctx.settings.get("app.onboarded")
             assert ctx.settings.get("guides.active_run") is None
-            assert (yield from js(view, "[...document.querySelectorAll('.sidebar-middle nav .nav-item')].map(b=>b.dataset.nav)")) == ["home", "pokedex", "collection", "tools", "live", "events", "market"]
+            order = yield from js(view, "Array.from(document.querySelectorAll('.sidebar-middle nav .nav-item')).map(b=>b.dataset.nav).join(',')")
+            assert order == "home,pokedex,collection,tools,live,events,market", repr(order)
             yield from capture(shell.main, "setup-reopened")
             yield from click(view, "[data-welcome-feed]")
             yield from ready(view, "document.querySelector('.modal-back .m-foot .btn.ghost')")
