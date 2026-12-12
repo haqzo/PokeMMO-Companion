@@ -19,3 +19,16 @@ Companion is an everyday PokeMMO companion, not a static reference release. Pref
 
 ## Owner update UX requirement (10 December 2026)
 Before public release, implement a clear startup prompt for applicable published app updates and a simple verified download/install/relaunch flow using existing signed update machinery, preserving personal data and offline operation. Mandatory blocking versus postponement remains unresolved; never silently force installation. Optional lightweight/no-sprite installation is a later release-preparation investigation, not a current scope change.
+
+## Standing BW2 release reminder (owner request, 12 December 2026)
+
+**Pending until PokeMMO officially releases Black 2 / White 2 (BW2) to the live client.** At the start of future development sessions, check whether this release has occurred using official PokeMMO announcements and changelogs. An announcement, teaser or test client is not sufficient. Once confirmed live, remind Haqzo to collect these inputs before compatibility work:
+
+- [ ] Fresh, version-matched PokeMMO client/reference-data and asset dumps from the released client.
+- [ ] Fresh untouched default PC theme and default Android theme, kept separate.
+- [ ] Clean legally obtained Pokémon Black and White ROMs; clean Black 2 and White 2 ROMs as applicable. Record language, revision and checksums locally.
+- [ ] Official release notes and a complete inventory of every repository owned by Haqzo: https://github.com/haqzo?tab=repositories (include new repositories and document why any are unaffected).
+
+Keep raw ROMs, dumps and private assets outside GitHub; never delete existing ROM archives. Better Default and Better Items implementation waits until the live release. Do not treat this reminder as approval to implement, merge, deploy, publish or bump versions. Once updates are approved and verified, synchronize GitHub, PokeMMO forums and PokeMMO Manager where applicable.
+
+**This repository:** Refresh maintained reference data, encounter and region mappings, species/forms, moves, items, locations, sprites, guides and applicable live integrations; compare provenance and test offline fallback and Windows/Linux compatibility.
