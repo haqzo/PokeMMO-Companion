@@ -1,4 +1,6 @@
 """Unified Guides (All / Storyline / My Guides), old routes, guide timers and a linked team (2026-11-24)."""
+from urllib.parse import urlsplit
+
 import pytest
 
 from tests.ui.test_ui_flows import app, browser, data_dir, go, page  # noqa: F401  (fixtures)
@@ -82,12 +84,21 @@ def test_personal_guide_without_run_with_timer_and_team(app, page):  # noqa: F81
     page.wait_for_selector(".modal .team-editor")
     page.locator(".modal input[aria-label='Slot 1']").fill("130")
     page.locator(".modal input[aria-label='Slot 1']").dispatch_event("change")
-    page.locator(".modal").get_by_role("button", name="Save team").click()
-    page.wait_for_timeout(400)
+    # Hold the acknowledged save until after dismissal to reproduce slow
+    # responses without relying on runner speed or a fixed sleep.
+    pending = []
+    page.route("**/api/docs/team?*", lambda route: pending.append(route))
+    with page.expect_request(lambda request: request.method == "POST" and urlsplit(request.url).path == "/api/docs/team"):
+        page.locator(".modal").get_by_role("button", name="Save team").click()
     page.locator(".modal").get_by_role("button", name="Close").last.click()
+    assert len(pending) == 1
+    pending.pop().continue_()
     page.wait_for_selector(".gx-team .team-strip")
     ex = app.ctx.guide_extras.get(f"cg:{g['id']}")
     assert ex["team"] and ex["team"]["data"]["version"] == 2
+    assert ex["team"]["data"]["slots"][0]["species"] == 130
+    page.reload()
+    page.wait_for_selector(".gx-team .team-strip-slot:not(.vacant)")
     page.locator(".gx-team").get_by_role("button", name="Open in Team builder").click()
     _until(page, f"location.hash === '#/tools/team?team={ex['team_id']}'")
     page.wait_for_selector(".team-editor")

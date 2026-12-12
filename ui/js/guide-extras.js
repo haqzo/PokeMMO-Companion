@@ -144,11 +144,11 @@ export function guideExtras(ctx) {
         h('button', { class: 'btn tiny ghost', onclick: () => (ctx.nav || go)('#/tools/timers') }, translateUI('ui.guide_extra_open_timers'), icon('chev')));
       const teamCard = h('section', { class: 'card stack tight gx-team' }, h('h3', { class: 'gx-h' }, icon('box'), translateUI('ui.team')),
         h('div', { class: 'row wrap tight' }, ex.team ? [
-          h('button', { class: 'btn small', onclick: async () => { const d = await editTeamDialog({ ...ex.team }); if (d) load(); } }, translateUI('common.edit')),
+          h('button', { class: 'btn small', onclick: () => editTeamDialog({ ...ex.team }, load) }, translateUI('common.edit')),
           h('button', { class: 'btn small ghost', onclick: attachTeam }, translateUI('ui.guide_extra_replace')),
           h('button', { class: 'btn small ghost', onclick: () => (ctx.nav || go)('#/tools/team?team=' + ex.team.id) }, translateUI('ui.guide_extra_open_team')),
           h('button', { class: 'btn small ghost', onclick: async () => { await save({ team_id: null }); } }, translateUI('ui.guide_extra_unlink'))] : [
-          h('button', { class: 'btn small primary', onclick: async () => { const d = await editTeamDialog(null); if (d) await save({ team_id: d.id }); } }, icon('plus'), translateUI('ui.guide_extra_create_team')),
+          h('button', { class: 'btn small primary', onclick: () => editTeamDialog(null, (team) => save({ team_id: team.id })) }, icon('plus'), translateUI('ui.guide_extra_create_team')),
           h('button', { class: 'btn small', onclick: attachTeam }, translateUI('ui.guide_extra_attach_team'))]),
       ex.team ? h('div', { class: 'stack tight' }, h('div', { class: 'row tight' }, h('strong', null, ex.team.name), ex.team.data && ex.team.data.purpose ? h('span', { class: 'chip tiny' }, purposeLabel(ex.team.data.purpose)) : null),
         await teamStrip(ex.team), ex.team.data && ex.team.data.notes ? h('div', { class: 'small muted', style: { whiteSpace: 'pre-wrap' } }, ex.team.data.notes) : null,

@@ -77,14 +77,22 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
   const moveAliases = new Map(d.moves.map((m) => [searchText(gameTerm('move', m.name)), m.name]));
   const moveDl = h('datalist', { id: 'team-moves-dl' }, d.moves.map((m) => h('option', { value: gameTerm('move', m.name) })));
   const redraw = () => mount(out, analyseTeam(t, d));
-  const save = async () => {
+  const saveButton = h('button', { class: 'btn primary', onclick: save }, translateUI('ui.team_save'));
+  async function save() {
+    if (saveButton.disabled) return;
+    saveButton.disabled = true;
     try {
       const body = { name, data: t };
       const res = doc ? await api('PUT', `/api/docs/team/${doc.id}`, body) : await post('/api/docs/team', body);
-      doc = res; toast(translateUI('ui.team_saved'));
-      onSaved && onSaved(res);
-    } catch (e) { toast(e.message, { kind: 'warn' }); }
-  };
+      doc = res;
+      await onSaved?.(res);
+      toast(translateUI('ui.team_saved'));
+    } catch (e) {
+      toast(e.message, { kind: 'warn' });
+    } finally {
+      saveButton.disabled = false;
+    }
+  }
   const slotEl = (i) => {
     const box = h('div', { class: 'card tight team-slot' });
     const draw = () => {
@@ -117,7 +125,7 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
       h('div', { class: 'field grow' }, h('label', null, translateUI('ui.team_name')), h('input', { class: 'input', value: name, maxlength: 60, oninput: (e) => { name = e.target.value; } })),
       h('div', { class: 'field' }, h('label', null, translateUI('ui.team_purpose')), h('select', { class: 'input', onchange: (e) => { t.purpose = e.target.value; } },
         PURPOSES.map(([v, l]) => h('option', { value: v, selected: t.purpose === v ? 'selected' : null }, uiLabel(l))))),
-      h('button', { class: 'btn primary', onclick: save }, translateUI('ui.team_save')),
+      saveButton,
       doc && onDeleted ? h('button', { class: 'btn danger', onclick: async () => {
         const used = (await get(`/api/teams/${doc.id}/guides`)).guides.length;
         if (await confirmDialog(translateUI('ui.team_delete'), translateUI('ui.team_delete_prompt', { label: doc.name }) + (used ? translateUI('ui.team_delete_guide', { count: number(used) }) : ''), translateUI('ui.delete'), true)) {
@@ -130,12 +138,10 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
   return el;
 }
 
-/** Edit a team in a dialog (used from guides). Resolves with the saved doc or null. */
-export async function editTeamDialog(doc) {
-  let saved = null;
-  const body = await teamEditor(doc, { onSaved: (d) => { saved = d; }, compact: true });
+/** A guide handles the saved team as soon as the save succeeds, even after dismissal. */
+export async function editTeamDialog(doc, onSaved) {
+  const body = await teamEditor(doc, { onSaved, compact: true });
   await modal({ title: doc ? translateUI('ui.team_edit', { label: doc.name }) : translateUI('ui.team_new_team'), wide: true, body, actions: [{ label: translateUI('ui.close'), value: true, kind: 'ghost' }] });
-  return saved;
 }
 
 export { cap, pad3 };

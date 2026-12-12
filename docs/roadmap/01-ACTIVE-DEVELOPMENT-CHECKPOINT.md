@@ -22,6 +22,16 @@ The owner reviews the isolated candidate after engineering verification. Final
 packaged Linux and Windows qualification follows that review. The public release
 and isolated launcher pin require their existing separate approvals.
 
+### Guide team save
+
+Windows run 49015691415 at runtime `106a135` waited for a linked team strip
+after closing the editor. On Linux Chromium, holding the team creation request
+until after closing the dialog reproduces the same timeout. The guide now links
+the team on save acknowledgment, including when the dialog has already closed.
+The regression verifies the saved species, guide reopening and the same team in
+Team Builder. The Linux Chromium Guides suite passed all seven tests. Windows
+verification is requested for this change.
+
 ## Historical restart context
 Owner requested a complete restart from the working published 0.8.2 Alpha, discard the rejected Beta implementation and review a simple list of its features before selecting batches. Do not restart the old Beta refinement or create a parallel workspace system. The first proposed workspace commit 8fc4fc15d5b3d4f8b962c07d8cbeb1b06765531b was never attached to develop or main; do not adopt it.
 
