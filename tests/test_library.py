@@ -117,6 +117,38 @@ def test_table_preview_quotes_unicode_and_literal_formulas(client, ctx):
     assert client.call("POST", "/api/notes/table-preview", {**payload, "text": "a;b", "header": False})[1]["headers"] == ["1", "2"]
 
 
+def test_notes_json_archive_preview_roundtrip_and_atomic_validation(client, ctx):
+    first = ctx.notes.create({"title": "Plan", "body": "路线", "tags": ["hunt"], "pinned": True, "colour": "green"})
+    second = ctx.notes.create({"title": "Checklist", "body": "- [ ] Train"})
+    ctx.notes.add_link(first["id"], {"kind": "note", "ref": second["id"], "label": "Checklist"})
+    ctx.notes.add_link(first["id"], {"kind": "species", "ref": "25", "label": "Pikachu"})
+    ctx.notes.add_link(first["id"], {"kind": "owned", "ref": "foreign", "label": "Private box entry"})
+    ctx.notes.set_state(second["id"], "archive")
+    original = ctx.notes.list(state="all")["notes"]
+    _, exported = client.call("GET", "/api/notes/export")
+    archive = exported["json"]
+    preview_path = "/api/notes/archive-preview"
+    import_path = "/api/notes/archive-import"
+    code, preview = client.call("POST", preview_path, archive)
+    assert code == 200 and ctx.notes.list(state="all")["notes"] == original
+    plan = next(n for n in preview["notes"] if n["title"] == "Plan")
+    assert [l["label"] for l in plan["omitted_links"]] == ["Private box entry"]
+    assert client.call("POST", import_path, {**archive, "notes": [archive["notes"][0]] * 2})[0] == 400
+    assert client.call("POST", import_path, {**archive, "notes": [archive["notes"][0], {**archive["notes"][1], "colour": "invalid"}]})[0] == 400
+    assert client.call("POST", import_path, {**archive, "format": "foreign"})[0] == 400
+    assert ctx.notes.list(state="all")["notes"] == original
+    code, result = client.call("POST", import_path, archive)
+    assert code == 200
+    copies = {n["title"]: n for n in result["notes"]}
+    assert copies["Plan"]["id"] != first["id"] and copies["Checklist"]["id"] != second["id"]
+    assert copies["Plan"]["body"] == "路线" and copies["Plan"]["tags"] == ["hunt"]
+    assert copies["Plan"]["pinned"] and copies["Plan"]["colour"] == "green"
+    assert copies["Checklist"]["state"] == "active"
+    assert {(l["kind"], l["ref"]) for l in copies["Plan"]["links"]} == {("note", copies["Checklist"]["id"]), ("species", "25")}
+    assert ctx.notes.get(second["id"])["state"] == "archived"
+    assert all(ctx.notes.get(n["id"]) == n for n in original)
+
+
 def test_species_notes_stay_separate(client, ctx):
     client.call("PUT", "/api/dex/species/25/note", {"body": "old per-species note"})
     assert client.call("GET", "/api/notes")[1]["notes"] == []

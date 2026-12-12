@@ -58,10 +58,40 @@ function tableSample(table) {
     h('tbody', null, table.sample.map((row) => h('tr', null, row.map((value) => h('td', null, value)))))));
 }
 
+async function importNotesArchive(file) {
+  if (file.size > 5_000_000) throw new Error(t('notes.archive_limit'));
+  let archive;
+  try {
+    archive = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
+  } catch (_) {
+    throw new Error(t('notes.archive_invalid'));
+  }
+  const { notes } = await post('/api/notes/archive-preview', archive);
+  const review = h('div', { class: 'stack tight' },
+    h('p', { class: 'small' }, t('notes.archive_copy_hint')),
+    notes.map((doc) => h('details', null,
+      h('summary', null, doc.title || t('notes.untitled')),
+      h('pre', { class: 'note-import-excerpt' }, doc.body),
+      doc.tags.length ? h('p', { class: 'small muted' }, doc.tags.map((tag) => '#' + tag).join(' ')) : null,
+      doc.links.length ? h('p', { class: 'small' }, t('common.links') + ': ' + doc.links.map((link) => link.label || link.ref).join(', ')) : null,
+      doc.omitted_links.length ? notice('warn', t('notes.archive_omitted') + ': ' + doc.omitted_links.map((link) => link.label || link.ref).join(', ')) : null)));
+  if (!await modal({ title: t('notes.import_preview'), body: review,
+    actions: [{ label: t('common.cancel'), kind: 'ghost', value: false },
+      { label: t('common.import'), kind: 'primary', value: true }] })) return;
+  const imported = await post('/api/notes/archive-import', archive);
+  st.state = 'active';
+  go('#/tools/notes/' + imported.notes[0].id);
+}
+
 async function importNotes() {
-  const files = await pickFiles('.txt,.md,.markdown,.csv,.tsv');
+  const files = await pickFiles('.txt,.md,.markdown,.csv,.tsv,.json');
   if (!files.length) return;
   try {
+    if (files.some((file) => /\.json$/i.test(file.name))) {
+      if (files.length !== 1) throw new Error(t('notes.archive_single'));
+      await importNotesArchive(files[0]);
+      return;
+    }
     const acceptedFile = /\.(?:txt|md|markdown|csv|tsv)$/i;
     const tableFile = /\.(?:csv|tsv)$/i;
     if (files.length > 10 || files.some((file) => file.size > 800_000 || !acceptedFile.test(file.name))) {

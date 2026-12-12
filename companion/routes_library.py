@@ -169,6 +169,14 @@ def register(r, ctx, ApiError, Request) -> None:
         bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
         return {"notes": notes}
     add("POST", "/api/notes/import", notes_import)
+
+    add("POST", "/api/notes/archive-preview", lambda req: {"notes": ctx.notes.preview_archive(req.body)})
+
+    def notes_archive_import(req):
+        notes = ctx.notes.import_archive(req.body)
+        bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
+        return {"notes": notes}
+    add("POST", "/api/notes/archive-import", notes_archive_import)
     add("POST", "/api/notes/table-preview", lambda req: preview_note_table(
         req.json("text"), req.json("delimiter", ","), bool(req.json("header", True))))
 

@@ -140,6 +140,54 @@ def preview_note_table(text: Any, delimiter: str, header: bool) -> dict:
     return {"body": markdown, "headers": labels, "sample": data[:5], "rows": len(data)}
 
 
+def prepare_notes_archive(archive: Any) -> list[dict]:
+    """Validate Companion's own JSON export; never restore foreign local IDs."""
+    if not isinstance(archive, dict) or archive.get("format") != "pokemmo-companion-notes":
+        raise LibraryError("Choose a Companion notes JSON export")
+    records = archive.get("notes")
+    if not isinstance(records, list) or not 1 <= len(records) <= 250:
+        raise LibraryError("A notes JSON import requires one to 250 notes")
+    ids = set()
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not re.fullmatch(r"[a-f0-9]{12}", record["id"]):
+            raise LibraryError("Invalid source note identifier")
+        if record["id"] in ids:
+            raise LibraryError("Duplicate source note identifier")
+        ids.add(record["id"])
+
+    prepared = []
+    total = 0
+    for record in records:
+        if not isinstance(record.get("title"), str) or not isinstance(record.get("body"), str):
+            raise LibraryError("Each imported note requires a title and text")
+        if "\x00" in record["title"] or "\x00" in record["body"]:
+            raise LibraryError("Imported notes cannot contain null characters")
+        title = _text(record["title"], "title", 200)
+        body = _text(record["body"], "body", 200_000)
+        total += len(body)
+        if total > 1_000_000:
+            raise LibraryError("A notes JSON import can contain at most 1,000,000 text characters")
+        colour = record.get("colour")
+        if colour is not None and colour not in ("red", "orange", "yellow", "green", "blue", "purple", "grey"):
+            raise LibraryError("Unknown note colour")
+        pinned = record.get("pinned", False)
+        if not isinstance(pinned, bool):
+            raise LibraryError("Invalid pinned value")
+        links, omitted = [], []
+        for link in _links(record.get("links")):
+            kind, target = link["kind"], link["ref"]
+            portable = (
+                (kind in ("species", "item") and re.fullmatch(r"[1-9][0-9]{0,9}", target))
+                or kind == "location"
+                or (kind == "note" and target in ids)
+            )
+            (links if portable else omitted).append(link)
+        prepared.append({"source_id": record["id"], "title": title, "body": body,
+                         "tags": _tags(record.get("tags")), "colour": colour, "pinned": pinned,
+                         "links": links, "omitted_links": omitted})
+    return prepared
+
+
 # ================================================================== notes
 class NotesService:
     STATES = ("active", "archived", "trash", "all")
@@ -209,6 +257,24 @@ class NotesService:
             raise LibraryError("Each imported note requires a title and text")
         with self.db.tx() as c:
             return [self.get(self._create(c, {"title": doc["title"], "body": doc["body"]})) for doc in documents]
+
+    def preview_archive(self, archive: Any) -> list[dict]:
+        return [{"title": note["title"], "body": note["body"][:1200], "tags": note["tags"],
+                 "pinned": note["pinned"], "colour": note["colour"], "links": note["links"],
+                 "omitted_links": note["omitted_links"]} for note in prepare_notes_archive(archive)]
+
+    def import_archive(self, archive: Any) -> list[dict]:
+        """Create active copies atomically, remapping links between imported notes."""
+        documents = prepare_notes_archive(archive)
+        with self.db.tx() as c:
+            mapping = {doc["source_id"]: self._create(c, {**doc, "links": []}) for doc in documents}
+            now = utcnow()
+            for doc in documents:
+                for link in doc["links"]:
+                    target = mapping[link["ref"]] if link["kind"] == "note" else link["ref"]
+                    c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
+                              (mapping[doc["source_id"]], link["kind"], target, link["label"], now))
+            return [self.get(mapping[doc["source_id"]]) for doc in documents]
 
     @staticmethod
     def _create(c, body: dict) -> str:

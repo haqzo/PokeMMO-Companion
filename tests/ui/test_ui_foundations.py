@@ -335,6 +335,33 @@ def test_note_csv_import_previews_literal_data_and_opens_formatted_table(app, pa
     assert len(app.ctx.notes.list()["notes"]) == before + 1
 
 
+def test_library_json_import_preview_cancel_and_remap(app, page):
+    import json
+    a = app.ctx.notes.create({"title": "Portable plan", "body": "Route 1", "tags": ["hunt"]})
+    b = app.ctx.notes.create({"title": "Portable checklist", "body": "Train"})
+    app.ctx.notes.add_link(a["id"], {"kind": "note", "ref": b["id"], "label": "Portable checklist"})
+    app.ctx.notes.add_link(a["id"], {"kind": "owned", "ref": "foreign", "label": "Private entry"})
+    before = len(app.ctx.notes.list()["notes"])
+    archive = {"format": "pokemmo-companion-notes", "notes": [app.ctx.notes.get(a["id"]), b]}
+    go(page, app, "#/tools/notes")
+    preview = page.get_by_role("dialog", name="Review notes to import")
+    for action in ("Cancel", "Import"):
+        with page.expect_file_chooser() as chooser:
+            page.locator(".page-head").get_by_role("button", name="Import", exact=True).click()
+        chooser.value.set_files({"name": "notes.json", "mimeType": "application/json", "buffer": json.dumps(archive).encode()})
+        preview.get_by_text("Portable plan", exact=True).click()
+        assert preview.get_by_text("Route 1", exact=True).is_visible()
+        assert preview.get_by_text("Local links not included in this import: Private entry", exact=True).is_visible()
+        assert len(app.ctx.notes.list()["notes"]) == before
+        preview.get_by_role("button", name=action, exact=True).click()
+        preview.wait_for(state="hidden")
+    page.wait_for_selector(".note-editor")
+    copies = {n["title"]: n for n in app.ctx.notes.list()["notes"] if n["id"] not in (a["id"], b["id"])}
+    assert len(app.ctx.notes.list()["notes"]) == before + 2
+    assert copies["Portable plan"]["tags"] == ["hunt"]
+    assert copies["Portable plan"]["links"][0]["ref"] == copies["Portable checklist"]["id"]
+
+
 def test_websites_add_validate_edit_delete(app, page):
     go(page, app, "#/tools/links")
     page.wait_for_selector(".bm-card")
