@@ -583,3 +583,41 @@ def test_guide_recovery_stale_actions_preserve_newer_draft(client, ctx):
     assert client.call("GET", base)[1]["drafts"] == []
     assert client.call("DELETE", path + "?expected=" + newer["token"])[0] == 409
     assert ctx.cguides.get(g["id"]) == g
+
+
+def test_note_link_changes_invalidate_stale_editors_and_preserve_links(client, ctx):
+    note = ctx.notes.create({"title": "Plan", "body": "Original"})
+    base = f"/api/notes/{note['id']}"
+    link = {"kind": "species", "ref": "25", "label": "Pikachu"}
+    code, linked = client.call("POST", base + "/links?expected=" + note["revision"], link)
+    assert code == 200 and linked["revision"] != note["revision"] and linked["links"] == [link]
+    assert client.call("PATCH", base, {"revision": note["revision"], "links": []})[0] == 409
+    assert client.call("DELETE", base + "/links/species/25?expected=" + note["revision"])[0] == 409
+    assert ctx.notes.get(note["id"]) == linked
+    code, duplicate = client.call("POST", base + "/links", link)
+    assert code == 200 and duplicate["revision"] == linked["revision"]
+    code, unlinked = client.call("DELETE", base + "/links/species/25?expected=" + linked["revision"])
+    assert code == 200 and not unlinked["links"] and unlinked["revision"] != linked["revision"]
+    assert client.call("POST", base + "/links?expected=" + linked["revision"], link)[0] == 409
+    assert ctx.notes.get(note["id"]) == unlinked
+
+
+def test_note_recovery_stale_actions_and_purge_preserve_draft(client, ctx):
+    note = ctx.notes.create({"title": "Plan", "body": "Original"})
+    base = f"/api/notes/{note['id']}"
+    path = base + "/drafts/" + "a" * 32
+    draft = {"title": "Draft", "body": "First"}
+    assert client.call("PUT", path, draft)[0] == 200
+    old = client.call("GET", base + "/drafts")[1]["drafts"][0]["token"]
+    assert client.call("PUT", path, {**draft, "body": "Newer"})[0] == 200
+    newer = client.call("GET", base + "/drafts")[1]["drafts"][0]
+    for method in ("DELETE", "POST"):
+        assert client.call(method, path + "?expected=" + old)[0] == 409
+        assert ctx.notes.drafts(note["id"]) == [newer]
+    assert client.call("POST", base + "/trash")[0] == 200
+    assert client.call("DELETE", base)[0] == 409
+    assert ctx.notes.drafts(note["id"]) == [newer]
+    code, copy = client.call("POST", path + "?expected=" + newer["token"])
+    assert code == 200 and copy["id"] != note["id"] and copy["body"] == "Newer"
+    assert client.call("DELETE", base)[0] == 200
+    assert ctx.notes.get(copy["id"])["body"] == "Newer"
