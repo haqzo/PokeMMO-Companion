@@ -33,8 +33,7 @@ export const NAV = [
 ];
 const navRoute = (n) => n.route || '#/' + n.id;
 // Preserve existing shortcut order. Display order is independent.
-const primaryNav = ['home','pokedex','collection','live','events','market'].map(id => NAV.find(n => n.id === id));
-const toolsNav = NAV.find(n => n.id === 'tools');
+const primaryNav = ['home','pokedex','collection','tools','live','events','market'].map(id => NAV.find(n => n.id === id));
 function profileButton(active) {
   const name = h('span', { class: 'ellipsis' }, t('nav.profile'));
   const detail = h('span', { class: 'tiny muted ellipsis' }, t('profile.local'));
@@ -161,7 +160,7 @@ function globalKeys(e) {
 function navButton(n, active) {
   const label = t('nav.' + n.id);
   return h('button', { class: 'nav-item' + (active ? ' active' : ''), 'aria-current': active ? 'page' : null, dataset: { nav: n.id },
-    title: translateUI('ui.shell_nav_shortcut', { label, shortcut: NAV.indexOf(n) + 1 }), onclick: () => go(navRoute(n)) },
+    'aria-label': label, title: translateUI('ui.shell_nav_shortcut', { label, shortcut: NAV.indexOf(n) + 1 }), onclick: () => go(navRoute(n)) },
   icon(n.icon), h('span', { class: 'label' }, label));
 }
 
@@ -222,7 +221,7 @@ export function renderChrome() {
           h('div', { class: 'quick-head' }, h('span', { class: 'label-text' }, t('nav.quick')),
             h('button', { class: 'icon-btn sm', title: translateUI('ui.shell_add_pin_hint'), 'aria-label': translateUI('ui.shell_add_pin'), onclick: () => go('#/tools') }, icon('plus'))),
           quickEl),
-        h('div', { class: 'sidebar-footer' }, navButton(toolsNav, activeId === 'tools'),
+        h('div', { class: 'sidebar-footer' },
           SHELL === 'qt' ? h('button', {class:'nav-item',dataset:{nav:'workspace'},title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),h('span',{class:'label'},t('workspace.title'))) : null,
           h('button', { class: 'nav-item' + (r.page === 'settings' ? ' active' : ''), dataset: { nav: 'settings' }, onclick: () => go('#/settings'), title: translateUI('ui.shell_settings_shortcut'), 'aria-label': t('nav.settings') },
             icon('gear'), h('span', { class: 'label' }, t('nav.settings'))),
@@ -230,7 +229,7 @@ export function renderChrome() {
       mainEl);
   } else {
     shell = h('div', { class: 'app nav-horizontal' },
-      h('header', { class: 'topbar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, [profileButton(activeId === 'profile'), ...primaryNav.map(n => navButton(n, n.id === activeId)), navButton(toolsNav, activeId === 'tools')]),
+      h('header', { class: 'topbar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, [profileButton(activeId === 'profile'), ...primaryNav.map(n => navButton(n, n.id === activeId))]),
         h('span', { class: 'grow' }), quickEl, toolbarExtras(false), SHELL==='qt'?h('button',{class:'icon-btn',title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout')):null, gear),
       mainEl);
   }

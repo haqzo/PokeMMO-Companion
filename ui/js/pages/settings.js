@@ -611,6 +611,7 @@ async function startupSec(b) {
   if (native) unsub.push(on('shell.file', (d) => { if (d && d.purpose === 'launcher' && d.path) savePath(d.path); }));
   b.append(h('div', null, h('h2', { style: { marginTop: 0 } }, translateUI('system.startup')),
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('system.startup_help')),
+    h('div', { class: 'row wrap' }, h('button', { class: 'btn small', onclick: () => go('#/home?setup=1') }, translateUI('ui.welcome_reopen'))),
     h('div', { class: 'card tight startup-hero', style: { margin: '4px 0 12px' } },
       row(translateUI('system.auto_open'), translateUI('system.auto_open_intro')
         + translateUI('system.auto_open_helper')

@@ -128,7 +128,7 @@ export function itemMarketCard(item,{compact=false,popout=false}={}){
     calc();
   })};
 }
-export function marketConnection(){
+export function marketConnection({setup=false,onStatus}={}){
   const status=h('div',{class:'small hub-connection-status','aria-live':'polite'});
   const detail=h('div',{class:'tiny muted hub-connection-detail'});
   const toggle=switchEl(false,async value=>{
@@ -150,14 +150,15 @@ export function marketConnection(){
   const clear=h('button',{class:'btn ghost small',onclick:async()=>{
     try{await post('/api/market/hub/clear');await reload();}catch{toast(t('market.action_failed'),{kind:'warn'});}
   }},t('market.clear'));
-  const node=h('div',{class:'set-row hub-connection'},
-    h('div',null,h('strong',null,'PokeMMO Hub'),h('div',{class:'desc'},t('market.privacy')),sourceLink()),
-    h('div',{class:'stack tight'},toggle,status,detail,h('div',{class:'row wrap'},refresh,clear)));
+  const controls=h('div',{class:'stack tight'},toggle,status,detail,setup?null:h('div',{class:'row wrap'},refresh,clear));
+  const node=setup?h('div',{class:'stack tight hub-connection',dataset:{welcomeHub:'1'}},controls,sourceLink()):
+    h('div',{class:'set-row hub-connection'},h('div',null,h('strong',null,'PokeMMO Hub'),h('div',{class:'desc'},t('market.privacy')),sourceLink()),controls);
   let timer=null;
   function paint(data){
     const s=data.status;
     input.checked=!!s.enabled;
     status.textContent=stateText(s);
+    onStatus?.(!!s.enabled);
     const bits=[];
     if(s.enabled&&s.checked_at)bits.push(t('market.last_check',{date:date(s.checked_at)}));
     if(s.enabled&&s.error)bits.push(t(s.error==='rate_limited'?'market.rate_limited':'market.unavailable_hint'));

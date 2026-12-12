@@ -543,3 +543,58 @@ def test_manual_registration_tracking_shows_silhouettes_and_counts(app, page):
     assert "reg-caught_ot" in page.locator('.dex-grid .dex-card[data-id="25"]').get_attribute("class")
     assert "Caught OT 1" in page.locator(".dex-info").inner_text().replace("\n", " ")
     app.ctx.settings.update({"pokedex.progress_run": None})
+
+
+def test_reopenable_setup_opt_in_and_navigation(browser, tmp_path, monkeypatch):
+    """Use real local routes, no live community/provider traffic."""
+    app = Running(tmp_path / "setup", market_enabled=False)
+    monkeypatch.setattr(app.ctx.live, "apply_settings", lambda: None)
+    monkeypatch.setattr(app.ctx.market, "refresh", lambda manual=False: app.ctx.market.status())
+    context = browser.new_context(viewport={"width": 1280, "height": 900})
+    page = context.new_page()
+    try:
+        go(page, app, "#/home")
+        welcome = page.locator(".get-started")
+        welcome.wait_for()
+        assert "all five" in welcome.inner_text()
+        assert app.ctx.settings.get("guides.active_run") is None
+        assert not app.ctx.settings.get("live.ntfy.enabled")
+        connect = welcome.locator('[data-welcome-feed="connect"]')
+        connect.click()
+        page.get_by_role("button", name="Cancel", exact=True).click()
+        assert not app.ctx.settings.get("live.ntfy.consented")
+        assert not app.ctx.settings.get("live.ntfy.enabled")
+        connect.click()
+        page.get_by_role("button", name="Connect (read-only)", exact=True).click()
+        welcome.get_by_text("Read-only community reports are enabled.", exact=False).wait_for()
+        assert page.url.endswith("#/home")
+        assert app.ctx.settings.get("live.ntfy.enabled")
+        assert app.ctx.settings.get("live.ntfy.consented")
+        hub = welcome.locator('[data-welcome-hub="1"] input[type=checkbox]')
+        pw.expect(hub).not_to_be_checked()
+        hub.check()
+        pw.expect(hub).to_be_enabled()
+        pw.expect(hub).to_be_checked()
+        assert app.ctx.settings.get("market.hub.enabled")
+        hub.uncheck()
+        pw.expect(hub).to_be_enabled()
+        pw.expect(hub).not_to_be_checked()
+        assert not app.ctx.settings.get("market.hub.enabled")
+        welcome.get_by_role("button", name="Done — hide setup").click()
+        pw.expect(welcome).to_have_count(0)
+        assert app.ctx.settings.get("app.onboarded")
+        assert page.locator(".sidebar-middle nav .nav-item").evaluate_all(
+            "nodes => nodes.map(n => n.dataset.nav)") == ["home", "pokedex", "collection", "tools", "live", "events", "market"]
+        assert page.locator('.nav-item[data-nav="tools"]').count() == 1
+        go(page, app, "#/settings/startup")
+        page.get_by_role("button", name="Open setup guide").click()
+        welcome.wait_for()
+        assert app.ctx.settings.get("app.onboarded")
+        assert not app.ctx.settings.get("market.hub.enabled")
+        assert app.ctx.settings.get("guides.active_run") is None
+        welcome.get_by_role("button", name="Done — hide setup").click()
+        pw.expect(welcome).to_have_count(0)
+        assert app.ctx.settings.get("app.onboarded")
+    finally:
+        context.close()
+        app.stop()

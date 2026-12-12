@@ -242,7 +242,7 @@ export function sourceBar(src, { compact = false } = {}) {
       : h('button', { class: 'btn primary', onclick: consentDialog }, translateUI('ui.live_connect'))));
 }
 
-async function consentDialog() {
+export async function consentDialog({ navigate = true } = {}) {
   const ok = await modal({ title: translateUI('ui.live_connect_prompt'), body: h('div', { class: 'stack tight' },
     h('p', { style: { margin: 0 } }, translateUI('ui.live_consent_intro')),
     h('ul', { class: 'small', style: { margin: 0, color: 'var(--text-secondary)' } },
@@ -253,7 +253,11 @@ async function consentDialog() {
     h('div', { class: 'small' }, extLink(state.boot.alphapedia.website, 'Alphapedia'), ' · ',
       extLink('https://docs.ntfy.sh/subscribe/api/', 'ntfy subscribe API'))),
   actions: [{ label: translateUI('ui.cancel'), value: false, kind: 'ghost' }, { label: translateUI('ui.live_connect_read_only'), value: true, kind: 'primary' }] });
-  if (ok) { await saveSettings({ 'live.ntfy.consented': true, 'live.ntfy.enabled': true }); toast(translateUI('ui.live_connecting_feed')); go('#/live/reports'); }
+  if (!ok) return false;
+  await saveSettings({ 'live.ntfy.consented': true, 'live.ntfy.enabled': true });
+  toast(translateUI('ui.live_connecting_feed'));
+  if (navigate) go('#/live/reports');
+  return true;
 }
 
 async function testDialog() {

@@ -8,7 +8,8 @@ import { go, qaInfo, openPopout } from '../shell.js';
 import { LANGS, lang } from '../i18n.js';
 import { walkthroughReader } from '../walkthrough-loader.js';
 import { scaled } from '../sprites.js';
-import { currentEncounters, reportViaAlphapedia, roamerArt } from './live.js';
+import { currentEncounters, reportViaAlphapedia, roamerArt, consentDialog } from './live.js';
+import { marketConnection } from '../market.js';
 import { homePhenomena } from './phenomena.js';
 import { personalCard, regionalHomeCard, stateText as boardStateText } from './profile.js';
 import { homeEventRows } from './events.js';
@@ -33,7 +34,7 @@ export async function render(el, route) {
   if (route.page === 'news') return renderNewsList(el, route);
   if (route.page === 'events' && route.parts[0]) return renderEvent(el, route.parts[0]);
   if (route.page === 'events') return renderNewsList(el, route, 'events');
-  return renderHome(el);
+  return renderHome(el, route.query?.get('setup') === '1');
 }
 
 async function news() { newsCache = await get('/api/news'); return newsCache; }
@@ -62,23 +63,24 @@ export function homeSections(saved = setting('home.sections'), schema = setting(
   return [...new Set(out)];
 }
 
-async function renderHome(el) {
+async function renderHome(el, setup = false) {
   dispose();
   const epoch = homeEpoch;
   const page = h('div', { class: 'page home-page' });
   mount(el, page);
   const current = () => epoch === homeEpoch && page.isConnected;
-  const rerender = () => { if (current()) return renderHome(el); };
+  const rerender = () => { if (current()) return renderHome(el, setup); };
   const sections = homeSections();
   const on_ = (k) => sections.includes(k);
   // Named runs are only needed for onboarding or the optional Storyline card.
-  const welcoming = !setting('app.onboarded');
-  const needsRuns = on_('run') || on_('personal') || on_('progress');
-  const [n, cur, leg, runs, data, species, board] = await Promise.all([news(), get('/api/live/current'), get('/api/live/legendaries'),
+  const welcoming = setup || !setting('app.onboarded');
+  const needsRuns = welcoming || on_('run') || on_('personal') || on_('progress');
+  const [n, cur, leg, runs, data, species, board, game] = await Promise.all([news(), get('/api/live/current'), get('/api/live/legendaries'),
     needsRuns ? get('/api/guides/runs') : Promise.resolve({ runs: [], active: null }),
     get('/api/data/status'),
     on_('favourites') ? import('./pokedex.js').then(m => m.loadList()).catch(() => []) : Promise.resolve([]),
-    welcoming ? get('/api/shinyboard').catch(() => null) : Promise.resolve(null)]);
+    welcoming ? get('/api/shinyboard').catch(() => null) : Promise.resolve(null),
+    welcoming ? get('/api/game/status').catch(() => null) : Promise.resolve(null)]);
   if (!current()) return;
   const active = cur.current.filter((g) => g.status.state === 'recent').length;
   const status = [
@@ -87,8 +89,12 @@ async function renderHome(el) {
     n.latest ? translateUI('ui.home_last_update', { date: fmtDate(n.latest.published) }) : null].filter(Boolean).join(' · ');
   page.append(h('div', { class: 'page-head home-head home-welcome' }, h('div', {class:'home-welcome-copy'}, h('h1', null, greeting()), h('div', { class: 'sub' }, status)),
     h('div', { class: 'actions' }, communityLink(), h('button', { class: 'btn ghost small', onclick: () => go('#/settings/home') }, icon('gear'), translateUI('ui.customize_home')))));
-  if (!setting('app.onboarded')) page.append(getStarted(board, cur.source, rerender));
-  else if (data.update_available) page.append(installBanner(data, rerender, true));
+  if (welcoming) {
+    const welcome = getStarted(board, cur.source, runs, game, rerender, setup);
+    page.append(welcome.node);
+    unsub.push(welcome.bind());
+  }
+  if (data.update_available) page.append(installBanner(data, rerender, true));
   const seasonal = h('section', { class: 'stack tight', hidden: true });
   page.append(seasonal);
   unsub.push(bindSeasonal(seasonal, { open: go }));
@@ -364,14 +370,29 @@ function favouritesCard(species) {
     h('div', { class: 'small muted' }, translateUI('ui.b272_favorite_help')));
 }
 
-function getStarted(board, live, rerender) {
+function getStarted(board, live, runs, game, rerender, setup) {
   // A short, skippable welcome: everything here is optional and already works without it.
   const step = (done, title, body, ...action) => h('div', { class: 'gs-step' + (done ? ' done' : '') }, h('span', { class: 'gs-dot' }, done ? icon('check') : null),
     h('div', { class: 'grow' }, h('div', { style: { fontWeight: 600 } }, title), h('div', { class: 'small muted' }, body), action.length ? h('div', { class: 'row wrap tight', style: { marginTop: '6px' } }, action) : null));
   const steps = h('div', { class: 'gs-steps' });
   const connected = !!(board?.identity && board.authorized && !board.error);
   const boardStatus = board ? boardStateText(board) : translateUI('profile.error.unavailable');
-  const draw = (game) => mount(steps,
+  let hubStep;
+  const hub = marketConnection({ setup: true, onStatus: enabled => {
+    if (!hubStep) return;
+    hubStep.classList.toggle('done', enabled);
+    mount(hubStep.querySelector('.gs-dot'), enabled ? icon('check') : null);
+  } });
+  const activeRun = runs.runs.find(r => r.id === runs.active);
+  const connectFeed = async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    const previous = { 'live.ntfy.consented': setting('live.ntfy.consented'), 'live.ntfy.enabled': setting('live.ntfy.enabled') };
+    try { if (await consentDialog({ navigate: false })) rerender(); }
+    catch (error) { Object.assign(state.settings, previous); toast(error.message, { kind: 'warn' }); }
+    finally { button.disabled = false; }
+  };
+  mount(steps,
     step(true, translateUI('ui.b272_ready'), translateUI('ui.b272_ready_desc')),
     step(connected, 'ShinyBoard', h('span', { dataset: { welcomeBoard: connected ? 'connected' : board?.identity ? 'cached' : board ? 'local' : 'unavailable' } },
       board?.identity?.name ? board.identity.name + ' · ' : '', boardStatus, ' — ', translateUI('profile.optional')),
@@ -382,18 +403,33 @@ function getStarted(board, live, rerender) {
     step(!!(game && game.chosen), 'PokeMMO', game && game.chosen ? translateUI('ui.b272_game_found', { game: game.chosen.label }) : translateUI('ui.b272_game_not_found'),
       game && game.chosen ? h('button', { class: 'btn small', onclick: async () => { try { const r = await post('/api/game/launch'); toast(r.already_running ? translateUI('ui.b272_game_running') : r.already_starting ? translateUI('ui.b272_game_starting') : translateUI('ui.b272_game_start')); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, icon('play'), translateUI('ui.b272_game_launch')) : null,
       h('button', { class: 'btn small ghost', onclick: () => go('#/settings/startup') }, translateUI('ui.b272_startup_settings'))),
-    step(!!live.enabled, 'Alphapedia · ' + translateUI('ui.b272_alpha_alerts'), translateUI('ui.b272_alpha_optional'),
-      h('button', { class: 'btn small', onclick: () => go('#/live') }, live.enabled ? translateUI('ui.open_live') : translateUI('ui.b272_live_enable')),
-      h('button', { class: 'btn small ghost', onclick: async () => { try { await post('/api/live/test', { kind: 'alpha' }); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.b272_test_notice'))),
+    step(!!live.enabled, 'Alphapedia · ' + translateUI('ui.b272_alpha_alerts'), translateUI(live.enabled ? 'ui.welcome_feed_enabled' : 'ui.b272_alpha_optional'),
+      live.enabled ? h('button', { class: 'btn small', onclick: () => go('#/live/reports') }, translateUI('ui.open_live'))
+        : h('button', { class: 'btn small', dataset: { welcomeFeed: 'connect' }, onclick: connectFeed }, translateUI('ui.live_connect')),
+      h('button', { class: 'btn small ghost', onclick: () => go('#/settings/sources') }, translateUI('ui.welcome_connections')),
+      live.enabled ? h('button', { class: 'btn small ghost', onclick: async () => { try { await post('/api/live/test', { kind: 'alpha' }); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.b272_test_notice')) : null),
+    hubStep = step(!!setting('market.hub.enabled'), 'PokeMMO Hub', translateUI('market.privacy'), hub.node),
+    step(!!activeRun, translateUI('ui.welcome_character'), activeRun
+      ? h('span', null, activeRun.display, ' · ', translateUI('ui.welcome_character_help'))
+      : translateUI('ui.welcome_character_help'),
+      h('button', { class: 'btn small', onclick: () => go('#/guides/storyline') }, translateUI('ui.welcome_storyline')),
+      h('button', { class: 'btn small ghost', onclick: () => go('#/profile') }, translateUI('ui.welcome_region_progress'))),
     step(false, translateUI('ui.b272_floating_tools'), translateUI(SHELL === 'qt' ? 'ui.welcome_workspace_help' : 'ui.b272_floating_help'),
       SHELL === 'qt' ? h('button', { class: 'btn small', dataset: { welcomeWorkspace: '1' }, onclick: async () => { try { await post('/api/shell/command', { action: 'open_workspace' }); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, icon('layout'), translateUI('workspace.title')) : null,
       h('button', { class: 'btn small', onclick: () => openPopout('timers') }, icon('popout'), translateUI('ui.b272_timer_try'))),
-    step(true, translateUI('ui.b272_up_to_date'), translateUI('ui.b272_up_to_date_desc'),
+    step(!!setting('app_updates.auto_check'), translateUI('ui.b272_up_to_date'), translateUI('ui.welcome_updates_help'),
       h('button', { class: 'btn small ghost', onclick: () => go('#/settings/updates') }, translateUI('ui.b272_update_settings'))));
-  draw(null);
-  get('/api/game/status').then(game => { if (steps.isConnected) draw(game); }).catch(() => {});
-  return h('section', { class: 'card get-started' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.b272_welcome')), h('div', { class: 'right' },
-    h('button', { class: 'btn ghost small', onclick: async () => { try { await saveSettings({ 'app.onboarded': true }); rerender(); } catch (e) { state.settings['app.onboarded'] = false; toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.welcome_finish')))), steps);
+  const node = h('section', { class: 'card get-started' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.b272_welcome')), h('div', { class: 'right' },
+    h('button', { class: 'btn ghost small', onclick: async (e) => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      const previous = setting('app.onboarded');
+      try { await saveSettings({ 'app.onboarded': true }); if (setup) go('#/home'); else rerender(); }
+      catch (error) { state.settings['app.onboarded'] = previous; toast(error.message, { kind: 'warn' }); }
+      finally { button.disabled = false; }
+    } }, translateUI('ui.welcome_finish')))),
+    h('p', { class: 'small muted', style: { margin: '0 0 8px' } }, translateUI('ui.welcome_optional')), steps);
+  return { node, bind: hub.bind };
 }
 
 function installBanner(data, rerender, update) {
