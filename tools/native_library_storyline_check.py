@@ -154,6 +154,12 @@ def main():
             yield from ready(view, "document.querySelector('.note-editor [aria-live]')?.textContent.includes('another window')")
             assert ctx.notes.drafts(note["id"])[0]["content"]["body"] == "Draft from this window"
             yield from capture(shell.main, "note-conflict")
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Preview Notes widget').click(); true")
+            yield from ready(view, "document.querySelector('.library-workspace-draft .tiptap[contenteditable=false]')?.textContent==='Draft from this window'")
+            assert ctx.notes.get(note["id"])["body"] == "Plan saved elsewhere"
+            yield from capture(shell.main, "notes-workspace-draft")
+            yield from click(view, ".modal .m-foot .btn.primary")
+            yield from ready(view, "!document.querySelector('.library-workspace-draft')")
             view.reload()
             yield from ready(view, "[...document.querySelectorAll('.note-editor strong')].some(e=>e.textContent==='Recovery drafts')")
             yield from capture(shell.main, "note-recovery-after-reload")
@@ -229,8 +235,8 @@ def main():
                     mode.dispatchEvent(new Event('change', {bubbles:true}));
                     return true;
                 })()""" % json.dumps(mode))
-                yield from ready(view, f"document.querySelector('.cg-workspace-draft.mode-{mode} input[disabled][aria-label=\"Draft route\"]')")
-                assert (yield from js(view, "Boolean(document.querySelector('.cg-workspace-draft input[aria-label=Brock]')?.checked)")) == (mode != "compact")
+                yield from ready(view, f"document.querySelector('.library-workspace-draft.mode-{mode} input[disabled][aria-label=\"Draft route\"]')")
+                assert (yield from js(view, "Boolean(document.querySelector('.library-workspace-draft input[aria-label=Brock]')?.checked)")) == (mode != "compact")
                 yield from capture(shell.main, "guide-workspace-draft-" + mode)
             yield from click(view, ".modal .m-foot .btn.primary")
             assert ctx.settings.get("window.customguide.mode") == mode_before

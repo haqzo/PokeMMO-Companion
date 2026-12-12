@@ -404,3 +404,83 @@ def test_note_recovery_refreshes_stale_row_without_consuming_it(app, page):
     expect(page.locator(".note-title")).to_have_value("New recovery")
     assert app.ctx.notes.get(n["id"]) == n
     assert not app.ctx.notes.drafts(n["id"])
+
+
+def test_guide_text_step_picture_appears_in_preview_and_after_reload(app, page):
+    from tests.test_backup_v2 import PNG
+
+    guide = app.ctx.cguides.create({'title': 'Route pictures', 'steps': [{'kind': 'text', 'text': 'Look for the entrance'}]})
+    path = f"#/guides/mine/{guide['id']}"
+    go(page, app, path + '?edit=1')
+    with page.expect_file_chooser() as picker:
+        page.get_by_role('button', name='Attach picture', exact=True).click()
+    picker.value.set_files({'name': 'entrance.png', 'mimeType': 'image/png', 'buffer': PNG})
+    attachment = page.get_by_role('dialog', name='Attach a picture')
+    attachment.get_by_role('textbox', name='Image description (optional)').fill('Entrance beside the bridge')
+    attachment.get_by_role('button', name='Save', exact=True).click()
+    expect(page.get_by_role('button', name='Remove picture from step')).to_be_visible()
+    page.get_by_role('button', name='Preview Guide widget').click()
+    widget = page.get_by_role('dialog', name='Preview Guide widget')
+    widget.get_by_role('combobox', name='Mode', exact=True).select_option('expanded')
+    picture = widget.get_by_role('img', name='Entrance beside the bridge')
+    expect(picture).to_be_visible()
+    assert picture.evaluate('(image) => image.decode().then(() => image.naturalWidth)') == 1
+    widget.locator('.m-foot').get_by_role('button', name='Close').click()
+    assert app.ctx.cguides.get(guide['id'])['steps'][0]['media_id'] is None
+    page.get_by_role('button', name='Save', exact=True).click()
+    expect(page.get_by_text('Saved', exact=True).last).to_be_visible()
+    go(page, app, path)
+    expect(page.get_by_role('img', name='Entrance beside the bridge')).to_be_visible()
+    step = app.ctx.cguides.get(guide['id'])['steps'][0]
+    assert step['id'] == guide['steps'][0]['id']
+    assert step['media_label'] == 'Entrance beside the bridge'
+
+
+def test_note_link_picker_exposes_backlink_on_destination(app, page):
+    origin = app.ctx.notes.create({'title': 'Hunt preparation'})
+    target = app.ctx.notes.create({'title': 'Hunt route reference'})
+    go(page, app, f"#/tools/notes/{origin['id']}")
+    page.get_by_role('button', name='Link to…').click()
+    picker = page.get_by_role('dialog', name='Link to…')
+    picker.get_by_role('combobox').select_option('note')
+    expect(picker.get_by_role('option', name='Hunt preparation')).to_have_count(0)
+    picker.get_by_role('option', name='Hunt route reference').click()
+    destination = page.locator('.note-editor').get_by_role('button', name='Hunt route reference', exact=True)
+    destination.click()
+    expect(page.locator('.note-title')).to_have_value('Hunt route reference')
+    page.get_by_text('Linked from other notes', exact=True).click()
+    page.locator('.note-backlinks').get_by_role('button', name='Hunt preparation').click()
+    expect(page.locator('.note-title')).to_have_value('Hunt preparation')
+    assert app.ctx.notes.get(origin['id'])['links'] == [{'kind': 'note', 'ref': target['id'], 'label': 'Hunt route reference'}]
+    assert not app.ctx.notes.get(target['id'])['links']
+
+
+def test_notes_widget_preview_reads_conflicted_draft_without_a_write(app, page):
+    app.ctx.settings.update({'window.notes.mode': 'standard', 'window.workspace.separate_tools': True,
+                             'window.notes.panel_size': 'small'})
+    note = app.ctx.notes.create({'title': 'Supply list', 'body': 'Saved text', 'tags': ['test']})
+    go(page, app, f"#/tools/notes/{note['id']}")
+    field = page.locator('.note-body')
+    expect(field).to_have_value('Saved text')
+    app.ctx.notes.update(note['id'], {'body': 'Saved from the other window'})
+    field.fill('**Draft supply list**')
+    page.get_by_role('button', name='Keep a copy', exact=True).wait_for()
+    writes = []
+    page.on('request', lambda request: writes.append(request.method) if request.method != 'GET' else None)
+    page.get_by_role('button', name='Preview Notes widget').click()
+    preview = page.get_by_role('dialog', name='Preview Notes widget')
+    area = preview.locator('.library-workspace-draft')
+    modes = preview.get_by_role('combobox', name='Mode', exact=True)
+    expect(modes).to_have_value('standard')
+    assert area.bounding_box()['width'] == 380
+    expect(area.locator('.tiptap[contenteditable=false] strong')).to_have_text('Draft supply list')
+    expect(area.get_by_text('Tags', exact=True)).to_be_visible()
+    modes.select_option('compact')
+    expect(area.get_by_text('Tags', exact=True)).to_have_count(0)
+    modes.select_option('expanded')
+    expect(area.locator('.notes-pop-expanded')).to_be_visible()
+    preview.locator('.m-foot').get_by_role('button', name='Close').click()
+    expect(field).to_have_value('**Draft supply list**')
+    assert not writes
+    assert app.ctx.notes.get(note['id'])['body'] == 'Saved from the other window'
+    assert app.ctx.settings.get('window.notes.mode') == 'standard'

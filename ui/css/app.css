@@ -814,7 +814,12 @@ svg.inline-ic { width: 12px; height: 12px; vertical-align: -1px; }
 .cg-check { display: flex; gap: 8px; align-items: flex-start; padding: 5px 6px; border-radius: var(--radius); cursor: pointer; }
 .cg-check:hover { background: var(--bg-hover); }
 .cg-check.done .grow { color: var(--text-muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-muted) 60%, transparent); }
-.cg-img { display: block; max-width: 240px; max-height: 160px; border-radius: 6px; margin-top: 4px; }
+.library-workspace-draft {
+  display: flex; flex-direction: column; max-width: 100%;
+  background: rgba(var(--bg-popout-rgb), var(--panel-alpha));
+  border: var(--bw) solid var(--border-subtle); border-radius: var(--radius);
+}
+.cg-img { display: block; max-width: min(240px, 100%); max-height: 160px; border-radius: 6px; margin-top: 4px; }
 .cg-edit-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .cg-edit-row .grow { flex: 1; min-width: 200px; }
 .cg-preview { max-height: 46vh; overflow: auto; background: var(--bg-inset); border-radius: var(--radius); padding: 8px; }

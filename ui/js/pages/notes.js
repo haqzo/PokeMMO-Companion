@@ -5,6 +5,7 @@ import { h, mount, icon, get, api, post, setting, saveSettings, on, notice, debo
 import { go, popoutButton, pinButton, openPopout } from '../shell.js';
 import { t, t as translateUI, lang } from '../i18n.js';
 import { speciesLabel } from '../game-locale.js';
+import { workspaceDraftPreview } from '../library-workspace-preview.js';
 import { linkChip, pickLink, downloadText, openRoute, pickFiles } from '../links.js';
 
 const COLOURS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'grey'];
@@ -264,6 +265,8 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     previewing = !previewing;
     updatePresentation();
   } }, translateUI('noteui.preview'));
+  const widgetPreview = h('button', { class: 'btn ghost small',
+    onmousedown: (e) => e.preventDefault(), onclick: () => previewNoteWidget({ ...n, ...content() }) }, t('notes.workspace_preview'));
   const closeFormatting = () => {
     formatted?.close();
     formatted = null;
@@ -344,7 +347,7 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
   const drawLinks = () => mount(links, n.links.map((l) => linkChip(l, trash ? null : async () => {
     await mutateLink('DELETE', `/api/notes/${n.id}/links/${l.kind}/${encodeURIComponent(l.ref)}`);
   })), trash ? null : h('button', { class: 'btn ghost small', onclick: async () => {
-    const l = await pickLink();
+    const l = await pickLink(['species', 'item', 'location', 'custom_guide', 'owned', 'note'], { excludeNote: n.id });
     if (l) await mutateLink('POST', `/api/notes/${n.id}/links`, l);
   } }, icon('plus'), t('notes.link_add')));
   drawLinks();
@@ -407,6 +410,16 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     }));
   };
   drawRecovery().catch(() => {});
+  const sources = h('div', { class: 'stack tight' });
+  const backlinks = h('details', { class: 'note-backlinks', ontoggle: async (e) => {
+    if (!e.target.open) return;
+    try {
+      const { notes } = await get(`/api/notes?state=all&kind=note&ref=${encodeURIComponent(n.id)}`);
+      const incoming = notes.filter((source) => source.id !== n.id && source.state !== 'trash');
+      mount(sources, incoming.length ? incoming.map((source) => linkChip({ kind: 'note', ref: source.id,
+        label: source.title || t('notes.untitled') })) : h('div', { class: 'small muted' }, t('personal.link_no_notes')));
+    } catch (e) { mount(sources, notice('warn', e.message)); }
+  } }, h('summary', { class: 'small' }, t('notes.backlinks')), sources);
   const editor = h('div', { class: 'note-editor stack tight' + (n.colour ? ' nc-' + n.colour : ''), dataset: { id: n.id } },
     trash ? notice('warn', translateUI('ui.b272_note_trash_edit')) : null,
     recovery,
@@ -415,7 +428,8 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     compact ? null : h('div', { class: 'row wrap' }, h('span', { class: 'label' }, t('common.tags')), tags),
     compact ? null : h('div', { class: 'stack tight' }, h('span', { class: 'label' }, t('common.links')), links),
     compact ? null : colours,
-    h('div', { class: 'row wrap' }, status, retry, keepCopy, h('span', { class: 'grow' }), !popout && !trash ? [focusBtn, formatBtn] : null, compact ? null : prevBtn, compact ? null : actions));
+    compact || trash ? null : backlinks,
+    h('div', { class: 'row wrap' }, status, retry, keepCopy, h('span', { class: 'grow' }), !popout && !trash ? [focusBtn, formatBtn, widgetPreview] : null, compact ? null : prevBtn, compact ? null : actions));
   editor.hasUncommittedEdits = () => Boolean(formatted || saving || Object.keys(pending).length);
   if (!popout) queueMicrotask(() => {
     if (!editor.closest('.notes-layout.note-focused')) return;
@@ -500,6 +514,45 @@ export async function render(el, route) {
 
 // --------------------------------------------------------------- popout
 // Compact: one note, editor only. Standard: one note with tags/links. Expanded: list + editor.
+function mountNotesWidget(el, mode, top, editor, list) {
+  if (mode === 'expanded') {
+    mount(el, h('div', { class: 'notes-pop-expanded' }, h('div', { class: 'stack tight' }, top, list), editor));
+  } else mount(el, top, editor);
+}
+
+async function previewNoteWidget(note) {
+  let readOnlyNote;
+  try { ({ readOnlyNote } = await import('../library-document.js')); }
+  catch { /* The same text fallback as the document preview is usable offline. */ }
+  return workspaceDraftPreview({ tool: 'notes', title: t('notes.workspace_preview'), hint: t('notes.workspace_preview_hint'),
+    render(area, mode) {
+      const top = h('select', { class: 'input', disabled: true, 'aria-label': t('noteui.note') },
+        h('option', null, note.title.trim() || t('notes.untitled')));
+      const host = h('div', { class: 'note-format-host note-reader-host' });
+      const title = h('input', { class: 'input note-title', value: note.title, placeholder: t('notes.title_ph'),
+        readonly: true, 'aria-label': t('notes.title_ph') });
+      const links = note.links.map((link) => {
+        const chip = linkChip(link);
+        chip.querySelector('button').disabled = true;
+        return chip;
+      });
+      const editor = h('div', { class: 'note-editor stack tight' + (note.colour ? ' nc-' + note.colour : '') },
+        h('div', { class: 'row' }, title, note.pinned ? icon('pin') : null), host,
+        mode !== 'compact' && note.tags ? h('div', { class: 'row wrap' }, h('span', { class: 'label' }, t('common.tags')), note.tags) : null,
+        mode !== 'compact' && links.length ? h('div', { class: 'row wrap' }, h('span', { class: 'label' }, t('common.links')), links) : null);
+      mountNotesWidget(area, mode, top, editor);
+      // Keep navigation local to the preview even when the rich reader is unavailable.
+      host.addEventListener('click', (event) => { if (event.target.closest('a')) event.preventDefault(); });
+      const fallback = () => mount(host, renderNoteText(note.body));
+      if (!readOnlyNote) { fallback(); return; }
+      try {
+        const reader = readOnlyNote({ element: host, markdown: note.body, label: t('noteui.preview') });
+        if (reader.normalized) host.prepend(notice('info', t('notes.preview_normalized')));
+        return () => reader.close();
+      } catch { fallback(); }
+    } });
+}
+
 export async function renderNotesPopout(el, mode) {
   const m = location.hash.match(/^#\/note\/([0-9a-f]{12})/);
   if (location.hash === '#/new') { const n = await newNote(); await saveSettings({ 'notes.popout_note': n.id }); location.hash = '#/note/' + n.id; return; }
@@ -516,10 +569,9 @@ export async function renderNotesPopout(el, mode) {
   let n;
   try { n = await get('/api/notes/' + id); } catch (_) { location.hash = '#/'; return; }
   const editor = noteEditor(n, { compact: mode === 'compact', popout: true, onChange: (x, a) => { if (a !== 'edit') renderNotesPopout(el, mode); } });
-  if (mode === 'expanded') {
-    const list = h('div', { class: 'note-list' }, res.notes.map((x) => noteRow(x, id, () => { location.hash = '#/note/' + x.id; })));
-    mount(el, h('div', { class: 'notes-pop-expanded' }, h('div', { class: 'stack tight' }, top, list), editor));
-  } else mount(el, top, editor);
+  const list = mode === 'expanded' ? h('div', { class: 'note-list' },
+    res.notes.map((x) => noteRow(x, id, () => { location.hash = '#/note/' + x.id; }))) : null;
+  mountNotesWidget(el, mode, top, editor, list);
   const ta = el.querySelector('textarea');
   if (ta && !n.body) ta.focus();
 }

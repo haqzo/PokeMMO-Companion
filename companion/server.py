@@ -25,7 +25,7 @@ from .app import AppContext
 from .services.dex import FILTER_TAGS
 from .config import BUNDLED_DATA_DIR, UI_DIR, alphapedia_links, community_links
 from .data import reference as ref
-from .data.window_presets import PRESETS
+from .data.window_presets import PANEL_SIZES, PRESETS
 from .services import backup, breeding, calcs, importer
 from .services.guides import GuideError
 from .services.sprite_library import SpriteLibraryError
@@ -103,7 +103,7 @@ def build_router(ctx: AppContext) -> Router:
                 "internal_reporting": internal_reporting,
                 "data_dir": str(ctx.paths.root), "now": utcnow(),
                 "storage": {"migrated_from": ctx.storage.migrated_from, "backup": ctx.storage.backup_created},
-                "window_presets": PRESETS, "themes": _theme_catalog(), "community": community_links(),
+                "window_presets": PRESETS, "fixed_panel_presets": PANEL_SIZES, "themes": _theme_catalog(), "community": community_links(),
                 "alphapedia": alphapedia_links()}
     r.add("GET", "/api/bootstrap", bootstrap)
 

@@ -39,13 +39,14 @@ export function linkChip(l, onRemove) {
 }
 
 /** Search-and-pick dialog for any linkable entity. Resolves {kind, ref, label} or null. */
-export async function pickLink(kinds = ['species', 'item', 'location', 'custom_guide', 'owned']) {
-  const [dex, items, locs, guides, box] = await Promise.all([
+export async function pickLink(kinds = ['species', 'item', 'location', 'custom_guide', 'owned'], { excludeNote } = {}) {
+  const [dex, items, locs, guides, box, notes] = await Promise.all([
     kinds.includes('species') ? get('/api/dex/species?run=none') : { species: [], forms: [] },
     kinds.includes('item') ? get('/api/items?lang=' + lang()).then((r) => r.items).catch(() => []) : [],
     kinds.includes('location') ? get('/api/locations').then((r) => r.locations).catch(() => []) : [],
     kinds.includes('custom_guide') ? get('/api/cguides').then((r) => r.guides) : [],
-    kinds.includes('owned') ? get('/api/box').then((r) => r.entries) : []]);
+    kinds.includes('owned') ? get('/api/box').then((r) => r.entries) : [],
+    kinds.includes('note') ? get('/api/notes').then((r) => r.notes) : []]);
   // Match alternate form terms to the same parent species link as the Pokédex.
   // Notes store species IDs, not form-specific routes or acquisition claims.
   const formAliases = new Map();
@@ -59,6 +60,8 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
     ...items.filter((i) => i.category !== 'placeholder').map((i) => ({ kind: 'item', ref: String(i.id), label: i.name, display: itemLabel(i), sub: itemCategory(i.category, i.category_label || i.category), canonicalSub: i.category, aliases:[i.search], icon: i.icon })),
     ...locs.map((l) => ({ kind: 'location', ref: l.id, label: l.name, display: gameTerm('location', l.name), sub: gameTerm('region', l.region), canonicalSub: l.region })),
     ...guides.map((g) => ({ kind: 'custom_guide', ref: g.id, label: g.title, sub: uiLabel(g.scope_label), canonicalSub: g.scope_label })),
+    ...notes.filter((n) => n.id !== excludeNote).map((n) => ({ kind: 'note', ref: n.id,
+      label: n.title || t('notes.untitled'), sub: n.tags.map((tag) => '#' + tag).join(' ') })),
     ...box.map((b) => ({ kind: 'owned', ref: b.id, label: b.nickname ? `${b.nickname} (${b.species_name})` : b.species_name, display: b.nickname ? `${b.nickname} (${speciesLabel(b.species_id, b.species_name)})` : speciesLabel(b.species_id, b.species_name),
       sub: b.shiny ? t('personal.link_shiny') : '', canonicalSub: b.shiny ? 'shiny' : '', icon: b.icon }))];
   const index=createEntityIndex(pool);

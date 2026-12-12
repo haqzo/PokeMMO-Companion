@@ -363,7 +363,8 @@ def finish_interrupted(db: Storage, media_dir: Path, marker: Path) -> dict | Non
             # Older markers did not record whether the user authorized replacement.
             mode = "replace" if info.get("mode") == "replace" else "merge"
             result["media_files"] = _write_media(media_dir, media, mode=mode)
-        except (OSError, ValueError, zipfile.BadZipFile) as exc:
+        except Exception as exc:
+            # A damaged or removed archive must not prevent the profile from opening.
             result.update(recovered=False, reason=str(exc)[:200])
     elif info.get("stage") == "database":
         # Legacy file markers could survive either side of the database commit.

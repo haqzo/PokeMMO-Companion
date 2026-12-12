@@ -745,7 +745,8 @@ class CustomGuideService:
         if not r:
             raise KeyError(gid)
         g = self._guide(r)
-        steps = self.db.query("SELECT * FROM custom_guide_steps WHERE guide_id=? ORDER BY position", (gid,))
+        steps = self.db.query("SELECT steps.*, media.label AS media_label FROM custom_guide_steps AS steps "
+                              "LEFT JOIN media ON media.id=steps.media_id WHERE steps.guide_id=? ORDER BY steps.position", (gid,))
         cyc = self.active_cycle(gid, create=False)
         marks = {m["step_id"]: m["done_at"] for m in self.db.query("SELECT * FROM guide_cycle_marks WHERE cycle_id=?", (cyc["id"],))} if cyc else {}
         g["steps"] = [{**s, "links": json.loads(s["links"] or "[]"), "done_at": marks.get(s["id"]),

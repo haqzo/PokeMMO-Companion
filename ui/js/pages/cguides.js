@@ -3,8 +3,9 @@ import { gameTerm } from '../game-locale.js';
 // My guides — user-authored guides with checklists and repeatable cycles (docs/design/18 §5).
 // The bundled storyline guides and character runs are untouched; these are separate records.
 import { guideExtras } from '../guide-extras.js';
+import { workspaceDraftPreview } from '../library-workspace-preview.js';
 import { h, mount, icon, get, api, post, setting, saveSettings, on, notice, toast, relTime, fmtDate, cap, confirmDialog, modal, WINDOW_ID } from '../core.js';
-import { go, popoutButton, pinButton, openPopout, popoutSize } from '../shell.js';
+import { go, popoutButton, pinButton, openPopout } from '../shell.js';
 import { linkChip, pickLink, linkedNotes, fileToBase64, pickFile, downloadText, openRoute } from '../links.js';
 
 export const SCOPES = [['custom', 'Custom'], ['gym_rerun', 'Gym rerun'], ['elite_four', 'Elite Four rerun'], ['money', 'Money-making'], ['farming', 'Farming'],
@@ -143,10 +144,20 @@ export function stepRow(g, s, { onToggle, compact, readOnly = false } = {}) {
     if (readOnly) chip.querySelector('button').disabled = true;
     return chip;
   });
-  const image = () => !compact && s.media_url ? h('img', { src: s.media_url, alt: '', class: 'cg-img' }) : null;
-  if (s.kind === 'heading') return h('h3', { class: 'cg-heading' }, s.text);
-  if (s.kind === 'text') return h('p', { class: 'cg-text small', style: { marginLeft: (s.depth * 18) + 'px' } }, s.text,
-    !compact && s.links.length ? h('span', { class: 'row wrap' }, links()) : null);
+  const image = () => !compact && s.media_url ? h('img', { src: s.media_url, alt: s.media_label || '',
+    class: 'cg-img', loading: 'lazy', onerror: (e) => e.currentTarget.replaceWith(
+      h('span', { class: 'small muted cg-img-unavailable' }, t('personal.guide_picture_unavailable'))) }) : null;
+  if (s.kind === 'heading' || s.kind === 'text') {
+    const heading = s.kind === 'heading';
+    const marginLeft = `${s.depth * 18}px`;
+    if (compact || (!s.links.length && !s.media_url)) {
+      return heading ? h('h3', { class: 'cg-heading' }, s.text)
+        : h('p', { class: 'cg-text small', style: { marginLeft } }, s.text);
+    }
+    return h('div', { style: { marginLeft } },
+      heading ? h('h3', { class: 'cg-heading' }, s.text) : h('p', { class: 'cg-text small' }, s.text),
+      s.links.length ? h('div', { class: 'row wrap' }, links()) : null, image());
+  }
   const box = h('input', { type: 'checkbox', class: 'check', checked: !!s.done_at, disabled: readOnly, 'aria-label': s.text,
     onchange: readOnly || !onToggle ? null : (e) => onToggle(s, e.target.checked) });
   return h('label', { class: 'cg-check' + (s.done_at ? ' done' : ''), dataset: { step: s.id || '' }, style: { marginLeft: (s.depth * 18) + 'px' } }, box,
@@ -215,7 +226,7 @@ async function renderGuide(el, id, route) {
 
 function editor(g, onSaved) {
   const meta = { title: g.title, scope: g.scope, region: g.region || '', location: g.location || '', recurring: g.recurring, description: g.description };
-  const editableSteps = (guide) => guide.steps.map((s) => ({ id: s.id, kind: s.kind, depth: s.depth, text: s.text, links: s.links.map((link) => ({ ...link })), media_id: s.media_id }));
+  const editableSteps = (guide) => guide.steps.map((s) => ({ id: s.id, kind: s.kind, depth: s.depth, text: s.text, links: s.links.map((link) => ({ ...link })), media_id: s.media_id, media_label: s.media_label || '' }));
   let steps = editableSteps(g);
   let savedGuide = g;
   const status = h('span', { class: 'tiny muted', 'aria-live': 'polite' });
@@ -274,7 +285,7 @@ function editor(g, onSaved) {
       return await flushRecovery();
     } finally { pane.inert = false; }
   };
-  const draftSteps = () => steps.filter((s) => s.text.trim() || s.kind === 'heading');
+  const draftSteps = () => steps.filter((s) => s.text.trim() || s.kind === 'heading' || (s.kind === 'text' && (s.media_id || s.links.length)));
   const previewDraft = (workspace = false) => {
     const marks = new Map(savedGuide.steps.map((s) => [s.id, s.done_at]));
     const rows = draftSteps().map((s) => ({ ...s, done_at: s.kind === 'check' ? marks.get(s.id) : null,
@@ -282,31 +293,15 @@ function editor(g, onSaved) {
     const checks = rows.filter((s) => s.kind === 'check');
     const done = checks.filter((s) => s.done_at).length;
     if (workspace) {
-      const modes = ['compact', 'standard', 'expanded'];
-      const currentMode = setting('window.customguide.mode');
-      const panel = h('div', { class: 'cg-workspace-draft', style: { display: 'flex', flexDirection: 'column',
-        maxWidth: '100%', border: '1px solid var(--border)', borderRadius: 'var(--radius)', background: 'var(--panel)' } });
       const title = meta.title.trim() || t('notes.untitled');
       const guide = { ...meta, title, steps: rows, done, checks: checks.length };
-      const draw = (mode) => {
-        const [width, height] = popoutSize('customguide', mode);
-        panel.className = 'cg-workspace-draft mode-' + mode;
-        panel.style.width = `${width}px`;
-        panel.style.maxHeight = `min(${height}px, 50vh)`;
-        const area = h('div', { class: 'popout-body readable', tabindex: '0' });
-        const picker = h('select', { class: 'input', disabled: true, 'aria-label': t('personal.guide_picker') },
-          h('option', null, title));
-        renderGuideWidget(area, guide, mode, { picker,
-          row: (step, compact) => stepRow(guide, step, { compact, readOnly: true }) });
-        mount(panel, area);
-      };
-      const display = h('select', { class: 'input', 'aria-label': t('settings.mode'), onchange: (e) => draw(e.target.value) },
-        modes.map((mode) => h('option', { value: mode }, t('ui.' + mode))));
-      display.value = modes.includes(currentMode) ? currentMode : 'standard';
-      draw(display.value);
-      return modal({ title: t('personal.workspace_preview'), wide: true,
-        body: h('div', { class: 'stack tight' }, notice('info', t('personal.guide_preview_hint')), display, panel),
-        actions: [{ label: t('ui.close'), kind: 'primary', value: true }] });
+      return workspaceDraftPreview({ tool: 'customguide', title: t('personal.workspace_preview'),
+        hint: t('personal.guide_preview_hint'), render: (area, mode) => {
+          const picker = h('select', { class: 'input', disabled: true, 'aria-label': t('personal.guide_picker') },
+            h('option', null, title));
+          renderGuideWidget(area, guide, mode, { picker,
+            row: (step, compact) => stepRow(guide, step, { compact, readOnly: true }) });
+        } });
     }
     return modal({ title: t('personal.guide_preview'), wide: true,
       body: h('div', { class: 'stack tight cg-draft-preview' },
@@ -355,6 +350,22 @@ function editor(g, onSaved) {
   };
   const saveButton = h('button', { class: 'btn primary', onclick: save }, t('common.save'));
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= steps.length) return; [steps[i], steps[j]] = [steps[j], steps[i]]; drawList(); };
+  const attachPicture = async (step) => {
+    const file = await pickFile('image/png,image/jpeg,image/gif,image/webp');
+    if (!file) return;
+    const label = h('input', { class: 'input', maxlength: 200, value: step.media_label || '' });
+    const accepted = await modal({ title: t('personal.guide_picture_attach'),
+      body: h('div', { class: 'stack tight' }, h('div', { class: 'small' }, file.name),
+        h('label', { class: 'field' }, t('personal.guide_picture_description'), label)),
+      actions: [{ label: t('common.cancel'), kind: 'ghost', value: false }, { label: t('common.save'), kind: 'primary', value: true }] });
+    if (!accepted) return;
+    try {
+      const media = await post('/api/media', { filename: file.name, label: label.value, data_b64: await fileToBase64(file) });
+      step.media_id = media.id;
+      step.media_label = label.value.trim();
+      drawList();
+    } catch (error) { toast(error.message, { kind: 'warn' }); }
+  };
   const drawList = () => { mount(list, steps.map((s, i) => h('div', { class: 'cg-edit-row', style: { marginLeft: (s.depth * 18) + 'px' } },
     h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('personal.guide_step_kind'), onchange: (e) => { s.kind = e.target.value; updateDirty(); } },
       [['check', '☐'], ['heading', 'H'], ['text', '¶']].map(([a, b]) => h('option', { value: a, selected: s.kind === a ? 'selected' : null }, b))),
@@ -363,9 +374,10 @@ function editor(g, onSaved) {
         if (e.key === 'Tab') { e.preventDefault(); s.depth = Math.max(0, Math.min(3, s.depth + (e.shiftKey ? -1 : 1))); drawList(); list.querySelectorAll('input.grow')[i].focus(); } } }),
     s.links.map((l, li) => linkChip(l, () => { s.links.splice(li, 1); drawList(); })),
     h('button', { class: 'icon-btn sm', title: t('personal.guide_link_pokemon'), 'aria-label': t('personal.guide_add_link'), onclick: async () => { const l = await pickLink(); if (l) { s.links.push(l); drawList(); } } }, icon('plus')),
-    h('button', { class: 'icon-btn sm' + (s.media_id ? ' on' : ''), title: s.media_id ? t('personal.guide_picture_replace') : t('personal.guide_picture_attach'), 'aria-label': t('personal.guide_picture'), onclick: async () => {
-      const f = await pickFile('image/png,image/jpeg,image/gif,image/webp'); if (!f) return;
-      try { const m = await post('/api/media', { filename: f.name, data_b64: await fileToBase64(f) }); s.media_id = m.id; drawList(); } catch (x) { toast(x.message, { kind: 'warn' }); } } }, icon('eye')),
+    h('button', { class: 'icon-btn sm' + (s.media_id ? ' on' : ''), title: s.media_id ? t('personal.guide_picture_replace') : t('personal.guide_picture_attach'),
+      'aria-label': t('personal.guide_picture'), onclick: () => attachPicture(s) }, icon('eye')),
+    s.media_id ? h('button', { class: 'icon-btn sm', title: t('personal.guide_picture_remove'),
+      'aria-label': t('personal.guide_picture_remove'), onclick: () => { s.media_id = null; s.media_label = ''; drawList(); } }, icon('trash')) : null,
     h('button', { class: 'icon-btn sm', title: t('ui.move_up'), 'aria-label': t('ui.move_up'), onclick: () => move(i, -1) }, '↑'),
     h('button', { class: 'icon-btn sm', title: t('ui.move_down'), 'aria-label': t('ui.move_down'), onclick: () => move(i, 1) }, '↓'),
     h('button', { class: 'icon-btn sm', title: t('common.remove'), 'aria-label': t('common.remove'), onclick: () => { steps.splice(i, 1); drawList(); } }, '✕')))); updateDirty(); };
