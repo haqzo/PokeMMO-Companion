@@ -22,8 +22,10 @@ def main():
         ctx.settings.update({"window.workspace.separate_tools":False,"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
         fixture=runpy.run_path(str(ROOT/"tests/test_live_provider.py"))["_msg"]
         ctx.live.ingest(fixture("alpha","qa-alpha",ago_s=60))
-        ctx.live.ingest(fixture("swarm","qa-swarm",ago_s=720))
-        ctx.live.ingest(fixture("swarm","qa-swarm-2",ago_s=1080,message="Hoenn\nRoute 119"))
+        # Keep synthetic swarms active throughout the long native tour; their
+        # normal 20-minute expiry is independently covered by clock tests.
+        ctx.live.ingest(fixture("swarm","qa-swarm",ago_s=60))
+        ctx.live.ingest(fixture("swarm","qa-swarm-2",ago_s=120,message="Hoenn\nRoute 119"))
         server=CompanionServer(ctx,0).start();shell=QtShell(ctx,server,app)
         shell.main.show()
         w=shell.ensure_workspace();w.show()
@@ -40,7 +42,8 @@ def main():
             while time.monotonic()<deadline:
                 if (yield from js(view,"Boolean("+expr+")")):return
                 yield 100
-            raise RuntimeError("not ready: "+expr)
+            state=yield from js(view,"JSON.stringify({width:innerWidth,height:innerHeight,counts:document.querySelector('.ws-counts')?.outerHTML,glance:!!document.querySelector('.ws-glance'),reports:document.querySelectorAll('.ws-rail-report').length,focused:document.activeElement?.className})")
+            raise RuntimeError("not ready: "+expr+"; state="+str(state))
         def capture(name):
             yield 1800 if video else 400
             w.screen().grabWindow(w.winId()).save(str(out/(name+".png")))
