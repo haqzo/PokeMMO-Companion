@@ -209,22 +209,22 @@ def register(r, ctx, ApiError, Request) -> None:
     add("GET", "/api/notes/<nid>/drafts", lambda req: {"drafts": ctx.notes.drafts(req.params["nid"])})
     add("PUT", "/api/notes/<nid>/drafts/<did>", lambda req: ctx.notes.save_draft(
         req.params["nid"], {"id": req.params["did"], "content": req.body}))
-    add("DELETE", "/api/notes/<nid>/drafts/<did>", lambda req: ctx.notes.discard_draft(req.params["nid"], req.params["did"]))
+    add("DELETE", "/api/notes/<nid>/drafts/<did>", lambda req: ctx.notes.discard_draft(req.params["nid"], req.params["did"], req.q("expected") or None))
 
     def notes_draft_copy(req):
-        n = ctx.notes.copy_draft(req.params["nid"], req.params["did"])
+        n = ctx.notes.copy_draft(req.params["nid"], req.params["did"], req.q("expected") or None)
         bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
         return n
     add("POST", "/api/notes/<nid>/drafts/<did>", notes_draft_copy)
 
     def note_link_add(req):
-        n = ctx.notes.add_link(req.params["nid"], req.body or {})
+        n = ctx.notes.add_link(req.params["nid"], req.body or {}, req.q("expected") or None)
         bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
         return n
     add("POST", "/api/notes/<nid>/links", note_link_add)
 
     def note_link_del(req):
-        n = ctx.notes.remove_link(req.params["nid"], req.params["kind"], unquote(req.params["ref"]))
+        n = ctx.notes.remove_link(req.params["nid"], req.params["kind"], unquote(req.params["ref"]), req.q("expected") or None)
         bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
         return n
     add("DELETE", "/api/notes/<nid>/links/<kind>/<ref>", note_link_del)
