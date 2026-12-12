@@ -80,24 +80,29 @@ def test_timers_in_tools_and_quick_access(app, page):
 
 
 # ---------------------------------------------------------------- Home
-def test_home_news_window_and_aligned_columns(app, page):
+def test_home_news_window_and_responsive_widgets(app, page):
+    previous = {key: app.ctx.settings.get(key) for key in ("home.sections", "home.sections_schema")}
+    app.ctx.settings.update({"home.sections": ["update", "news", "events"], "home.sections_schema": 2})
     page.set_viewport_size({"width": 1500, "height": 1000})
-    go(page, app, "#/home")
-    page.wait_for_selector(".home-update")
-    assert "published in the last 90 days" in page.locator(".home-news").inner_text()
-    assert "Black 2 / White 2 expansion" not in page.locator(".home-news").inner_text()   # Aug 19: older than 90 days
-    ev = page.locator(".home-events").inner_text()
-    assert "Halloween 2026" not in ev and "Concluded" not in ev
-    a = page.locator(".home-update").bounding_box()
-    s = page.locator(".home-side").bounding_box()
-    assert abs((a["y"] + a["height"]) - (s["y"] + s["height"])) <= 2 and abs(a["y"] - s["y"]) <= 2
-    foot = page.locator(".home-update .update-foot").bounding_box()
-    assert (a["y"] + a["height"]) - (foot["y"] + foot["height"]) < 30                     # footer stays at the bottom
-    page.set_viewport_size({"width": 900, "height": 1000})                                # stacked on narrow windows
-    page.wait_for_timeout(200)
-    a2, s2 = page.locator(".home-update").bounding_box(), page.locator(".home-side").bounding_box()
-    assert s2["y"] >= a2["y"] + a2["height"] - 1
-    assert not page.errors
+    try:
+        go(page, app, "#/home")
+        news = page.locator(".home-news")
+        news.wait_for()
+        assert "published in the last 90 days" in news.inner_text()
+        assert "Black 2 / White 2 expansion" not in news.inner_text()
+        events = page.locator(".home-events").inner_text()
+        assert "Halloween 2026" not in events and "Concluded" not in events
+        update = page.locator(".home-update")
+        left, right = update.bounding_box(), news.bounding_box()
+        assert abs(left["y"] - right["y"]) <= 2 and left["x"] + left["width"] <= right["x"]
+        foot = update.locator(".update-foot").bounding_box()
+        assert (left["y"] + left["height"]) - (foot["y"] + foot["height"]) < 30
+        page.set_viewport_size({"width": 900, "height": 1000})
+        left, right = update.bounding_box(), news.bounding_box()
+        assert right["y"] >= left["y"] + left["height"] - 1
+        assert not page.errors
+    finally:
+        app.ctx.settings.update(previous)
 
 
 def test_saved_calculations_shared_and_reused(app, browser):

@@ -119,7 +119,7 @@ def test_home_order_and_equal_height_rows(app, page):  # noqa: F811
     go(page, app, "#/settings/home")
     page.get_by_role("button", name="Reset Home layout").click()
     page.wait_for_timeout(300)
-    assert app.ctx.settings.get("home.sections")[:2] == ["roamers", "live"]
+    assert app.ctx.settings.get("home.sections") == ["personal", "live", "roamers", "update", "news", "events", "quick"]
     _reset(app)
 
 

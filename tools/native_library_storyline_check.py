@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 from companion.app import AppContext
 from companion.data.reference import REGIONS
 from companion.server import CompanionServer
-from companion.shell.qt_shell import QSS, QtShell
+from companion.shell.qt_shell import QSS, QtShell, _settings_set
 
 
 def main():
@@ -173,6 +173,15 @@ def main():
                 yield from ready(pane.view, "document.querySelector('.story-pop-nav')?.textContent.includes('All displayed steps completed')")
                 assert ctx.guides.state(run, region)["finished"]
                 yield from capture(pane, f"{region}-workspace-complete", region=region, step=steps[-1])
+
+            for locale, title in (("es", "¿Eres un Shuckle?"), ("zh", "你是壶壶吗？")):
+                _settings_set(ctx, {"app.language": locale})
+                route = f"#/events/forum-event-202118?audit_locale={locale}"
+                yield from js(view, f"location.hash={json.dumps(route)}; true")
+                yield from ready(view, f"document.querySelector('.eventhub h1')?.textContent === {json.dumps(title)}")
+                source_link = ".eventhub a[href*='forums.pokemmo.com']"
+                yield from ready(view, f"document.querySelector({json.dumps(source_link)})")
+                yield from capture(shell.main, f"event-detail-{locale}", locale=locale)
 
         checks = workload()
 

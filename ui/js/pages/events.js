@@ -5,6 +5,7 @@ import { go,popoutButton,pinButton } from '../shell.js';
 import { openRoute,openItemSummary } from '../links.js';
 import { pickArt,artImage } from '../species-art.js';
 import { animatedIn } from '../sprites.js';
+import { newsText } from '../news-copy.js';
 const kind=e=>e.kind==='tournament'?'pvp':e.kind==='competition'&&e.targets?'catch':'other';
 const active=e=>['upcoming','window_open'].includes(e.status?.code);
 const authority=e=>e.authority||'official';
@@ -59,9 +60,9 @@ function speciesAction(r,arts){
 const rewardLabel=r=>r.kind==='rp'&&r.amount!=null?String(r.amount)+' RP':r.kind==='money'&&r.amount!=null?String(r.amount)+' Pokéyen':(r.quantity!=null?String(r.quantity)+' × ':'')+(r.name||r.text||'—');
 const normalizeSearch=value=>String(value??'').normalize('NFC').toLowerCase();
 function eventSearchText(e){
-  return normalizeSearch([e.title,e.location,e.format,e.organizer,e.summary,
+  return normalizeSearch([e.title,newsText(e.title),e.location,e.format,e.organizer,e.summary,newsText(e.summary),
     ...(e.targets||[]).map(r=>r.name),
-    ...(e.details||[]).flatMap(d=>[d.label,d.value]),
+    ...(e.details||[]).flatMap(d=>[d.label,d.value,newsText(d.label),newsText(d.value)]),
     ...(e.prizes||[]).flatMap(p=>[p.placement,p.condition,...(p.rewards||[]).flatMap(r=>[
       rewardLabel(r),r.name,r.text,r.detail,r.shiny===true?t('eventhub.shiny')+' '+r.name:null
     ])])].filter(Boolean).join(' '));
@@ -79,10 +80,10 @@ function reward(r,arts,items){
 }
 function summary(e,arts,compact=false){
   const r=mainReward(e);
-  const title=h('div',{class:'grow'},h('strong',{class:compact?'ellipsis':''},e.title),h('div',{class:'tiny muted'},when(e.starts),' · ',t('eventhub.'+kind(e))),r?h('div',{class:'small'},(r.shiny?t('eventhub.shiny')+' ':'')+r.name):null);
+  const title=h('div',{class:'grow'},h('strong',{class:compact?'ellipsis':''},newsText(e.title)),h('div',{class:'tiny muted'},when(e.starts),' · ',t('eventhub.'+kind(e))),r?h('div',{class:'small'},(r.shiny?t('eventhub.shiny')+' ':'')+r.name):null);
   if(compact)return h('button',{class:'eventhub-compact-row',onclick:()=>openRoute('#/events/'+e.id)},artwork(r,arts,true),title,icon('chev'));
   return h('article',{class:'card eventhub-card'},h('div',{class:'eventhub-head'},artwork(r,arts),title),
-    h('div',{class:'small muted'},e.location||e.format||e.summary||''),
+    h('div',{class:'small muted'},newsText(e.location||e.format||e.summary||'')),
     h('div',{class:'row wrap small'},h('span',{class:'muted'},t('eventhub.'+authority(e))),h('span',{class:'grow muted'},uiLabel(e.status?.label||''))),
     h('button',{class:'btn small',dataset:{eventOpen:e.id},onclick:()=>go('#/events/'+e.id)},t('common.open'),icon('chev')));
 }
@@ -106,12 +107,12 @@ export async function render(el,route){
     const e=events.find(x=>x.id===selected);
     page.append(h('button',{class:'btn ghost small',onclick:()=>go('#/events')},icon('back'),t('nav.events')));
     if(!e){page.append(notice('warn',t('eventhub.empty')));return;}
-    page.append(h('section',{class:'card stack'},h('div',{class:'eventhub-head'},artwork(mainReward(e),arts),h('div',{class:'grow'},h('h1',null,e.title),h('div',{class:'small muted'},t('eventhub.'+kind(e))+' · '+t('eventhub.'+authority(e))))),
+    page.append(h('section',{class:'card stack'},h('div',{class:'eventhub-head'},artwork(mainReward(e),arts),h('div',{class:'grow'},h('h1',null,newsText(e.title)),h('div',{class:'small muted'},t('eventhub.'+kind(e))+' · '+t('eventhub.'+authority(e))))),
       h('div',{class:'row wrap'},h('span',null,t('eventhub.starts')+': '+scheduled(e.starts)),h('span',{class:'muted'},e.ends?t('eventhub.ends')+': '+scheduled(e.ends):t('eventhub.unknown_end'))),
-      h('div',{class:'small muted'},[e.location,e.format,e.organizer].filter(Boolean).join(' · ')),h('p',null,e.summary||''),extLink(e.source_url,t('eventhub.source')),freshness(n)));
+      h('div',{class:'small muted'},[e.location,e.format,e.organizer].filter(Boolean).join(' · ')),h('p',null,newsText(e.summary||'')),extLink(e.source_url,t('eventhub.source')),freshness(n)));
     if(e.targets?.length)page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.targets')),h('div',{class:'eventhub-targets'},e.targets.map(x=>h('div',{class:'eventhub-target'},artwork({...x,shiny:false},arts,true),h('div',{class:'grow'},x.name,h('div',{class:'tiny muted'},signed(x.bonus))),speciesAction(x,arts))))));
     page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.rewards')),e.prizes?.length?h('div',{class:'eventhub-placements'},e.prizes.map(p=>h('div',{class:'eventhub-placement'},h('strong',null,p.placement),p.condition?h('span',{class:'tiny muted'},p.condition):null,(p.rewards||[]).map(r=>reward(r,arts,items))))):h('p',{class:'small muted'},t('eventhub.no_prizes'))));
-    if(e.details?.length)page.append(h('section',{class:'card stack'},e.details.map(d=>h('div',null,h('strong',null,d.label),h('p',{class:'small muted'},d.value)))));
+    if(e.details?.length)page.append(h('section',{class:'card stack'},e.details.map(d=>h('div',null,h('strong',null,newsText(d.label)),h('p',{class:'small muted'},newsText(d.value))))));
     return;
   }
   let filter='all',source='all';const output=h('div',{class:'eventhub-grid'}),filters=h('div',{class:'eventhub-filters'}),query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),oninput:draw});

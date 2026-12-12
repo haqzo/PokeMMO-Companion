@@ -79,8 +79,8 @@ bundle and license notices with `npm run build`.
 
 My Guides can preview a copy of the current checklist as a new note. The note
 links back to the source guide and the copy operation retains the source guide's
-existing records and active cycle. The reverse conversion and shared workspace
-renderer remain to be built. The rich editor still needs broader keyboard,
+existing records and active cycle. The shared workspace
+renderer remains to be built. The rich editor still needs broader keyboard,
 assistive technology and input-method verification.
 
 The original Windows toolbar preflight passed its assertions, but reviewing
@@ -100,6 +100,26 @@ Copy to guide reuses the paginated guide preview and shows the original
 document link as a separate reference row. A new guide starts with unchecked
 steps even when a source note has checked boxes. Both copy directions have
 cancellation and source-record preservation regression coverage.
+
+### Native and browser audit evidence
+
+Linux Qt `5c7e2a5` passed the 108-case surface sweep. It produced 655
+readable PNGs, enumerated 6,553 control instances and recorded 449 curated
+actions. The prior `9ad4f31` run also passed 108 cases with a 35-minute
+continuous recording. These sweeps do not establish exhaustive per-control
+coverage. Windows and Linux focused native CI [49022513943](https://github.com/haqzo/PokeMMO-Companion/actions/runs/49022513943)
+passed at `85eeee8`. It includes note recovery, editing and all five regional
+checkpoints. The Windows regression [49022513948](https://github.com/haqzo/PokeMMO-Companion/actions/runs/49022513948)
+also passed at the same revision.
+
+Linux Chromium at `85eeee8` recorded 259 passes, 20 skips and six failures.
+This follow-up shares event localization between Home and Event Hub, including
+searching known bundled events by their localized text. The original source
+links and report fields remain intact. Stale tests now exercise the current
+Home layout and defaults, icon and label navigation, and the Pokémon Summary
+Locations tab. All six failing cases and new event localization assertions passed
+in the targeted Linux rerun. The continuation ledger tracks remaining native,
+control, data and owner review coverage.
 
 ## Historical restart context
 Owner requested a complete restart from the working published 0.8.2 Alpha, discard the rejected Beta implementation and review a simple list of its features before selecting batches. Do not restart the old Beta refinement or create a parallel workspace system. The first proposed workspace commit 8fc4fc15d5b3d4f8b962c07d8cbeb1b06765531b was never attached to develop or main; do not adopt it.

@@ -385,6 +385,21 @@ def test_calculator_service_messages_and_bundled_news(clean, pg, language, expec
     assert not pg.errors
 
 
+@pytest.mark.parametrize(("language", "title"), [
+    ("es", "¿Eres un Shuckle?"),
+    ("zh", "你是壶壶吗？"),
+])
+def test_event_detail_uses_the_same_localized_snapshot_as_home(clean, pg, language, title):
+    clean.ctx.settings.update({"app.language": language, "app.onboarded": True})
+    pg.goto(clean.url("#/events"))
+    pg.get_by_role("searchbox").fill(title)
+    card = pg.locator(".eventhub-card")
+    assert card.count() == 1 and title in card.inner_text()
+    card.get_by_role("button").click()
+    pg.get_by_role("heading", name=title).wait_for()
+    assert pg.locator(".eventhub a[href*='forums.pokemmo.com']").count() >= 1
+
+
 @pytest.mark.parametrize(("language", "missing", "retry", "test_title"), [
     ("en", "Run not found", "TimeoutError: connection — retrying in 15s", "TEST — demo alpha notification"),
     ("es", "Partida no encontrada", "TimeoutError: connection — reintento en 15 s", "PRUEBA — aviso de alfa simulado"),

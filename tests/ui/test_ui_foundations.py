@@ -1,5 +1,7 @@
 """UI flows for the accuracy + foundations pass: species/forms catalog, Item Library, Notes,
 Websites & links, keyboard shortcuts, text-size popover, removed Damage calculator."""
+import re
+
 import pytest
 
 from tests.ui.test_ui_flows import DUMPS, app, browser, data_dir, go, page  # noqa: F401  (fixtures)
@@ -143,6 +145,7 @@ def test_popout_species_and_form_detail(app, browser, mode):  # noqa: F811
 
 def test_virizion_detail_is_permanent_raid(app, page):
     go(page, app, "#/pokedex/640")
+    page.get_by_role("tab", name="Locations").click()
     page.wait_for_selector(".avail-block")
     t = page.locator(".avail-block").inner_text()
     assert "Permanent raid" in t and "Pinwheel Forest" in t and "Lunar New Year 2026" in t
@@ -413,11 +416,20 @@ def test_popout_text_size_popover(app, browser):  # noqa: F811
 
 
 def test_language_switch_translates_navigation_with_fallback(app, page):
-    go(page, app, "#/home")
-    page.locator(".lang-btn").first.click()
-    page.locator(".lang-menu button", has_text="Español").click()
-    page.wait_for_timeout(700)
-    nav = page.locator(".sidebar, .topbar").first.inner_text()
-    assert "Inicio" in nav and "Herramientas" in nav
-    assert page.evaluate("document.documentElement.lang") == "es"
-    app.ctx.settings.update({"app.language": "en"})
+    from playwright.sync_api import expect
+
+    previous = {key: app.ctx.settings.get(key) for key in ("app.language", "appearance.sidebar")}
+    app.ctx.settings.update({"appearance.sidebar": "icons"})
+    try:
+        go(page, app, "#/home")
+        page.locator(".lang-btn").first.click()
+        page.locator(".lang-menu button", has_text="Español").click()
+        expect(page.locator("html")).to_have_attribute("lang", "es")
+        nav = page.locator(".sidebar")
+        expect(nav.locator('[data-nav="home"]')).to_have_attribute("title", re.compile("Inicio"))
+        expect(nav.locator('[data-nav="tools"]')).to_have_attribute("title", re.compile("Herramientas"))
+        nav.locator(".sidebar-label-toggle").click()
+        expect(nav).to_contain_text("Inicio", use_inner_text=True)
+        expect(nav).to_contain_text("Herramientas", use_inner_text=True)
+    finally:
+        app.ctx.settings.update(previous)
