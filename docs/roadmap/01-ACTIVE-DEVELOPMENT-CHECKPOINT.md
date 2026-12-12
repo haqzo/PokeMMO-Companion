@@ -32,6 +32,25 @@ The regression verifies the saved species, guide reopening and the same team in
 Team Builder. The Linux Chromium Guides suite passed all seven tests. Windows
 verification is requested for this change.
 
+### Personal Library save safety
+
+SQLite v11 adds edit revisions and local note recovery drafts. Older Notes and
+Custom Guides retain their IDs and content. Note autosave serializes writes.
+Stale saves receive a conflict and can be recovered as a separate note after
+reopening or restoring from backup. The editor keeps a failed request in memory
+for retry. An edit that never reached the backend remains recoverable only while
+its window is open. Guide metadata and step changes now commit together, with
+existing stable step IDs and cycle progress retained on reorder.
+
+The isolated Linux native probe exercises note conflict, reload and recovery,
+plus main and floating entry, progress and completion in all five bundled
+regions. It uses fixture progress at the midpoint and before the final
+checkbox. The backend traversal covers every bundled step. This evidence does
+not verify all alternate sources or every native control. The editor spike
+exercised table insertion and complete document undo in both Tiptap 3.35.2 and
+Lexical 0.54.0 using QtWebEngine 6.12.1. Rich editing, draft recovery after
+application shutdown, and guide draft persistence remain open.
+
 ## Historical restart context
 Owner requested a complete restart from the working published 0.8.2 Alpha, discard the rejected Beta implementation and review a simple list of its features before selecting batches. Do not restart the old Beta refinement or create a parallel workspace system. The first proposed workspace commit 8fc4fc15d5b3d4f8b962c07d8cbeb1b06765531b was never attached to develop or main; do not adopt it.
 

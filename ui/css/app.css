@@ -717,6 +717,7 @@ svg.inline-ic { width: 12px; height: 12px; vertical-align: -1px; }
 .mini-mon:hover { border-color: var(--border-strong); }
 
 /* notes */
+.note-editor [hidden] { display: none; }
 .notes-layout { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 0; flex: 1; min-height: 0; border-top: var(--bw) solid var(--border-subtle); }
 .notes-side { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-right: var(--bw) solid var(--border-subtle); overflow: auto; min-height: 0; }
 .notes-pane { padding: 14px 18px; overflow: auto; min-height: 0; }

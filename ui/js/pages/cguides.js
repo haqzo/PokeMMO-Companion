@@ -163,17 +163,33 @@ async function renderGuide(el, id, route) {
 function editor(g, onSaved) {
   const meta = { title: g.title, scope: g.scope, region: g.region || '', location: g.location || '', recurring: g.recurring, description: g.description };
   let steps = g.steps.map((s) => ({ id: s.id, kind: s.kind, depth: s.depth, text: s.text, links: s.links, media_id: s.media_id }));
-  const status = h('span', { class: 'tiny muted' });
+  const status = h('span', { class: 'tiny muted', 'aria-live': 'polite' });
   const list = h('div', { class: 'stack tight cg-edit-list' });
+  let revision = g.revision;
   const save = async () => {
+    const values = () => ({ ...meta, steps: steps.filter((s) => s.text.trim() || s.kind === 'heading') });
+    const data = values();
+    const submitted = JSON.stringify(data);
+    saveButton.disabled = true;
     status.textContent = t('common.saving');
     try {
-      await api('PATCH', '/api/cguides/' + g.id, meta);
-      const ng = await api('PUT', `/api/cguides/${g.id}/steps`, { steps: steps.filter((s) => s.text.trim() || s.kind === 'heading') });
-      steps = ng.steps.map((s) => ({ id: s.id, kind: s.kind, depth: s.depth, text: s.text, links: s.links, media_id: s.media_id }));
-      onSaved(ng); status.textContent = t('common.saved'); drawList();
-    } catch (e) { status.textContent = uiLabel(e.message); }
+      const ng = await api('PATCH', '/api/cguides/' + g.id, { ...data, revision });
+      revision = ng.revision;
+      const savedSteps = ng.steps.map((s) => ({ id: s.id, kind: s.kind, depth: s.depth, text: s.text, links: s.links, media_id: s.media_id }));
+      const unchanged = submitted === JSON.stringify(values());
+      if (unchanged) {
+        steps = savedSteps;
+        drawList();
+      } else {
+        data.steps.forEach((s, i) => { if (!s.id) s.id = savedSteps[i].id; });
+      }
+      onSaved(ng);
+      status.textContent = unchanged ? t('common.saved') : t('personal.guide_unsaved');
+    } catch (e) {
+      status.textContent = e.status === 409 ? t('personal.guide_concurrent_edit') : uiLabel(e.message);
+    } finally { saveButton.disabled = false; }
   };
+  const saveButton = h('button', { class: 'btn primary', onclick: save }, t('common.save'));
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= steps.length) return; [steps[i], steps[j]] = [steps[j], steps[i]]; drawList(); };
   const drawList = () => mount(list, steps.map((s, i) => h('div', { class: 'cg-edit-row', style: { marginLeft: (s.depth * 18) + 'px' } },
     h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('personal.guide_step_kind'), onchange: (e) => { s.kind = e.target.value; } },
@@ -201,7 +217,7 @@ function editor(g, onSaved) {
     list,
     h('div', { class: 'row wrap' }, h('button', { class: 'btn small', onclick: () => { steps.push({ kind: 'check', depth: 0, text: '', links: [] }); drawList(); list.querySelector('.cg-edit-row:last-child input.grow').focus(); } }, icon('plus'), t('personal.guide_step')),
       h('button', { class: 'btn small ghost', onclick: () => { steps.push({ kind: 'heading', depth: 0, text: '', links: [] }); drawList(); } }, icon('plus'), t('personal.guide_heading')),
-      h('span', { class: 'grow' }), status, h('button', { class: 'btn primary', onclick: save }, t('common.save'))));
+      h('span', { class: 'grow' }), status, saveButton));
 }
 
 // --------------------------------------------------------------- popout

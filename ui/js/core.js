@@ -249,9 +249,10 @@ export function apiErrorText(message) {
   return message;
 }
 export class ApiError extends Error {
-  constructor(message) {
+  constructor(message, status) {
     super(apiErrorText(message));
     this.rawMessage = message;
+    this.status = status;
   }
 }
 
@@ -262,7 +263,7 @@ export async function api(method, path, body) {
   const res = await fetch(path + (method !== 'GET' ? `${sep}origin=${WINDOW_ID}` : ''), opts);
   let data = null;
   try { data = await res.json(); } catch (_) { /* non-JSON */ }
-  if (!res.ok) throw new ApiError((data && data.error) || `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError((data && data.error) || `Request failed (${res.status})`, res.status);
   return data;
 }
 export const get = (p) => api('GET', p);

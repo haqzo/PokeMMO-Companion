@@ -42,10 +42,10 @@ KEEP_SQLITE = 15
 TABLES = ["runs", "run_regions", "step_status", "favourites", "notes", "documents", "legendary_progress",
           "cave_observations", "dex_progress", "roster_checks", "character_milestones",
           # v3 connected tools
-          "lib_notes", "note_links", "item_user", "owned_pokemon", "showcases", "custom_guides", "custom_guide_steps",
+          "note_drafts", "lib_notes", "note_links", "item_user", "owned_pokemon", "showcases", "custom_guides", "custom_guide_steps",
           "guide_cycles", "guide_cycle_marks", "media", "dex_observations", "bookmarks"]
 # Tables copied verbatim on import (stable string ids; merge keeps existing rows with the same key).
-GENERIC = {"lib_notes": ("id",), "note_links": ("note_id", "kind", "ref"), "item_user": ("item_id",),
+GENERIC = {"lib_notes": ("id",), "note_drafts": ("note_id", "id"), "note_links": ("note_id", "kind", "ref"), "item_user": ("item_id",),
            "owned_pokemon": ("id",), "showcases": ("id",), "custom_guides": ("id",), "custom_guide_steps": ("id",),
            "guide_cycles": ("id",), "guide_cycle_marks": ("cycle_id", "step_id"), "media": ("id",), "dex_observations": ("id",),
            "bookmarks": ("id",)}
@@ -163,6 +163,9 @@ def import_all(db: Storage, payload: dict, mode: str = "merge") -> dict:
                 row = {k: v for k, v in r.items() if k in cols}
                 if "run_id" in row and row["run_id"]:
                     row["run_id"] = rid(row["run_id"])
+                if t in ("lib_notes", "custom_guides"):
+                    # An editor open across restore must compare against a new revision.
+                    row["revision"] = uuid.uuid4().hex
                 verb = "INSERT OR REPLACE" if mode == "replace" else "INSERT OR IGNORE"
                 c.execute(f"{verb} INTO {t}({', '.join(row)}) VALUES({', '.join('?' * len(row))})", tuple(row.values()))
                 stats[t] = stats.get(t, 0) + 1

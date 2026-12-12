@@ -215,6 +215,31 @@ def test_notes_popout_edits_one_note(app, browser):  # noqa: F811
     pop.context.close()
 
 
+def test_note_conflict_preserves_draft_across_reopen(app, page):
+    n = app.ctx.notes.create({"title": "Concurrent note", "body": "original"})
+    route = f"#/tools/notes/{n['id']}"
+    go(page, app, route)
+    editor = page.locator(".note-body")
+    editor.wait_for()
+    app.ctx.notes.update(n["id"], {"body": "saved elsewhere"})
+    editor.fill("keep these edits")
+    page.get_by_role("button", name="Keep a copy").wait_for()
+    assert editor.input_value() == "keep these edits"
+    assert app.ctx.notes.get(n["id"])["body"] == "saved elsewhere"
+
+    assert [d["content"]["body"] for d in app.ctx.notes.drafts(n["id"])] == ["keep these edits"]
+    page.reload()
+    page.get_by_text("Recovery drafts", exact=True).wait_for()
+    assert editor.input_value() == "saved elsewhere"
+    page.get_by_role("button", name="Keep a copy").click()
+    copied = page.wait_for_selector(f".note-editor:not([data-id='{n['id']}'])")
+    copied_id = copied.get_attribute("data-id")
+    assert app.ctx.notes.get(copied_id)["body"] == "keep these edits"
+    assert copied.query_selector(".note-body").input_value() == "keep these edits"
+    assert app.ctx.notes.drafts(n["id"]) == []
+    assert app.ctx.notes.get(n["id"])["body"] == "saved elsewhere"
+
+
 def test_websites_add_validate_edit_delete(app, page):
     go(page, app, "#/tools/links")
     page.wait_for_selector(".bm-card")

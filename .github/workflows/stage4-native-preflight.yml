@@ -56,6 +56,18 @@ jobs:
           python -c "from PySide6.QtWidgets import QApplication; a=QApplication([]); assert a.platformName()=='windows'; print(a.primaryScreen().geometry())"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/native_workspace_check.py "$env:RUNNER_TEMP/stage4-workspace"
+      - name: Linux native Library recovery and regional walkthrough checkpoints
+        if: runner.os == 'Linux'
+        env:
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' bash -c 'set -e; openbox & picom --config /dev/null --backend xrender & sleep 1; python tools/native_library_storyline_check.py "$1"' _ "$RUNNER_TEMP/library-storyline"
+      - name: Windows native Library recovery and regional walkthrough checkpoints
+        if: runner.os == 'Windows'
+        env:
+          QT_QPA_PLATFORM: windows
+        run: python tools/native_library_storyline_check.py "$env:RUNNER_TEMP/library-storyline"
       - name: Linux native all-surface screenshots and settings checks
         if: always() && !cancelled() && runner.os == 'Linux'
         env:
@@ -76,5 +88,6 @@ jobs:
           path: |
             ${{ runner.temp }}/stage4-workspace
             ${{ runner.temp }}/stage4-surface
+            ${{ runner.temp }}/library-storyline
           if-no-files-found: warn
           retention-days: 7

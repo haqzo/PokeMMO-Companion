@@ -28,6 +28,15 @@ class LibraryError(ValueError):
     """User-readable validation error (HTTP 400)."""
 
 
+class LibraryConflict(LibraryError):
+    """The saved document changed after the editor loaded it."""
+
+
+def _check_revision(current: dict, patch: dict) -> None:
+    if "revision" in patch and patch["revision"] != current["revision"]:
+        raise LibraryConflict("This document changed in another window. Keep a copy of your edits before reloading.")
+
+
 def _id() -> str:
     return uuid.uuid4().hex[:12]
 
@@ -140,24 +149,25 @@ class NotesService:
         return self._row(r)
 
     def create(self, body: dict) -> dict:
+        with self.db.tx() as c:
+            return self.get(self._create(c, body))
+
+    @staticmethod
+    def _create(c, body: dict) -> str:
         now = utcnow()
         nid = _id()
         title = _text(body.get("title"), "title", 200)
         text = _text(body.get("body"), "body", 200_000)
         tags = _tags(body.get("tags"))
         links = _links(body.get("links"))
-        with self.db.tx() as c:
-            c.execute("INSERT INTO lib_notes(id, title, body, tags, pinned, colour, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
-                      (nid, title, text, json.dumps(tags), int(bool(body.get("pinned"))), body.get("colour"), now, now))
-            for l in links:
-                c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
-                          (nid, l["kind"], l["ref"], l["label"], now))
-        return self.get(nid)
+        c.execute("INSERT INTO lib_notes(id, title, body, tags, pinned, colour, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                  (nid, title, text, json.dumps(tags), int(bool(body.get("pinned"))), body.get("colour"), now, now))
+        for l in links:
+            c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
+                      (nid, l["kind"], l["ref"], l["label"], now))
+        return nid
 
     def update(self, nid: str, body: dict) -> dict:
-        cur = self.get(nid)
-        if cur["state"] == "trash":
-            raise LibraryError("Restore the note from the trash before editing it")
         fields: dict[str, Any] = {}
         if "title" in body:
             fields["title"] = _text(body["title"], "title", 200)
@@ -174,17 +184,62 @@ class NotesService:
             fields["colour"] = col
         now = utcnow()
         with self.db.tx() as c:
-            if fields:
-                fields["updated_at"] = now
-                c.execute("UPDATE lib_notes SET " + ", ".join(f"{k}=?" for k in fields) + " WHERE id=?", (*fields.values(), nid))
+            cur = self.get(nid)
+            _check_revision(cur, body)
+            if cur["state"] == "trash":
+                raise LibraryError("Restore the note from the trash before editing it")
             if "links" in body:
                 links = _links(body["links"])
                 c.execute("DELETE FROM note_links WHERE note_id=?", (nid,))
                 for l in links:
                     c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
                               (nid, l["kind"], l["ref"], l["label"], now))
-                c.execute("UPDATE lib_notes SET updated_at=? WHERE id=?", (now, nid))
-        return self.get(nid)
+            if fields or "links" in body:
+                fields.update(updated_at=now, revision=uuid.uuid4().hex)
+                c.execute("UPDATE lib_notes SET " + ", ".join(f"{k}=?" for k in fields) + " WHERE id=?", (*fields.values(), nid))
+            return self.get(nid)
+
+    def drafts(self, nid: str) -> list[dict]:
+        self.get(nid)
+        rows = self.db.query("SELECT id, content, updated_at FROM note_drafts WHERE note_id=? ORDER BY updated_at DESC, id",
+                             (nid,))
+        return [{**row, "content": json.loads(row["content"])} for row in rows]
+
+    @staticmethod
+    def _draft_id(value: Any) -> str:
+        if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{32}", value):
+            raise LibraryError("Unknown draft identifier")
+        return value
+
+    def save_draft(self, nid: str, draft: dict) -> None:
+        if not isinstance(draft, dict) or not isinstance(draft.get("content"), dict):
+            raise LibraryError("Invalid note draft")
+        did = self._draft_id(draft.get("id"))
+        body = draft["content"]
+        content = {"title": _text(body.get("title"), "title", 200), "body": _text(body.get("body"), "body", 200_000),
+                   "tags": _tags(body.get("tags")), "links": _links(body.get("links")), "pinned": bool(body.get("pinned")),
+                   "colour": body.get("colour") if body.get("colour") in ("red", "orange", "yellow", "green", "blue", "purple", "grey") else None}
+        with self.db.tx() as c:
+            self.get(nid)
+            current = c.execute("SELECT id FROM note_drafts WHERE note_id=?", (nid,)).fetchall()
+            if len(current) >= 10 and all(row[0] != did for row in current):
+                raise LibraryConflict("This note has ten recovery drafts. Resolve a draft before saving another.")
+            c.execute("INSERT INTO note_drafts VALUES(?,?,?,?) ON CONFLICT(note_id,id) DO UPDATE SET "
+                      "content=excluded.content, updated_at=excluded.updated_at", (nid, did, json.dumps(content), utcnow()))
+
+    def discard_draft(self, nid: str, did: str) -> None:
+        self.db.execute("DELETE FROM note_drafts WHERE note_id=? AND id=?", (nid, self._draft_id(did)))
+
+    def copy_draft(self, nid: str, did: str) -> dict:
+        with self.db.tx() as c:
+            key = (nid, self._draft_id(did))
+            row = c.execute("SELECT content FROM note_drafts WHERE note_id=? AND id=?", key).fetchone()
+            if row is None:
+                raise KeyError(did)
+            draft = json.loads(row[0])
+            copy = self.get(self._create(c, draft))
+            c.execute("DELETE FROM note_drafts WHERE note_id=? AND id=?", key)
+            return copy
 
     def add_link(self, nid: str, link: dict) -> dict:
         l = _links([link])[0]
@@ -199,22 +254,21 @@ class NotesService:
         return self.get(nid)
 
     def set_state(self, nid: str, action: str) -> dict:
-        self.get(nid)
-        now = utcnow()
-        sql = {"archive": "UPDATE lib_notes SET archived_at=?, updated_at=? WHERE id=?",
-               "unarchive": "UPDATE lib_notes SET archived_at=NULL, updated_at=? WHERE id=?",
-               "trash": "UPDATE lib_notes SET deleted_at=?, updated_at=? WHERE id=?",
-               "restore": "UPDATE lib_notes SET deleted_at=NULL, updated_at=? WHERE id=?"}.get(action)
-        if not sql:
+        if action not in ("archive", "unarchive", "trash", "restore"):
             raise LibraryError("Unknown action")
-        self.db.execute(sql, (now, now, nid) if sql.count("?") == 3 else (now, nid))
-        return self.get(nid)
+        column = "archived_at" if action in ("archive", "unarchive") else "deleted_at"
+        now = utcnow()
+        with self.db.tx() as c:
+            c.execute(f"UPDATE lib_notes SET {column}=?, updated_at=?, revision=? WHERE id=?",
+                      (now if action in ("archive", "trash") else None, now, uuid.uuid4().hex, nid))
+            return self.get(nid)
 
     def purge(self, nid: str) -> bool:
-        cur = self.get(nid)
-        if cur["state"] != "trash":
-            raise LibraryError("Only notes in the trash can be deleted permanently")
         with self.db.tx() as c:
+            cur = self.get(nid)
+            if cur["state"] != "trash":
+                raise LibraryError("Only notes in the trash can be deleted permanently")
+            c.execute("DELETE FROM note_drafts WHERE note_id=?", (nid,))
             c.execute("DELETE FROM note_links WHERE note_id=?", (nid,))
             c.execute("DELETE FROM lib_notes WHERE id=?", (nid,))
         return True
@@ -563,20 +617,27 @@ class CustomGuideService:
         return self.get(gid)
 
     def update(self, gid: str, body: dict) -> dict:
-        cur = self.get(gid)
-        m = self._meta({**cur, **body})
-        self.db.execute("UPDATE custom_guides SET title=?, scope=?, region=?, location=?, recurring=?, description=?, updated_at=? WHERE id=?",
-                        (m["title"], m["scope"], m["region"], m["location"], m["recurring"], m["description"], utcnow(), gid))
-        return self.get(gid)
+        """Save the guide and optional replacement steps in the same transaction."""
+        now = utcnow()
+        with self.db.tx() as c:
+            row = c.execute("SELECT * FROM custom_guides WHERE id=?", (gid,)).fetchone()
+            if row is None:
+                raise KeyError(gid)
+            cur = dict(row)
+            _check_revision(cur, body)
+            m = self._meta({**cur, **body})
+            c.execute("UPDATE custom_guides SET title=?, scope=?, region=?, location=?, recurring=?, description=?, "
+                      "updated_at=?, revision=? WHERE id=?",
+                      (m["title"], m["scope"], m["region"], m["location"], m["recurring"], m["description"],
+                       now, uuid.uuid4().hex, gid))
+            if "steps" in body:
+                existing = {r[0] for r in c.execute("SELECT id FROM custom_guide_steps WHERE guide_id=?", (gid,))}
+                self._write_steps(c, gid, body["steps"], now, existing)
+            return self.get(gid)
 
     def put_steps(self, gid: str, steps: list) -> dict:
-        """Replace the step list (editor save). Existing step IDs are kept so cycle marks survive edits/reorders."""
-        with self.db.tx() as c:
-            if not c.execute("SELECT id FROM custom_guides WHERE id=?", (gid,)).fetchone():
-                raise KeyError(gid)
-            existing = {r[0] for r in c.execute("SELECT id FROM custom_guide_steps WHERE guide_id=?", (gid,))}
-            self._write_steps(c, gid, steps, utcnow(), existing)
-        return self.get(gid)
+        """Replace the step list while retaining existing step IDs and their cycle marks."""
+        return self.update(gid, {"steps": steps})
 
     @staticmethod
     def _write_steps(c, gid: str, steps: list, now: str, existing: set[str]) -> None:
@@ -608,7 +669,6 @@ class CustomGuideService:
         for sid in existing - keep:
             c.execute("DELETE FROM custom_guide_steps WHERE id=?", (sid,))
             c.execute("DELETE FROM guide_cycle_marks WHERE step_id=?", (sid,))
-        c.execute("UPDATE custom_guides SET updated_at=? WHERE id=?", (now, gid))
 
     def active_cycle(self, gid: str, create: bool = True) -> dict | None:
         c = self.db.query_one("SELECT * FROM guide_cycles WHERE guide_id=? AND completed_at IS NULL ORDER BY number DESC LIMIT 1", (gid,))
@@ -639,8 +699,11 @@ class CustomGuideService:
         return self.get(gid)
 
     def archive(self, gid: str, archived: bool = True) -> dict:
-        self.db.execute("UPDATE custom_guides SET archived_at=?, updated_at=? WHERE id=?", (utcnow() if archived else None, utcnow(), gid))
-        return self.get(gid)
+        now = utcnow()
+        with self.db.tx() as c:
+            c.execute("UPDATE custom_guides SET archived_at=?, updated_at=?, revision=? WHERE id=?",
+                      (now if archived else None, now, uuid.uuid4().hex, gid))
+            return self.get(gid)
 
     def delete(self, gid: str) -> bool:
         with self.db.tx() as c:

@@ -16,7 +16,7 @@ from urllib.parse import unquote
 
 from .services import importer
 from .services.external_links import open_external_url
-from .services.library import LibraryError, parse_guide_text, validate_observation
+from .services.library import LibraryConflict, LibraryError, parse_guide_text, validate_observation
 from .storage import utcnow
 
 
@@ -110,6 +110,8 @@ def register(r, ctx, ApiError, Request) -> None:
                 return fn(req)
             except KeyError:
                 raise ApiError(404, "Not found")
+            except LibraryConflict as exc:
+                raise ApiError(409, str(exc))
             except LibraryError as exc:
                 raise ApiError(400, str(exc))
         return wrap
@@ -176,10 +178,28 @@ def register(r, ctx, ApiError, Request) -> None:
     add("GET", "/api/notes/<nid>", lambda req: ctx.notes.get(req.params["nid"]))
 
     def notes_patch(req):
-        n = ctx.notes.update(req.params["nid"], req.body or {})
+        nid = req.params["nid"]
+        data = req.body or {}
+        try:
+            n = ctx.notes.update(nid, data)
+        except LibraryConflict:
+            if "draft" in data:
+                ctx.notes.save_draft(nid, data["draft"])
+            raise
         bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
         return n
     add("PATCH", "/api/notes/<nid>", notes_patch)
+
+    add("GET", "/api/notes/<nid>/drafts", lambda req: {"drafts": ctx.notes.drafts(req.params["nid"])})
+    add("PUT", "/api/notes/<nid>/drafts/<did>", lambda req: ctx.notes.save_draft(
+        req.params["nid"], {"id": req.params["did"], "content": req.body}))
+    add("DELETE", "/api/notes/<nid>/drafts/<did>", lambda req: ctx.notes.discard_draft(req.params["nid"], req.params["did"]))
+
+    def notes_draft_copy(req):
+        n = ctx.notes.copy_draft(req.params["nid"], req.params["did"])
+        bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
+        return n
+    add("POST", "/api/notes/<nid>/drafts/<did>", notes_draft_copy)
 
     def note_link_add(req):
         n = ctx.notes.add_link(req.params["nid"], req.body or {})

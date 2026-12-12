@@ -1,0 +1,178 @@
+"""Focused native Qt evidence for note recovery and the five bundled walkthroughs.
+
+Uses a disposable profile. The bundled storyline backend traversal remains in
+tests/test_storyline_progress.py; this probe samples native checkpoints.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import time
+import traceback
+
+from PySide6.QtCore import QPoint, QRect, QCoreApplication, QTimer, Qt, qVersion
+from PySide6.QtWidgets import QApplication
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from companion.app import AppContext
+from companion.data.reference import REGIONS
+from companion.server import CompanionServer
+from companion.shell.qt_shell import QSS, QtShell
+
+
+def main():
+    out = Path(sys.argv[1]).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts, True)
+    app = QApplication([])
+    app.setQuitOnLastWindowClosed(False)
+    app.setStyleSheet(QSS)
+    report = {"revision": os.getenv("GITHUB_SHA"), "qt": qVersion(), "platform": app.platformName(),
+              "fixture": "Isolated profile and bundled walkthroughs", "status": "incomplete", "captures": []}
+    epoch = float(os.getenv("PMC_RECORD_EPOCH", time.time()))
+    with tempfile.TemporaryDirectory(prefix="library-storyline-qa-") as directory:
+        ctx = AppContext(directory)
+        ctx.settings.update({
+            "app.onboarded": True, "app.language": "en", "market.hub.enabled": False,
+            "live.ntfy.enabled": False, "live.phenomena.enabled": False, "updates.auto_check": False,
+            "reference.auto_update": False, "app_updates.auto_check": False, "backup.auto_hours": 0,
+            "game.watch": False, "window.workspace.separate_tools": True,
+        })
+        ctx.market.configure(False)
+        server = CompanionServer(ctx, 0).start()
+        shell = QtShell(ctx, server, app)
+        shell.main.resize(1140, 900)
+        shell.main.move(12, 45)
+        shell.main.show()
+        view = shell.main.view
+
+        def js(target, script):
+            result = []
+            target.page().runJavaScript(script, result.append)
+            deadline = time.monotonic() + 8
+            while not result:
+                if time.monotonic() > deadline:
+                    raise RuntimeError("Qt JavaScript probe timed out")
+                yield 25
+            return result[0]
+
+        def ready(target, expression):
+            deadline = time.monotonic() + 25
+            while time.monotonic() < deadline:
+                if (yield from js(target, "Boolean(" + expression + ")")):
+                    return
+                yield 100
+            raise RuntimeError("Native view condition failed: " + expression)
+
+        def capture(window, label, **details):
+            window.raise_()
+            yield 750
+            path = out / (label + ".png")
+            screen = window.screen()
+            bounds = QRect(window.mapToGlobal(QPoint()), window.size())
+            crop = bounds.intersected(screen.geometry())
+            assert window.isVisible() and not crop.isEmpty(), (label, bounds, screen.geometry())
+            origin = screen.geometry().topLeft()
+            pixmap = screen.grabWindow(0, crop.x() - origin.x(), crop.y() - origin.y(), crop.width(), crop.height())
+            assert not pixmap.isNull() and pixmap.save(str(path)), path
+            report["captures"].append({"file": path.name, "video_seconds": round(time.time() - epoch, 2), **details})
+
+        def click(target, selector):
+            yield from ready(target, f"document.querySelector({json.dumps(selector)})")
+            yield from js(target, f"document.querySelector({json.dumps(selector)}).click(); true")
+
+        def objective(target, selector, step):
+            yield from ready(target, f"document.querySelector({json.dumps(selector)})?.dataset.objective === {json.dumps(step)}")
+
+        def workload():
+            yield from ready(view, "document.querySelector('#main[data-render-status=ready]')")
+            note = ctx.notes.create({"title": "Route notes", "body": "Original plan"})
+            path = f"#/tools/notes/{note['id']}"
+            yield from js(view, f"location.hash={json.dumps(path)}; true")
+            yield from ready(view, "document.querySelector('.note-body')?.value==='Original plan'")
+            ctx.notes.update(note["id"], {"body": "Plan saved elsewhere"})
+            yield from js(view, """(() => {
+                const field = document.querySelector('.note-body');
+                field.value = 'Draft from this window';
+                field.dispatchEvent(new Event('input', { bubbles: true }));
+                return true;
+            })()""")
+            yield from ready(view, "document.querySelector('.note-editor [aria-live]')?.textContent.includes('another window')")
+            assert ctx.notes.drafts(note["id"])[0]["content"]["body"] == "Draft from this window"
+            yield from capture(shell.main, "note-conflict")
+            view.reload()
+            yield from ready(view, "[...document.querySelectorAll('.note-editor strong')].some(e=>e.textContent==='Recovery drafts')")
+            yield from capture(shell.main, "note-recovery-after-reload")
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>!e.hidden && e.textContent==='Keep a copy').click(); true")
+            yield from ready(view, "document.querySelector('.note-body')?.value==='Draft from this window'")
+            assert ctx.notes.get(note["id"])["body"] == "Plan saved elsewhere"
+            assert not ctx.notes.drafts(note["id"])
+            yield from capture(shell.main, "note-recovered-copy")
+
+            run = ctx.guides.create_run("Native walkthrough QA")["id"]
+            ctx.settings.update({"guides.active_run": run})
+            pane = None
+            for region in REGIONS:
+                steps = [s["id"] for s in ctx.guides.steps(region, "walkthrough")]
+                ctx.guides.set_region_prefs(run, region, source="walkthrough")
+                yield from js(view, f"location.hash='#/guides/storyline?region={region}'; true")
+                yield from objective(view, ".story-page", steps[0])
+                yield from capture(shell.main, f"{region}-main-start", region=region, step=steps[0], bundled_steps=len(steps))
+                yield from click(view, ".step.current input.check")
+                yield from objective(view, ".story-page", steps[1])
+
+                if pane is None:
+                    pane = shell.open_popout("storyline", "standard", "#/")
+                    assert pane.isFloating()
+                    pane.move(1148, 45)
+                    pane.show()
+                else:
+                    pane.view.reload()
+                yield from objective(pane.view, ".story-pop-scroll", steps[1])
+                yield from click(pane.view, ".pop-step:has(.step.current) input.check")
+                yield from objective(pane.view, ".story-pop-scroll", steps[2])
+                assert set(steps[:2]).issubset(ctx.guides.state(run, region)["done"])
+
+                midpoint = len(steps) // 2
+                ctx.guides.progress_steps(run, region, steps[2:midpoint], True, source="walkthrough")
+                pane.view.reload()
+                yield from objective(pane.view, ".story-pop-scroll", steps[midpoint])
+                yield from capture(pane, f"{region}-workspace-midpoint", region=region, step=steps[midpoint])
+                ctx.guides.progress_steps(run, region, steps[midpoint:-1], True, source="walkthrough")
+                pane.view.reload()
+                yield from objective(pane.view, ".story-pop-scroll", steps[-1])
+                yield from click(pane.view, ".pop-step:has(.step.current) input.check")
+                yield from ready(pane.view, "document.querySelector('.story-pop-nav')?.textContent.includes('All displayed steps completed')")
+                assert ctx.guides.state(run, region)["finished"]
+                yield from capture(pane, f"{region}-workspace-complete", region=region, step=steps[-1])
+
+        checks = workload()
+
+        def advance():
+            try:
+                delay = next(checks)
+            except StopIteration:
+                report["status"] = "passed"
+                shell.quit()
+            except Exception:
+                report["status"] = "failed"
+                report["error"] = traceback.format_exc()
+                print(report["error"], file=sys.stderr)
+                shell.quit()
+            else:
+                QTimer.singleShot(delay, advance)
+
+        QTimer.singleShot(0, advance)
+        app.exec()
+        server.stop()
+        ctx.shutdown()
+    (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    return 0 if report["status"] == "passed" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

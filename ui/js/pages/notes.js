@@ -41,15 +41,62 @@ async function newNote(extra = {}) {
 export function noteEditor(n, { onChange, compact, popout } = {}) {
   const status = h('span', { class: 'tiny muted', 'aria-live': 'polite' }, `${t('common.saved')} · ${relTime(n.updated_at)}`);
   const trash = n.state === 'trash';
-  let pending = {};
-  const flush = async () => {
-    const patch = pending; pending = {};
-    if (!Object.keys(patch).length) return;
-    try { const r = await api('PATCH', `/api/notes/${n.id}`, patch); Object.assign(n, r); status.textContent = t('common.saved'); onChange && onChange(n, 'edit'); }
-    catch (e) { status.textContent = e.message; Object.assign(pending, patch); }
+  const draftId = crypto.randomUUID().replaceAll('-', '');
+  const draftRoute = `/api/notes/${n.id}/drafts`;
+  const content = () => ({ title: title.value, body: body.value, colour: n.colour, pinned: n.pinned,
+    tags: tags.value, links: n.links });
+  const openCopy = (copy) => {
+    if (popout) location.hash = '#/note/' + copy.id;
+    else onChange?.(copy, 'duplicate');
   };
+  let pending = {};
+  let saving = null;
+  let conflict = false;
+  const retry = h('button', { class: 'btn small', hidden: true, onclick: flush }, t('notes.retry_save'));
+  const keepCopy = h('button', { class: 'btn small', hidden: true, onclick: async () => {
+    keepCopy.disabled = true;
+    try {
+      await api('PUT', draftRoute + '/' + draftId, content());
+      openCopy(await post(draftRoute + '/' + draftId));
+    } catch (e) { status.textContent = e.message; }
+    finally { keepCopy.disabled = false; }
+  } }, t('notes.keep_copy'));
+  async function savePending() {
+    while (Object.keys(pending).length) {
+      const patch = pending;
+      pending = {};
+      try {
+        const saved = await api('PATCH', `/api/notes/${n.id}`, { ...patch, revision: n.revision, draft: { id: draftId, content: content() } });
+        Object.assign(n, saved);
+        if ('pinned' in pending) n.pinned = pending.pinned;
+        if ('colour' in pending) n.colour = pending.colour;
+        onChange?.(n, 'edit');
+      } catch (e) {
+        pending = { ...patch, ...pending };
+        conflict = e.status === 409;
+        retry.hidden = conflict;
+        keepCopy.hidden = !conflict;
+        status.textContent = conflict ? t('notes.concurrent_edit') : e.message;
+        return false;
+      }
+    }
+    retry.hidden = true;
+    status.textContent = t('common.saved');
+    return true;
+  }
+  function flush() {
+    if (conflict) return Promise.resolve(false);
+    if (!saving && Object.keys(pending).length) saving = savePending().finally(() => { saving = null; });
+    return saving || Promise.resolve(true);
+  }
   const save = debounce(flush, 450);
-  const queue = (patch) => { Object.assign(pending, patch); status.textContent = t('common.saving'); save(); };
+  const queue = (patch) => {
+    Object.assign(pending, patch);
+    if (!conflict) {
+      status.textContent = t('common.saving');
+      save();
+    }
+  };
   const title = h('input', { class: 'input note-title', value: n.title, placeholder: t('notes.title_ph'), maxlength: 200, 'aria-label': t('notes.title_ph'),
     disabled: trash ? 'disabled' : null, oninput: (e) => queue({ title: e.target.value }) });
   const body = h('textarea', { class: 'input note-body', placeholder: t('notes.body_ph'), 'aria-label': translateUI('ui.b272_note_text'), disabled: trash ? 'disabled' : null,
@@ -63,10 +110,19 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
   const tags = h('input', { class: 'input', value: n.tags.join(', '), placeholder: translateUI('noteui.tags'), 'aria-label': t('common.tags'), disabled: trash ? 'disabled' : null,
     onchange: (e) => queue({ tags: e.target.value }) });
   const links = h('div', { class: 'row wrap link-row' });
-  const drawLinks = () => mount(links, n.links.map((l) => linkChip(l, trash ? null : async () => { Object.assign(n, await api('DELETE', `/api/notes/${n.id}/links/${l.kind}/${encodeURIComponent(l.ref)}`)); drawLinks(); onChange && onChange(n, 'links'); })),
-    trash ? null : h('button', { class: 'btn ghost small', onclick: async () => { const l = await pickLink(); if (!l) return; Object.assign(n, await post(`/api/notes/${n.id}/links`, l)); drawLinks(); onChange && onChange(n, 'links'); } }, icon('plus'), t('notes.link_add')));
+  const updateLinks = (saved) => {
+    n.links = saved.links;
+    drawLinks();
+    onChange?.(n, 'links');
+  };
+  const drawLinks = () => mount(links, n.links.map((l) => linkChip(l, trash ? null : async () => {
+    if (await flush()) updateLinks(await api('DELETE', `/api/notes/${n.id}/links/${l.kind}/${encodeURIComponent(l.ref)}`));
+  })), trash ? null : h('button', { class: 'btn ghost small', onclick: async () => {
+    const l = await pickLink();
+    if (l && await flush()) updateLinks(await post(`/api/notes/${n.id}/links`, l));
+  } }, icon('plus'), t('notes.link_add')));
   drawLinks();
-  const act = async (a) => { await flush(); const r = await post(`/api/notes/${n.id}/${a}`); onChange && onChange(r, a); return r; };
+  const act = async (a) => { if (!await flush()) return; const r = await post(`/api/notes/${n.id}/${a}`); onChange && onChange(r, a); return r; };
   const pin = h('button', { class: 'icon-btn' + (n.pinned ? ' on' : ''), title: n.pinned ? translateUI('ui.unpin') : translateUI('ui.b272_note_pin'), 'aria-pressed': String(n.pinned), disabled: trash ? 'disabled' : null,
     onclick: () => { n.pinned = !n.pinned; pin.classList.toggle('on', n.pinned); queue({ pinned: n.pinned }); } }, icon('pin'));
   const colours = h('div', { class: 'row', role: 'radiogroup', 'aria-label': translateUI('noteui.colour') }, [null, ...COLOURS].map((c) => h('button', {
@@ -78,18 +134,47 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     [n.state === 'archived' ? h('button', { class: 'btn ghost small', onclick: () => act('unarchive') }, icon('archive'), t('common.unarchive')) :
       h('button', { class: 'btn ghost small', onclick: () => act('archive') }, icon('archive'), t('common.archive')),
     h('button', { class: 'btn ghost small', onclick: () => act('duplicate') }, t('common.duplicate')),
-    h('button', { class: 'btn ghost small', onclick: async () => { await flush(); const r = await get(`/api/notes/export?ids=${n.id}`); downloadText(`${(n.title || 'note').replace(/[^\w-]+/g, '_')}.md`, r.markdown); } }, icon('download'), 'Markdown'),
-    !popout ? h('button', { class: 'btn ghost small', title: translateUI('ui.b272_note_float'), onclick: async () => { await flush(); await saveSettings({ 'notes.popout_note': n.id }); openPopout('notes', '#/note/' + n.id); } }, icon('popout'), t('common.popout')) : null,
-    h('button', { class: 'btn ghost small', onclick: async () => { await flush(); const r = await act('trash');
+    h('button', { class: 'btn ghost small', onclick: async () => { if (!await flush()) return; const r = await get(`/api/notes/export?ids=${n.id}`); downloadText(`${(n.title || 'note').replace(/[^\w-]+/g, '_')}.md`, r.markdown); } }, icon('download'), 'Markdown'),
+    !popout ? h('button', { class: 'btn ghost small', title: translateUI('ui.b272_note_float'), onclick: async () => { if (!await flush()) return; await saveSettings({ 'notes.popout_note': n.id }); openPopout('notes', '#/note/' + n.id); } }, icon('popout'), t('common.popout')) : null,
+    h('button', { class: 'btn ghost small', onclick: async () => { const r = await act('trash');
+      if (!r) return;
       toast(translateUI('ui.b272_note_trash_moved'), { action: { label: t('common.restore'), fn: async () => { await post(`/api/notes/${n.id}/restore`); onChange && onChange(r, 'restore'); } } }); } }, icon('trash'), t('common.delete'))];
-  return h('div', { class: 'note-editor stack tight' + (n.colour ? ' nc-' + n.colour : ''), dataset: { id: n.id } },
+  const recovery = h('div', { class: 'stack tight', hidden: true });
+  const drawRecovery = async () => {
+    const { drafts } = await get(draftRoute);
+    const others = drafts.filter((d) => d.id !== draftId);
+    recovery.hidden = !others.length;
+    mount(recovery, h('strong', { class: 'small' }, t('notes.recovery')), others.map((d) => {
+      const path = draftRoute + '/' + d.id;
+      return h('div', { class: 'row wrap' },
+        h('span', { class: 'grow small' }, d.content.title || t('notes.untitled'),
+          d.content.body ? ' · ' + d.content.body.replace(/\s+/g, ' ').slice(0, 100) : ''),
+        h('button', { class: 'btn small', onclick: async (e) => {
+          const button = e.currentTarget;
+          button.disabled = true;
+          try { if (await flush()) openCopy(await post(path)); }
+          catch (error) { status.textContent = error.message; }
+          finally { button.disabled = false; }
+        } }, t('notes.keep_copy')),
+        h('button', { class: 'btn small ghost', onclick: async () => {
+          if (!await confirmDialog(t('notes.discard_draft'), t('notes.discard_draft_prompt'))) return;
+          try { await api('DELETE', path); await drawRecovery(); }
+          catch (e) { status.textContent = e.message; }
+        } }, t('common.remove')));
+    }));
+  };
+  drawRecovery().catch(() => {});
+  const editor = h('div', { class: 'note-editor stack tight' + (n.colour ? ' nc-' + n.colour : ''), dataset: { id: n.id } },
     trash ? notice('warn', translateUI('ui.b272_note_trash_edit')) : null,
+    recovery,
     h('div', { class: 'row' }, title, pin),
     body, preview,
     compact ? null : h('div', { class: 'row wrap' }, h('span', { class: 'label' }, t('common.tags')), tags),
     compact ? null : h('div', { class: 'stack tight' }, h('span', { class: 'label' }, t('common.links')), links),
     compact ? null : colours,
-    h('div', { class: 'row wrap' }, status, h('span', { class: 'grow' }), compact ? null : prevBtn, compact ? null : actions));
+    h('div', { class: 'row wrap' }, status, retry, keepCopy, h('span', { class: 'grow' }), compact ? null : prevBtn, compact ? null : actions));
+  editor.hasUncommittedEdits = () => Boolean(saving || Object.keys(pending).length);
+  return editor;
 }
 
 function noteRow(n, sel, onClick) {
@@ -117,8 +202,11 @@ export async function render(el, route) {
   const side = h('div', { class: 'notes-side' });
   const pane = h('div', { class: 'notes-pane' });
   layout.append(side, pane);
+  let drawVersion = 0;
   const draw = async () => {
+    const version = ++drawVersion;
     const res = await get(`/api/notes?state=${st.state}&q=${encodeURIComponent(st.q)}&tag=${encodeURIComponent(st.tag)}`);
+    if (version !== drawVersion || !page.isConnected) return;
     if (st.sel && !res.notes.some((n) => n.id === st.sel)) {
       try { const n = await get('/api/notes/' + st.sel); if (n.state !== st.state && st.state !== 'all') { st.state = n.state; return draw(); } } catch (_) { st.sel = null; }
     }
@@ -141,8 +229,11 @@ export async function render(el, route) {
         h('strong', null, speciesLabel(x.species_id, x.name)), h('div', { class: 'small muted ellipsis' }, x.body))) : h('div', { class: 'small muted' }, translateUI('ui.b272_note_species_empty')));
     });
     if (st.sel) {
+      const editor = pane.firstElementChild;
+      if (editor?.dataset.id === st.sel && editor.hasUncommittedEdits?.()) return;
       try {
         const n = await get('/api/notes/' + st.sel);
+        if (version !== drawVersion || !page.isConnected || editor?.hasUncommittedEdits?.()) return;
         mount(pane, noteEditor(n, { onChange: (x, a) => { if (['archive', 'unarchive', 'trash', 'restore', 'purge', 'duplicate', 'links'].includes(a) || a === 'edit') {
           if (a === 'purge') st.sel = null; if (a === 'duplicate') { go('#/tools/notes/' + x.id); return; }
           if (a !== 'edit') draw(); else { const row = side.querySelector(`.note-row[data-id="${x.id}"]`); if (row) row.replaceWith(noteRow(x, st.sel, () => go('#/tools/notes/' + x.id))); } } } }));

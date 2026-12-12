@@ -59,6 +59,41 @@ def test_notes_export_markdown_and_duplicate(client):
     assert ex["markdown"].startswith("# Gym list") and "tags: [gyms]" in ex["markdown"] and len(ex["json"]["notes"]) == 1
 
 
+def test_note_save_rejects_stale_revision_and_backup_replace_invalidates_editors(client, ctx):
+    _, note = client.call("POST", "/api/notes", {"title": "Original", "body": "draft"})
+    path = "/api/notes/" + note["id"]
+    saved_backup = backup.export_all(ctx.storage)
+    code, updated = client.call("PATCH", path, {"body": "First edit", "revision": note["revision"]})
+    assert code == 200 and updated["revision"] != note["revision"]
+    assert client.call("PATCH", path, {"body": "Stale edit", "revision": note["revision"]})[0] == 409
+    assert client.call("GET", path)[1]["body"] == "First edit"
+
+    backup.import_all(ctx.storage, saved_backup, "replace")
+    restored = client.call("GET", path)[1]
+    assert restored["body"] == "draft"
+    assert restored["revision"] not in (note["revision"], updated["revision"])
+    assert client.call("PATCH", path, {"body": "Still stale", "revision": updated["revision"]})[0] == 409
+
+
+def test_conflicting_note_draft_survives_backup_and_is_copied_atomically(client, ctx):
+    _, original = client.call("POST", "/api/notes", {"title": "Original", "body": "starting text"})
+    base = f"/api/notes/{original['id']}"
+    content = {"title": "Original", "body": "unsaved in the second window", "tags": ["plan"]}
+    _, newer = client.call("PATCH", base, {"body": "saved in the first window"})
+    did = "a" * 32
+    assert client.call("PATCH", base, {**content, "revision": original["revision"],
+                                      "draft": {"id": did, "content": content}})[0] == 409
+    backup.import_all(ctx.storage, backup.export_all(ctx.storage), "replace")
+
+    _, drafts = client.call("GET", base + "/drafts")
+    assert len(drafts["drafts"]) == 1 and drafts["drafts"][0]["content"]["body"] == content["body"]
+    code, copied = client.call("POST", base + "/drafts/" + did)
+    assert code == 200 and copied["id"] != original["id"]
+    assert copied["body"] == content["body"] and copied["tags"] == ["plan"]
+    assert client.call("POST", base + "/drafts/" + did)[0] == 404
+    assert client.call("GET", base)[1]["body"] == newer["body"]
+
+
 def test_species_notes_stay_separate(client, ctx):
     client.call("PUT", "/api/dex/species/25/note", {"body": "old per-species note"})
     assert client.call("GET", "/api/notes")[1]["notes"] == []
@@ -349,6 +384,24 @@ def test_custom_guide_invalid_edit_preserves_progress(client, ctx):
     after = ctx.cguides.get(guide["id"])
     assert len(after["steps"]) == 1 and after["steps"][0]["text"] == "Before"
     assert after["steps"][0]["id"] == sid and after["done"] == 1
+
+
+def test_guide_metadata_and_steps_share_one_revision_and_transaction(client, ctx):
+    g = ctx.cguides.create({"title": "Keep guide", "recurring": True, "steps": [{"text": "Brock"}, {"text": "Misty"}]})
+    first, second = g["steps"]
+    marked = ctx.cguides.mark(g["id"], first["id"], True)
+    path = f"/api/cguides/{g['id']}"
+    attempt = {"title": "New title", "revision": g["revision"], "steps": [second, first, first]}
+    assert client.call("PATCH", path, attempt)[0] == 400
+    assert client.call("GET", path)[1] == marked
+
+    code, saved = client.call("PATCH", path, {**attempt, "steps": [second, first]})
+    assert code == 200 and saved["title"] == "New title"
+    assert [s["id"] for s in saved["steps"]] == [second["id"], first["id"]]
+    assert saved["steps"][1]["done_at"] == marked["steps"][0]["done_at"]
+    assert saved["history"] == marked["history"]
+    assert client.call("PATCH", path, {"title": "Stale title", "revision": g["revision"]})[0] == 409
+    assert client.call("GET", path)[1] == saved
 
 
 @pytest.mark.parametrize("filename,member", [("g.docx", "word/document.xml"), ("g.odt", "content.xml")])

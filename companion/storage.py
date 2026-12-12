@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 MIGRATIONS: dict[int, list[str]] = {
     1: [
@@ -164,6 +164,14 @@ MIGRATIONS: dict[int, list[str]] = {
                run_id TEXT NOT NULL, region TEXT NOT NULL CHECK(region IN ('kanto','johto','hoenn','sinnoh','unova')),
                milestone INTEGER NOT NULL CHECK(milestone BETWEEN 1 AND 9),
                updated_at TEXT NOT NULL, PRIMARY KEY (run_id, region, milestone))""",
+    ],
+    11: [
+        "ALTER TABLE lib_notes ADD COLUMN revision TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE custom_guides ADD COLUMN revision TEXT NOT NULL DEFAULT ''",
+        """CREATE TABLE note_drafts (
+               note_id TEXT NOT NULL REFERENCES lib_notes(id) ON DELETE CASCADE,
+               id TEXT NOT NULL, content TEXT NOT NULL, updated_at TEXT NOT NULL,
+               PRIMARY KEY (note_id, id))""",
     ],
 }
 
