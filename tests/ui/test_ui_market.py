@@ -107,6 +107,7 @@ def test_market_hub_search_sort_favourite_and_shared_widget(hub,page,browser):
     app,calls=hub
     go(page,app,"#/tools/market")
     pw.expect(page.locator(".hub-dashboard-status")).to_have_text("Off")
+    assert not page.locator(".page").evaluate("e => [...e.childNodes].some(n => n.nodeType===3 && n.textContent.trim()==='null')")
     assert not calls
     go(page,app,"#/settings/sources")
     page.get_by_role("checkbox",name="Enable PokeMMO Hub market references").check()

@@ -13,5 +13,8 @@ Owner requested the latest Actions recordings, all main pages and widget refinem
 - Reduce horizontal narrow-toolbar padding/gaps and art size only at 336–390px, preserving larger art elsewhere, count/ring/clock and shortcut. Existing native >=35px name assertion retained. Align Event Hub card actions without modifying widgets.
 - Fresh regression and native CI required; do not promote or publish on the basis of previous artifacts.
 
+## Additional captured defect
+- The original main-23-tools-market.png shows a literal null below the disconnected dashboard: native DOM append converts null to text. Omit the absent history node instead. Add a browser regression against the stray text. Hub QA requested on this follow-up; no external provider fetches introduced. Windows captures over a busy runner background show glass readability needs owner testing at intended opacity; do not silently change the approved preference.
+
 ## Next owner review
 Review main pages, Settings toggles, independent horizontal/vertical modes, real menu sizing, synthetic vs connected state, profile banner fallback, collection/notes empty states, market graph history and footer contrast. Broader layout redesign, extra news/event widgets and Personal Library concepts are not implemented. Full native/packaged and owner PC evidence remain required.

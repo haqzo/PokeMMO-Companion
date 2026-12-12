@@ -85,7 +85,9 @@ async function drawHub(el,{popout=false,mode='standard',selected=null}={}){
     previewOff=card.bind();
   }
   mount(el,page);
-  page.append(title,actions,summary,preview?h('div',{class:'hub-market-workbench'},browser,preview):browser,preview?null:history,h('div',{class:'tiny muted'},t('market.disclaimer')));
+  page.append(title,actions,summary,preview?h('div',{class:'hub-market-workbench'},browser,preview):browser);
+  if(!preview)page.append(history);
+  page.append(h('div',{class:'tiny muted'},t('market.disclaimer')));
   let snapshot={status:{enabled:false,state:'disabled'},items:{}}, loaded=false;
   function drawRows(){
     if(seq!==generation||!page.isConnected)return;
