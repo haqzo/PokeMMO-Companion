@@ -289,3 +289,17 @@ def test_public_reporting_scope_with_existing_profile(tmp_path, page, monkeypatc
         assert not page.errors
     finally:
         app.stop()
+
+
+def test_reporting_refreshes_after_cross_window_enablement(reporter, page):
+    go(page, reporter, '#/live/reports')
+    page.get_by_role('button', name='Enable local reporting').wait_for()
+    pending = []
+    page.route('**/api/settings', lambda route: pending.append(route))
+    with page.expect_request(lambda request: request.method == 'GET' and request.url.endswith('/api/settings')):
+        changes = reporter.ctx.settings.update({'live.community.enabled': True})
+        reporter.ctx.bus.publish('settings', changes, origin='other-test-window')
+    page.get_by_role('button', name='Enable local reporting').wait_for()
+    assert len(pending) == 1
+    pending.pop().continue_()
+    pw.expect(page.get_by_role('button', name='Report an encounter')).to_be_visible()

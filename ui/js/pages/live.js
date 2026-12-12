@@ -209,7 +209,9 @@ export async function render(el, route) {
     unsub.push(on('live.report', (d) => { if (d?.kind === 'phenomena') draw(); }));
     unsub.push(on('live.community', draw));
     unsub.push(on('live.phenomena', draw));
-    unsub.push(on('settings', (d) => { if (Object.hasOwn(d || {}, 'live.community.enabled')) draw(); }));
+    const reportingSettings = ({ detail }) => { if (Object.hasOwn(detail || {}, 'live.community.enabled')) draw(); };
+    document.addEventListener('settings-changed', reportingSettings);
+    unsub.push(() => document.removeEventListener('settings-changed', reportingSettings));
     return draw();
   }
   const seasonal = h('section', { class: 'stack tight', hidden: true });
@@ -354,12 +356,14 @@ async function renderReports(el, selectedId, src, epoch) {
   unsub.push(on('live.community', (s) => {
     if (active()) el.querySelector('.community-source')?.replaceWith(communityBar('alpha', openSaved, s));
   }));
-  unsub.push(on('settings', (d) => {
-    if (!active() || !Object.hasOwn(d || {}, 'live.community.enabled')) return;
+  const reportingSettings = ({ detail }) => {
+    if (!active() || !Object.hasOwn(detail || {}, 'live.community.enabled')) return;
     el.querySelector('.community-source')?.replaceWith(communityBar('alpha', openSaved));
     load();
     refreshCurrent();
-  }));
+  };
+  document.addEventListener('settings-changed', reportingSettings);
+  unsub.push(() => document.removeEventListener('settings-changed', reportingSettings));
 }
 
 /** Pokémon sprite for a report, or a neutral fallback when the report doesn't name one species clearly.
