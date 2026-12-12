@@ -415,9 +415,9 @@ def test_disposed_home_render_cannot_start_refresh_timer(app, page):
 
 
 def test_default_home_defers_unused_catalog_and_guides(app, page):
-    old = {k: app.ctx.settings.get(k) for k in ("home.sections", "app.onboarded")}
+    old = {k: app.ctx.settings.get(k) for k in ("home.sections", "app.onboarded", "guides.active_run")}
     app.ctx.settings.update({"home.sections": ["roamers", "live", "update", "news", "events", "quick"],
-                             "app.onboarded": True})
+                             "app.onboarded": True, "guides.active_run": None})
     requests = []
     page.on("request", lambda request: requests.append(request.url))
     try:

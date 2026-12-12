@@ -19,3 +19,9 @@ export function timeLeft(r,now) {
   const fraction=Math.min(1,seconds/(60*r.status.duration_min));
   return {seconds,fraction,urgency:fraction>.5?'green':fraction>.2?'orange':'red'};
 }
+
+// A report never changes identity underneath a pointer or keyboard focus.
+// Reduced motion includes the OS preference, not only the in-app switch.
+export function shouldRotateReports({individual,hover,focused,reduceMotion,count,elapsed}) {
+  return !individual&&!hover&&!focused&&!reduceMotion&&count>1&&elapsed>=5000;
+}

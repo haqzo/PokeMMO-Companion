@@ -35,23 +35,28 @@ def test_every_page_reachable_without_sideways_scroll(clean, pg, w, h):  # noqa:
 
 
 def test_sidebar_collapses_by_width_and_preference_without_reload(clean, pg):  # noqa: F811
-    pg.goto(clean.url("#/home"))
-    pg.wait_for_selector(".app.nav-vertical")
-    # Icons-only is the owner-approved default; auto is a separate preference.
-    assert pg.locator(".app.nav-collapsed").count() == 1
-    clean.ctx.settings.update({"appearance.sidebar": "auto"})
-    pg.reload()
-    _until(pg, "!document.querySelector('.app').classList.contains('nav-collapsed')")
-    pg.set_viewport_size({"width": 820, "height": 700})
-    _until(pg, "document.querySelector('.app').classList.contains('nav-collapsed')")
-    assert pg.locator(".nav-item[data-nav=market] .label").is_hidden()
-    assert pg.locator(".nav-item[data-nav=market]").get_attribute("title").startswith("Market Hub")
-    pg.set_viewport_size({"width": 1500, "height": 950})
-    _until(pg, "!document.querySelector('.app').classList.contains('nav-collapsed')")
-    clean.ctx.settings.update({"appearance.sidebar": "icons"})
-    pg.reload()
-    pg.wait_for_selector(".app.nav-collapsed")
-    clean.ctx.settings.update({"appearance.sidebar": "icons"})
+    original = clean.ctx.settings.get("appearance.sidebar")
+    try:
+        pg.goto(clean.url("#/home"))
+        pg.wait_for_selector(".app.nav-vertical.nav-collapsed")
+        assert original == "icons"  # approved default on a clean profile
+        clean.ctx.settings.update({"appearance.sidebar": "auto"})
+        pg.reload()
+        pg.wait_for_selector(".app.nav-vertical:not(.nav-collapsed)")
+        pg.set_viewport_size({"width": 820, "height": 700})
+        pg.wait_for_selector(".app.nav-vertical.nav-collapsed")
+        assert pg.locator(".nav-item[data-nav=market] .label").is_hidden()
+        assert pg.locator(".nav-item[data-nav=market]").get_attribute("title").startswith("Market Hub")
+        pg.set_viewport_size({"width": 1500, "height": 950})
+        pg.wait_for_selector(".app.nav-vertical:not(.nav-collapsed)")
+        pg.locator(".sidebar-label-toggle").click()
+        pg.wait_for_selector(".app.nav-vertical.nav-collapsed")
+        _until(pg, "document.querySelector('.sidebar-label-toggle')?.getAttribute('aria-expanded') === 'false'")
+        assert clean.ctx.settings.get("appearance.sidebar") == "icons"
+        pg.reload()
+        pg.wait_for_selector(".app.nav-vertical.nav-collapsed")
+    finally:
+        clean.ctx.settings.update({"appearance.sidebar": original})
 
 
 def test_short_window_sidebar_scrolls_to_settings(clean, pg):  # noqa: F811

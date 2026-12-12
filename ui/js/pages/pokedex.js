@@ -180,8 +180,10 @@ export async function render(el, route) {
   currentFilters();
   const [all, connected] = await Promise.all([loadList(), loadBoardContext()]);
   if (seq !== renderSeq) return;
+  // Filter changes reuse the existing cards while the catalog and connected
+  // marks are unchanged. Leaving this route still disposes all detached cards.
+  if (JSON.stringify(boardContext) !== JSON.stringify(connected)) cardCache.cards.clear();
   boardContext = connected;
-  cardCache.cards.clear();
   pageKey = routeKey(route);
   const page = h('div', { class: 'page flush dex-page' });
   mount(el, page);
@@ -207,8 +209,11 @@ export async function render(el, route) {
   }
   const refresh = async () => { await loadList(true); if (gridEl && gridEl.isConnected) rerender(); };
   unsub.push(on('favourites', refresh), on('shinyboard', async () => {
-    boardContext = await loadBoardContext(); cardCache.cards.clear();
-    if(gridEl?.isConnected) drawGrid(all);
+    const connected = await loadBoardContext();
+    if (seq !== renderSeq || !gridEl?.isConnected || !location.hash.startsWith('#/pokedex')) return;
+    if (JSON.stringify(boardContext) !== JSON.stringify(connected)) {
+      boardContext = connected; cardCache.cards.clear(); drawGrid(all);
+    }
   }));
   unsub.push(on('dex.roster', refresh));
   unsub.push(on('dex.progress', (d, ev) => { if (ev.origin !== WINDOW_ID) refresh(); }));

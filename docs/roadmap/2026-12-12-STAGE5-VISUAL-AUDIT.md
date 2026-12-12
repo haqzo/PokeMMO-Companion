@@ -18,3 +18,8 @@ Owner requested the latest Actions recordings, all main pages and widget refinem
 
 ## Next owner review
 Review main pages, Settings toggles, independent horizontal/vertical modes, real menu sizing, synthetic vs connected state, profile banner fallback, collection/notes empty states, market graph history and footer contrast. Broader layout redesign, extra news/event widgets and Personal Library concepts are not implemented. Full native/packaged and owner PC evidence remain required.
+
+## Follow-up after exact CI results
+- 6b5e58b gameplay run 49014169966: 97 passed/2 skipped then 55 passed/8 skipped/3 failed on each OS. Location resize and Summary size tests now pass; the remaining cache test reaches the actual filter-reuse assertion, and Home no longer imports the Dex module. The sidebar test polled before DOM mount. Linux native workspace step now passes; Windows native workspace step failed, full surface jobs still in progress (Windows log not yet available).
+- 2994443 Hub QA 49014443540 passed both OS (stray null regression included).
+- This follow-up retains cached card DOM only when connected marks are unchanged; actual route exit still clears card cache. Guard late ShinyBoard callbacks; avoid loading character lists from sidebar if no active character; refresh after actual settings sync. Real sidebar button toggle regression uses mounted DOM and restores fixture settings. Respect OS reduced-motion preference for live report rotation and test pure rotation guards. No new launcher, news categories, Personal Library implementation or provider requests. Re-run gameplay and full native/market gates on exact follow-up revision. PC candidate unchanged. 

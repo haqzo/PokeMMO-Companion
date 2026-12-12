@@ -41,10 +41,13 @@ function profileButton(active) {
   const btn = h('button', { class: 'nav-item profile-nav' + (active ? ' active' : ''), dataset: { nav:'profile' },
     'aria-label': t('nav.profile'), title: t('nav.profile'), onclick: () => go('#/profile') },
     icon('profile'), h('span', { class:'label profile-nav-copy' }, name, detail));
+  let refreshSeq = 0;
   btn.refreshProfile = async () => {
+    const seq = ++refreshSeq;
     try {
-      const [board, runs] = await Promise.all([get('/api/shinyboard'),get('/api/guides/runs')]);
-      if (!btn.isConnected) return;
+      const active = setting('guides.active_run');
+      const [board, runs] = await Promise.all([get('/api/shinyboard'), active ? get('/api/guides/runs') : Promise.resolve({runs:[],active:null})]);
+      if (!btn.isConnected || seq !== refreshSeq) return;
       const run = runs.runs.find(x => x.id === runs.active);
       name.textContent = board.identity?.name || run?.character_name || t('nav.profile');
       detail.textContent = board.identity ? (board.authorized&&!board.error ? 'ShinyBoard' : t(board.remembered?'profile.saved_cached':'profile.cached')) : t('profile.local');
@@ -86,8 +89,10 @@ export function startApp(el) {
   renderChrome();
   window.addEventListener('hashchange', renderRoute);
   let lastNav = setting('appearance.nav');
-  let lastLanguage = lang();
+  let lastLanguage = lang(), lastProfileRun = setting('guides.active_run');
   document.addEventListener('settings-changed', () => {
+    const active = setting('guides.active_run');
+    if (active !== lastProfileRun) { lastProfileRun = active; refreshProfileButtons(); }
     if (lang() !== lastLanguage) { lastLanguage = lang(); renderChrome(); return; }
     if (setting('appearance.nav') !== lastNav) { lastNav = setting('appearance.nav'); renderChrome(); }
     applyNavCollapse();
@@ -113,7 +118,6 @@ export function startApp(el) {
       setTimeout(()=>{if(!document.querySelector('.modal-back'))renderRoute();},100);
     }
   });
-  on('settings', d => { if (d && Object.hasOwn(d, 'guides.active_run')) refreshProfileButtons(); });
   on('navigate', (d) => d && d.route && go(d.route));
   on('settings', (d) => { if (d && Object.keys(d).includes('nav.quick_access')) setTimeout(renderQuick, 50); });
   document.addEventListener('keydown', globalKeys);

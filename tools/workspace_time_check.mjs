@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {gameClock,activeReports,timeLeft,hms} from '../ui/js/workspace-time.js';
+import {gameClock,activeReports,timeLeft,hms,shouldRotateReports} from '../ui/js/workspace-time.js';
 const base=Date.parse('2026-12-10T00:00:00Z');
 assert.equal(gameClock(base).hour,0);
 assert.equal(gameClock(base+3600000).phase,'morning');
@@ -16,3 +16,10 @@ assert.deepEqual(rows.map(r=>timeLeft(r,base).urgency),['green','orange','red'])
 assert.equal(activeReports({current:rows},base+121000).length,2);
 assert.equal(activeReports({current:[{...rows[0],is_test:true}]},base).length,0);
 console.log('Workspace UTC transitions, independent countdowns and expiry passed');
+
+const rotation={individual:false,hover:false,focused:false,reduceMotion:false,count:3,elapsed:5000};
+assert.equal(shouldRotateReports(rotation),true);
+for(const key of ['individual','hover','focused','reduceMotion'])assert.equal(shouldRotateReports({...rotation,[key]:true}),false,key);
+assert.equal(shouldRotateReports({...rotation,count:1}),false);
+assert.equal(shouldRotateReports({...rotation,elapsed:4999}),false);
+console.log('Report rotation respects pointer, keyboard focus, motion and individual indicators');

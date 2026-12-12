@@ -2,7 +2,7 @@
 import {h,mount,icon,get,post,on,setting} from './core.js';
 import {t,uiLabel} from './i18n.js';
 import {POPOUT_TOOLS} from './shell.js';
-import {gameClock,pad,hms,activeReports,timeLeft} from './workspace-time.js';
+import {gameClock,pad,hms,activeReports,timeLeft,shouldRotateReports} from './workspace-time.js';
 import {animatedIn} from './sprites.js';
 
 const defaultPinned=['pokedex','typechart','storyline','notes','timers','calculator'];
@@ -276,7 +276,9 @@ export function startWorkspace(root){
     next.textContent=t('workspace.next_phase',{phase:t('workspace.'+g.next),time:hms(g.left)});
     clockBox.title=clock.textContent+' · '+t('workspace.'+g.season)+' · '+next.textContent+' · '+t('workspace.clock_basis')+' · '+t('workspace.drag_clock');
     if(!rows.some(r=>r.id===selected)){selected=rows[0]?.id||null;lastRotation=now;}
-    if(!((vertical()&&!labels())||(!vertical()&&setting('window.workspace.live_glance')&&root.clientWidth>=600))&&!hover&&!status.contains(document.activeElement)&&!setting('appearance.reduced_motion')&&rows.length>1&&now-lastRotation>=5000){
+    const individual=(vertical()&&!labels())||(!vertical()&&setting('window.workspace.live_glance')&&root.clientWidth>=600);
+    const reduceMotion=!!setting('appearance.reduced_motion')||(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if(shouldRotateReports({individual,hover,focused:status.contains(document.activeElement),reduceMotion,count:rows.length,elapsed:now-lastRotation})){
       selected=rows[(rows.findIndex(r=>r.id===selected)+1)%rows.length].id;lastRotation=now;
     }
     const r=rows.find(x=>x.id===selected);
