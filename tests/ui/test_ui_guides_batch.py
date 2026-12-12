@@ -2,6 +2,7 @@
 from urllib.parse import urlsplit
 
 import pytest
+from playwright.sync_api import expect
 
 from tests.ui.test_ui_flows import app, browser, data_dir, go, page  # noqa: F401  (fixtures)
 
@@ -347,6 +348,6 @@ def test_guide_recovery_survives_reload_as_copy(app, page):
     page.reload()
     page.get_by_text("Recovery drafts", exact=True).wait_for()
     page.get_by_role("button", name="Keep a copy", exact=True).click()
-    page.wait_for_function("document.querySelector('input[aria-label=Title]')?.value === 'Recovery copy'")
+    expect(page.get_by_role("textbox", name="Title", exact=True)).to_have_value("Recovery copy")
     assert app.ctx.cguides.get(guide["id"]) == guide
     assert not app.ctx.cguides.drafts(guide["id"])
