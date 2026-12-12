@@ -2186,6 +2186,7 @@ export const UI_STRINGS = {
   'notes.keep_copy': ["Keep a copy", "Guardar una copia", "保留副本"],
   'notes.recovery': ["Recovery drafts", "Borradores recuperables", "可恢复的草稿"],
   'notes.discard_draft': ["Discard draft", "Descartar borrador", "丢弃草稿"],
+  'notes.recovery_before_purge': ["Resolve recovery drafts before permanently deleting this note.", "Resuelve los borradores recuperables antes de eliminar esta nota de forma permanente.", "请先处理恢复草稿，再永久删除此笔记。"],
   'notes.discard_draft_prompt': ["Remove this recovery draft from the note?", "¿Eliminar de la nota este borrador recuperable?", "要从笔记中移除此恢复草稿吗？"],
   'notes.concurrent_edit': ["This note changed in another window. Keep a copy to save your edits.", "Esta nota cambió en otra ventana. Guarda una copia para conservar tus cambios.", "此笔记已在另一个窗口中更改。请保留副本以保存你的修改。"],
   'personal.note_copy_limit': ["A note can contribute up to 1,999 guide steps. One more entry links back to the note.", "Una nota puede aportar hasta 1999 pasos. Se añade una entrada con un enlace a la nota.", "一条笔记最多可转换为 1,999 个指南步骤，另有一个条目用于链接回笔记。"],
