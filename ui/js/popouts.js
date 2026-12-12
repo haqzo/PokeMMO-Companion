@@ -284,12 +284,12 @@ export async function loadPopoutExtras() {
   return function popoutExtras(ctx, { open, preference } = {}) {
     if (popGx) popGx.dispose();
     popGx = guideExtras({ ...ctx, nav: openInMain });
-    popGx.load().catch((e) => console.warn(e));
+    const ready = popGx.load().catch((e) => console.warn(e));
     const summary = h('summary', { class: 'small' }, icon('clock'), translateUI('ui.guide_popout_timer_team'));
     const panel = popGx.panel();
     const box = preference ? storyExtrasDetails(preference, 'gx-pop', summary, panel)
       : h('details', { class: 'gx-pop', open: open ? '' : null }, summary, panel);
-    return { gx: popGx, box };
+    return { gx: popGx, box, ready };
   };
 }
 
@@ -325,6 +325,12 @@ async function storyline(el) {
   const chapterLabel = (name) => st.source === 'imported' ? name : walkthroughChapter(name);
   const counts = st.source === 'milestones' ? st.counts.mandatory : st.counts.unclassified;
   const scope = `${run.id}:${region}:${st.source}:${mode}`;
+  const { gx, box: extrasBox, ready: extrasReady } = popoutExtras({ key: `story:${run.id}:${region}`, title: `${cap(region)} storyline · ${run.display}`, run: run.id,
+    steps: Object.fromEntries(st.steps.map(s => [s.id, s.text.slice(0, 40)])) }, { preference: 'guides.popout_extras_open' });
+  // Load local timer controls before measuring the objective: otherwise controls
+  // inserted above it can move it outside the viewport after revealCurrent().
+  await extrasReady;
+  if (version !== storyVersion || !el.isConnected) return;
   const old = el.querySelector('.story-pop-scroll');
   const oldShortLayout = el.classList.contains('story-pop-short');
   const sameView = old?.dataset.scope === scope;
@@ -334,8 +340,6 @@ async function storyline(el) {
   const refresh = () => renderBody();
   const act = (write) => changeStory(write, refresh);
   Object.assign(guideContext, { run: run.id, region, step: st.active_step_id, source: st.source, refresh });
-  const { gx, box: extrasBox } = popoutExtras({ key: `story:${run.id}:${region}`, title: `${cap(region)} storyline · ${run.display}`, run: run.id,
-    steps: Object.fromEntries(st.steps.map(s => [s.id, s.text.slice(0, 40)])) }, { preference: 'guides.popout_extras_open' });
 
   const stepEl = (s) => {
     const current = s.id === cur.id;
