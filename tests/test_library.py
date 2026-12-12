@@ -533,3 +533,31 @@ def test_guide_recovery_drafts_are_isolated_and_survive_backup(client, ctx):
     assert copied["steps"][1]["text"] == "new draft"
     assert ctx.cguides.get(guide["id"]) == saved
     assert saved["done"] == 1 and not ctx.cguides.drafts(guide["id"])
+
+
+
+def test_guide_recovery_rejects_malformed_kinds_and_preserves_draft_limit(client, ctx):
+    guide = ctx.cguides.create({"title": "Original", "steps": [{"text": "Brock"}]})
+    base = f"/api/cguides/{guide['id']}"
+    draft = {"title": "Recovery", "scope": "custom", "revision": guide["revision"],
+             "steps": [{"kind": "check", "text": "Brock"}]}
+    first = "a" * 32
+    assert client.call("PUT", base + "/drafts/" + first, draft)[0] == 200
+    before = ctx.cguides.drafts(guide["id"])
+    for kind in ([], {}, 1, None):
+        invalid_step = {**draft, "steps": [{"kind": kind, "text": "Brock"}]}
+        assert client.call("PUT", base + "/drafts/" + first, invalid_step)[0] == 400
+        invalid_link = {**draft, "steps": [{"kind": "check", "text": "Brock",
+                        "links": [{"kind": kind, "ref": "1"}]}]}
+        assert client.call("PUT", base + "/drafts/" + first, invalid_link)[0] == 400
+    assert ctx.cguides.drafts(guide["id"]) == before
+    for i in range(9):
+        assert client.call("PUT", base + "/drafts/" + format(i, "032x"), draft)[0] == 200
+    assert len(ctx.cguides.drafts(guide["id"])) == 10
+    extra = "b" * 32
+    assert client.call("PUT", base + "/drafts/" + extra, draft)[0] == 409
+    assert client.call("PUT", base + "/drafts/" + first, {**draft, "title": "Updated"})[0] == 200
+    assert len(ctx.cguides.drafts(guide["id"])) == 10
+    assert client.call("DELETE", base + "/drafts/" + first)[0] == 200
+    assert client.call("PUT", base + "/drafts/" + extra, draft)[0] == 200
+    assert ctx.cguides.get(guide["id"]) == guide
