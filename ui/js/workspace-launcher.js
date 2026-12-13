@@ -219,6 +219,16 @@ export function startWorkspace(root){
         if(left<0)break;
         count++;
       }
+      // A narrow dock may have room for the first shortcut only when the
+      // flexible live strip shrinks below its preferred maximum. Test that
+      // actual rendered layout rather than reserving the full 170px or
+      // forcing a shortcut at the expense of the clock/report text.
+      if(count===0 && shortcuts.length && !labels() && width>=335 && pageButton.hidden){
+        shortcuts.forEach((b,i)=>{b.style.display=i===0?'grid':'none';});
+        const readable=ticker.hidden||name.getBoundingClientRect().width>=35;
+        const fits=bar.scrollWidth<=bar.clientWidth+1;
+        if(readable&&fits)count=1;
+      }
     }
     shortcuts.forEach((b,i)=>{b.style.display=i<count?(labels()?'flex':'grid'):'none';});
     if(vertical()){

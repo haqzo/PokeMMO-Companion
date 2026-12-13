@@ -51,7 +51,7 @@ def test_live_activity_presentation():
 def test_island_appearance_preferences():
     from companion.settings import DEFAULTS
     assert DEFAULTS["window.workspace.rounded"] is True
-    assert DEFAULTS["window.workspace.launcher_width"] == 430
+    assert DEFAULTS["window.workspace.launcher_width"] == 640
     assert validate("window.workspace.launcher_width", 620) == 620
     assert validate("window.workspace.timer_activity", False) is False
     assert validate("window.workspace.launcher_width", 100) == 380
@@ -196,7 +196,7 @@ def test_hover_label_geometry_keeps_launcher_clear():
 
 def test_stage5_adaptive_toolbar_preferences():
     from companion.settings import DEFAULTS
-    assert DEFAULTS["window.workspace.follow_panel_width"] is True
+    assert DEFAULTS["window.workspace.follow_panel_width"] is False
     assert DEFAULTS["window.workspace.rail_width"] == 48
     assert validate("window.workspace.rail_width", 200) == 96
     assert validate("window.workspace.rail_width", 1) == 44
@@ -213,3 +213,17 @@ def test_adaptive_glance_is_opt_in():
     assert DEFAULTS["window.workspace.live_glance"] is False
     assert validate("window.workspace.live_glance", True) is True
     assert validate("window.workspace.live_glance", False) is False
+
+
+
+def test_saved_launcher_width_and_matching_survive_new_defaults(ctx):
+    from companion.settings import Settings
+    assert ctx.settings.get("window.workspace.launcher_width") == 640
+    assert ctx.settings.get("window.workspace.follow_panel_width") is False
+    ctx.settings.update({"window.workspace.launcher_width": 430,
+                         "window.workspace.follow_panel_width": True})
+    reopened = Settings(ctx.settings.storage)
+    assert reopened.get("window.workspace.launcher_width") == 430
+    assert reopened.get("window.workspace.follow_panel_width") is True
+    assert reopened.all()["window.workspace.launcher_width"] == 430
+    assert reopened.all()["window.workspace.follow_panel_width"] is True

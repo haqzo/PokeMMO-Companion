@@ -191,6 +191,13 @@ def main():
             yield from capture("04-narrow-panel")
             assert (yield from js(w.toolbar,"document.querySelector('.ws-tools [data-tool=pokedex]').getBoundingClientRect().width>0"))
             assert (yield from js(w.toolbar,"document.querySelector('.ws-name').getBoundingClientRect().width>=35"))
+            # Keep the actual narrow-layout invariant: visible first shortcut,
+            # readable report, overflow access, clock and controls inside the rail.
+            assert (yield from js(w.toolbar,"""(() => {
+                const bar=document.querySelector('.ws-bar'), bounds=bar.getBoundingClientRect();
+                const required=[document.querySelector('.ws-tools > :last-child'), document.querySelector('.ws-clock'), ...bar.querySelectorAll(':scope > .ws-btn:not([hidden])')];
+                return required.every(e=>{const r=e.getBoundingClientRect();return r.width>0 && r.left>=bounds.left-1 && r.right<=bounds.right+1;});
+            })()"""))
             # Ensure native chrome follows theme changes, then restore defaults.
             _settings_set(ctx,{"appearance.theme":{"base":"arctic"}})
             deadline=time.monotonic()+10
