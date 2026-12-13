@@ -9,6 +9,8 @@ pytestmark = pytest.mark.ui
 def test_connected_character_and_goal_context(app, page, monkeypatch):
     def fixture(key, suffix):
         data = provider(key, suffix)
+        if suffix.startswith("/shinies?"):
+            data["data"][0]["variant"] = "male"
         if suffix == "/goals":
             data["data"][0]["targets"] = [{"pokemon": "Eevee", "completed": False}]
             data["data"].append({"id": 7, "name": "Unknown progress", "targets": []})
@@ -25,6 +27,7 @@ def test_connected_character_and_goal_context(app, page, monkeypatch):
         assert page.locator(".board-catch").count() == 0
         select.select_option("5")
         assert page.locator(".board-catch").count() == 2
+        assert page.locator(".board-catch").get_by_role("button", name="Pokédex").count() == 2
         go(page, app, "#/collection/hunts")
         rows = page.locator(".board-hunt-row")
         rows.first.wait_for()

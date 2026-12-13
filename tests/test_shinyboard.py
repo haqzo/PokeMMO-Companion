@@ -61,8 +61,10 @@ def test_loopback_token_and_settings(client,monkeypatch):
 def test_context_excludes_sold_and_forms(tmp_path,monkeypatch):
     def fixture(key,suffix):
         data=provider(key,suffix)
-        if suffix.startswith("/shinies?") and "page=2&" in suffix:
-            data["data"][0]["status"]="sold"
+        if suffix.startswith("/shinies?"):
+            data["data"][0]["variant"]="male"
+            if "page=2&" in suffix:
+                data["data"][0]["status"]="sold"
         if suffix=="/hunts":
             data["data"].append({"id":33,"pokemon":"Eevee","status":"active","variant":"unknown-form"})
         return data

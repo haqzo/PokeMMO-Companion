@@ -70,7 +70,7 @@ def base_name(row):
     """Only explicit base-name records; provider IDs are not Dex IDs."""
     variant = row.get("variant")
     name = row.get("pokemon")
-    if variant is not None and (not isinstance(variant, str) or variant.strip().casefold() not in ("", "normal", "default", "base")):
+    if variant is not None and (not isinstance(variant, str) or variant.strip().casefold() not in ("", "normal", "default", "base", "male")):
         return None
     return name.strip().casefold() if isinstance(name, str) and name.strip() else None
 

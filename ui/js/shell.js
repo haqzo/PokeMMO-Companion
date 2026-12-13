@@ -26,14 +26,14 @@ export const NAV = [
   { id: 'typechart', label: 'Type matchups', icon: 'shield', route: '#/tools/typechart' },
   { id: 'notes', label: 'Notes', icon: 'note', route: '#/tools/notes' },
   { id: 'collection', label: 'Collection', icon: 'box', page: PAGES.collection },
+  { id: 'tools', label: 'Tools', icon: 'tools', page: PAGES.tools },
   { id: 'live', label: 'Live', icon: 'live', page: PAGES.live },
   { id: 'market', label: 'Market Hub', icon: 'market', route: '#/tools/market' },
-  { id: 'tools', label: 'Tools', icon: 'tools', page: PAGES.tools },
   { id: 'events', label: 'Event Hub', icon: 'calendar', page: PAGES.events },
 ];
 const navRoute = (n) => n.route || '#/' + n.id;
 // Preserve existing shortcut order. Display order is independent.
-const primaryNav = ['home','pokedex','collection','tools','live','events','market'].map(id => NAV.find(n => n.id === id));
+const primaryNav = ['home','pokedex','collection','live','events','market','tools'].map(id => NAV.find(n => n.id === id));
 function profileButton(active) {
   const name = h('span', { class: 'ellipsis' }, t('nav.profile'));
   const detail = h('span', { class: 'tiny muted ellipsis' }, t('profile.local'));

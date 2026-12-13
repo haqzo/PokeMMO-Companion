@@ -207,7 +207,7 @@ async function boardSpecies() {
   return species;
 }
 function providerSpecies(r,species) {
-  const base=r.variant==null||(typeof r.variant==='string'&&['','normal','default','base'].includes(r.variant.trim().toLowerCase()));
+  const base=r.variant==null||(typeof r.variant==='string'&&['','normal','default','base','male'].includes(r.variant.trim().toLowerCase()));
   return base?species.get(String(r.pokemon||'').trim().toLowerCase()):null;
 }
 function catchCard(r, species, characters) {
