@@ -243,8 +243,32 @@ def main():
             yield from ready(view, "document.querySelector('.note-body')?.value.includes('shiny/animated')")
             yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Formatted editor').click(); true")
             yield from ready(view, "document.querySelector('.tiptap[contenteditable=true] .note-inline-image')?.naturalWidth===160")
-            yield from ready(view, """document.querySelector('.tiptap img[src*="/ani-shiny/479-wash.gif"]')?.naturalWidth>0""")
-            yield from capture(shell.main, "note-editable-sprites-and-picture")
+            # Motion is intentionally visibility-gated. A narrow or scaled editor
+            # can put the second figure entirely below the scrollport.
+            figure = ".tiptap[contenteditable=true] .note-sprite-figure:last-of-type"
+            yield from ready(view, "document.querySelectorAll('.tiptap .note-sprite-figure').length===2")
+            yield from js(view, f"document.querySelector('{figure}').scrollIntoView({{block:'center'}}); true")
+            reduced = yield from js(view, "matchMedia('(prefers-reduced-motion: reduce)').matches")
+            report["system_reduced_motion"] = reduced
+            expected = "/static-shiny/479-wash.png" if reduced else "/ani-shiny/479-wash.gif"
+            report["expected_editor_art"] = expected
+            try:
+                yield from ready(view, f"""(() => {{
+                    const figure = document.querySelector('{figure}');
+                    const img = figure?.querySelector('img');
+                    if (!img?.complete || !img.naturalWidth || !img.src.includes('{expected}')) return false;
+                    const rect = img.getBoundingClientRect();
+                    const top = document.elementFromPoint(rect.x + rect.width/2, rect.y + rect.height/2);
+                    return figure.contains(top);
+                }})()""")
+            except RuntimeError:
+                report["observed_editor_art"] = yield from js(view, """[...document.querySelectorAll('.tiptap .note-sprite-figure')].map(el => ({
+                    src: el.querySelector('img')?.getAttribute('src'), width: el.querySelector('img')?.naturalWidth,
+                    y: el.getBoundingClientRect().y, hidden: document.hidden
+                }))""")
+                yield from capture(shell.main, "note-editor-art-failure")
+                raise
+            yield from capture(shell.main, "note-editable-sprites-and-picture", reduced_motion=reduced)
             yield from js(view, f"location.hash={json.dumps(media_path)}; true")
             yield from ready(view, "document.querySelector('.note-body')?.value.includes('| Great Ball |')")
             yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Preview').click(); true")
