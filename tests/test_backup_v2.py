@@ -434,3 +434,40 @@ def test_pending_restore_retry_api_verifies_replacement_archive_and_preserves_re
     assert status == 200 and state["pending_restore"] is False
     assert client.call("POST", "/api/backup/retry", {})[0] == 400
     assert client.call("POST", "/api/backup/archive", {})[0] == 200
+
+@pytest.mark.parametrize("limit,value,message", [
+    ("MAX_ARCHIVE_ENTRIES", 2, "Backup archive is too large"),
+    ("MAX_ARCHIVE_UNCOMPRESSED", 1, "Backup archive is too large"),
+    ("MAX_JSON_BYTES", 1, "Backup data is too large"),
+])
+def test_archive_writer_enforces_restore_limits_without_replacing_backup(two, monkeypatch, limit, value, message):
+    a, _ = two
+    _seed(a)
+    original = backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+    original_bytes = original.read_bytes()
+    before = set(a.paths.backups.iterdir())
+    with monkeypatch.context() as patch:
+        patch.setattr(backup, limit, value)
+        with pytest.raises(ValueError, match=message):
+            backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+        with pytest.raises(ValueError, match=message):
+            backup.read_archive(original)
+    assert set(a.paths.backups.iterdir()) == before
+    assert original.read_bytes() == original_bytes
+    assert backup.read_archive(original)[1]
+
+
+@pytest.mark.parametrize("oversized_member", ["backup.json", "manifest.json"])
+def test_archive_reader_rejects_oversized_json_before_decompression(two, monkeypatch, oversized_member):
+    a, _ = two
+    a.paths.backups.mkdir(parents=True, exist_ok=True)
+    source = a.paths.backups / "oversized.zip"
+    with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name in ("backup.json", "manifest.json"):
+            archive.writestr(name, b" " * (65 if name == oversized_member else 2))
+    monkeypatch.setattr(backup, "MAX_JSON_BYTES", 64)
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("Oversized metadata must be rejected before decompression")
+    monkeypatch.setattr(zipfile.ZipFile, "read", unexpected_read)
+    with pytest.raises(ValueError, match="Backup data is too large"):
+        backup.read_archive(source)

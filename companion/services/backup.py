@@ -287,20 +287,32 @@ def _write_archive(db: Storage, media_dir: Path, dest_dir: Path, label: str) -> 
     manifest = {"format": FORMAT, "format_version": FORMAT_VERSION, "created_at": utcnow(),
                 "label": label, "files": {}, "media_complete": True}
     records = _media_records(payload)
+    # A backup written here must fit the same limits as the restore reader.
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    manifest["files"]["backup.json"] = hashlib.sha256(body).hexdigest()
+    manifest["files"].update({f"media/{name}": row["sha256"] for name, row in records.items()})
+    manifest_body = json.dumps(manifest, indent=1).encode("utf-8")
+    if len(body) > MAX_JSON_BYTES or len(manifest_body) > MAX_JSON_BYTES:
+        raise ValueError("Backup data is too large")
+    if (len(records) + 2 > MAX_ARCHIVE_ENTRIES
+            or len(body) + len(manifest_body) + sum(row["bytes"] for row in records.values())
+            > MAX_ARCHIVE_UNCOMPRESSED):
+        raise ValueError("Backup archive is too large")
     try:
         with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
-            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             z.writestr("backup.json", body)
-            manifest["files"]["backup.json"] = hashlib.sha256(body).hexdigest()
             for name, row in records.items():
                 src = Path(media_dir) / name
                 if not src.is_file():
                     raise ValueError(f"Cannot create complete backup: missing registered image {name}")
-                data = src.read_bytes()
+                if src.stat().st_size != row["bytes"]:
+                    raise ValueError(f"Backup image does not match registered media metadata: {name}")
+                # Bound the read even if another process replaces or grows the file.
+                with src.open("rb") as image_file:
+                    data = image_file.read(row["bytes"] + 1)
                 _check_media_record(name, data, row)
                 z.writestr(f"media/{name}", data, compress_type=zipfile.ZIP_STORED)
-                manifest["files"][f"media/{name}"] = row["sha256"]
-            z.writestr("manifest.json", json.dumps(manifest, indent=1))
+            z.writestr("manifest.json", manifest_body)
         tmp.replace(target)
     finally:
         tmp.unlink(missing_ok=True)
@@ -319,6 +331,8 @@ def read_archive(path: Path) -> tuple[dict, dict[str, bytes]]:
             raise ValueError("Backup archive contains duplicate file names")
         if "backup.json" not in names or "manifest.json" not in names:
             raise ValueError("Not a PokeMMO Companion backup archive")
+        if any(z.getinfo(name).file_size > MAX_JSON_BYTES for name in ("backup.json", "manifest.json")):
+            raise ValueError("Backup data is too large")
         manifest = json.loads(z.read("manifest.json"))
         if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
             raise ValueError("Not a PokeMMO Companion backup archive")
