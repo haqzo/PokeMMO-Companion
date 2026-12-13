@@ -68,6 +68,18 @@ jobs:
         env:
           QT_QPA_PLATFORM: windows
         run: python tools/native_library_storyline_check.py "$env:RUNNER_TEMP/library-storyline"
+      # Publish focused evidence before the potentially long surface sweep.
+      # Keep the combined archive at the end for existing review consumers.
+      - name: Upload focused workspace and Library evidence immediately
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: stage4-focused-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/stage4-workspace
+            ${{ runner.temp }}/library-storyline
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Linux native all-surface screenshots and settings checks
         if: always() && !cancelled() && runner.os == 'Linux' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage4-native]'))
         env:
