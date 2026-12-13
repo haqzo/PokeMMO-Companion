@@ -73,7 +73,7 @@ def main():
                 yield 100
             raise RuntimeError("Native view condition failed: " + expression)
 
-        def capture(window, label, **details):
+        def capture(window, label, *, focus_ring=None, **details):
             window.raise_()
             yield 750
             path = out / (label + ".png")
@@ -82,8 +82,38 @@ def main():
             crop = bounds.intersected(screen.geometry())
             assert window.isVisible() and not crop.isEmpty(), (label, bounds, screen.geometry())
             origin = screen.geometry().topLeft()
-            pixmap = screen.grabWindow(0, crop.x() - origin.x(), crop.y() - origin.y(), crop.width(), crop.height())
-            assert not pixmap.isNull() and pixmap.save(str(path)), path
+            # Windows screen grabs can lag Chromium's DOM and animation frames.
+            # Require the actual computed inset ring on both sides of the target
+            # in the same native pixmap that we save as evidence.
+            deadline = time.monotonic() + 10
+            while True:
+                pixmap = screen.grabWindow(0, crop.x() - origin.x(), crop.y() - origin.y(), crop.width(), crop.height())
+                assert not pixmap.isNull(), path
+                if not focus_ring:
+                    break
+                x, y, width, height, red, green, blue, ratio = focus_ring
+                image = pixmap.toImage()
+                offset = view.mapToGlobal(QPoint()) - crop.topLeft()
+                scale = pixmap.devicePixelRatio()
+                def painted(edge):
+                    for dy in (-2, 0, 2):
+                        for dx in range(-4, 5):
+                            px = round(offset.x() * scale + edge * ratio) + dx
+                            py = round(offset.y() * scale + (y + height / 2) * ratio) + dy
+                            if not image.valid(px, py):
+                                continue
+                            color = image.pixelColor(px, py)
+                            if max(abs(color.red()-red), abs(color.green()-green), abs(color.blue()-blue)) <= 12:
+                                return True
+                    return False
+                if painted(x + 2) and painted(x + width - 2):
+                    details["verified_focus_pixels"] = True
+                    break
+                if time.monotonic() >= deadline:
+                    pixmap.save(str(out / (label + "-stale.png")))
+                    raise RuntimeError(f"Native focus ring not painted for {label}: {focus_ring}")
+                yield 150
+            assert pixmap.save(str(path)), path
             report["captures"].append({"file": path.name, "video_seconds": round(time.time() - epoch, 2), **details})
 
         def click(target, selector):
@@ -446,7 +476,16 @@ def main():
                 yield from ready(view, state)
                 yield from js(view, "window.gridPainted=false; requestAnimationFrame(()=>requestAnimationFrame(()=>window.gridPainted=true)); true")
                 yield from ready(view, "window.gridPainted && " + state)
-                yield from capture(shell.main, "pokedex-return-" + ("quick-access" if external else "card") + "-focus")
+                ring = yield from js(view, r"""(() => {
+                    const el = document.activeElement;
+                    const rect = el.getBoundingClientRect();
+                    const rgb = getComputedStyle(el).outlineColor.match(/\d+/g).slice(0,3).map(Number);
+                    return JSON.stringify([rect.x, rect.y, rect.width, rect.height, ...rgb, devicePixelRatio]);
+                })()""")
+                ring = json.loads(ring)
+                assert len(ring) == 8
+                yield from capture(shell.main, "pokedex-return-" + ("quick-access" if external else "card") + "-focus",
+                                   focus_ring=ring)
                 assert (yield from js(view, "Boolean(" + state + ")"))
 
             run = ctx.guides.create_run("Native walkthrough QA")["id"]
