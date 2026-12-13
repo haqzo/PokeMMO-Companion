@@ -85,7 +85,7 @@ function reward(r,arts,items){
 }
 function summary(e,arts,compact=false){
   const r=mainReward(e);
-  const title=h('div',{class:'grow'},h('strong',{class:compact?'ellipsis':''},newsText(e.title)),h('div',{class:'tiny muted'},when(e.starts),' · ',t('eventhub.'+kind(e))),clock(e),r?h('div',{class:'small'},(r.shiny?t('eventhub.shiny')+' ':'')+r.name):null);
+  const title=h('div',{class:'grow'},h('strong',{class:compact?'ellipsis':'',title:compact?newsText(e.title):undefined},newsText(e.title)),h('div',{class:'tiny muted'},when(e.starts),' · ',t('eventhub.'+kind(e))),clock(e),r?h('div',{class:'small'},(r.shiny?t('eventhub.shiny')+' ':'')+r.name):null);
   if(compact)return h('button',{class:'eventhub-compact-row',onclick:()=>openRoute('#/events/'+e.id)},artwork(r,arts,true),title,icon('chev'));
   return h('article',{class:'card eventhub-card'},h('div',{class:'eventhub-head'},artwork(r,arts),title),
     h('div',{class:'small muted'},e.location||e.format||eventSummary(e)),

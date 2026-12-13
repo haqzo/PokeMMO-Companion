@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   native:
-    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage4-native]') || contains(github.event.head_commit.message, '[library-qa]'))
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage4-native]') || contains(github.event.head_commit.message, '[library-qa]') || contains(github.event.head_commit.message, '[event-widget-layout]'))
     strategy:
       fail-fast: false
       matrix:
@@ -57,14 +57,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tools/native_workspace_check.py "$env:RUNNER_TEMP/stage4-workspace"
       - name: Linux native Library recovery and regional walkthrough checkpoints
-        if: always() && !cancelled() && runner.os == 'Linux'
+        if: always() && !cancelled() && runner.os == 'Linux' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage4-native]') || contains(github.event.head_commit.message, '[library-qa]'))
         env:
           QT_QPA_PLATFORM: xcb
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           xvfb-run -a -s '-screen 0 1600x1000x24' bash -c 'set -e; openbox & picom --config /dev/null --backend xrender & sleep 1; python tools/native_library_storyline_check.py "$1"' _ "$RUNNER_TEMP/library-storyline"
       - name: Windows native Library recovery and regional walkthrough checkpoints
-        if: always() && !cancelled() && runner.os == 'Windows'
+        if: always() && !cancelled() && runner.os == 'Windows' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage4-native]') || contains(github.event.head_commit.message, '[library-qa]'))
         env:
           QT_QPA_PLATFORM: windows
         run: python tools/native_library_storyline_check.py "$env:RUNNER_TEMP/library-storyline"
@@ -80,6 +80,26 @@ jobs:
         env:
           QT_QPA_PLATFORM: windows
         run: python tools/native_surface_audit.py "$env:RUNNER_TEMP/stage4-surface"
+      - name: Linux focused native Events widget geometry
+        if: always() && !cancelled() && runner.os == 'Linux' && contains(github.event.head_commit.message, '[event-widget-layout]')
+        env:
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          PMC_FULL_SHOWCASE: '0'
+          PMC_FIXED_PANELS_ONLY: '1'
+          PMC_EVENT_WIDGET_ONLY: '1'
+          PMC_AUDIT_VIDEO: '0'
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' bash -c 'set -e; openbox & picom --config /dev/null --backend xrender & sleep 1; python tools/native_surface_audit.py "$1"' _ "$RUNNER_TEMP/event-widget"
+      - name: Windows focused native Events widget geometry
+        if: always() && !cancelled() && runner.os == 'Windows' && contains(github.event.head_commit.message, '[event-widget-layout]')
+        env:
+          QT_QPA_PLATFORM: windows
+          PMC_FULL_SHOWCASE: '0'
+          PMC_FIXED_PANELS_ONLY: '1'
+          PMC_EVENT_WIDGET_ONLY: '1'
+          PMC_AUDIT_VIDEO: '0'
+        run: python tools/native_surface_audit.py "$env:RUNNER_TEMP/event-widget"
       - name: Upload original native screenshots and reports
         if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -89,5 +109,6 @@ jobs:
             ${{ runner.temp }}/stage4-workspace
             ${{ runner.temp }}/stage4-surface
             ${{ runner.temp }}/library-storyline
+            ${{ runner.temp }}/event-widget
           if-no-files-found: warn
           retention-days: 7

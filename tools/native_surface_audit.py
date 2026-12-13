@@ -36,6 +36,8 @@ def main():
     fixed_only=os.environ.get('PMC_FIXED_PANELS_ONLY')=='1'
     full_showcase=os.environ.get('PMC_FULL_SHOWCASE')=='1'
     assert not (fixed_only and full_showcase)
+    event_widget_only=os.environ.get('PMC_EVENT_WIDGET_ONLY')=='1'
+    assert not event_widget_only or fixed_only
     fixed_phase=fixed_only
     chapter="01 • Main application" if full_showcase else ""
     started=time.monotonic()
@@ -198,6 +200,40 @@ def main():
             nonlocal fixed_phase,chapter
             view=shell.main.view
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
+            if event_widget_only:
+                from datetime import datetime, timedelta, timezone
+                from companion.shell.qt_shell import _settings_set
+                now=datetime.now(timezone.utc)
+                fixtures=[e for e in ctx.news.snapshot["events"] if any(r.get("kind")=="pokemon" for p in e.get("prizes",[]) for r in p.get("rewards",[]))]
+                assert len(fixtures)>=4
+                ctx.news.snapshot["events"]=[{**e,"starts":(now+timedelta(days=i+1)).isoformat(),"ends":(now+timedelta(days=i+1,hours=1)).isoformat(),"confirmed_status":None,"registration_starts":None,"catch_ends":None} for i,e in enumerate(fixtures[:4])]
+                w=shell.ensure_workspace();w.show()
+                shell.main.showMinimized()
+                for orientation in ("horizontal","vertical"):
+                    entry={"name":"event-widget-"+orientation,"status":"failed","actions":[]}
+                    pane=None
+                    try:
+                        _settings_set(ctx,{"window.workspace.orientation":orientation})
+                        yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==="+json.dumps(orientation))
+                        pane=shell.open_popout("events","standard","")
+                        yield from ready(pane.view,"document.querySelectorAll('.eventhub-compact-row').length===4 && document.querySelector('[data-event-feed-auto=off]')",30)
+                        yield 350
+                        assert pane.isFloating() and shell.main.isMinimized()
+                        assert pane.width()==430 and pane.height()==420,(pane.width(),pane.height())
+                        viewport=json.loads((yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return JSON.stringify({width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth});})()")))
+                        entry["opening_viewport"]=viewport
+                        yield from capture(pane,entry["name"])
+                        assert viewport["contentHeight"]<=viewport["height"]+2,viewport
+                        assert viewport["contentWidth"]<=viewport["width"]+2,viewport
+                        entry["actions"].append("Four prize events, disabled automatic updates and source status fit the standard independent widget")
+                        entry["status"]="passed"
+                    except Exception as exc:entry["error"]=repr(exc)
+                    record(entry)
+                    if pane is not None:pane.close()
+                    yield 200
+                report["status"]="passed" if len(report["cases"])==2 and all(c["status"]=="passed" for c in report["cases"]) else "failed"
+                report["coverage"]={"surfaces":2,"scope":"focused standard Events widget geometry with four synthetic prize events and updates disabled"}
+                return
             if os.environ.get("PMC_STAGE4_WIDGET_ACTIONS")=="1":
                 from stage4_widget_actions import audit_widgets
                 yield from audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out,stage=stage)
@@ -773,6 +809,7 @@ def main():
                         if shell.caps["position"]:assert not pane.frameGeometry().intersects(w.frameGeometry()),tool
                         viewport=json.loads((yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return JSON.stringify({width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth});})()")))
                         assert viewport["contentWidth"]<=viewport["width"]+2,(tool,viewport)
+                        if tool=="events":assert viewport["contentHeight"]<=viewport["height"]+2,(tool,viewport)
                         entry["opening_viewport"]=viewport
                         entry["opening_size"]={"w":pane.width(),"h":pane.height()}
                         entry["actions"].append("open fixed widget next to vertical launcher; unchanged size and no horizontal overflow")
