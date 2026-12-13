@@ -212,6 +212,8 @@ def exercise(work, sha, evidence):
     try:
         old_payload = verified(old, OLD, "0.0.0", work / "verified-old")
         new_payload = verified(new, NEW, OLD, work / "verified-new")
+        run([executable(new_payload), "--check-library-codecs"], cwd=work, env=env, timeout=180)
+        report["checks"]["frozen_library_codecs"] = ["PNG", "JPEG", "GIF", "WEBP", "Library ZIP copy"]
         old_id = inventory(old_payload, PLATFORM)[0]
         new_id = inventory(new_payload, PLATFORM)[0]
         require(old_id != new_id, "Expected distinct signed package identities")

@@ -11,6 +11,8 @@ from PyInstaller.utils.hooks import copy_metadata
 
 hidden = ["companion.shell.qt_shell", "cryptography.hazmat.primitives.asymmetric.ed25519"]
 datas += copy_metadata("keyring")
+datas += copy_metadata("Pillow")
+hidden += ["PIL.PngImagePlugin", "PIL.JpegImagePlugin", "PIL.GifImagePlugin", "PIL.WebPImagePlugin"]
 if sys.platform.startswith("linux"):
     hidden.append("keyring.backends.SecretService")
 if sys.platform == "win32":

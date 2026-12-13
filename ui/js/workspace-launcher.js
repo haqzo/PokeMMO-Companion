@@ -5,6 +5,8 @@ import {POPOUT_TOOLS} from './shell.js';
 import {gameClock,pad,hms,activeReports,timeLeft,shouldRotateReports} from './workspace-time.js';
 import {animatedIn} from './sprites.js';
 
+import {newsText} from './news-copy.js';
+import {currentEvents,countdown} from './event-clock.js';
 const defaultPinned=['pokedex','typechart','storyline','notes','timers','calculator'];
 const toolIcons={events:'calendar',pokedex:'dex',typechart:'shield',storyline:'guides',notes:'note',timers:'clock',calculator:'calc',reports:'live',phenomena:'live',breeding:'egg',legendaries:'crown',cave:'crystal',natures:'leaf',items:'bag',market:'market',showcase:'sparkle',customguide:'guides',locations:'map',box:'box'};
 const command=(action,extra={})=>post('/api/shell/command',{action,...extra}).catch(()=>{});
@@ -34,7 +36,7 @@ export function startWorkspace(root){
       if(live){
         if(!button.dataset.hoverText)return;
         button.classList.add('ws-reveal-outside');hoverSent=true;
-        sendHover({tool:'reports',report_label:button.dataset.hoverText,rect:[r.x,r.y,r.width,r.height]});return;
+        sendHover({tool:button.dataset.tool==='events'?'events':'reports',report_label:button.dataset.hoverText,rect:[r.x,r.y,r.width,r.height]});return;
       }
       if(!vertical()){
         // Reveal inside the selected button if the existing toolbar has room.
@@ -222,6 +224,7 @@ export function startWorkspace(root){
     syncDrag();
   }
   let toolbarRenderKey=null;
+  let events=null;
   function drawTools(){
     const pinned=(setting('window.workspace.toolbar')??defaultPinned).filter(tool=>Object.hasOwn(POPOUT_TOOLS,tool));
     // Geometry/layout autosaves and bus events must not destroy the button
@@ -230,6 +233,10 @@ export function startWorkspace(root){
     if(key!==toolbarRenderKey){
       clearHover();toolbarRenderKey=key;
       mount(controls,pinned.map(tool=>{
+      if(tool==='events' && !events){
+        events=[];
+        get('/api/news').then(n=>{events=n.events||[];tick();}).catch(()=>{events=null;});
+      }
       const def=POPOUT_TOOLS[tool];
       const label=def.i18n?t(def.i18n):uiLabel(def.title);
       const preview=setting('window.workspace.separate_tools')&&previewTools.has(tool)&&setting('window.'+tool+'.toolbar_action')==='preview';
@@ -274,6 +281,14 @@ export function startWorkspace(root){
   function tick(){
     updateTimer();
     const now=Date.now(),g=gameClock(now),allRows=activeReports(snapshot,now+offset);
+    const button=events&&controls.querySelector('[data-tool="events"]');
+    if(button){
+      const event=currentEvents(events,now)[0];
+      const label=[t('nav.events'),event&&newsText(event.title),event&&countdown(event,now)].filter(Boolean).join(' · ');
+      liveLabel(button,label);
+      button.dataset.liveHover=String(!!event&&hoverLabels());
+      if(!hoverLabels())button.title=label;
+    }
     const filter=setting('window.workspace.live_filter')||'all';
     const rows=filter==='all'?allRows:allRows.filter(r=>r.kind===filter);
     glanceInfo=rows.length>0||!timerActivity.hidden;syncGlance();

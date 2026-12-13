@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.9.0 Beta (unreleased)
+
+- Edit notes offline with formatting, tables, local pictures and species artwork. Recover drafts and preview portable Library copies.
+- Validate new PNG, JPEG, GIF and WebP pictures before saving. Existing attachments remain available for recovery.
+- Follow registration, catching and submission deadlines in Event Hub, Home and the floating Events tool. Check the original announcement for changes.
+- Include the offline editor and its license notices in desktop packages.
+
 ## v0.8.2 Alpha
 
 ### Fixed

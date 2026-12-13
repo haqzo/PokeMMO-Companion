@@ -156,6 +156,8 @@ def smoke(artifact, target, release=False):
             if tls_report.is_file():
                 https_results = tls_report.read_text(encoding="utf-8").splitlines()
                 print("\n".join(https_results), flush=True)
+        subprocess.run([*command, "--check-library-codecs"], cwd=work, env=env, check=True, timeout=120)
+        print("Frozen Pillow PNG/JPEG/GIF/WebP upload and Library ZIP copy passed", flush=True)
         subprocess.run([*command, "--check", "--data-dir", str(profile)], cwd=work,
                        env=env, check=True, timeout=120)
         expected = f"{APP_NAME} {__version__} — data dir "
@@ -206,7 +208,7 @@ def build(tag, candidate=False):
     glibc, https_results = smoke(artifact, target, release=strict)
     if target == "linux" and not strict:
         print("Internal Linux build. The release glibc ceiling was not checked.")
-    checks = ["checksum", "bundled assets and runtimes", "packaged HTTPS trust store", "fresh-profile backend self-check"]
+    checks = ["frozen Pillow PNG/JPEG/GIF/WebP and Library ZIP copy", "checksum", "bundled assets and runtimes", "packaged HTTPS trust store", "fresh-profile backend self-check"]
     if target == "windows":
         checks += ["bundled Truststore and MIT license notice"]
     if https_results:

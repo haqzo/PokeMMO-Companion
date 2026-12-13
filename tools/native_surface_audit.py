@@ -238,6 +238,7 @@ def main():
                     entry["controls"]=yield from inventory(view,"#main")
                     if route=="#/events":
                         yield from ready(view,"document.querySelector('.eventhub-filters')")
+                        yield from js(view,"document.querySelector('[data-event-filter=archive]').click();true")
                         yield from js(view,"(()=>{const q=document.querySelector('.eventhub-filters input');q.focus();q.value='Escavalier';q.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
                         yield from ready(view,"document.activeElement===document.querySelector('.eventhub-filters input') && document.querySelectorAll('.eventhub-card').length===1 && document.querySelector('.eventhub-card').textContent.includes('Armored Duelist')")
                         yield from js(view,"(()=>{const q=document.querySelector('.eventhub-filters input');q.value='';q.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
@@ -247,8 +248,10 @@ def main():
                         yield from ready(view,"!Array.from(document.querySelectorAll('.qa-item')).some(b=>b.title.includes('Event Hub'))")
                         entry["actions"].append("search by reward, retain focus, pin and unpin Event Hub")
                         yield from js(view,"document.querySelector('[data-event-filter=pvp]').click();true")
-                        yield from ready(view,"document.querySelectorAll('.eventhub-card').length>=1")
-                        yield from js(view,"document.querySelector('.eventhub-card [data-event-open]').click();true")
+                        yield from ready(view,"!document.querySelector('[data-event-open=\"forum-event-202147\"]')")
+                        yield from js(view,"document.querySelector('[data-event-filter=archive]').click();true")
+                        yield from ready(view,"document.querySelector('[data-event-open=forum-event-202147]')")
+                        yield from js(view,"document.querySelector('[data-event-open=forum-event-202147]').click();true")
                         yield from ready(view,"document.querySelector('.eventhub-placements')")
                         assert (yield from js(view,"document.querySelectorAll('.eventhub-placement').length"))>=3
                         entry["actions"].append("PvP filter and source-backed multi-placement prizes")

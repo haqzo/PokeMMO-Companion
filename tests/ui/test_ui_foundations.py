@@ -470,11 +470,10 @@ def test_language_switch_translates_navigation_with_fallback(app, page):
 
 
 def test_library_zip_download_preview_cancel_and_copy(app, page):
-    import base64
     import re
     from playwright.sync_api import expect
 
-    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 32).decode()
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg=="
     media = app.ctx.media.add("shot.png", png, "Picture")
     old = media["id"]
     note = app.ctx.notes.create({"title": "Portable picture", "body": f"![Picture](/media/{old})"})
@@ -546,3 +545,24 @@ def test_backup_picture_inventory_reports_without_deleting(app, page):
         assert orphan.read_bytes() == b"unregistered synthetic file"
     finally:
         orphan.unlink(missing_ok=True)
+
+
+def test_formatted_mixed_table_sprite_and_picture_preserve_source(app, page):
+    from tests.test_library import PNG
+    from playwright.sync_api import expect
+    mid = app.ctx.media.add("route.png", PNG)["id"]
+    body = (f"Plan\n\n![Map](/media/{mid})\n\n![Wash](pokemmo-sprite:479/wash/shiny/static)"
+            "\n\n| Item | Count |\n| --- | --- |\n| Great Ball | 1 |")
+    note = app.ctx.notes.create({"title": "Mixed", "body": body})
+    go(page, app, f"#/tools/notes/{note['id']}")
+    page.get_by_role("button", name="Formatted editor").click()
+    editor = page.get_by_role("textbox", name="Formatted editor")
+    expect(editor.locator("td").first).to_have_text("Great Ball", timeout=4000)
+    expect(editor.locator(".note-inline-image")).to_have_count(1)
+    expect(editor.locator(".note-sprite-figure")).to_have_count(1)
+    editor.press("Control+Home")
+    page.keyboard.insert_text("路线 ")
+    page.get_by_role("button", name="Markdown editor").click()
+    expect(page.locator(".note-body")).to_have_value("路线 " + body)
+    expect(page.locator(".note-editor [aria-live]")).to_have_text("Saved")
+    assert app.ctx.notes.get(note["id"])["body"] == "路线 " + body

@@ -19,14 +19,45 @@ const FORMATS = [
   ['redo', (chain) => chain.redo()],
 ];
 
+// Tiptap pads GFM cells and surrounds a table with an extra newline.
+// Accept only plain rectangular tables where every cell round-trips. Restore
+// the exact source for unchanged tables, including after undo. Reject ambiguous
+// encodings, escaped pipes and all other changes via the normal source guard.
+function tableWriter(editor, source) {
+  const initial = editor.getMarkdown();
+  if (initial.trimEnd() === source.trimEnd()) return text => text;
+  const originals = new Map();
+  const blocks = /^\|[^\n]*\|\n\|(?: *-{3,} *\|)+(?:\n\|[^\n]*\|)+$/gm;
+  const cells = table => table.trim().split('\n').map((line, i) =>
+    line.slice(1, -1).split('|').map(v => i === 1 && /^-+$/.test(v.trim()) ? '---' : v.trim()));
+  for (const [raw] of source.matchAll(blocks)) {
+    if (raw.includes('\\')) continue;
+    const parsed = editor.markdown.parse(raw);
+    if (parsed.content?.length !== 1 || parsed.content[0].type !== 'table') continue;
+    const padded = editor.markdown.serialize(parsed);
+    if (JSON.stringify(cells(raw)) !== JSON.stringify(cells(padded))) continue;
+    if (originals.has(padded) && originals.get(padded) !== raw) return text => text;
+    originals.set(padded, raw);
+  }
+  const restore = text => text.replace(/\n\|[^\n]*\|\n\|(?: *-{3,} *\|)+(?:\n\|[^\n]*\|)+\n/g,
+    block => originals.get(block) ?? block);
+  const suffix = restore(initial).slice(source.length);
+  return text => {
+    const restored = restore(text);
+    return suffix && /^\n+$/.test(suffix) && restored.endsWith(suffix)
+      ? restored.slice(0, -suffix.length) : restored;
+  };
+}
+
 export function formattedNote({ element, toolbar, markdown, label, onChange }) {
   const parts = noteMediaParts(markdown);
   const withMedia = parts.some(part => part.kind !== 'text');
   const media = source => noteMediaFigure(noteMediaParts(source)[0]);
+  let write = text => text;
   const editor = createDocumentEditor({
     element, content: withMedia ? '' : markdown, label, media,
     onUpdate: ({ editor: current }) => {
-      if (!current.view.composing) onChange(current.getMarkdown());
+      if (!current.view.composing) onChange(write(current.getMarkdown()));
     },
   });
   if (withMedia) {
@@ -39,7 +70,8 @@ export function formattedNote({ element, toolbar, markdown, label, onChange }) {
     editor.chain().setMeta('addToHistory', false).setContent({ type: 'doc', content }, { emitUpdate: false }).run();
   }
   // Leave notes using unsupported Markdown syntax on the original text editor.
-  if (editor.getMarkdown().trimEnd() !== markdown.trimEnd()) {
+  write = tableWriter(editor, markdown);
+  if (write(editor.getMarkdown()).trimEnd() !== markdown.trimEnd()) {
     editor.destroy();
     return null;
   }
@@ -65,7 +97,7 @@ export function formattedNote({ element, toolbar, markdown, label, onChange }) {
 
   // ProseMirror applies the final composing transaction after the DOM event.
   const compositionEnded = () => queueMicrotask(() => {
-    if (!editor.isDestroyed && editor.isEditable) onChange(editor.getMarkdown());
+    if (!editor.isDestroyed && editor.isEditable) onChange(write(editor.getMarkdown()));
   });
   editor.view.dom.addEventListener('compositionend', compositionEnded);
   return {
@@ -116,7 +148,7 @@ function readOnlyText({ element, markdown, label }) {
   const editor = createDocumentEditor({ element, content: markdown, label, editable: false });
   try {
     editor.view.dom.setAttribute('aria-readonly', 'true');
-    const normalized = editor.getMarkdown().trimEnd() !== markdown.trimEnd();
+    const normalized = tableWriter(editor, markdown)(editor.getMarkdown()).trimEnd() !== markdown.trimEnd();
     return { normalized, close: () => editor.destroy() };
   } catch (error) {
     editor.destroy();

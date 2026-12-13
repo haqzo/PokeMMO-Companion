@@ -400,7 +400,9 @@
             }
           ]
         }
-      ]
+      ],
+      "catch_ends": "2026-12-11T21:00:00Z",
+      "timing_checked_on": "2026-12-13"
     },
     {
       "authority": "official",
@@ -462,7 +464,9 @@
             }
           ]
         }
-      ]
+      ],
+      "registration_starts": "2026-12-11T21:45:00Z",
+      "timing_checked_on": "2026-12-13"
     },
     {
       "authority": "official",
@@ -555,7 +559,90 @@
             }
           ]
         }
-      ]
+      ],
+      "catch_ends": "2026-12-13T18:00:00Z",
+      "timing_checked_on": "2026-12-13"
+    },
+    {
+      "authority": "official",
+      "provenance": "official-indexed-copy",
+      "checked_on": "2026-12-13",
+      "timezone_note": "Announced UTC time; local display is converted by Companion.",
+      "id": "forum-event-202184",
+      "kind": "competition",
+      "title": "Our future king of the seas!",
+      "starts": "2026-12-14T18:00:00Z",
+      "ends": "2026-12-14T19:10:00Z",
+      "source_url": "https://forums.pokemmo.com/index.php?/topic/202184-our-future-king-of-the-seas-monday-14th-december/",
+      "location": "Cinnabar Island, Kanto · Channel 1",
+      "organizer": "ItsDonkey",
+      "summary": "One hour of catching, then ten minutes to submit. Score combines IV total, species bonus and nature bonus.",
+      "targets": [
+        {
+          "species_id": 116,
+          "name": "Horsea",
+          "bonus": 10
+        },
+        {
+          "species_id": 90,
+          "name": "Shellder",
+          "bonus": 3
+        },
+        {
+          "species_id": 98,
+          "name": "Krabby",
+          "bonus": -3
+        }
+      ],
+      "details": [
+        {
+          "label": "Nature bonus",
+          "value": "Modest +2 · Adamant −2"
+        },
+        {
+          "label": "Entry",
+          "value": "Catch on any channel. Submit one entry per player. Highest three scores win the first three places. Lowest score wins fourth."
+        }
+      ],
+      "prizes": [
+        {
+          "placement": "1st",
+          "rewards": [
+            {
+              "kind": "pokemon",
+              "species_id": 116,
+              "name": "Horsea",
+              "shiny": true,
+              "level": 1,
+              "detail": "Gift; selectable nature, two moves and three IVs; remaining three IVs are 28."
+            },
+            {
+              "kind": "rp",
+              "amount": 1000
+            }
+          ]
+        },
+        {
+          "placement": "2nd",
+          "rewards": [
+            {
+              "kind": "rp",
+              "amount": 500
+            }
+          ]
+        },
+        {
+          "placement": "3rd–4th",
+          "rewards": [
+            {
+              "kind": "rp",
+              "amount": 250
+            }
+          ]
+        }
+      ],
+      "catch_ends": "2026-12-14T19:00:00Z",
+      "timing_checked_on": "2026-12-13"
     }
   ],
   "event_snapshot_checked_at": "2026-12-10"

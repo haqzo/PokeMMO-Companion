@@ -127,6 +127,7 @@ async function renderHome(el, setup = false) {
     if (c) { c.dataset.section = k; cards.push([k, c]); }
   }
   packRows(cards).forEach(([c, span]) => { c.style.setProperty('--span', span); grid.append(c); });
+  grid.querySelector('.home-events')?.dispatchEvent(new Event('home-ready'));
   if(marketCard)unsub.push(marketCard.bind());
 
   unsub.push(on('news', () => { if (location.hash.startsWith('#/home')) { newsCache = null; rerender(); } }), on('shinyboard', rerender), on('guides', rerender));
@@ -294,12 +295,13 @@ function newsCard(n) {
 async function eventsCard(n) {
   // Same verified rewards/art and event details as Event Hub. Never show
   // an unverified feed announcement as an upcoming scheduled event.
-  const evs = ((n.home && n.home.events) || n.upcoming || []).slice(0, 3);
-  const rows = await homeEventRows(evs);
-  return h('section', { class: 'card home-events' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.official_events')), h('div', { class: 'right' },
+  const rows = await homeEventRows(n.events || n.upcoming || [],
+    h('div', { class: 'small muted home-empty' }, translateUI('ui.news_events_empty')));
+  const card = h('section', { class: 'card home-events' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.official_events')), h('div', { class: 'right' },
     h('button', { class: 'btn ghost small', onclick: () => go('#/events') }, translateUI('ui.news_archive'), icon('chev')))),
-  evs.length ? h('div', { class: 'list-rows' }, rows) :
-    h('div', { class: 'small muted home-empty', title: translateUI('ui.b272_events_snapshot_date', { date: fmtDate(n.snapshot_checked_at) }) }, translateUI('ui.news_events_empty')));
+  rows.host);
+  card.addEventListener('home-ready',rows.start,{once:true});
+  return card;
 }
 
 async function continueCard(runs, rerender) {

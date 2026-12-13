@@ -394,6 +394,8 @@ def test_event_detail_uses_the_same_localized_snapshot_as_home(clean, pg, langua
     pg.goto(clean.url("#/events"))
     pg.get_by_role("searchbox").fill(title)
     card = pg.locator(".eventhub-card")
+    if not card.count():
+        pg.locator('[data-event-filter=archive]').click()
     assert card.count() == 1 and title in card.inner_text()
     card.get_by_role("button").click()
     pg.get_by_role("heading", name=title).wait_for()

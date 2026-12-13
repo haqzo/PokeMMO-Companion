@@ -82,8 +82,48 @@ def update_error(message: str):
         print(str(message), file=sys.stderr)
 
 
+def check_library_codecs():
+    """Exercise the shipped plugins and portable transfer in disposable storage."""
+    import base64
+    import tempfile
+    from io import BytesIO
+    from PIL import Image, __version__
+    from companion.config import make_paths
+    from companion.storage import Storage
+    from companion.services.library import MediaService, NotesService
+    from companion.services.notes_zip import export_zip, import_zip
+
+    if __version__ != "12.3.0":
+        raise RuntimeError("Unexpected Pillow build")
+    with tempfile.TemporaryDirectory(prefix="Companion codec check ") as tmp:
+        paths = make_paths(Path(tmp))
+        db = Storage(paths.db, paths.backups)
+        try:
+            notes, media = NotesService(db), MediaService(db, paths)
+            originals = {}
+            for fmt in ("PNG", "JPEG", "GIF", "WEBP"):
+                buf = BytesIO()
+                Image.new("RGB", (4, 3), "blue").save(buf, format=fmt)
+                raw = buf.getvalue()
+                mid = media.add("probe." + fmt.lower(), base64.b64encode(raw).decode("ascii"))["id"]
+                originals[mid] = raw
+                notes.create({"title": fmt, "body": f"![test](/media/{mid})"})
+            archive = export_zip(notes, media, library=True)
+            copies, _ = import_zip(notes, media, archive, include_guides=True)
+            files = {r["id"]: media.path(r["id"])[0].read_bytes()
+                     for r in db.query("SELECT id FROM media") if r["id"] not in originals}
+            if (len(copies) != 4 or sorted(files.values()) != sorted(originals.values())
+                    or any(not any(f"/media/{mid}" in note["body"] for note in copies) for mid in files)):
+                raise RuntimeError("Frozen Library picture round trip failed")
+        finally:
+            db.close()
+
+
 def packaged_main():
     configure_linux_ca_store()
+    if sys.argv[1:] == ["--check-library-codecs"]:
+        check_library_codecs()
+        return
     if sys.argv[1:] == ["--check-tls-trust"]:
         import ssl
 

@@ -43,7 +43,7 @@ def main():
             "live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,
             "reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False})
         event=deepcopy(next(e for e in ctx.news.snapshot["events"] if e["id"]=="forum-event-202099"))
-        event.update({"id":"qa-search-event","title":"Synthetic search event",
+        event.update({"id":"qa-search-event","confirmed_status":"concluded","title":"Synthetic search event",
             "prizes":[{"placement":"2nd","condition":"Choose one reward","rewards":[
                 {"kind":"rp","amount":1500},{"kind":"item","name":"Ultra Ball","quantity":3},
                 {"kind":"other","text":"Mystery reward source wording","detail":"Conditional bonus"}]}]})
@@ -136,6 +136,7 @@ def main():
             yield from order(["live","quick","roamers","notes"])
             yield from capture("05-events-hidden-quick-retained")
             yield from route("#/events",".eventhub-filters input")
+            yield from js("document.querySelector('[data-event-filter=archive]').click();true")
             for term in ("1500 RP","3 × Ultra Ball","Mystery reward","Conditional bonus","Choose one reward"):
                 yield from js("(()=>{const q=document.querySelector('.eventhub-filters input');q.value="+json.dumps(term)+";q.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
                 yield from ready("document.querySelectorAll('.eventhub-card').length===1")

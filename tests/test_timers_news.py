@@ -1,6 +1,8 @@
 """Tools › Timers (time keeping across navigation, sleep and restarts; notifications) and the Home news window."""
 from datetime import datetime, timedelta, timezone
 
+import unittest
+
 import pytest
 
 from companion.services.news import NewsService, published_within
@@ -406,3 +408,46 @@ def test_event_discovery_from_existing_feed_is_separate_and_unverified(ctx):
     assert not any(key in leads[0] for key in ("starts","ends","prizes"))
     assert not any(e["id"]==leads[0]["id"] for e in listing["upcoming"])
     assert svc.event(leads[0]["id"]) is None
+
+
+CATCH = dict(starts='2026-12-13T17:00:00Z', catch_ends='2026-12-13T18:00:00Z', ends='2026-12-13T18:10:00Z')
+PVP = dict(starts='2026-12-11T22:00:00Z', registration_starts='2026-12-11T21:45:00Z', ends=None, kind='tournament')
+
+def at(ev, iso):
+    return NewsService(None).event_status(ev, datetime.fromisoformat(iso.replace('Z', '+00:00')))
+
+class TestEventStatus(unittest.TestCase):
+    def test_catch_boundaries(self):
+        for iso, code, phase in [
+            ('16:59:59','upcoming','upcoming'), ('17:00:00','window_open','catching'),
+            ('17:59:59','window_open','catching'), ('18:00:00','window_open','submission'),
+            ('18:09:59','window_open','submission'), ('18:10:00','window_passed',None),
+            ('18:10:01','window_passed',None)]:
+            with self.subTest(iso=iso):
+                s=at(CATCH,'2026-12-13T'+iso+'Z'); self.assertEqual((s['code'],s.get('phase')),(code,phase))
+    def test_deadlines(self):
+        self.assertEqual(at(CATCH,'2026-12-13T17:30:00Z')['next_transition_at'],'2026-12-13T18:00:00+00:00')
+        self.assertEqual(at(CATCH,'2026-12-13T18:00:00Z')['next_transition_at'],'2026-12-13T18:10:00+00:00')
+    def test_registration(self):
+        self.assertEqual(at(PVP,'2026-12-11T21:44:59Z')['phase'],'upcoming')
+        self.assertEqual(at(PVP,'2026-12-11T21:45:00Z')['phase'],'registration')
+        self.assertEqual(at(PVP,'2026-12-11T22:00:00Z')['code'],'started_unknown')
+        self.assertNotIn('next_transition_at',at(PVP,'2026-12-13T22:00:00Z'))
+    def test_override(self):
+        for code in ('cancelled','concluded'):
+            self.assertEqual(at(dict(CATCH,confirmed_status=code),'2026-12-13T17:30:00Z')['code'],code)
+    def test_invalid_times(self):
+        for ev in (dict(CATCH,starts='bad'),dict(CATCH,starts='2026-12-13'),dict(CATCH,ends='bad'),dict(CATCH,ends='2026-12-13T16:00:00Z'),dict(CATCH,starts='2026-12-13T17:00:00')):
+            self.assertEqual(at(ev,'2026-12-13T17:30:00Z')['code'],'unknown')
+    def test_invalid_phase_uses_known_window(self):
+        self.assertEqual(at(dict(CATCH,catch_ends='2026-12-13T19:00:00Z'),'2026-12-13T17:30:00Z')['phase'],'running')
+    def test_other_duration(self):
+        ev=dict(starts='2026-12-13T17:00:00Z',catch_ends='2026-12-13T19:00:00Z',ends='2026-12-13T19:15:00Z')
+        self.assertEqual(at(ev,'2026-12-13T18:30:00Z')['phase'],'catching')
+        self.assertEqual(at(ev,'2026-12-13T19:00:00Z')['phase'],'submission')
+    def test_offset_equivalence(self):
+        self.assertEqual(at(CATCH,'2026-12-13T19:00:00+01:00'),at(CATCH,'2026-12-13T18:00:00Z'))
+    def test_regular_event(self):
+        self.assertEqual(at(dict(CATCH,catch_ends=None),'2026-12-13T17:30:00Z')['phase'],'running')
+    def test_no_assumed_end(self):
+        self.assertEqual(at(dict(CATCH,ends=None,catch_ends=None),'2026-12-13T17:30:00Z')['code'],'started_unknown')

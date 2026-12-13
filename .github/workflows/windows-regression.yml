@@ -50,6 +50,9 @@ jobs:
           tests/test_update_coordinator.py
           tests/test_update_launch.py
           tests/test_library.py
+          tests/test_image_validation.py
+          tests/test_timers_news.py
+          tests/ui/test_ui_eventhub.py
           tests/test_storyline_progress.py
           tests/test_links_shortcuts.py
           tests/test_sprites.py::test_artwork_only_in_the_prepared_builtin_library
@@ -71,6 +74,7 @@ jobs:
           tests/ui/test_ui_foundations.py::test_library_zip_download_preview_cancel_and_copy
           tests/ui/test_ui_foundations.py::test_library_zip_guides_and_folder_copy
           tests/ui/test_ui_foundations.py::test_backup_picture_inventory_reports_without_deleting
+          tests/ui/test_ui_foundations.py::test_formatted_mixed_table_sprite_and_picture_preserve_source
           tests/ui/test_ui_foundations.py::test_formatted_note_tables_and_undo_survive_roundtrip
           tests/ui/test_ui_dashboard.py
           tests/ui/test_ui_flows.py
@@ -79,7 +83,11 @@ jobs:
 
   candidate:
     if: github.ref == 'refs/heads/develop' && github.event_name == 'push' && contains(github.event.head_commit.message, '[windows-candidate]')
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
       PYTHONUTF8: '1'
@@ -93,6 +101,25 @@ jobs:
         with:
           python-version: '3.13.14'
           architecture: x64
+      - name: Native Linux dependencies and pinned AppImage tools
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth openbox ffmpeg binutils libegl1 libgl1 libnss3 libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xinput0 libxcb-xfixes0 libgbm1 libasound2
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/runtime-x86_64" https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $RUNNER_TEMP/appimagetool" | sha256sum --check
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $RUNNER_TEMP/runtime-x86_64" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          {
+            echo "COMPANION_APPIMAGETOOL=$RUNNER_TEMP/appimagetool"
+            echo "COMPANION_APPIMAGE_RUNTIME=$RUNNER_TEMP/runtime-x86_64"
+            echo "QT_QPA_PLATFORM=xcb"
+            echo "LIBGL_ALWAYS_SOFTWARE=1"
+            echo "APPIMAGE_EXTRACT_AND_RUN=1"
+          } >> "$GITHUB_ENV"
       - name: Prepare exact untagged candidate snapshot
         shell: bash
         run: |
@@ -115,11 +142,12 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/companion-candidate" "$snapshot"
           git diff --exit-code "$reviewed" "$snapshot" -- companion ui
           printf 'Candidate snapshot %s from develop %s and main parent %s\n' "$snapshot" "$reviewed" "$parent"
-      - name: Build and verify the extracted Windows x64 candidate
+      - name: Build and verify the private x64 candidate
         shell: bash
         working-directory: ${{ runner.temp }}/companion-candidate
         run: python packaging/package_release.py build --candidate
       - name: Test offline startup, HTTPS and published-package upgrade
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $candidate = @(Get-ChildItem "$env:RUNNER_TEMP/companion-candidate/dist/*-windows-x86_64.zip")

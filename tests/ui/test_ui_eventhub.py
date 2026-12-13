@@ -54,7 +54,7 @@ def test_event_reward_item_icon_exact_match_and_unknown_fallback(app, page, monk
 def test_event_search_includes_displayed_reward_and_source_wording(app, page, monkeypatch):
     from playwright.sync_api import expect
     event = deepcopy(next(e for e in app.ctx.news.snapshot["events"] if e["id"] == "forum-event-202099"))
-    event.update({"id": "qa-search-event", "title": "Synthetic search event",
+    event.update({"id": "qa-search-event", "confirmed_status": "concluded", "title": "Synthetic search event",
                   "prizes": [{"placement": "2nd", "condition": "Choose one reward", "rewards": [
                       {"kind": "rp", "amount": 1500},
                       {"kind": "item", "name": "Ultra Ball", "quantity": 3},
@@ -65,6 +65,8 @@ def test_event_search_includes_displayed_reward_and_source_wording(app, page, mo
     go(page, app, "#/events")
     query = page.locator(".eventhub-filters input[type=search]")
     cards = page.locator(".eventhub-card")
+    expect(cards).to_have_count(0)
+    page.locator('[data-event-filter=archive]').click()
     expect(cards).to_have_count(1)
     for term in ("1500 RP", "3 × Ultra Ball", "Mystery reward", "Conditional bonus",
                  "Choose one reward", "2nd"):
@@ -76,3 +78,42 @@ def test_event_search_includes_displayed_reward_and_source_wording(app, page, mo
     expect(cards).to_have_count(1)
     cards.locator("[data-event-open]").click()
     expect(page.locator(".eventhub-placement")).to_contain_text("1500 RP")
+
+
+def test_clock_moves_to_archive_without_reload(app, page):
+    from playwright.sync_api import expect
+    page.add_init_script("Date.now=()=>Date.parse('2026-12-13T17:59:59Z')")
+    go(page, app, "#/events")
+    clock = page.locator('[data-event-clock="forum-event-202118"]')
+    expect(clock).to_contain_text("Catching ends in 00:00:01")
+    def resume(stamp):
+        page.evaluate("""stamp=>{ Date.now=()=>Date.parse(stamp);
+            document.dispatchEvent(new Event('visibilitychange')); }""", stamp)
+    resume("2026-12-13T18:00:00Z")
+    expect(clock).to_contain_text("Submissions close in 00:10:00")
+    resume("2026-12-13T18:10:00Z")
+    expect(clock).to_have_count(0)
+    page.locator('[data-event-filter="archive"]').click()
+    expect(clock).to_contain_text("Ended by schedule")
+    page.locator('[data-event-open="forum-event-202118"]').click()
+    expect(page.locator(".eventhub-targets")).to_be_visible()
+    expect(clock).to_contain_text("Ended by schedule")
+
+
+def test_home_and_compact_expire_together(app, page):
+    from playwright.sync_api import expect
+    page.add_init_script("Date.now=()=>Date.parse('2026-12-13T18:09:59Z')")
+    go(page, app, "#/home")
+    selector = '[data-event-clock="forum-event-202118"]'
+    expect(page.locator(".home-events " + selector)).to_contain_text("00:00:01")
+    page.evaluate("""async () => {
+        const {renderCompact} = await import('./js/pages/events.js');
+        const host = document.createElement('section');
+        document.body.append(host);
+        await renderCompact(host);
+    }""")
+    expect(page.locator(".eventhub-compact " + selector)).to_contain_text("00:00:01")
+    page.evaluate("""() => {Date.now=()=>Date.parse('2026-12-13T18:10:00Z');
+        document.dispatchEvent(new Event('visibilitychange'));}""")
+    expect(page.locator(selector)).to_have_count(0)
+    expect(page.locator('[data-event-clock="forum-event-202184"]')).to_have_count(2)

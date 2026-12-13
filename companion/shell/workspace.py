@@ -606,7 +606,7 @@ class Workspace(QMainWindow):
         if not self.shell.caps["position"]:QToolTip.hideText()
 
     def show_hover_label(self,tool,rect,report_label=None):
-        live=tool=="reports" and isinstance(report_label,str) and bool(report_label.strip())
+        live=tool in ("reports", "events") and isinstance(report_label,str) and bool(report_label.strip())
         if tool not in TOOL_TITLES or (not live and self.pref("toolbar_labels")!="hover") or not self.isVisible():
             self.hide_hover_label()
             return

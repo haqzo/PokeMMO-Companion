@@ -4,6 +4,9 @@ from pathlib import Path
 
 # Explicit asset paths and formats. No whole-tree copy of data, settings, relay code or tooling.
 asset_patterns = (
+    r"ui/js/vendor/library-editor\.js",
+    r"ui/licenses/library-editor\.txt",
+    r"ui/licenses/pillow\.txt",
     r"ui/licenses/pokeapi\.txt",
     r"ui/fonts/(?:companion-han\.woff2|ofl\.txt)",
     r"ui/(?:index\.html|css/[a-z-]+\.css|img/[a-z-]+\.svg|js/(?:pages/)?[a-z0-9-]+\.js)",

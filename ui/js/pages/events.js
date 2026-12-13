@@ -7,12 +7,13 @@ import { pickArt,artImage } from '../species-art.js';
 import { animatedIn } from '../sprites.js';
 import { newsText } from '../news-copy.js';
 const kind=e=>e.kind==='tournament'?'pvp':e.kind==='competition'&&e.targets?'catch':'other';
-const active=e=>['upcoming','window_open'].includes(e.status?.code);
+import { phaseAt,currentEvents,countdown,watchEvents } from '../event-clock.js';
+const clock=e=>h('div',{class:'small event-clock',dataset:{eventClock:e.id}},countdown(e));
 const authority=e=>e.authority||'official';
 const mainReward=e=>e.prizes?.flatMap(p=>p.rewards||[]).find(r=>r.kind==='pokemon');
-const order=(a,b)=>Number(active(b))-Number(active(a))||(active(a)?String(a.starts||'').localeCompare(String(b.starts||'')):String(b.starts||'').localeCompare(String(a.starts||'')));
+const newest=(a,b)=>String(b.starts||'').localeCompare(String(a.starts||''));
 const when=iso=>iso?fmtDate(iso,iso.length>10):'—';
-const scheduled=iso=>iso&&iso.length>10?when(iso)+' ('+new Date(iso).toISOString().slice(0,16).replace('T',' ')+' UTC)':when(iso);
+const scheduled=iso=>iso&&iso.length>10&&Number.isFinite(Date.parse(iso))?when(iso)+' ('+new Date(iso).toISOString().slice(0,16).replace('T',' ')+' UTC)':when(iso);
 const signed=n=>n==null?'—':(n>0?'+':'')+String(n);
 let version=0;
 export function dispose(){version++;}
@@ -80,27 +81,31 @@ function reward(r,arts,items){
 }
 function summary(e,arts,compact=false){
   const r=mainReward(e);
-  const title=h('div',{class:'grow'},h('strong',{class:compact?'ellipsis':''},newsText(e.title)),h('div',{class:'tiny muted'},when(e.starts),' · ',t('eventhub.'+kind(e))),r?h('div',{class:'small'},(r.shiny?t('eventhub.shiny')+' ':'')+r.name):null);
+  const title=h('div',{class:'grow'},h('strong',{class:compact?'ellipsis':''},newsText(e.title)),h('div',{class:'tiny muted'},when(e.starts),' · ',t('eventhub.'+kind(e))),clock(e),r?h('div',{class:'small'},(r.shiny?t('eventhub.shiny')+' ':'')+r.name):null);
   if(compact)return h('button',{class:'eventhub-compact-row',onclick:()=>openRoute('#/events/'+e.id)},artwork(r,arts,true),title,icon('chev'));
   return h('article',{class:'card eventhub-card'},h('div',{class:'eventhub-head'},artwork(r,arts),title),
     h('div',{class:'small muted'},newsText(e.location||e.format||e.summary||'')),
-    h('div',{class:'row wrap small'},h('span',{class:'muted'},t('eventhub.'+authority(e))),h('span',{class:'grow muted'},uiLabel(e.status?.label||''))),
+    h('div',{class:'row wrap small'},h('span',{class:'muted'},t('eventhub.'+authority(e)))),
     h('button',{class:'btn small',dataset:{eventOpen:e.id},onclick:()=>go('#/events/'+e.id)},t('common.open'),icon('chev')));
 }
-export async function homeEventRows(rows){
-  const arts=await loadArt(rows);
-  return rows.map(e=>{
+export async function homeEventRows(events,empty){
+  const arts=await loadArt(events),host=h('div',{class:'list-rows'});
+  const start=()=>watchEvents(host,events,now=>{
+    const rows=currentEvents(events,now).slice(0,3);
+    mount(host,rows.length?rows.map(e=>{
     const row=summary(e,arts,true);
     row.classList.add('list-row','home-event-row');
     row.dataset.eventId=e.id;
-    return row;
+      return row;
+    }):empty);
   });
+  return {host,start};
 }
 function freshness(n){return h('p',{class:'tiny muted'},t('eventhub.snapshot',{date:n.event_snapshot_checked_at||n.snapshot_checked_at}));}
 export async function render(el,route){
   const seq=++version,page=h('div',{class:'page eventhub'});mount(el,page);
   const n=await get('/api/news');if(seq!==version||!page.isConnected)return;
-  const events=[...(n.events||[])].sort(order),selected=route.parts[0];
+  const events=n.events||[],selected=route.parts[0];
   const [arts,items]=await Promise.all([loadArt(selected?events.filter(e=>e.id===selected):events,!!selected),loadItems(events.find(e=>e.id===selected))]);
   if(seq!==version||!page.isConnected)return;
   if(selected){
@@ -108,21 +113,28 @@ export async function render(el,route){
     page.append(h('button',{class:'btn ghost small',onclick:()=>go('#/events')},icon('back'),t('nav.events')));
     if(!e){page.append(notice('warn',t('eventhub.empty')));return;}
     page.append(h('section',{class:'card stack'},h('div',{class:'eventhub-head'},artwork(mainReward(e),arts),h('div',{class:'grow'},h('h1',null,newsText(e.title)),h('div',{class:'small muted'},t('eventhub.'+kind(e))+' · '+t('eventhub.'+authority(e))))),
+      clock(e),
+      e.registration_starts?h('div',null,t('eventhub.registration')+' · '+scheduled(e.registration_starts)):null,
+      e.catch_ends?h('div',null,t('eventhub.catch_until')+' · '+scheduled(e.catch_ends)):null,
       h('div',{class:'row wrap'},h('span',null,t('eventhub.starts')+': '+scheduled(e.starts)),h('span',{class:'muted'},e.ends?t('eventhub.ends')+': '+scheduled(e.ends):t('eventhub.unknown_end'))),
-      h('div',{class:'small muted'},[e.location,e.format,e.organizer].filter(Boolean).join(' · ')),h('p',null,newsText(e.summary||'')),extLink(e.source_url,t('eventhub.source')),freshness(n)));
+      h('div',{class:'small muted'},[e.location,e.format,e.organizer].filter(Boolean).join(' · ')),h('p',null,newsText(e.summary||'')),extLink(e.source_url,t('eventhub.source')),freshness({...n,event_snapshot_checked_at:e.timing_checked_on||e.checked_on})));
     if(e.targets?.length)page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.targets')),h('div',{class:'eventhub-targets'},e.targets.map(x=>h('div',{class:'eventhub-target'},artwork({...x,shiny:false},arts,true),h('div',{class:'grow'},x.name,h('div',{class:'tiny muted'},signed(x.bonus))),speciesAction(x,arts))))));
     page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.rewards')),e.prizes?.length?h('div',{class:'eventhub-placements'},e.prizes.map(p=>h('div',{class:'eventhub-placement'},h('strong',null,p.placement),p.condition?h('span',{class:'tiny muted'},p.condition):null,(p.rewards||[]).map(r=>reward(r,arts,items))))):h('p',{class:'small muted'},t('eventhub.no_prizes'))));
     if(e.details?.length)page.append(h('section',{class:'card stack'},e.details.map(d=>h('div',null,h('strong',null,newsText(d.label)),h('p',{class:'small muted'},newsText(d.value))))));
+    watchEvents(page,[e],()=>{});
     return;
   }
   let filter='all',source='all';const output=h('div',{class:'eventhub-grid'}),filters=h('div',{class:'eventhub-filters'}),query=h('input',{class:'input',type:'search',placeholder:t('common.search'),'aria-label':t('common.search'),oninput:draw});
   const sources=h('select',{class:'input','aria-label':t('eventhub.source'),onchange:e=>{source=e.target.value;draw();}},['all','official','community'].map(x=>h('option',{value:x},x==='all'?t('common.all'):t('eventhub.'+x))));
   function draw(){
-    const q=normalizeSearch(query.value.trim()),rows=events.filter(e=>(filter==='all'||(filter==='archive'?!active(e):filter==='upcoming'?active(e):kind(e)===filter))&&(source==='all'||authority(e)===source)&&(!q||eventSearchText(e).includes(q)));
+    const now=Date.now(),focus=document.activeElement?.dataset.eventOpen;
+    const pool=filter==='archive'?events.filter(e=>!phaseAt(e,now).phase).sort(newest):currentEvents(events,now);
+    const q=normalizeSearch(query.value.trim()),rows=pool.filter(e=>(filter==='archive'||filter==='all'||(filter==='upcoming'?phaseAt(e,now).code==='upcoming':kind(e)===filter))&&(source==='all'||authority(e)===source)&&(!q||eventSearchText(e).includes(q)));
     const buttons=['all','upcoming','catch','pvp','other','archive'].map(x=>h('button',{class:'btn small'+(filter===x?' on':''),dataset:{eventFilter:x},'aria-pressed':String(filter===x),onclick:()=>{filter=x;draw();}},x==='all'?t('common.all'):t('eventhub.'+x)));
     if(!query.isConnected)mount(filters,buttons,sources,query);
     else {filters.querySelectorAll('[data-event-filter]').forEach((btn,i)=>{btn.className=buttons[i].className;btn.setAttribute('aria-pressed',buttons[i].getAttribute('aria-pressed'));});}
     mount(output,rows.length?rows.map(e=>summary(e,arts)):h('div',{class:'card small muted'},t('eventhub.empty')));
+    if(focus)([...output.querySelectorAll('[data-event-open]')].find(b=>b.dataset.eventOpen===focus)||query).focus({preventScroll:true});
     drawDiscoveries();
   }
   const discoveries=h('section',{class:'card stack eventhub-discoveries',hidden:true});
@@ -136,10 +148,14 @@ export async function render(el,route){
         h('div',{class:'grow'},h('strong',null,e.title),h('div',{class:'tiny muted'},uiLabel('Published')+': '+when(e.published)+' · '+uiLabel(e.status.label))),
         extLink(e.source_url,t('eventhub.source')))));
   }
-  page.append(h('div',{class:'page-head'},h('h1',null,t('nav.events')),h('div',{class:'row eventhub-actions'},pinButton({kind:'page',id:'events'}),popoutButton('events'))),freshness(n),filters,output,discoveries);draw();
+  page.append(h('div',{class:'page-head'},h('h1',null,t('nav.events')),h('div',{class:'row eventhub-actions'},pinButton({kind:'page',id:'events'}),popoutButton('events'))),freshness(n),filters,output,discoveries);watchEvents(page,events,draw);
 }
 export async function renderCompact(el){
-  const n=await get('/api/news'),rows=[...(n.events||[])].filter(active).sort(order).slice(0,4),arts=await loadArt(rows);
-  if(!el.isConnected)return;
-  mount(el,h('div',{class:'eventhub-compact'},rows.length?rows.map(e=>summary(e,arts,true)):h('div',{class:'small muted eventhub-widget-empty'},t('eventhub.empty')),h('div',{class:'eventhub-widget-meta'},h('button',{class:'btn ghost small',onclick:()=>openRoute('#/events')},t('eventhub.more')),freshness(n))));
+  const host=h('div');mount(el,host);
+  const n=await get('/api/news'),events=n.events||[],arts=await loadArt(events);
+  if(!host.isConnected)return;
+  watchEvents(host,events,now=>{
+    const rows=currentEvents(events,now).slice(0,4);
+    mount(host,h('div',{class:'eventhub-compact'},rows.length?rows.map(e=>summary(e,arts,true)):h('div',{class:'small muted eventhub-widget-empty'},t('eventhub.empty')),h('div',{class:'eventhub-widget-meta'},h('button',{class:'btn ghost small',onclick:()=>openRoute('#/events')},t('eventhub.more')),freshness(n))));
+  });
 }

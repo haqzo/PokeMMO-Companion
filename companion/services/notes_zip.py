@@ -13,12 +13,14 @@ import zipfile
 import zlib
 
 from . import backup, library_guides
+from .image_validation import ImageValidationError, validate_image
 from .library import LibraryError, MAX_MEDIA, MEDIA_TYPES, prepare_notes_archive
 from ..storage import utcnow
 
 MAX_ZIP = 12_000_000
 MAX_METADATA = 5_000_000
 MAX_IMAGES = 250
+MAX_ARCHIVE_DECODE_PIXELS = 256 * 1024 * 1024
 EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 IMAGE = re.compile(r"^!\[((?:\\[\\\[\]]|[^\]\\\r\n]){1,400})\]\(/media/([a-f0-9]{12})\)$")
 FENCE = re.compile(r"^ {0,3}(\x60{3,}|~{3,})([^\r\n\u2028\u2029]*)$")
@@ -109,6 +111,14 @@ def _validate_bytes(row, data):
         raise LibraryError("Notes ZIP image is missing, altered or has an invalid type")
 
 
+def _consume_decode_budget(row, raw, remaining_pixels):
+    try:
+        info = validate_image(raw, row["mime"], pixel_budget=remaining_pixels)
+    except ImageValidationError as exc:
+        raise LibraryError("Portable ZIP picture rejected: " + str(exc)) from exc
+    return remaining_pixels - info.decoded_pixels
+
+
 def export_zip(notes, media, *, library=False):
     with backup.MEDIA_IO_LOCK:
         return _export_zip(notes, media, library=library)
@@ -145,6 +155,7 @@ def _export_zip(notes, media, *, library=False):
         result = io.BytesIO()
         with zipfile.ZipFile(result, "w", compression=zipfile.ZIP_DEFLATED) as out:
             out.writestr("manifest.json", metadata)
+            remaining_pixels = MAX_ARCHIVE_DECODE_PIXELS
             for row in rows:
                 path = media.dir / _member(row).split("/", 1)[1]
                 try:
@@ -153,6 +164,11 @@ def _export_zip(notes, media, *, library=False):
                 except OSError:
                     raise LibraryError("A registered note picture is missing or unreadable") from None
                 _validate_bytes(row, data)
+                try:
+                    remaining_pixels = _consume_decode_budget(row, data, remaining_pixels)
+                except LibraryError as exc:
+                    raise LibraryError("Cannot create a transferable Library ZIP. " + str(exc)
+                                       + ". Keep the original data; full-profile backup preserves original picture bytes.") from exc
                 out.writestr(_member(row), data)
         data = result.getvalue()
         if len(data) > MAX_ZIP:
@@ -200,9 +216,11 @@ def _read_zip(encoded):
                     or names != {"manifest.json", *(_member(row) for row in rows)}):
                 raise LibraryError("Notes ZIP picture references and files do not match")
             pictures = []
+            remaining_pixels = MAX_ARCHIVE_DECODE_PIXELS
             for row in rows:
                 raw = read(_member(row), MAX_MEDIA)
                 _validate_bytes(row, raw)
+                remaining_pixels = _consume_decode_budget(row, raw, remaining_pixels)
                 pictures.append((row, raw))
             return docs, pictures, guides, library
     except LibraryError:
@@ -219,9 +237,37 @@ def read_zip(encoded):
     return docs, pictures
 
 
-def preview_zip(encoded):
+def _skip_plan(c, docs, guides):
+    """Exclude ID collisions and their dependants. Never redirect a foreign link locally."""
+    refs = {("note", d["source_id"]): d["links"] for d in docs}
+    refs.update({("custom_guide", g["id"]): [link for step in g["steps"] for link in step["links"]]
+                 for g in guides})
+    dependants = {}
+    conflicts = set()
+    for key, links in refs.items():
+        table = "lib_notes" if key[0] == "note" else "custom_guides"
+        if c.execute(f"SELECT 1 FROM {table} WHERE id=?", (key[1],)).fetchone():
+            conflicts.add(key)
+        for link in links:
+            dependants.setdefault((link["kind"], link["ref"]), set()).add(key)
+    skipped = conflicts.copy()
+    pending = list(conflicts)
+    while pending:
+        for key in dependants.get(pending.pop(), ()):
+            if key not in skipped:
+                pending.append(key)
+                skipped.add(key)
+    return {kind + ":" + key: "existing" if (kind, key) in conflicts else "dependent"
+            for kind, key in skipped}
+
+
+def preview_zip(encoded, db=None):
     docs, pictures, guides, library = _read_zip(encoded)
-    return {"library": library, "guides": [{"title": g["title"], "folder": g["folder"], "steps": len(g["steps"]),
+    plan = {}
+    if db is not None:
+        with db.tx() as c:
+            plan = _skip_plan(c, docs, guides)
+    return {"skip_plan": plan, "library": library, "guides": [{"id": g["id"], "title": g["title"], "folder": g["folder"], "steps": len(g["steps"]),
             "cycles": len(g["cycles"]), "omitted_links": len(g["omitted_links"]),
             "omitted_link_details": g["omitted_links"], "linked_team": g["linked_team"],
             "detached_timer_count": sum(len(group) for group in g.get("detached_step_timers", {}).values())} for g in guides],
@@ -229,12 +275,12 @@ def preview_zip(encoded):
             "media_files": len(pictures)}
 
 
-def import_zip(notes, media, encoded, *, include_guides=False):
+def import_zip(notes, media, encoded, *, include_guides=False, skip_plan=None):
     with backup.MEDIA_IO_LOCK:
-        return _import_zip(notes, media, encoded, include_guides=include_guides)
+        return _import_zip(notes, media, encoded, include_guides=include_guides, skip_plan=skip_plan)
 
 
-def _import_zip(notes, media, encoded, *, include_guides=False):
+def _import_zip(notes, media, encoded, *, include_guides=False, skip_plan=None):
     docs, pictures, guides, library = _read_zip(encoded)
     if library and not include_guides:
         raise LibraryError("Review this Library ZIP before copying guides")
@@ -243,6 +289,15 @@ def _import_zip(notes, media, encoded, *, include_guides=False):
         with notes.db.tx() as c:
             if c.execute("SELECT 1 FROM meta WHERE key='pending_archive_restore'").fetchone():
                 raise LibraryError("Finish the pending profile restore before importing")
+            if skip_plan is not None:
+                if not skip_plan or skip_plan != _skip_plan(c, docs, guides):
+                    raise LibraryError("Library conflicts changed. Review the ZIP again before importing.")
+                docs = [d for d in docs if "note:" + d["source_id"] not in skip_plan]
+                guides = [g for g in guides if "custom_guide:" + g["id"] not in skip_plan]
+                if not docs and not guides:
+                    raise LibraryError("All records would be skipped. No changes were made.")
+                needed = image_ids(docs) | {s.get("media_id") for g in guides for s in g["steps"]}
+                pictures = [(row, raw) for row, raw in pictures if row["id"] in needed]
             picture_map = {}
             now = utcnow()
             for row, raw in pictures:

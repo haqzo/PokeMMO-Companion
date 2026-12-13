@@ -2,6 +2,11 @@ import { t } from './i18n.js';
 
 // The snapshot summaries are authored by Companion. Exact source matching prevents stale translations when a news item is revised.
 const SNAPSHOT_KEYS = new Map([
+  ["Our future king of the seas!", "newsui.king_title"],
+  ["One hour of catching, then ten minutes to submit. Score combines IV total, species bonus and nature bonus.", "newsui.king_score"],
+  ["Catch on any channel. Submit one entry per player. Highest three scores win the first three places. Lowest score wins fourth.", "newsui.king_entry"],
+  ["Modest +2 · Adamant −2", "newsui.king_nature"],
+  ["Gift; selectable nature, two moves and three IVs; remaining three IVs are 28.", "newsui.king_gift"],
   [
     "Independently written summaries of official PokeMMO posts. Full forum posts are not reproduced. 'provenance' says how each summary was checked: 'official-direct' = read from the official post, 'official-via-research' = official URL recorded in the project's Phase 3 research (docs/research/phase-3), 'secondary-crosscheck' = official URL plus details confirmed through an independent community news site (PikaMMO). The official forum blocked automated access during this build, so no item is marked official-direct.",
     "newsui.snapshot_000"

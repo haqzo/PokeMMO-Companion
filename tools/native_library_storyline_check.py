@@ -157,6 +157,17 @@ def main():
 
         def workload():
             yield from ready(view, "document.querySelector('#main[data-render-status=ready]')")
+            yield from js(view, "window.realNow=Date.now; Date.now=()=>Date.parse('2026-12-13T17:59:59Z'); location.hash='#/events'; true")
+            clock = "document.querySelector('[data-event-clock=forum-event-202118]')"
+            yield from ready(view, clock + "?.textContent.includes('00:00:01')")
+            yield from js(view, "Date.now=()=>Date.parse('2026-12-13T18:00:00Z'); document.dispatchEvent(new Event('visibilitychange')); true")
+            yield from ready(view, clock + "?.textContent.includes('Submissions close in 00:10:00')")
+            yield from capture(shell.main, "event-submission")
+            yield from js(view, "Date.now=()=>Date.parse('2026-12-13T18:10:00Z'); document.dispatchEvent(new Event('visibilitychange')); true")
+            yield from ready(view, "!" + clock)
+            yield from click(view, "[data-event-filter=archive]")
+            yield from ready(view, clock + "?.textContent.includes('Ended by schedule')")
+            yield from js(view, "Date.now=window.realNow; delete window.realNow; true")
             # Actual setup navigation in the native shell. Transport is stubbed so
             # automated checks never consume production provider quotas.
             ctx.live.apply_settings = lambda: None
@@ -268,11 +279,12 @@ def main():
             yield from js(view, f"location.hash={json.dumps(media_path)}; true")
             yield from ready(view, "document.querySelector('.note-body')?.value.includes('pokemmo-sprite:479/wash')")
             rich = ctx.notes.create({"title": "Editable media", "body": media_body.split("| Item")[0] +
-                                     "![Wash](pokemmo-sprite:479/wash/shiny/animated)"})
+                                     "![Wash](pokemmo-sprite:479/wash/shiny/animated)\n\n" + media_body[media_body.index("| Item"):]})
             yield from js(view, f"location.hash='#/tools/notes/{rich['id']}'; true")
             yield from ready(view, "document.querySelector('.note-body')?.value.includes('shiny/animated')")
             yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Formatted editor').click(); true")
             yield from ready(view, "document.querySelector('.tiptap[contenteditable=true] .note-inline-image')?.naturalWidth===160")
+            yield from ready(view, "document.querySelector('.tiptap[contenteditable=true] td')?.textContent==='Great Ball'")
             # Motion is intentionally visibility-gated. A narrow or scaled editor
             # can put the second figure entirely below the scrollport.
             figure = ".tiptap[contenteditable=true] .note-sprite-figure:last-of-type"

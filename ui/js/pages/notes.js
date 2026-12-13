@@ -79,12 +79,17 @@ async function importNotesArchive(file) {
     }
   }
   const route = zip ? 'zip' : 'archive';
-  const { notes, media_files, guides = [], library } = await post('/api/notes/' + route + '-preview', archive);
+  const { notes, media_files, guides = [], library, skip_plan = {} } = await post('/api/notes/' + route + '-preview', archive);
+  const count = Object.keys(skip_plan).length;
+  const skip = h('input', { type:'checkbox' });
+  const reason = key => skip_plan[key] ? h('span', { class:'small muted' }, ' · ' + t('notes.match_' + skip_plan[key])) : null;
   const review = h('div', { class: 'stack tight' },
     h('p', { class: 'small' }, t('notes.archive_copy_hint')),
+    count ? notice('info',t('notes.keep_both')) : null,
+    count && count < notes.length + guides.length ? h('label', { class:'row' }, skip, t('notes.skip_matches',{count})) : null,
     zip ? h('p', { class: 'small' }, t('notes.zip_pictures', { count: media_files })) : null,
     library ? notice('info', t('notes.library_copy')) : null,
-    guides.map(g => h('div', { class: 'stack tight' }, h('strong', null, [g.folder, g.title].filter(Boolean).join(' / ')),
+    guides.map(g => h('div', { class: 'stack tight' }, h('strong', null, [g.folder, g.title].filter(Boolean).join(' / ')),reason('custom_guide:'+g.id),
       h('span', { class: 'small' }, t('notes.guide_counts', g)),
       g.linked_team || g.omitted_links ? notice('warn', t('notes.guide_omissions')) : null,
       g.omitted_links ? h('details', null,
@@ -93,7 +98,7 @@ async function importNotesArchive(file) {
           link.step_text + ' · ' + (link.label || link.kind + ': ' + link.ref)))) : null,
       g.detached_timer_count ? notice('warn', t('notes.detached_timers', { count: g.detached_timer_count })) : null)),
     notes.map((doc) => h('details', null,
-      h('summary', null, [doc.folder, doc.title || t('notes.untitled')].filter(Boolean).join(' / ')),
+      h('summary', null, h('span',null,[doc.folder, doc.title || t('notes.untitled')].filter(Boolean).join(' / ')),reason('note:'+doc.source_id)),
       h('pre', { class: 'note-import-excerpt' }, doc.body),
       doc.tags.length ? h('p', { class: 'small muted' }, doc.tags.map((tag) => '#' + tag).join(' ')) : null,
       doc.links.length ? h('p', { class: 'small' }, t('common.links') + ': ' + doc.links.map((link) => link.label || link.ref).join(', ')) : null,
@@ -101,6 +106,7 @@ async function importNotesArchive(file) {
   if (!await modal({ title: t('notes.import_preview'), body: review,
     actions: [{ label: t('common.cancel'), kind: 'ghost', value: false },
       { label: t('common.import'), kind: 'primary', value: true }] })) return;
+  if (skip.checked) archive.skip_plan = skip_plan;
   const imported = await post('/api/notes/' + route + '-import', archive);
   st.state = 'active';
   go(imported.notes.length ? '#/tools/notes/' + imported.notes[0].id : '#/guides/mine/' + imported.guide_ids[0]);

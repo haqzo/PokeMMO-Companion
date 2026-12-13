@@ -165,3 +165,10 @@ def test_onboarding_and_ui_have_no_mandatory_import_text():
     assert "Install your PokeMMO data (one time)" not in home
     loc = (ui / "pages" / "locations.js").read_text()
     assert "Region maps…" not in loc and "Import from my ROM" not in loc
+
+def test_native_bundle_includes_offline_editor_and_notices():
+    import runpy
+    root = Path(__file__).resolve().parents[1]
+    assets = set(runpy.run_path(str(root / "packaging/bundle_assets.py"))["bundle_assets"](root))
+    for relative in ("ui/js/vendor/library-editor.js", "ui/licenses/library-editor.txt", "ui/licenses/pillow.txt", "ui/js/event-clock.js"):
+        assert Path(relative) in assets and (root / relative).stat().st_size

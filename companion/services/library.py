@@ -27,6 +27,7 @@ from ..config import Paths
 from ..data import reference as ref
 from ..storage import Storage, utcnow
 from . import backup
+from .image_validation import ImageValidationError, validate_image
 
 
 class LibraryError(ValueError):
@@ -1048,6 +1049,11 @@ class MediaService:
             kind = ("image/webp", "webp")
         if not kind:
             raise LibraryError("Only PNG, JPEG, GIF or WebP images can be attached")
+        # Decode new bytes before creating a file or database record.
+        try:
+            validate_image(data, kind[0])
+        except ImageValidationError as exc:
+            raise LibraryError(str(exc)) from exc
         # Validate all metadata before touching disk. Never overwrite another image,
         # and remove only the file created by this request if registration fails.
         filename = _text(filename, "filename", 200) or f"image.{kind[1]}"

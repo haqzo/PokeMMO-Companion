@@ -93,23 +93,55 @@ class NewsService:
                 ids.add(m.group(1))
         return ids
 
-    def event_status(self, ev: dict, now: datetime | None = None) -> dict:
-        now = now or datetime.now(timezone.utc)
+    @staticmethod
+    def event_schedule(ev: dict) -> list[dict]:
+        """Ordered half-open phases. The UI can advance offline without polling."""
+        def stamp(key):
+            value = ev.get(key)
+            if not isinstance(value, str) or "T" not in value:
+                return None
+            try:
+                dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                return dt.astimezone(timezone.utc) if dt.tzinfo is not None else None
+            except (ValueError, OverflowError):
+                return None
+
+        def phase(code, label, name, until):
+            return {"code": code, "label": label, "phase": name, "next_transition_at": until.isoformat()}
+
         if ev.get("confirmed_status") == "cancelled":
-            return {"code": "cancelled", "label": "Cancelled"}
+            return [{"code": "cancelled", "label": "Cancelled"}]
         if ev.get("confirmed_status") == "concluded":
-            return {"code": "concluded", "label": "Ended"}
-        start = _parse_dt(ev["starts"]) if ev.get("starts") else None
-        end = _parse_dt(ev["ends"]) if ev.get("ends") else None
-        if start and now < start:
-            return {"code": "upcoming", "label": "Upcoming"}
-        if end and now > end:
-            return {"code": "window_passed", "label": "Ended (by schedule)"}
-        if start and now >= start:
-            if not end and ev.get("kind") == "tournament":
-                return {"code": "started_unknown", "label": "Scheduled start passed; end unknown"}
-            return {"code": "window_open", "label": "Running (by schedule)"}
-        return {"code": "unknown", "label": "Dates unconfirmed"}
+            return [{"code": "concluded", "label": "Ended"}]
+        start, end = stamp("starts"), stamp("ends")
+        catch_end, signup = stamp("catch_ends"), stamp("registration_starts")
+        if not start or (ev.get("ends") and not end) or (end and end <= start):
+            return [{"code": "unknown", "label": "Dates unconfirmed"}]
+        if not signup or signup >= start:
+            signup = None
+        phases = [phase("upcoming", "Upcoming", "upcoming", signup or start)]
+        if signup:
+            phases.append(phase("upcoming", "Upcoming", "registration", start))
+        if not end:
+            return phases + [{"code": "started_unknown", "label": "Scheduled start passed; end unknown"}]
+        if catch_end and start < catch_end < end:
+            phases.append(phase("window_open", "Running (by schedule)", "catching", catch_end))
+            phases.append(phase("window_open", "Running (by schedule)", "submission", end))
+        else:
+            phases.append(phase("window_open", "Running (by schedule)", "running", end))
+        return phases + [{"code": "window_passed", "label": "Ended (by schedule)"}]
+
+    @staticmethod
+    def _phase_at(schedule, now):
+        return next(p for p in schedule if "next_transition_at" not in p
+                    or now < datetime.fromisoformat(p["next_transition_at"]))
+
+    def event_status(self, ev: dict, now: datetime | None = None) -> dict:
+        return self._phase_at(self.event_schedule(ev), now or datetime.now(timezone.utc))
+
+    def scheduled_event(self, event, now):
+        schedule = self.event_schedule(event)
+        return {**event, "schedule": schedule, "status": self._phase_at(schedule, now)}
 
     def event_discoveries(self, records: list[dict]) -> list[dict]:
         """Official Updates-feed leads, not verified event schedules.
@@ -155,8 +187,9 @@ class NewsService:
         articles = sorted(self.snapshot["articles"], key=lambda a: a["published"], reverse=True)
         events = []
         for e in self.snapshot["events"]:
-            events.append({**e, "status": self.event_status(e, now)})
+            events.append(self.scheduled_event(e, now))
         upcoming = [e for e in events if e["status"]["code"] in ("upcoming", "window_open")]
+        upcoming.sort(key=lambda e: (e["status"]["code"] != "window_open", _parse_dt(e["starts"])))
         feed = self.db.get_setting("news.feed_cache", None)
         records = self.records(feed)
         new_posts = [r for r in records if r.get("discovered")]
@@ -186,8 +219,7 @@ class NewsService:
                 "home": {"window_days": HOME_WINDOW_DAYS,
                          "new_posts": published_within(new_posts, now),
                          "articles": published_within([self._brief(a) for a in articles], now),
-                         "events": sorted([e for e in events if e["status"]["code"] in ("window_open", "upcoming")],
-                                         key=lambda e: (e["status"]["code"] != "window_open", e.get("starts") or "")),
+                         "events": upcoming,
                          "older_new_posts": len(new_posts) - len(published_within(new_posts, now)),
                          # ONE merged list (bundled + feed, deduplicated by topic id), newest PUBLICATION first —
                          # what Home renders (2026-11-24 native fix: Home used to put feed discoveries above
@@ -266,7 +298,7 @@ class NewsService:
     def event(self, eid: str) -> dict | None:
         for e in self.snapshot["events"]:
             if e["id"] == eid:
-                return {**e, "status": self.event_status(e)}
+                return self.scheduled_event(e, datetime.now(timezone.utc))
         return None
 
     # ---------------------------------------------------- refresh (auto + manual)

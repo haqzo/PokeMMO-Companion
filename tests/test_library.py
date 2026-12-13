@@ -11,7 +11,7 @@ from companion.services.items import build_catalog, categorize
 from companion.services.library import parse_guide_text
 from companion.storage import MIGRATIONS, Storage
 
-PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 32).decode()
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg=="
 
 
 # ------------------------------------------------------------------ notes
@@ -350,7 +350,7 @@ def test_media_id_collision_cannot_overwrite_existing_image(ctx, monkeypatch):
     old = path.read_bytes()
     before = ctx.storage.query("SELECT * FROM media")
     monkeypatch.setattr(library, "_id", lambda: first["id"])
-    other = base64.b64encode(old + b"other").decode()
+    other = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGNkYPjPwMDAxMDAwMDAAAALHwEDmIWXfgAAAABJRU5ErkJggg=="
     with pytest.raises(library.LibraryError, match="identifier already exists"):
         ctx.media.add("other.png", other)
     assert path.read_bytes() == old
@@ -1040,3 +1040,85 @@ def test_pending_restore_blocks_picture_mutation_but_not_inventory(client, ctx):
     finally:
         ctx.storage.execute("DELETE FROM meta WHERE key='pending_archive_restore'")
     assert ctx.media.delete(mid)
+
+
+def test_signature_only_upload_rejected_without_writing(client, ctx):
+    raw = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
+    before_files = set(ctx.paths.media.iterdir())
+    before_rows = ctx.storage.query("SELECT * FROM media")
+    code, _ = client.call("POST", "/api/media", {"filename": "invalid.png", "data_b64": base64.b64encode(raw).decode()})
+    assert code == 400
+    assert set(ctx.paths.media.iterdir()) == before_files
+    assert ctx.storage.query("SELECT * FROM media") == before_rows
+
+
+def test_notes_zip_rejects_malformed_image_even_with_matching_hash(client, ctx):
+    import hashlib
+    import io
+    import json
+    import zipfile
+    media = ctx.media.add("shot.png", PNG)
+    ctx.notes.create({"title": "first", "body": f"![Picture](/media/{media['id']})"})
+    code, archive = client.call("GET", "/api/notes/zip-export")
+    assert code == 200
+    before_files = set(ctx.paths.media.iterdir())
+    before_rows = ctx.storage.query("SELECT * FROM media")
+    before_notes = ctx.notes.list(state="all")["notes"]
+    bad = b"\x89PNG\r\n\x1a\n" + b"\0" * 32
+    dst = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(archive["data_b64"]))) as src, zipfile.ZipFile(dst, "w") as out:
+        manifest = json.loads(src.read("manifest.json"))
+        row = manifest["media"][0]
+        row.update(bytes=len(bad), sha256=hashlib.sha256(bad).hexdigest())
+        out.writestr("manifest.json", json.dumps(manifest))
+        out.writestr(f"media/{row['id']}.png", bad)
+    invalid = {"data_b64": base64.b64encode(dst.getvalue()).decode()}
+    for route in ("zip-preview", "zip-import"):
+        assert client.call("POST", f"/api/notes/{route}", invalid)[0] == 400
+    assert set(ctx.paths.media.iterdir()) == before_files
+    assert ctx.storage.query("SELECT * FROM media") == before_rows
+    assert ctx.notes.list(state="all")["notes"] == before_notes
+
+
+
+def test_portable_zip_export_and_import_share_picture_budget(client, ctx, monkeypatch):
+    from companion.services import notes_zip
+    first = ctx.media.add("red.png", PNG)
+    second = ctx.media.add("blue.png", PNG)
+    ctx.notes.create({"title": "first", "body": f"![Picture](/media/{first['id']})"})
+    ctx.notes.create({"title": "second", "body": f"![Picture](/media/{second['id']})"})
+    before_files = set(ctx.paths.media.iterdir())
+    before_notes = ctx.notes.list(state="all")["notes"]
+    before_rows = ctx.storage.query("SELECT * FROM media")
+    # Each fixture is 2x2. Both fit exactly at eight decoded pixels.
+    monkeypatch.setattr(notes_zip, "MAX_ARCHIVE_DECODE_PIXELS", 8)
+    code, archive = client.call("GET", "/api/notes/zip-export")
+    assert code == 200
+    assert client.call("POST", "/api/notes/zip-preview", archive)[0] == 200
+    monkeypatch.setattr(notes_zip, "MAX_ARCHIVE_DECODE_PIXELS", 7)
+    assert client.call("GET", "/api/notes/zip-export")[0] == 400
+    assert client.call("POST", "/api/notes/zip-preview", archive)[0] == 400
+    assert client.call("POST", "/api/notes/zip-import", archive)[0] == 400
+    assert set(ctx.paths.media.iterdir()) == before_files
+    assert ctx.storage.query("SELECT * FROM media") == before_rows
+    assert ctx.notes.list(state="all")["notes"] == before_notes
+
+
+def test_library_skip_conflicts_rechecks_links_and_copies_only_needed_media(client, ctx):
+    pic = ctx.media.add("existing.png", PNG)
+    original = ctx.notes.create({"title": "Original", "body": f"![Photo](/media/{pic['id']})"})
+    linked = ctx.notes.create({"title": "Linked", "links": [{"kind": "note", "ref": original["id"]}]})
+    other = ctx.notes.create({"title": "Independent"})
+    archive = client.call("GET", "/api/notes/library-export")[1]
+    stale = client.call("POST", "/api/notes/zip-preview", archive)[1]["skip_plan"]
+    with ctx.storage.tx() as c:
+        for doc in (linked, other):
+            c.execute("DELETE FROM note_links WHERE note_id=?", (doc["id"],))
+            c.execute("DELETE FROM lib_notes WHERE id=?", (doc["id"],))
+    assert client.call("POST", "/api/notes/zip-import", {**archive, "skip_plan": stale})[0] == 400
+    plan = client.call("POST", "/api/notes/zip-preview", archive)[1]["skip_plan"]
+    assert plan == {"note:" + original["id"]: "existing", "note:" + linked["id"]: "dependent"}
+    code, copied = client.call("POST", "/api/notes/zip-import", {**archive, "skip_plan": plan})
+    assert code == 200 and [n["title"] for n in copied["notes"]] == ["Independent"]
+    assert ctx.notes.get(original["id"]) == original
+    assert len(ctx.storage.query("SELECT id FROM media")) == 1

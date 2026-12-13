@@ -8,7 +8,11 @@ An unofficial desktop companion for PokeMMO — Pokémon reference data, regiona
 
 [Downloads](https://github.com/haqzo/PokeMMO-Companion/releases) · [Installation](#installation) · [Showcase](showcase/) · [PokeMMO Forums](https://forums.pokemmo.com/index.php?/topic/201960-tools-pokemmo-companion-your-all-in-one-pokemmo-companion-tool-080-alpha/) · [Discord](https://discord.gg/5Wbh28M3gu)
 
-> **v0.8.2 Alpha** · [Release notes and downloads](https://github.com/haqzo/PokeMMO-Companion/releases/tag/v0.8.2).
+## 0.9.0 Beta preview
+
+Personal Library keeps notes, custom guides and pictures in your local profile. Use a Library ZIP to copy content between profiles. Make a full profile backup before switching installations. The Event Hub shows verified schedules in local time and UTC. Announcements without confirmed times stay separate. ShinyBoard linking is optional.
+
+> **Published v0.8.2 Alpha** · [Release notes and downloads](https://github.com/haqzo/PokeMMO-Companion/releases/tag/v0.8.2).
 
 ![Companion home dashboard](showcase/after-home.png)
 
@@ -25,7 +29,7 @@ The bundled references and most tools work offline. Signed seasonal catalogs are
 
 ## Development status & roadmap to 1.0
 
-The current Alpha includes the core tools and is still receiving compatibility and usability feedback.
+The published Alpha includes the core tools and is still receiving compatibility and usability feedback.
 
 Our current priorities on the road to 1.0 are:
 

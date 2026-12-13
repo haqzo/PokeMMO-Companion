@@ -194,10 +194,11 @@ def register(r, ctx, ApiError, Request) -> None:
     add("GET", "/api/notes/export", notes_export)
     add("GET", "/api/notes/zip-export", lambda req: {"data_b64": notes_zip.export_zip(ctx.notes, ctx.media)})
     add("GET", "/api/notes/library-export", lambda req: {"data_b64": notes_zip.export_zip(ctx.notes, ctx.media, library=True)})
-    add("POST", "/api/notes/zip-preview", lambda req: notes_zip.preview_zip(req.json("data_b64")))
+    add("POST", "/api/notes/zip-preview", lambda req: notes_zip.preview_zip(req.json("data_b64"), ctx.storage))
 
     def notes_zip_import(req):
-        notes, guides = notes_zip.import_zip(ctx.notes, ctx.media, req.json("data_b64"), include_guides=True)
+        notes, guides = notes_zip.import_zip(ctx.notes, ctx.media, req.json("data_b64"), include_guides=True,
+                                                skip_plan=req.json("skip_plan"))
         for gid in guides:
             bus.publish("cguides", {"id": gid}, origin=req.q("origin"))
         bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
