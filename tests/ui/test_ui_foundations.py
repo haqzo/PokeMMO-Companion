@@ -560,7 +560,14 @@ def test_formatted_mixed_table_sprite_and_picture_preserve_source(app, page):
     expect(editor.locator("td").first).to_have_text("Great Ball", timeout=4000)
     expect(editor.locator(".note-inline-image")).to_have_count(1)
     expect(editor.locator(".note-sprite-figure")).to_have_count(1)
+    expect(editor).to_be_focused()
     editor.press("Control+Home")
+    # Prove the selection is at the document start before inserting; keep
+    # the exact source round-trip assertion (including untouched table).
+    assert editor.evaluate("""el => {
+        const s = getSelection(), first = el.querySelector('p');
+        return s.isCollapsed && first?.contains(s.anchorNode) && s.anchorOffset === 0;
+    }""")
     page.keyboard.insert_text("路线 ")
     page.get_by_role("button", name="Markdown editor").click()
     expect(page.locator(".note-body")).to_have_value("路线 " + body)

@@ -107,7 +107,19 @@ export function formattedNote({ element, toolbar, markdown, label, onChange }) {
       return editor.chain().focus().insertContentAt(Math.min(pos, doc.content.size),
         { type: 'libraryMedia', attrs: { source } }).run();
     },
-    focus: () => editor.commands.focus(),
+    // Opening the formatted editor is synchronous once its host is visible.
+    // setContent may leave a selection in the last table cell; choose the
+    // first actual text block before focus. Avoid a queued focus callback
+    // that can race the user's first keyboard input.
+    focus: () => {
+      let first = null;
+      editor.state.doc.descendants((node, pos) => {
+        if (first === null && node.isTextblock) first = pos + 1;
+        return first === null;
+      });
+      if (first !== null) editor.commands.setTextSelection(first);
+      editor.view.focus();
+    },
     preview: (previewing) => editor.setEditable(!previewing, false),
     close: () => {
       editor.view.dom.removeEventListener('compositionend', compositionEnded);
