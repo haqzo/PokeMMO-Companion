@@ -10,7 +10,7 @@ An unofficial desktop companion for PokeMMO — Pokémon reference data, regiona
 
 ## 0.9.0 Beta preview
 
-Personal Library keeps notes, custom guides and pictures in your local profile. Use a Library ZIP to copy content between profiles. Make a full profile backup before switching installations. The Event Hub shows verified schedules in local time and UTC. Announcements without confirmed times stay separate. ShinyBoard linking is optional.
+Personal Library keeps notes, custom guides and pictures in your local profile. Use a Library ZIP to copy content between profiles. Make a full profile backup before switching installations. The Event Hub automatically checks the official Events RSS alongside official updates, with cached offline access. Explicit schedules are shown in local time and UTC; unsupported formats remain linked announcements. The original source is authoritative for changes and complete rewards. ShinyBoard linking is optional.
 
 > **Published v0.8.2 Alpha** · [Release notes and downloads](https://github.com/haqzo/PokeMMO-Companion/releases/tag/v0.8.2).
 
