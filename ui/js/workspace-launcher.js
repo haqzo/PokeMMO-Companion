@@ -224,7 +224,13 @@ export function startWorkspace(root){
     syncDrag();
   }
   let toolbarRenderKey=null;
-  let events=null;
+  let events=null,eventRefresh=0;
+  async function refreshEvents(){
+    const pinned=setting('window.workspace.toolbar')??defaultPinned;
+    if(!pinned.includes('events'))return;
+    const request=++eventRefresh;
+    try{const n=await get('/api/news');if(request===eventRefresh){events=n.events||[];tick();}}catch(_){}
+  }
   function drawTools(){
     const pinned=(setting('window.workspace.toolbar')??defaultPinned).filter(tool=>Object.hasOwn(POPOUT_TOOLS,tool));
     // Geometry/layout autosaves and bus events must not destroy the button
@@ -235,7 +241,7 @@ export function startWorkspace(root){
       mount(controls,pinned.map(tool=>{
       if(tool==='events' && !events){
         events=[];
-        get('/api/news').then(n=>{events=n.events||[];tick();}).catch(()=>{events=null;});
+        refreshEvents();
       }
       const def=POPOUT_TOOLS[tool];
       const label=def.i18n?t(def.i18n):uiLabel(def.title);
@@ -342,7 +348,8 @@ export function startWorkspace(root){
     if(showRing||railChanged)fitTools();
   }
   for(const event of ['live.report','live.source','live.community'])on(event,refresh);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+  on('news',refreshEvents);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshEvents();}});
   document.addEventListener('settings-changed',()=>{updateOrientation();drawTools();tick();fitTools();});
   on("timers",refreshTimers);on("timers.done",refreshTimers);
   setInterval(tick,1000);setInterval(refresh,30000);setInterval(refreshTimers,30000);refreshTimers();refresh();tick();
