@@ -445,8 +445,10 @@ def build_router(ctx: AppContext) -> Router:
     r.add("GET", "/api/events/<eid>", news_event)
     def news_check(req: Request) -> dict:
         res = ctx.news.check_feed(manual=True)
+        events = ctx.news.check_events_feed(manual=True)
         ctx.bus.publish("news", {"ok": res.get("ok"), "manual": True})
-        return {k: v for k, v in res.items() if not k.startswith("_") and k not in ("etag", "last_modified")}
+        return {**{k: v for k, v in res.items() if not k.startswith("_") and k not in ("etag", "last_modified")},
+                "event_feed": ctx.news.event_feed_status(events)}
     r.add("POST", "/api/news/check", news_check)
 
     # ------------------------------------------------------------- tools
