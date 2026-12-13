@@ -83,8 +83,16 @@ def test_personal_guide_without_run_with_timer_and_team(app, page):  # noqa: F81
     page.wait_for_selector(".gx-team")
     page.locator(".gx-team").get_by_role("button", name="Create team").click()
     page.wait_for_selector(".modal .team-editor")
-    page.locator(".modal input[aria-label='Slot 1']").fill("130")
-    page.locator(".modal input[aria-label='Slot 1']").dispatch_event("change")
+    slot = page.locator(".modal input[aria-label='Slot 1']")
+    original_picker = slot.element_handle()
+    slot.fill("130")
+    slot.dispatch_event("change")
+    # The change must not remove the focused input and synchronously trigger
+    # another blur/change while an ancestor is being cleared.
+    assert original_picker.evaluate("(el) => el.isConnected")
+    expect(slot).to_be_focused()
+    expect(slot).to_have_value("Gyarados")
+    expect(page.locator(".modal .team-slot-details")).to_have_count(1)
     # Hold the acknowledged save until after dismissal to reproduce slow
     # responses without relying on runner speed or a fixed sleep.
     pending = []

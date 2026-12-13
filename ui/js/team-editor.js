@@ -95,6 +95,9 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
   }
   const slotEl = (i) => {
     const box = h('div', { class: 'card tight team-slot' });
+    // Keep the focused picker mounted. Replacing it during its change event
+    // can trigger another change on blur before the outer removal completes.
+    const extra = h('div');
     const draw = () => {
       const s = t.slots[i];
       const details = h('details', { class: 'team-slot-details' }, h('summary', { class: 'small' }, translateUI('ui.details_optional')));
@@ -114,9 +117,15 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
         h('div', { class: 'team-stats' }, h('span', { class: 'label' }, translateUI('ui.team_evs')), STATS.map(([k, l]) => h('label', { class: 'tiny' }, translateUI('boxui.stat_' + l.toLowerCase()), num('evs', k, 252)))),
         field(uiLabel('Notes'), h('textarea', { class: 'input', rows: '2', maxlength: '1000', oninput: (e) => { s.notes = e.target.value; } }, s.notes || '')));
       }
-      mount(box, speciesPicker({ index: d.idx, label: translateUI('ui.team_slot', { count: number(i + 1) }), value: s ? s.species : null, onChange: (sid) => {
-        t.slots[i] = sid ? { ...(t.slots[i] && t.slots[i].species === sid ? t.slots[i] : {}), species: sid } : null; draw(); redraw(); } }), s ? details : null);
+      mount(extra, s ? details : null);
+      extra.hidden = !s;
     };
+    const picker = speciesPicker({ index: d.idx, label: translateUI('ui.team_slot', { count: number(i + 1) }), value: t.slots[i]?.species, onChange: (sid) => {
+      if ((t.slots[i]?.species || null) === sid) return;
+      t.slots[i] = sid ? { species: sid } : null;
+      draw(); redraw();
+    } });
+    box.append(picker, extra);
     draw();
     return box;
   };
