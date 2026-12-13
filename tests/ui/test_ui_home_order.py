@@ -54,7 +54,7 @@ def test_pack_rows_does_not_backfill_or_overflow(app, page):
 def test_updated_home_default_and_legacy_order(app, page):
     old = ["personal", "live", "roamers", "update", "news", "events", "quick"]
     expected = ["personal", "quick", "live", "roamers", "events", "update", "news"]
-    app.ctx.settings.update({"home.sections": old, "home.sections_schema": 1})
+    app.ctx.settings.update({"home.sections": old, "home.sections_schema": 2})
     go(page, app, "#/home")
     page.set_viewport_size({"width": 1600, "height": 900})
     assert_order(page, expected)

@@ -117,6 +117,7 @@ export const UI_STRINGS = {
   "workspace.live_show_market_help": ["Use existing favourite items and cached PokeMMO Hub estimates; no extra provider requests.","Usa favoritos y estimaciones en caché de PokeMMO Hub; sin peticiones adicionales.","使用已有收藏和 PokeMMO Hub 缓存估价，不额外请求数据源。"],
   "workspace.live_scroll_text": ["Scroll long live text","Desplazar texto largo","滚动较长实时文字"],
   "workspace.live_scroll_text_help": ["Reveal long names without widening the toolbar. Hover or focus to read the full text; reduced motion disables scrolling.","Muestra nombres largos sin ensanchar la barra. Pasa el cursor o enfoca para leer todo; movimiento reducido desactiva el desplazamiento.","不加宽工具栏即可查看长名称。悬停或聚焦查看全文，减少动态效果时停用滚动。"],
+  "workspace.live_cycle_keys": ["Left/right arrow: next live entry","Flechas izquierda/derecha: cambiar aviso","左右方向键：切换实时条目"],
   "workspace.live_monitoring": ["Monitoring enabled sources","Vigilando fuentes activadas","正在监测已启用的数据源"],
   "workspace.live_choose_sources": ["Choose sources in Settings","Elige fuentes en Ajustes","在设置中选择数据源"],
   "workspace.live_waiting": ["Waiting for updates","Esperando novedades","等待更新"],

@@ -55,8 +55,8 @@ const PREVIOUS_HOME_DEFAULT = ['personal', 'live', 'roamers', 'update', 'news', 
 export const HOME_DEFAULT = ['personal', 'quick', 'live', 'roamers', 'events', 'update', 'news'];
 export function homeSections(saved = setting('home.sections'), schema = setting('home.sections_schema')) {
   if (!Array.isArray(saved)) return [...HOME_DEFAULT];
-  // Refresh only the former untouched default order; preserve explicit custom arrangements.
-  if (schema !== 2 && saved.length === PREVIOUS_HOME_DEFAULT.length && saved.every((k,i)=>k===PREVIOUS_HOME_DEFAULT[i])) return [...HOME_DEFAULT];
+  // Refresh only the exact former default order; preserve distinct custom arrangements.
+  if (saved.length === PREVIOUS_HOME_DEFAULT.length && saved.every((k,i)=>k===PREVIOUS_HOME_DEFAULT[i])) return [...HOME_DEFAULT];
   const known = new Set(HOME_SECTIONS.map(([k]) => k));
   const legacy = schema !== 2 && saved.length > 0 && saved.every((k) => ['update', 'events', 'live', 'shortcuts'].includes(k)) &&
     (saved.includes('shortcuts') || !saved.some((k) => ['roamers', 'news', 'quick'].includes(k)));
@@ -129,7 +129,8 @@ async function renderHome(el, setup = false) {
     if (!current()) return;
     if (c) { c.dataset.section = k; cards.push([k, c]); }
   }
-  packRows(cards).forEach(([c, span]) => { c.style.setProperty('--span', span); grid.append(c); });
+  const defaultLayout=sections.length===HOME_DEFAULT.length&&sections.every((k,i)=>k===HOME_DEFAULT[i]);
+  packRows(cards,defaultLayout?DEFAULT_HOME_SPAN:HOME_SPAN).forEach(([c, span]) => { c.style.setProperty('--span', span); grid.append(c); });
   grid.querySelector('.home-events')?.dispatchEvent(new Event('home-ready'));
   if(marketCard)unsub.push(marketCard.bind());
 
@@ -138,7 +139,8 @@ async function renderHome(el, setup = false) {
   if(on_('notes'))unsub.push(on('notes',rerender));
 }
 
-const HOME_SPAN = { personal: 12, roamers: 5, live: 7, update: 7, news: 5, events: 12, quick: 12, run: 6, favourites: 6, progress: 6, timers: 4, notes: 4, market: 6 };
+const HOME_SPAN = { personal: 12, roamers: 5, live: 7, update: 7, news: 5, events: 6, quick: 6, run: 6, favourites: 6, progress: 6, timers: 4, notes: 4, market: 6 };
+const DEFAULT_HOME_SPAN = {...HOME_SPAN, quick:12, events:12};
 /** Fill contiguous rows in saved order. Never backfill with a later widget: visual and keyboard
  *  navigation order must match Settings. The final card of each row absorbs unused columns. */
 export function packRows(cards, spans = HOME_SPAN) {

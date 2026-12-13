@@ -68,7 +68,7 @@ export function startWorkspace(root){
     button.addEventListener('click',clearHover);
   }
   function liveLabel(button,label){button.dataset.hoverText=label;button.setAttribute('aria-label',label);}
-  let feedTool='reports',feedKey=null,feedRotated=0;
+  let feedTool='reports',feedKey=null,feedRotated=0,feedDwell=5000,cycleFeed=0;
   const ticker=h('button',{class:'ws-callout',type:'button',dataset:{liveHover:'true'},onclick:()=>{
     if(feedTool!=='reports')command('open_popout',{tool:feedTool});
     else if(selected)command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+selected});
@@ -80,14 +80,24 @@ export function startWorkspace(root){
   function rollingText(node,value){
     let content=node.firstElementChild;
     if(!content){content=h('span',{class:'ws-roll-text'});mount(node,content);}
-    if(content.textContent!==value)content.textContent=value;
+    if(content.textContent!==value){
+      content.textContent=value;
+      if(node===name){content.style.animation='none';void content.offsetWidth;content.style.removeProperty('animation');}
+    }
     const distance=Math.max(0,Math.ceil(content.scrollWidth-node.clientWidth));
     const rolling=setting('window.workspace.live_scroll_text')!==false&&!setting('appearance.reduced_motion')&&distance>1&&node.clientWidth>0;
     node.classList.toggle('ws-rolling',rolling);
     content.style.setProperty('--ws-roll-distance',distance+'px');
-    content.style.setProperty('--ws-roll-duration',Math.max(4,distance/22+3)+'s');
+    const seconds=Math.max(4,distance/22+3);
+    content.style.setProperty('--ws-roll-duration',seconds+'s');
+    // Let a long label reach its far end before the next feed entry replaces it.
+    return rolling?Math.ceil(seconds*1000)+1000:5000;
   }
   mount(ticker,art,copy,ring);bindHover(ticker);
+  ticker.addEventListener('keydown',e=>{
+    if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();cycleFeed=e.key==='ArrowRight'?1:-1;tick();
+  });
   const alphaCount=h('span',{class:'ws-alpha-count'}),swarmCount=h('span',{class:'ws-swarm-count'});
   const counts=h('button',{class:'ws-counts',type:'button',dataset:{liveHover:'true'},onclick:()=>command('workspace_active')},alphaCount,swarmCount);
   bindHover(counts);
@@ -118,11 +128,11 @@ export function startWorkspace(root){
   function reportTitle(r,left,healthy,info){
     return (r.kind==='alpha'?t('ui.live_alpha'):t('ui.live_swarm'))+' · '+(r.species_name||r.title)+' · '+[r.region,r.location].filter(Boolean).join(' · ')+' · ~'+hms(left.seconds)+' · '+t('workspace.reported_only')+(healthy?'':' · '+info);
   }
-  function updateRail(rows,now,healthy,info){
+  function updateRail(rows,now,healthy,info,showExtra=false){
     const visible=rows.length>0&&((vertical()&&!labels())||(!vertical()&&setting('window.workspace.live_glance')&&root.clientWidth>=600));
     const wasHidden=railReports.hidden;
     railReports.hidden=!visible;
-    ticker.hidden=visible;
+    ticker.hidden=visible&&!showExtra;
     if(!visible){if(railNodes.size){if(hoverTarget&&railReports.contains(hoverTarget))clearHover();railNodes.clear();mount(railReports);}return wasHidden!==railReports.hidden;}
     let changed=wasHidden;
     const ids=new Set(rows.map(r=>r.id));
@@ -387,7 +397,7 @@ export function startWorkspace(root){
     if(!rows.some(r=>r.id===selected)){selected=rows[0]?.id||null;lastRotation=now;}
     const individual=(vertical()&&!labels())||(!vertical()&&setting('window.workspace.live_glance')&&root.clientWidth>=600);
     const reduceMotion=!!setting('appearance.reduced_motion')||(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches);
-    if(shouldRotateReports({individual,hover,focused:status.contains(document.activeElement),reduceMotion,count:rows.length,elapsed:now-lastRotation})){
+    if(now-lastRotation>=feedDwell&&shouldRotateReports({individual,hover,focused:status.contains(document.activeElement),reduceMotion,count:rows.length,elapsed:now-lastRotation})){
       selected=rows[(rows.findIndex(r=>r.id===selected)+1)%rows.length].id;lastRotation=now;
     }
     const r=rows.find(x=>x.id===selected);
@@ -398,21 +408,26 @@ export function startWorkspace(root){
     alphaCount.title=t('workspace.alpha_count',{count:alpha});
     swarmCount.title=t('workspace.swarm_count',{count:swarm});
     const shortCounts=rail||(!vertical()&&root.clientWidth<=500);
+    const countModeChanged=counts.dataset.short!==String(shortCounts);
+    counts.dataset.short=String(shortCounts);
     alphaCount.textContent=shortCounts?'α'+alpha:alphaCount.title;
     swarmCount.textContent=shortCounts?'S'+swarm:swarmCount.title;
-    const countsChanged=counts.hidden===reportsEnabled;
+    const countsChanged=counts.hidden===reportsEnabled||countModeChanged;
     counts.hidden=!reportsEnabled;
     counts.dataset.alpha=String(alpha);counts.dataset.swarm=String(swarm);
     liveLabel(counts,t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info));
     status.classList.toggle('stale',!healthy);
-    const railChanged=updateRail(rows,now+offset,healthy,info);
-    // Individual sprite rails retain their established simultaneous report view.
-    // In the normal ticker, rotate active reports and enabled secondary entries.
-    const choices=individual&&rows.length?[{key:'reports'}]:[...(r?[{key:'reports'}]:[]),...extras];
+    const showExtraInRail=rail&&rows.length>0&&extras.length>0;
+    const railChanged=updateRail(rows,now+offset,healthy,info,showExtraInRail);
+    // Preserve simultaneous individual sprites and show a secondary feed icon in
+    // the vertical rail. The wide optional horizontal glance keeps report priority.
+    const choices=individual&&rows.length?(showExtraInRail?extras:[{key:'reports'}]):[...(r?[{key:'reports'}]:[]),...extras];
     if(!choices.some(e=>e.key===feedKey)){feedKey=choices[0]?.key||null;feedRotated=now;}
-    if(shouldRotateReports({individual:false,hover,focused:status.contains(document.activeElement),reduceMotion,count:choices.length,elapsed:now-feedRotated})){
-      feedKey=choices[(choices.findIndex(e=>e.key===feedKey)+1)%choices.length].key;feedRotated=now;
+    const rotate=now-feedRotated>=feedDwell&&shouldRotateReports({individual:false,hover,focused:status.contains(document.activeElement),reduceMotion,count:choices.length,elapsed:now-feedRotated});
+    if((cycleFeed||rotate)&&choices.length>1){
+      feedKey=choices[(choices.findIndex(e=>e.key===feedKey)+(cycleFeed||1)+choices.length)%choices.length].key;feedRotated=now;
     }
+    cycleFeed=0;
     const extra=choices.find(e=>e.key===feedKey&&e.tool);
     feedTool=extra?.tool||'reports';ticker.dataset.tool=feedTool;
     if(!r||extra){
@@ -421,16 +436,17 @@ export function startWorkspace(root){
       const hadRing=!ring.hidden;ring.hidden=true;
       const title=extra?.name||t('workspace.live_sources');
       const detail=extra?.detail||(!reportsEnabled&&!eventsEnabled()&&!marketEnabled()?t('workspace.live_choose_sources'):info);
-      rollingText(name,title);name.removeAttribute('data-kind');location.hidden=false;rollingText(location,detail);
-      liveLabel(ticker,[title,detail,extra?.description].filter(Boolean).join(' · '));
+      const nameDwell=rollingText(name,title);name.removeAttribute('data-kind');location.hidden=false;
+      feedDwell=Math.max(nameDwell,rollingText(location,detail));
+      liveLabel(ticker,[title,detail,extra?.description,choices.length>1?t('workspace.live_cycle_keys'):null].filter(Boolean).join(' · '));
       if(hadRing||railChanged||countsChanged)fitTools();return;
     }
     shown=r.id;
     drawReportArt(art,r);
-    rollingText(name,r.species_name||r.title||'?');
+    const nameDwell=rollingText(name,r.species_name||r.title||'?');
     name.dataset.kind=r.kind;
     // Keep the species first; the secondary line is a compact location hint.
-    location.hidden=!(r.location||r.region);rollingText(location,r.location||r.region||'');
+    location.hidden=!(r.location||r.region);feedDwell=Math.max(nameDwell,rollingText(location,r.location||r.region||''));
     const left=timeLeft(r,now+offset);
     const showRing=ring.hidden;
     ring.hidden=false;
@@ -438,7 +454,7 @@ export function startWorkspace(root){
     ring.dataset.urgency=left.urgency;
     ring.firstElementChild.textContent=left.seconds>=60?Math.ceil(left.seconds/60)+'m':'<1m';
     ring.title='~'+hms(left.seconds);
-    liveLabel(ticker,reportTitle(r,left,healthy,info));
+    liveLabel(ticker,reportTitle(r,left,healthy,info)+(choices.length>1?' · '+t('workspace.live_cycle_keys'):''));
     if(showRing||railChanged||countsChanged)fitTools();
   }
   for(const event of ['live.report','live.source','live.community'])on(event,refresh);

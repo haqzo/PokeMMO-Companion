@@ -77,6 +77,8 @@ jobs:
           tests/ui/test_ui_foundations.py::test_formatted_mixed_table_sprite_and_picture_preserve_source
           tests/ui/test_ui_foundations.py::test_formatted_note_tables_and_undo_survive_roundtrip
           tests/ui/test_ui_dashboard.py
+          tests/ui/test_ui_home_order.py
+          tests/ui/test_ui_workspace_live.py
           tests/ui/test_ui_flows.py
           tests/ui/test_ui_native_fixes.py
           tests/ui/test_ui_visual.py
