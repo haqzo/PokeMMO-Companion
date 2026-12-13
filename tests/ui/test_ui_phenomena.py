@@ -84,7 +84,7 @@ def test_verified_provider_links_and_no_relay_setup(app, page):
     assert page.get_by_label("Phenomenon relay override").count() == 0
     page.get_by_role("tab", name="About & credits", exact=True).click()
     page.get_by_role("heading", name="About the Developer").wait_for()
-    assert page.get_by_text(f"{__version__} Alpha", exact=True).is_visible()
+    pw.expect(page.locator(".settings-section-body dl.kv dd").first).to_have_text(__version__)
     assert page.get_by_role("link", name="GitHub", exact=True).get_attribute("href") == "https://github.com/haqzo"
     assert page.get_by_role("link", name="Alphapedia", exact=True).get_attribute("href") == WEBSITE
     assert page.get_by_role("link", name="Alphapedia Discord").get_attribute("href") == ALPHAPEDIA_DISCORD
