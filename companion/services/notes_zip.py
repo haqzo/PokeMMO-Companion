@@ -5,6 +5,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import re
 import uuid
 import zipfile
@@ -206,6 +207,8 @@ def import_zip(notes, media, encoded):
                 with path.open("xb") as stream:
                     created.append(path)
                     stream.write(raw)
+                    stream.flush()
+                    os.fsync(stream.fileno())
                 c.execute("INSERT INTO media(id, filename, mime, bytes, sha256, label, created_at) VALUES(?,?,?,?,?,?,?)",
                           (mid, row["filename"], row["mime"], row["bytes"], row["sha256"], row["label"], now))
                 picture_map[row["id"]] = mid

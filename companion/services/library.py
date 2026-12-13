@@ -16,6 +16,8 @@ import csv
 import hashlib
 import io
 import json
+import logging
+import os
 import re
 import uuid
 from datetime import date
@@ -767,9 +769,12 @@ class CustomGuideService:
 
     def _meta(self, body: dict) -> dict:
         scope = body.get("scope") or "custom"
-        if scope not in SCOPES:
+        if not isinstance(scope, str) or scope not in SCOPES:
             raise LibraryError("Unknown guide type")
-        region = (body.get("region") or "").lower() or None
+        region = body.get("region") or ""
+        if not isinstance(region, str):
+            raise LibraryError("Unknown region")
+        region = region.lower() or None
         if region and region not in ref.REGIONS:
             raise LibraryError("Unknown region")
         return {"title": _text(body.get("title"), "title", 120, True), "scope": scope, "region": region,
@@ -895,14 +900,25 @@ class CustomGuideService:
             if not isinstance(s, dict):
                 raise LibraryError("Unknown step kind")
             kind = s.get("kind") or "check"
-            if kind not in STEP_KINDS:
+            if not isinstance(kind, str) or kind not in STEP_KINDS:
                 raise LibraryError("Unknown step kind")
             depth = _opt_int(s.get("depth", 0), "indent", 0, 3) or 0
             text = _text(s.get("text"), "step text", 4000)
             links = json.dumps(_links(s.get("links")))
-            media = str(s["media_id"])[:24] if s.get("media_id") else None
+            media = s.get("media_id")
             requested = s.get("id")
             sid = requested if isinstance(requested, str) and requested in existing else _id()
+            if media is not None and media != "":
+                if not isinstance(media, str) or not re.fullmatch(r"[a-f0-9]{12}", media):
+                    raise LibraryError("Invalid guide picture identifier")
+                # A legacy saved step may already have a missing registered
+                # image. Allow unrelated edits to that step without making
+                # a new dangling reference in another step or guide.
+                prior = c.execute("SELECT media_id FROM custom_guide_steps WHERE id=?", (sid,)).fetchone() if sid in existing else None
+                if (prior is None or prior[0] != media) and not c.execute("SELECT 1 FROM media WHERE id=?", (media,)).fetchone():
+                    raise LibraryError("Guide picture is not registered in this profile")
+            else:
+                media = None
             if sid in keep:
                 raise LibraryError("Duplicate guide step")
             keep.add(sid)
@@ -991,6 +1007,10 @@ class MediaService:
         self.dir.mkdir(parents=True, exist_ok=True)
 
     def add(self, filename: str, data_b64: str, label: str = "") -> dict:
+        if not isinstance(data_b64, str):
+            raise LibraryError("Image data is not valid base64")
+        if len(data_b64) > 4 * ((MAX_MEDIA + 2) // 3):
+            raise LibraryError("Images can be at most 5 MB")
         try:
             data = base64.b64decode(data_b64 or "", validate=True)
         except (ValueError, TypeError):
@@ -1013,6 +1033,8 @@ class MediaService:
             with path.open("xb") as stream:
                 created = True
                 stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
             self.db.execute("INSERT INTO media(id, filename, mime, bytes, sha256, label, created_at) VALUES(?,?,?,?,?,?,?)",
                             (mid, filename, kind[0], len(data), hashlib.sha256(data).hexdigest(), label, utcnow()))
         except Exception as exc:
@@ -1034,10 +1056,34 @@ class MediaService:
         return (p, r["mime"]) if p.is_file() else None
 
     def delete(self, mid: str) -> bool:
-        found = self.path(mid)
+        """Do not destroy bytes still referenced by saved local data or recovery drafts."""
+        if not isinstance(mid, str) or not re.fullmatch(r"[a-f0-9]{12}", mid):
+            return False
+        with self.db.tx() as c:
+            if not c.execute("SELECT 1 FROM media WHERE id=?", (mid,)).fetchone():
+                return False
+            # Deliberately conservative for text/JSON: even a literal or legacy
+            # reference can become meaningful when a document is reopened.
+            # Include archived/trash records and all profiles' saved settings.
+            for table, field in (
+                ("lib_notes", "body"), ("notes", "body"),
+                ("note_drafts", "content"), ("guide_drafts", "content"),
+                ("custom_guide_steps", "media_id"), ("owned_pokemon", "data"),
+                ("settings", "value"),
+            ):
+                if c.execute(f"SELECT 1 FROM {table} WHERE instr({field}, ?) > 0 LIMIT 1", (mid,)).fetchone():
+                    raise LibraryConflict("This picture is still referenced by saved data or a recovery draft.")
+            found = self.path(mid)
+            c.execute("DELETE FROM media WHERE id=?", (mid,))
+        # Only unlink after the database commits. A failed commit must never
+        # leave a registered image missing. If cleanup fails, retain the
+        # unregistered file for future explicit orphan recovery.
         if found:
-            found[0].unlink(missing_ok=True)
-        return self.db.execute("DELETE FROM media WHERE id=?", (mid,)) > 0
+            try:
+                found[0].unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).warning("Could not remove unregistered local image file")
+        return True
 
 
 # ============================================================ observations

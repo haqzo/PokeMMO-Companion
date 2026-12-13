@@ -768,3 +768,74 @@ def test_notes_zip_image_grammar_matches_local_reader(client, ctx):
     assert client.call("POST", "/api/notes/import", {"documents": [{"title": "Foreign", "body": line}]})[0] == 400
     assert len(ctx.notes.list(state="all")["notes"]) == before
     assert client.call("POST", "/api/notes/import", {"documents": [{"title": "Literal", "body": "~~~\n\n" + line + "\n\n~~~"}]})[0] == 200
+
+
+
+def test_media_delete_preserves_saved_references_and_recovery(client, ctx):
+    media = ctx.media.add("shared.png", PNG)
+    mid = media["id"]
+    path, _ = ctx.media.path(mid)
+    original = path.read_bytes()
+    note = ctx.notes.create({"title": "Shared", "body": f"![Image](/media/{mid})"})
+    ctx.notes.set_state(note["id"], "archive")
+    guide = ctx.cguides.create({"title": "Guide", "steps": [{"kind": "text", "media_id": mid}]})
+    did = "a" * 32
+    ctx.cguides.save_draft(guide["id"], did, {"revision": guide["revision"], "title": "Draft",
+                                           "scope": "custom", "steps": [{"kind": "text", "media_id": mid}]})
+    endpoint = f"/api/media/{mid}"
+    def blocked():
+        assert client.call("DELETE", endpoint)[0] in (400, 409)
+        assert path.read_bytes() == original
+        assert ctx.media.path(mid) is not None
+    blocked()
+    ctx.notes.set_state(note["id"], "trash")
+    blocked()
+    ctx.notes.purge(note["id"])
+    blocked()
+    ctx.cguides.put_steps(guide["id"], [])
+    blocked()
+    ctx.cguides.discard_draft(guide["id"], did)
+    # A note recovery draft can be the sole remaining owner.
+    note = ctx.notes.create({"title": "Recovery"})
+    ctx.notes.save_draft(note["id"], {"id": did, "content": {"body": f"![Image](/media/{mid})"}})
+    blocked()
+    ctx.notes.discard_draft(note["id"], did)
+    box = ctx.box.save({"species_id": 25, "media_id": mid})
+    blocked()
+    ctx.box.save({"species_id": 25, "media_id": None}, box["id"])
+    assert client.call("PATCH", "/api/settings", {"profile.appearance": {"avatar": None,
+        "banner": {"id": mid, "mime": "image/png", "x": 50, "y": 50, "zoom": 100}}})[0] == 200
+    blocked()
+    assert client.call("PATCH", "/api/settings", {"profile.appearance": {"avatar": None, "banner": None}})[0] == 200
+    assert client.call("DELETE", endpoint) == (200, {"deleted": True})
+    assert not path.exists()
+    assert client.call("DELETE", endpoint) == (200, {"deleted": False})
+
+
+def test_media_delete_failed_db_transaction_keeps_bytes(ctx):
+    media = ctx.media.add("keep.png", PNG)
+    mid = media["id"]
+    path, _ = ctx.media.path(mid)
+    original = path.read_bytes()
+    ctx.storage.execute("CREATE TRIGGER reject_media_delete BEFORE DELETE ON media "
+                        "BEGIN SELECT RAISE(ABORT, 'test rejection'); END")
+    with pytest.raises(sqlite3.IntegrityError):
+        ctx.media.delete(mid)
+    assert ctx.media.path(mid) is not None and path.read_bytes() == original
+
+
+def test_guide_rejects_malformed_and_foreign_picture_references_atomically(client, ctx):
+    image = ctx.media.add("guide.png", PNG)
+    guide = ctx.cguides.create({"title": "Guide", "steps": [{"kind": "text", "media_id": image["id"]}]})
+    endpoint = f"/api/cguides/{guide['id']}"
+    for patch in ({"scope": ["custom"]}, {"region": ["kanto"]},
+                  {"steps": [{"kind": ["text"]}]},
+                  {"steps": [{"kind": "text", "media_id": ["invalid"]}]},
+                  {"steps": [{"kind": "text", "media_id": "f" * 12}]}):
+        assert client.call("PATCH", endpoint, patch)[0] == 400
+        assert ctx.cguides.get(guide["id"]) == guide
+    # Simulate an incomplete legacy backup and preserve unrelated edits.
+    ctx.storage.execute("DELETE FROM media WHERE id=?", (image["id"],))
+    step = {**guide["steps"][0], "text": "Updated"}
+    assert client.call("PATCH", endpoint, {"steps": [step]})[0] == 200
+    assert ctx.cguides.get(guide["id"])["steps"][0]["media_id"] == image["id"]
