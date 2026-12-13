@@ -688,3 +688,68 @@ def test_legacy_empty_revision_is_not_an_absent_guard(client, ctx):
     assert client.call("DELETE", draft_path + "?expected=")[0] == 409
     assert client.call("POST", draft_path + "?expected=")[0] == 409
     assert ctx.notes.drafts(note["id"])[0]["content"]["body"] == "Keep"
+
+
+def test_portable_notes_zip_copies_pictures_and_links(client, ctx):
+    media = ctx.media.add("shot.png", PNG, "picture")
+    old = media["id"]
+    body = f"Heading\n\n![A picture](/media/{old})\n\n~~~\n![literal](/media/{old})\n~~~\n\n![Sprite](pokemmo-sprite:479/wash/shiny/static)"
+    n1 = ctx.notes.create({"title": "first", "body": body})
+    n2 = ctx.notes.create({"title": "second", "body": f"![Shared](/media/{old})", "links": [{"kind": "note", "ref": n1["id"]}]})
+    before = len(ctx.storage.query("SELECT * FROM media"))
+    code, archive = client.call("GET", "/api/notes/zip-export")
+    assert code == 200
+    code, preview = client.call("POST", "/api/notes/zip-preview", archive)
+    assert code == 200 and preview["media_files"] == 1
+    assert len(ctx.storage.query("SELECT * FROM media")) == before
+    plain = client.call("GET", "/api/notes/export")[1]["json"]
+    assert client.call("POST", "/api/notes/archive-preview", plain)[0] == 400
+    assert client.call("POST", "/api/notes/archive-import", plain)[0] == 400
+    code, result = client.call("POST", "/api/notes/zip-import", archive)
+    assert code == 200
+    copied = {n["title"]: n for n in result["notes"]}
+    assert copied["first"]["id"] != n1["id"] and copied["second"]["id"] != n2["id"]
+    new = next(row["id"] for row in ctx.storage.query("SELECT * FROM media") if row["id"] != old)
+    assert copied["first"]["body"] == body.replace(f"/media/{old}", f"/media/{new}", 1)
+    assert copied["second"]["body"] == f"![Shared](/media/{new})"
+    assert copied["second"]["links"][0]["ref"] == copied["first"]["id"]
+    assert ctx.media.path(new)[0].read_bytes() == ctx.media.path(old)[0].read_bytes()
+    assert ctx.notes.get(n1["id"])["body"] == body
+
+
+def test_portable_notes_zip_rejects_tampering_and_rolls_back(client, ctx, monkeypatch):
+    import io
+    media = ctx.media.add("shot.png", PNG)
+    ctx.notes.create({"title": "first", "body": f"![Picture](/media/{media['id']})"})
+    code, archive = client.call("GET", "/api/notes/zip-export")
+    assert code == 200
+    original = base64.b64decode(archive["data_b64"])
+    before_files = set(ctx.paths.media.iterdir())
+    before_rows = ctx.storage.query("SELECT * FROM media")
+    before_notes = ctx.notes.list(state="all")["notes"]
+    for change in ("alter", "extra", "duplicate", "missing"):
+        dst = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(original)) as src, zipfile.ZipFile(dst, "w") as out:
+            for name in src.namelist():
+                if change == "missing" and name.startswith("media/"):
+                    continue
+                out.writestr(name, b"wrong" if change == "alter" and name.startswith("media/") else src.read(name))
+            if change == "extra":
+                out.writestr("../unexpected", b"x")
+            if change == "duplicate":
+                with pytest.warns(UserWarning):
+                    out.writestr("manifest.json", b"{}")
+        invalid = {"data_b64": base64.b64encode(dst.getvalue()).decode()}
+        assert client.call("POST", "/api/notes/zip-preview", invalid)[0] == 400
+        assert client.call("POST", "/api/notes/zip-import", invalid)[0] == 400
+    def fail(*args):
+        raise sqlite3.OperationalError("simulated note write failure")
+    monkeypatch.setattr(ctx.notes, "_create", fail)
+    from companion.services import notes_zip
+    with pytest.raises(sqlite3.OperationalError):
+        notes_zip.import_zip(ctx.notes, ctx.media, archive["data_b64"])
+    assert set(ctx.paths.media.iterdir()) == before_files
+    assert ctx.storage.query("SELECT * FROM media") == before_rows
+    assert ctx.notes.list(state="all")["notes"] == before_notes
+    ctx.media.path(media["id"])[0].unlink()
+    assert client.call("GET", "/api/notes/zip-export")[0] == 400

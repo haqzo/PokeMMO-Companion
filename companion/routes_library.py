@@ -14,7 +14,7 @@ import zlib
 from typing import Any
 from urllib.parse import unquote
 
-from .services import importer
+from .services import importer, notes_zip
 from .services.external_links import open_external_url
 from .services.library import LibraryConflict, LibraryError, parse_guide_text, preview_note_table, validate_observation
 from .storage import utcnow
@@ -170,9 +170,13 @@ def register(r, ctx, ApiError, Request) -> None:
         return {"notes": notes}
     add("POST", "/api/notes/import", notes_import)
 
-    add("POST", "/api/notes/archive-preview", lambda req: {"notes": ctx.notes.preview_archive(req.body)})
+    def notes_archive_preview(req):
+        notes_zip.reject_plain_images(req.body)
+        return {"notes": ctx.notes.preview_archive(req.body)}
+    add("POST", "/api/notes/archive-preview", notes_archive_preview)
 
     def notes_archive_import(req):
+        notes_zip.reject_plain_images(req.body)
         notes = ctx.notes.import_archive(req.body)
         bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
         return {"notes": notes}
@@ -186,6 +190,14 @@ def register(r, ctx, ApiError, Request) -> None:
                 "json": {"format": "pokemmo-companion-notes", "exported_at": utcnow(),
                          "notes": [ctx.notes.get(i) for i in ids] if ids else ctx.notes.list(state="all")["notes"]}}
     add("GET", "/api/notes/export", notes_export)
+    add("GET", "/api/notes/zip-export", lambda req: {"data_b64": notes_zip.export_zip(ctx.notes, ctx.media)})
+    add("POST", "/api/notes/zip-preview", lambda req: notes_zip.preview_zip(req.json("data_b64")))
+
+    def notes_zip_import(req):
+        notes = notes_zip.import_zip(ctx.notes, ctx.media, req.json("data_b64"))
+        bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
+        return {"notes": notes}
+    add("POST", "/api/notes/zip-import", notes_zip_import)
 
     def species_notes(req):
         rows = ctx.storage.query("SELECT species_id, body, updated_at FROM notes ORDER BY updated_at DESC")

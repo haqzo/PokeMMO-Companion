@@ -67,16 +67,22 @@ function tableSample(table) {
 }
 
 async function importNotesArchive(file) {
-  if (file.size > 5_000_000) throw new Error(t('notes.archive_limit'));
+  const zip = /\.zip$/i.test(file.name);
+  if (file.size > (zip ? 12_000_000 : 5_000_000)) throw new Error(t(zip ? 'notes.zip_limit' : 'notes.archive_limit'));
   let archive;
-  try {
-    archive = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
-  } catch (_) {
-    throw new Error(t('notes.archive_invalid'));
+  if (zip) archive = { data_b64: await fileToBase64(file) };
+  else {
+    try {
+      archive = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer()));
+    } catch (_) {
+      throw new Error(t('notes.archive_invalid'));
+    }
   }
-  const { notes } = await post('/api/notes/archive-preview', archive);
+  const route = zip ? 'zip' : 'archive';
+  const { notes, media_files } = await post('/api/notes/' + route + '-preview', archive);
   const review = h('div', { class: 'stack tight' },
     h('p', { class: 'small' }, t('notes.archive_copy_hint')),
+    zip ? h('p', { class: 'small' }, t('notes.zip_pictures', { count: media_files })) : null,
     notes.map((doc) => h('details', null,
       h('summary', null, doc.title || t('notes.untitled')),
       h('pre', { class: 'note-import-excerpt' }, doc.body),
@@ -86,16 +92,16 @@ async function importNotesArchive(file) {
   if (!await modal({ title: t('notes.import_preview'), body: review,
     actions: [{ label: t('common.cancel'), kind: 'ghost', value: false },
       { label: t('common.import'), kind: 'primary', value: true }] })) return;
-  const imported = await post('/api/notes/archive-import', archive);
+  const imported = await post('/api/notes/' + route + '-import', archive);
   st.state = 'active';
   go('#/tools/notes/' + imported.notes[0].id);
 }
 
 async function importNotes() {
-  const files = await pickFiles('.txt,.md,.markdown,.csv,.tsv,.json');
+  const files = await pickFiles('.txt,.md,.markdown,.csv,.tsv,.json,.zip');
   if (!files.length) return;
   try {
-    if (files.some((file) => /\.json$/i.test(file.name))) {
+    if (files.some((file) => /\.(?:json|zip)$/i.test(file.name))) {
       if (files.length !== 1) throw new Error(t('notes.archive_single'));
       await importNotesArchive(files[0]);
       return;
@@ -137,9 +143,16 @@ async function importNotes() {
 async function exportNotes() {
   const format = await modal({ title: t('common.export'), body: h('div', { class: 'stack tight' }, h('p', null, t('notes.export_formats')), notice('info', t('notes.media_export_hint'))),
     actions: [{ label: t('common.cancel'), kind: 'ghost', value: null },
-      { label: 'JSON', kind: 'ghost', value: 'json' }, { label: 'Markdown', kind: 'primary', value: 'md' }] });
+      { label: 'JSON', kind: 'ghost', value: 'json' }, { label: 'Markdown', kind: 'ghost', value: 'md' }, { label: 'ZIP', kind: 'primary', value: 'zip' }] });
   if (!format) return;
   try {
+    if (format === 'zip') {
+      const { data_b64 } = await get('/api/notes/zip-export');
+      const bytes = Uint8Array.from(atob(data_b64), char => char.charCodeAt(0));
+      const name = 'pokemmo-notes-' + new Date().toISOString().slice(0, 10) + '.zip';
+      downloadText(name, bytes, 'application/zip');
+      return;
+    }
     const data = await get('/api/notes/export');
     const filename = `pokemmo-notes-${new Date().toISOString().slice(0, 10)}.${format}`;
     if (format === 'json') downloadText(filename, JSON.stringify(data.json, null, 2), 'application/json');
