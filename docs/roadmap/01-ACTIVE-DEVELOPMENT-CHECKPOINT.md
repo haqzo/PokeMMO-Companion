@@ -632,3 +632,24 @@ At 87153fd, GitHub run 49146124661 reports native workspace PASS on both OS and 
 
 ### December 13 — integrated candidate qualification checkpoint (development only)
 The focused native Library retry 49148351322 at d408310 passed on Windows and Linux; the earlier Windows Library failure in 49146124661 remains unexplained (log unavailable while its broad sweep runs). Runtime 87153fd focused gameplay 49146124670 passed both platforms and native Linux audit 49146124730 passed. Earlier a079aea Windows regression/private builds and signed fixture transitions passed, but the subsequent runtime launcher change preserves narrow shortcut access and saved width preferences. Start current-revision independent-widget actions, Windows capture, continuous native showcase, Windows regression/private candidate builds and runner-local signed fixture transitions together using existing opt-in workflows. Do not duplicate the active runtime-equivalent broad preflight or change the runtime, assertions, owner pin, version or public release. Results are pending; any new defect invalidates the affected qualification. Owner isolated visual review and explicit release approval remain mandatory; fixture signatures are not production signatures. No new feature scope.
+
+### December 13 — independent Events grid regression
+
+Local develop audit from 98c4363ebe441d5e07e4f208494dbf3db5867e16. On Linux
+Qt 6.10.2 xcb, the small independent Event Hub displayed a horizontal
+scrollbar in en/es/zh with both toolbar orientations (377 px content in
+370 px). A deterministic four-prize fixture with a long title also overflowed
+the standard panel in both orientations (624 px in 430 px). Constrain the
+single grid track to the available width so the existing title ellipsis and
+full title work. Preserve all panel dimensions, toolbar styling and defaults.
+The existing event-only native check now tests the small panel too.
+
+Before commit, the deterministic check failed on original CSS and passed
+with the change in both orientations. The localized grid probe passed all
+18 Events combinations and 18 sprite-only Showcase controls for comparison.
+Focused pytest on themes, timers/news, workspace, Library and storyline
+passed 139 tests and 7 subtests with two private dump skips. Reports, patches,
+original captures and continuous recordings are under the private development
+workspace Audit-98c4363. Previous CI belongs to its original revision.
+Windows, packaged qualification, full control coverage and owner review
+remain open. No pin change, release or public promotion.

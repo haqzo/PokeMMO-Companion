@@ -207,13 +207,15 @@ def main():
                 fixtures=[e for e in ctx.news.snapshot["events"] if any(r.get("kind")=="pokemon" for p in e.get("prizes",[]) for r in p.get("rewards",[]))]
                 assert len(fixtures)>=4
                 ctx.news.snapshot["events"]=[{**e,"starts":(now+timedelta(days=i+1)).isoformat(),"ends":(now+timedelta(days=i+1,hours=1)).isoformat(),"confirmed_status":None,"registration_starts":None,"catch_ends":None} for i,e in enumerate(fixtures[:4])]
+                # A long event name must shrink alongside the art and chevron.
+                ctx.news.snapshot["events"][0]["title"]="QA tournament with a deliberately long event title for the compact viewport"
                 w=shell.ensure_workspace();w.show()
                 shell.main.showMinimized()
                 for orientation in ("horizontal","vertical"):
                     entry={"name":"event-widget-"+orientation,"status":"failed","actions":[]}
                     pane=None
                     try:
-                        _settings_set(ctx,{"window.workspace.orientation":orientation})
+                        _settings_set(ctx,{"window.workspace.orientation":orientation,"window.workspace.panel_size":"medium"})
                         yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==="+json.dumps(orientation))
                         pane=shell.open_popout("events","standard","")
                         yield from ready(pane.view,"document.querySelectorAll('.eventhub-compact-row').length===4 && document.querySelector('[data-event-feed-auto=off]')",30)
@@ -226,13 +228,27 @@ def main():
                         assert viewport["contentHeight"]<=viewport["height"]+2,viewport
                         assert viewport["contentWidth"]<=viewport["width"]+2,viewport
                         entry["actions"].append("Four prize events, disabled automatic updates and source status fit the standard independent widget")
+                        _settings_set(ctx,{"window.workspace.panel_size":"small"})
+                        yield from ready(pane.view,"innerWidth===380 && document.querySelectorAll('.eventhub-compact-row').length===4")
+                        yield from capture(pane,entry["name"]+"-small")
+                        assert (pane.width(),pane.height())==(380,300)
+                        small=json.loads((yield from js(pane.view,"""(()=>{
+                            const body=document.querySelector('.popout-body');
+                            const title=body.querySelector('.eventhub-compact-row strong.ellipsis');
+                            return JSON.stringify({width:body.clientWidth,contentWidth:body.scrollWidth,
+                                truncated:title.scrollWidth>title.clientWidth,fullTitle:title.title===title.textContent});
+                        })()""")))
+                        entry["small_viewport"]=small
+                        assert small["contentWidth"]<=small["width"]+2,small
+                        assert small["truncated"] and small["fullTitle"],small
+                        entry["actions"].append("Small panel fits horizontally with the full event title available on hover")
                         entry["status"]="passed"
                     except Exception as exc:entry["error"]=repr(exc)
                     record(entry)
                     if pane is not None:pane.close()
                     yield 200
                 report["status"]="passed" if len(report["cases"])==2 and all(c["status"]=="passed" for c in report["cases"]) else "failed"
-                report["coverage"]={"surfaces":2,"scope":"focused standard Events widget geometry with four synthetic prize events and updates disabled"}
+                report["coverage"]={"surfaces":2,"scope":"focused standard and small Events widget geometry with four synthetic prize events and updates disabled"}
                 return
             if os.environ.get("PMC_STAGE4_WIDGET_ACTIONS")=="1":
                 from stage4_widget_actions import audit_widgets
