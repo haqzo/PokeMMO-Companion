@@ -115,7 +115,6 @@ function freshness(n,event=null,compact=false){
   return h('div',{class:'eventhub-freshness'},compact?null:h('p',{class:'tiny muted'},record),
     h('p',{class:'tiny muted'},status),event?.source_edited?h('p',{class:'tiny muted'},t('eventhub.source_edited')):null);
 }
-}
 export async function render(el,route){
   const seq=++version,page=h('div',{class:'page eventhub'});mount(el,page);
   let n=await get('/api/news');if(seq!==version||!page.isConnected)return;
