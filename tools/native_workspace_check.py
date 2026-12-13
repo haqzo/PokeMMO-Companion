@@ -852,7 +852,7 @@ def main():
                         assert w.width()==(156 if mode=="full" else 48) if vertical else w.width()==430
                         geometry=w.geometry()
                         panel_geometry={t:p.geometry() for t,p in shell.popouts.items()}
-                        state=yield from js(w.toolbar,"""(()=> {
+                        state=json.loads((yield from js(w.toolbar,"""JSON.stringify((()=> {
                             const bar=document.querySelector('.ws-bar'), bounds=bar.getBoundingClientRect();
                             const nodes=[...bar.querySelectorAll('.ws-tools [data-tool]')].filter(e=>e.getClientRects().length);
                             const required=[...nodes,bar.querySelector('.ws-tools > :last-child'),bar.querySelector('.ws-clock'),...bar.querySelectorAll(':scope > .ws-btn:not([hidden])')];
@@ -860,7 +860,7 @@ def main():
                                 label:!!nodes[0]?.querySelector('.ws-tool-label')?.getClientRects().length,
                                 fit:required.every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1}),
                                 name:bar.querySelector('.ws-name').getBoundingClientRect().width};
-                        })()""")
+                        })())""")))
                         assert state["count"]>0 and state["first"]=="pokedex" and state["fit"],(language,orientation,mode,state)
                         if mode=="full":
                             assert state["label"] or (not vertical and state["compact"]),(language,orientation,mode,state)
