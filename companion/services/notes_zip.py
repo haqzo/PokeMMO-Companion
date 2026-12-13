@@ -217,7 +217,9 @@ def read_zip(encoded):
 def preview_zip(encoded):
     docs, pictures, guides, library = _read_zip(encoded)
     return {"library": library, "guides": [{"title": g["title"], "folder": g["folder"], "steps": len(g["steps"]),
-            "cycles": len(g["cycles"]), "omitted_links": len(g["omitted_links"]), "linked_team": g["linked_team"]} for g in guides],
+            "cycles": len(g["cycles"]), "omitted_links": len(g["omitted_links"]),
+            "omitted_link_details": g["omitted_links"], "linked_team": g["linked_team"],
+            "detached_timer_count": sum(len(group) for group in g.get("detached_step_timers", {}).values())} for g in guides],
             "notes": [{**doc, "body": doc["body"][:1200]} for doc in docs],
             "media_files": len(pictures)}
 

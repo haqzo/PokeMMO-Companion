@@ -23,7 +23,15 @@ def snapshot(db):
         for cycle in guide["cycles"]:
             cycle["marks"] = db.query("SELECT step_id,done_at FROM guide_cycle_marks WHERE cycle_id=?", (cycle["id"],))
         extra = extras.get("cg:" + gid)
-        guide.update(timers=extra["timers"], step_timers=extra["step_timers"], linked_team=bool(extra["team_id"]))
+        # A step may have been removed after a timer recipe was saved. Keep
+        # detached recipes in the transfer archive for recovery, but never bind
+        # them to a different step or make an otherwise valid export impossible.
+        step_ids = {step["id"] for step in guide["steps"]}
+        attached = {key: value for key, value in extra["step_timers"].items() if key in step_ids}
+        detached = {key: value for key, value in extra["step_timers"].items() if key not in step_ids}
+        guide.update(timers=extra["timers"], step_timers=attached, linked_team=bool(extra["team_id"]))
+        if detached:
+            guide["detached_step_timers"] = detached
     return guides
 
 
@@ -92,7 +100,8 @@ def validate(guides, notes):
                 images.add(identifier(step["media_id"]))
             links = _links(step.get("links"))
             step["links"] = [link for link in links if portable(link)]
-            g["omitted_links"].extend(link for link in links if not portable(link))
+            g["omitted_links"].extend({**link, "step_id": step["id"], "step_text": step["text"]}
+                                      for link in links if not portable(link))
         active = False
         for number, cycle in enumerate(records(g.get("cycles"), 10000), 1):
             unique(cycle, cycle_ids)
@@ -112,7 +121,10 @@ def validate(guides, notes):
         timers = list(records(g.get("timers"), MAX_TEMPLATES))
         per_step = g.get("step_timers")
         require(isinstance(per_step, dict) and len(per_step) <= 500 and per_step.keys() <= local)
-        for group in per_step.values():
+        detached = g.get("detached_step_timers", {})
+        require(isinstance(detached, dict) and len(detached) + len(per_step) <= 500
+                and all(isinstance(key, str) and len(key) <= 120 and key not in local for key in detached))
+        for group in list(per_step.values()) + list(detached.values()):
             timers.extend(records(group, 10))
         try:
             for timer in timers:

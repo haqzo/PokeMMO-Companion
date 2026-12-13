@@ -505,7 +505,12 @@ def test_library_zip_download_preview_cancel_and_copy(app, page):
 
 def test_library_zip_guides_and_folder_copy(app, page):
     from playwright.sync_api import expect
-    guide = app.ctx.cguides.create({"title": "Linked plan", "folder": "Routes/Kanto", "steps": [{"text": "Walk"}]})
+    from companion.services.guide_extras import GuideExtras
+    guide = app.ctx.cguides.create({"title": "Linked plan", "folder": "Routes/Kanto", "steps": [
+        {"text": "Removed"}, {"text": "Walk"}]})
+    GuideExtras(app.ctx.storage).put("cg:" + guide["id"], {"step_timers": {
+        guide["steps"][0]["id"]: [{"id": "removed", "seconds": 30}]}})
+    app.ctx.cguides.put_steps(guide["id"], [guide["steps"][1]])
     note = app.ctx.notes.create({"title": "Trip", "links": [{"kind": "custom_guide", "ref": guide["id"]}]})
     go(page, app, f"#/tools/notes/{note['id']}")
     page.get_by_role("textbox", name="Folder", exact=True).fill("Routes/Kanto")
@@ -518,6 +523,7 @@ def test_library_zip_guides_and_folder_copy(app, page):
     picker.value.set_files({"name": "library.zip", "mimeType": "application/zip", "buffer": downloaded.value.path().read_bytes()})
     dialog = page.get_by_role("dialog", name="Review notes to import")
     expect(dialog.get_by_text("Routes/Kanto / Linked plan", exact=True)).to_be_visible()
+    expect(dialog.get_by_text("1 timer recipes from removed steps", exact=False)).to_be_visible()
     dialog.get_by_role("button", name="Import", exact=True).click()
     expect(page.locator(".note-editor")).not_to_have_attribute("data-id", note["id"])
     copies = [n for n in app.ctx.notes.list(q="Trip Routes/Kanto")["notes"] if n["id"] != note["id"]]

@@ -950,3 +950,52 @@ def test_library_v12_folder_migration_preserves_execution_and_backup(tmp_path):
                 assert tuple(db.query_one(f"SELECT * FROM {table}").values()) == old.execute(f"SELECT * FROM {table}").fetchone()
     finally:
         db.close()
+
+
+
+def test_library_zip_preserves_detached_timer_provenance_without_rebinding(client, ctx):
+    import io
+    from companion.services.guide_extras import GuideExtras
+
+    guide = ctx.cguides.create({"title": "Route", "steps": [
+        {"text": "Removed"}, {"text": "Keep", "links": [
+            {"kind": "owned", "ref": "foreign-box", "label": "Local catch"}]}]})
+    gid = guide["id"]
+    old, keep = [step["id"] for step in guide["steps"]]
+    extras = GuideExtras(ctx.storage)
+    extras.put("cg:" + gid, {"step_timers": {
+        old: [{"id": "removed", "seconds": 90}],
+        keep: [{"id": "keep", "seconds": 30}]}})
+    ctx.cguides.put_steps(gid, [guide["steps"][1]])
+    original = extras.get("cg:" + gid)
+    code, archive = client.call("GET", "/api/notes/library-export")
+    assert code == 200
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(archive["data_b64"]))) as src:
+        manifest = json.loads(src.read("manifest.json"))
+    record = manifest["guides"][0]
+    assert record["detached_step_timers"] == {old: original["step_timers"][old]}
+    assert record["step_timers"] == {keep: original["step_timers"][keep]}
+    code, preview = client.call("POST", "/api/notes/zip-preview", archive)
+    assert code == 200
+    assert preview["guides"][0]["detached_timer_count"] == 1
+    assert preview["guides"][0]["omitted_link_details"] == [
+        {"kind": "owned", "ref": "foreign-box", "label": "Local catch",
+         "step_id": keep, "step_text": "Keep"}]
+    code, result = client.call("POST", "/api/notes/zip-import", archive)
+    assert code == 200
+    copied = ctx.cguides.get(result["guide_ids"][0])
+    new_step = copied["steps"][0]
+    assert new_step["links"] == []
+    assert extras.get("cg:" + copied["id"])["step_timers"] == {
+        new_step["id"]: original["step_timers"][keep]}
+    assert extras.get("cg:" + gid) == original
+
+    # A crafted archive must not designate a live step as detached.
+    record["detached_step_timers"] = {keep: record["detached_step_timers"][old]}
+    dst = io.BytesIO()
+    with zipfile.ZipFile(dst, "w") as out:
+        out.writestr("manifest.json", json.dumps(manifest))
+    bad = {"data_b64": base64.b64encode(dst.getvalue()).decode()}
+    for action in ("preview", "import"):
+        assert client.call("POST", "/api/notes/zip-" + action, bad)[0] == 400
+    assert len(ctx.cguides.list()) == 2
