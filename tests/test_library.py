@@ -1122,3 +1122,46 @@ def test_library_skip_conflicts_rechecks_links_and_copies_only_needed_media(clie
     assert code == 200 and [n["title"] for n in copied["notes"]] == ["Independent"]
     assert ctx.notes.get(original["id"]) == original
     assert len(ctx.storage.query("SELECT id FROM media")) == 1
+
+
+def test_html_preview_and_nested_folder_import_are_local_and_atomic(client, ctx):
+    text = ('<head><title>Hidden</title></head><h2>Route</h2><script>hidden()</script>'
+            '<p>Fish &amp; chips<img src="https://invalid.example/a" alt="Pond"></p>'
+            '<iframe>foreign</iframe><ul><li>Walk</li></ul>')
+    before = ctx.notes.list()
+    code, preview = client.call("POST", "/api/notes/html-preview", {"text": text})
+    assert code == 200 and preview["images"] == 1
+    assert preview["body"].splitlines()[0] == "## Route"
+    assert "Fish & chipsPond" in preview["body"] and "- Walk" in preview["body"]
+    assert not any(s in preview["body"] for s in ("hidden", "foreign", "https:", "Hidden"))
+    doc = {"title": "Trip", "body": preview["body"], "folder": "Routes/Kanto"}
+    assert client.call("POST", "/api/notes/import", {"documents": [doc, {**doc, "folder": "x"*201}]})[0] == 400
+    assert ctx.notes.list() == before
+    assert client.call("POST", "/api/notes/import", {"documents": [doc]})[0] == 200
+    assert ctx.notes.list(q="Kanto fish")["notes"][0]["folder"] == "Routes/Kanto"
+
+
+def test_html_preview_rejects_empty_oversized_and_invalid_input(client, ctx):
+    before = ctx.notes.list()
+    for source in (None, {}, "", "<script>secret</script>", "x"*200001, "a\0b"):
+        assert client.call("POST", "/api/notes/html-preview", {"text": source})[0] == 400
+    assert ctx.notes.list() == before
+
+
+def test_plain_note_import_blocks_pending_profile_restore(client, ctx):
+    before = ctx.notes.list()
+    with ctx.storage.tx() as c:
+        c.execute("INSERT INTO meta(key,value) VALUES(?,?)", ("pending_archive_restore", "{}"))
+    try:
+        assert client.call("POST", "/api/notes/import", {"documents": [
+            {"title": "Trip", "body": "Walk", "folder": "Routes/Kanto"}]})[0] == 400
+        assert ctx.notes.list() == before
+    finally:
+        with ctx.storage.tx() as c:
+            c.execute("DELETE FROM meta WHERE key=?", ("pending_archive_restore",))
+
+
+def test_note_search_matches_casefold_and_link_reference(ctx):
+    note = ctx.notes.create({"title": "Straße", "links": [
+        {"kind": "species", "ref": "130", "label": "Gyarados"}]})
+    assert note["id"] in [n["id"] for n in ctx.notes.list(q="STRASSE 130")["notes"]]

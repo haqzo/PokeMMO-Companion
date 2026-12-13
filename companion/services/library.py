@@ -257,9 +257,16 @@ class NotesService:
         if tag:
             notes = [n for n in notes if tag.lower() in n["tags"]]
         if q:
-            terms = q.lower().split()
-            notes = [n for n in notes if all(t in (n["title"] + "\n" + n["folder"] + "\n" + n["body"] + "\n" + " ".join(n["tags"]) + "\n" +
-                                                   " ".join((l["label"] or "") for l in n["links"])).lower() for t in terms)]
+            terms = q.casefold().split()
+
+            def matches(note):
+                fields = [note["title"], note["folder"], note["body"], *note["tags"]]
+                for link in note["links"]:
+                    fields.extend([link["label"] or "", link["kind"], link["ref"]])
+                text = "\n".join(fields).casefold()
+                return all(term in text for term in terms)
+
+            notes = [n for n in notes if matches(n)]
         tags: dict[str, int] = {}
         for r in self.db.query("SELECT tags FROM lib_notes WHERE deleted_at IS NULL"):
             for t in json.loads(r["tags"] or "[]"):
@@ -287,7 +294,10 @@ class NotesService:
                or not isinstance(doc.get("body"), str) for doc in documents):
             raise LibraryError("Each imported note requires a title and text")
         with self.db.tx() as c:
-            return [self.get(self._create(c, {"title": doc["title"], "body": doc["body"]})) for doc in documents]
+            if c.execute("SELECT 1 FROM meta WHERE key='pending_archive_restore'").fetchone():
+                raise LibraryError("Finish the pending profile restore before importing")
+            return [self.get(self._create(c, {"title": doc["title"], "body": doc["body"],
+                                              "folder": doc.get("folder", "")})) for doc in documents]
 
     def preview_archive(self, archive: Any) -> list[dict]:
         return [{"title": note["title"], "body": note["body"][:1200], "tags": note["tags"],

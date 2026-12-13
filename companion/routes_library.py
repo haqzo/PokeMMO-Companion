@@ -14,7 +14,7 @@ import zlib
 from typing import Any
 from urllib.parse import unquote
 
-from .services import importer, notes_zip
+from .services import importer, notes_zip, note_html
 from .services.external_links import open_external_url
 from .services.library import LibraryConflict, LibraryError, parse_guide_text, preview_note_table, validate_observation
 from .storage import utcnow
@@ -183,6 +183,7 @@ def register(r, ctx, ApiError, Request) -> None:
         bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
         return {"notes": notes}
     add("POST", "/api/notes/archive-import", notes_archive_import)
+    add("POST", "/api/notes/html-preview", lambda req: note_html.preview_html(req.json("text")))
     add("POST", "/api/notes/table-preview", lambda req: preview_note_table(
         req.json("text"), req.json("delimiter", ","), bool(req.json("header", True))))
 

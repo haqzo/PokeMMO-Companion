@@ -12,7 +12,7 @@ import { noteMediaFigure } from '../note-media-view.js';
 
 const COLOURS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'grey'];
 let unsub = [];
-let st = { q: '', tag: '', state: 'active', sel: null };
+let st = { q: '', tag: '', folder: '', state: 'active', sel: null };
 export function dispose() { unsub.forEach((u) => u()); unsub = []; }
 
 /** Small renderer for note text: **bold**, *italic*, `code`, lists, links. Text is escaped first. */
@@ -108,20 +108,21 @@ async function importNotesArchive(file) {
       { label: t('common.import'), kind: 'primary', value: true }] })) return;
   if (skip.checked) archive.skip_plan = skip_plan;
   const imported = await post('/api/notes/' + route + '-import', archive);
-  st.state = 'active';
+  Object.assign(st, { state: 'active', folder: '', q: '', tag: '' });
   go(imported.notes.length ? '#/tools/notes/' + imported.notes[0].id : '#/guides/mine/' + imported.guide_ids[0]);
 }
 
-async function importNotes() {
-  const files = await pickFiles('.txt,.md,.markdown,.csv,.tsv,.json,.zip');
+async function importNotes(directory = false) {
+  const textTypes = '.txt,.md,.markdown,.html,.htm,.csv,.tsv';
+  const files = await pickFiles(directory ? textTypes : textTypes + ',.json,.zip', true, directory);
   if (!files.length) return;
   try {
-    if (files.some((file) => /\.(?:json|zip)$/i.test(file.name))) {
+    if (!directory && files.some((file) => /\.(?:json|zip)$/i.test(file.name))) {
       if (files.length !== 1) throw new Error(t('notes.archive_single'));
       await importNotesArchive(files[0]);
       return;
     }
-    const acceptedFile = /\.(?:txt|md|markdown|csv|tsv)$/i;
+    const acceptedFile = /\.(?:txt|md|markdown|html?|csv|tsv)$/i;
     const tableFile = /\.(?:csv|tsv)$/i;
     if (files.length > 10 || files.some((file) => file.size > 800_000 || !acceptedFile.test(file.name))) {
       throw new Error(t('notes.import_limit'));
@@ -136,24 +137,33 @@ async function importNotes() {
       catch (_) { throw new Error(t('notes.import_encoding', { name: file.name })); }
       if ([...body].length > 200_000 || body.includes('\0')) throw new Error(t('notes.import_limit'));
       const title = [...file.name.replace(acceptedFile, '')].slice(0, 200).join('');
-      if (tableFile.test(file.name)) {
+      const folder = directory ? (file.webkitRelativePath || '').split('/').slice(0, -1).join('/') : st.folder;
+      if (directory && !folder) throw new Error(t('notes.folder_unavailable'));
+      if ([...folder].length > 200) throw new Error(t('notes.folder_too_long'));
+      if (/\.html?$/i.test(file.name)) {
+        const html = await post('/api/notes/html-preview', { text: body });
+        documents.push({ title, folder, body: html.body, html });
+      } else if (tableFile.test(file.name)) {
         const delimiter = options.delimiter || (/\.tsv$/i.test(file.name) ? '\t' : ',');
         const table = await post('/api/notes/table-preview', { text: body, delimiter, header: options.header });
-        documents.push({ title, body: table.body, table });
-      } else documents.push({ title, body });
+        documents.push({ title, folder, body: table.body, table });
+      } else documents.push({ title, folder, body });
     }
     if (documents.some(doc => noteMediaParts(doc.body).some(part => part.kind === 'image'))) {
       throw new Error(t('notes.plain_image_import'));
     }
-    const list = h('div', { class: 'stack tight' }, t('notes.import_new_copies'), documents.map((doc) =>
-      h('details', null, h('summary', null, doc.title || t('notes.untitled')),
-        doc.table ? tableSample(doc.table) : h('pre', { class: 'note-import-excerpt' }, doc.body.slice(0, 1200)))));
+    const htmlDocs = documents.filter(doc => doc.html);
+    const list = h('div', { class: 'stack tight' }, t('notes.import_new_copies'),
+      htmlDocs.length ? notice('info', t('notes.html_text', { count: htmlDocs.reduce((sum, doc) => sum + doc.html.images, 0) })) : null,
+      documents.map((doc) =>
+        h('details', null, h('summary', null, [doc.folder, doc.title || t('notes.untitled')].filter(Boolean).join(' / ')),
+          doc.table ? tableSample(doc.table) : h('pre', { class: 'note-import-excerpt' }, doc.body.slice(0, 1200)))));
     const confirmed = await modal({ title: t('notes.import_preview'), body: list,
       actions: [{ label: t('common.cancel'), kind: 'ghost', value: false },
         { label: t('common.import'), kind: 'primary', value: true }] });
     if (!confirmed) return;
-    const { notes } = await post('/api/notes/import', { documents: documents.map(({ title, body }) => ({ title, body })) });
-    st.state = 'active';
+    const { notes } = await post('/api/notes/import', { documents: documents.map(({ title, body, folder }) => ({ title, body, folder })) });
+    Object.assign(st, { state: 'active', folder: '', q: '', tag: '' });
     go('#/tools/notes/' + notes[0].id);
   } catch (e) { toast(e.message, { kind: 'warn' }); }
 }
@@ -593,9 +603,9 @@ export async function render(el, route) {
     h('button', { class: 'btn ghost', onclick: () => go('#/tools') }, icon('back'), t('tools.title')),
     h('div', null, h('h1', null, t('notes.library')), h('div', { class: 'sub' }, t('notes.title'))),
     h('div', { class: 'actions' },
-      h('button', { class: 'btn primary', onclick: async () => { const n = await newNote(); st.state = 'active'; go('#/tools/notes/' + n.id); } }, icon('plus'), t('notes.new')),
+      h('button', { class: 'btn primary', onclick: async () => { const n = await newNote({ folder: st.folder }); st.state = 'active'; go('#/tools/notes/' + n.id); } }, icon('plus'), t('notes.new')),
       h('a', { class: 'btn ghost', href: '#/guides/mine' }, t('cguide.title')),
-      h('button', { class: 'btn ghost', onclick: importNotes }, t('common.import')),
+      h('button', { class: 'btn ghost', onclick: () => importNotes() }, t('common.import')),
       h('button', { class: 'btn ghost', onclick: exportNotes }, icon('download'), t('common.export')),
       pinButton({ kind: 'tool', id: 'notes' }), popoutButton('notes'))));
   const layout = h('div', { class: 'notes-layout' });
@@ -611,13 +621,27 @@ export async function render(el, route) {
     if (st.sel && !res.notes.some((n) => n.id === st.sel)) {
       try { const n = await get('/api/notes/' + st.sel); if (n.state !== st.state && st.state !== 'all') { st.state = n.state; return draw(); } } catch (_) { st.sel = null; }
     }
-    const list = h('div', { class: 'note-list', role: 'list' }, res.notes.length ? res.notes.map((n) => noteRow(n, st.sel, () => go('#/tools/notes/' + n.id))) :
-      h('div', { class: 'empty' }, st.q || st.tag ? translateUI('ui.b272_note_no_match') : st.state === 'active' ? h('div', null, h('p', null, t('common.empty')), h('button', { class: 'btn small primary', onclick: async () => { const n = await newNote(); go('#/tools/notes/' + n.id); } }, t('notes.new'))) : t('common.empty')));
+    const folders = new Set();
+    for (const { folder } of res.notes) {
+      let path = '';
+      for (const part of (folder || '').split('/').filter(Boolean)) {
+        path = path ? path + '/' + part : part;
+        folders.add(path);
+      }
+    }
+    if (st.folder) folders.add(st.folder);
+    const visible = res.notes.filter(n => !st.folder || n.folder === st.folder || n.folder?.startsWith(st.folder + '/'));
+    const list = h('div', { class: 'note-list', role: 'list' }, visible.length ? visible.map((n) => noteRow(n, st.sel, () => go('#/tools/notes/' + n.id))) :
+      h('div', { class: 'empty' }, st.q || st.tag ? translateUI('ui.b272_note_no_match') : st.state === 'active' ? h('div', null, h('p', null, t('common.empty')), h('button', { class: 'btn small primary', onclick: async () => { const n = await newNote({ folder: st.folder }); go('#/tools/notes/' + n.id); } }, t('notes.new'))) : t('common.empty')));
     mount(side,
       h('div', { class: 'search' }, icon('search'), h('input', { class: 'input', type: 'search', id: 'notes-search', value: st.q, placeholder: t('common.search'), 'aria-label': translateUI('ui.b272_note_search'),
         oninput: debounce((e) => { st.q = e.target.value; draw().then(() => { const s = document.getElementById('notes-search'); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }); }, 200) })),
       h('div', { class: 'seg', role: 'tablist' }, [['active', t('notes.active'), res.counts.active], ['archived', t('notes.archived'), res.counts.archived], ['trash', t('notes.trash'), res.counts.trash]].map(([k, l, c]) =>
         h('button', { class: st.state === k ? 'active' : '', role: 'tab', 'aria-selected': String(st.state === k), onclick: () => { st.state = k; draw(); } }, `${l} (${c})`))),
+      h('div', { class: 'row wrap' },
+        h('select', { class: 'input grow', 'aria-label': t('notes.folder'), onchange: e => { st.folder = e.target.value; draw(); } },
+          ['', ...Array.from(folders).sort()].map(path => h('option', { value: path, selected: st.folder === path ? 'selected' : null }, path || t('notes.all_folders')))),
+        h('button', { class: 'btn ghost small', onclick: () => importNotes(true) }, t('notes.import_folder'))),
       res.tags.length ? h('div', { class: 'row wrap tag-cloud' }, res.tags.slice(0, 30).map(([tg, c]) => h('button', { class: 'chip btnlike' + (st.tag === tg ? ' active' : ''),
         onclick: () => { st.tag = st.tag === tg ? '' : tg; draw(); } }, `#${tg} ${c}`))) : null,
       list,

@@ -566,3 +566,37 @@ def test_formatted_mixed_table_sprite_and_picture_preserve_source(app, page):
     expect(page.locator(".note-body")).to_have_value("路线 " + body)
     expect(page.locator(".note-editor [aria-live]")).to_have_text("Saved")
     assert app.ctx.notes.get(note["id"])["body"] == "路线 " + body
+
+
+def test_library_html_folder_import_preview_and_filter(app, page, tmp_path):
+    root = tmp_path / "Routes"
+    nested = root / "Kanto"
+    nested.mkdir(parents=True)
+    (nested / "Walk.html").write_text(
+        '<h2>Route</h2><script>hidden()</script><p>Walk</p>'
+        '<img src="https://invalid.example/a" alt="Pond">', encoding="utf-8")
+    (root / "Plan.txt").write_text("Local plan", encoding="utf-8")
+    before = len(app.ctx.notes.list()["notes"])
+    go(page, app, "#/tools/notes")
+    preview = page.get_by_role("dialog", name="Review notes to import")
+    for action in ("Cancel", "Import"):
+        with page.expect_file_chooser() as chooser:
+            page.get_by_role("button", name="Import folder", exact=True).click()
+        chooser.value.set_files(str(root))
+        preview.wait_for()
+        assert "Routes/Kanto / Walk" in preview.inner_text()
+        assert "Routes / Plan" in preview.inner_text()
+        assert "Images skipped: 1" in preview.inner_text()
+        preview.get_by_role("button", name=action, exact=True).click()
+        preview.wait_for(state="hidden")
+        if action == "Cancel":
+            assert len(app.ctx.notes.list()["notes"]) == before
+    page.wait_for_selector(".note-editor")
+    imported = app.ctx.notes.list(q="Walk")["notes"]
+    assert any(n["folder"] == "Routes/Kanto" and "hidden()" not in n["body"] for n in imported)
+    assert len(app.ctx.notes.list()["notes"]) == before + 2
+    page.locator(".notes-side").get_by_label("Folder", exact=True).select_option("Routes/Kanto")
+    page.wait_for_function("document.querySelectorAll('.notes-side .note-row').length === 1")
+    assert "Walk" in page.locator(".notes-side .note-row").inner_text()
+    page.locator(".notes-side").get_by_label("Folder", exact=True).select_option("")
+    page.wait_for_function("document.querySelectorAll('.notes-side .note-row').length >= 2")
