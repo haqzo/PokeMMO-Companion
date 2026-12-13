@@ -31,6 +31,6 @@ jobs:
       - name: Shared game clock and report rotation checks
         run: node --experimental-default-type=module tools/workspace_time_check.mjs
       - name: Guide, timer, storyline and library regressions
-        run: python -m pytest -q -rs tests/test_guides_batch.py tests/test_storyline_progress.py tests/test_timers_news.py tests/test_library.py tests/ui/test_ui_guides_batch.py tests/test_shinyboard.py tests/ui/test_ui_connected_profile.py tests/ui/test_ui_home_order.py tests/ui/test_ui_eventhub.py
+        run: python -m pytest -q -rs tests/test_guides_batch.py tests/test_storyline_progress.py tests/test_timers_news.py tests/test_library.py tests/ui/test_ui_guides_batch.py tests/test_shinyboard.py tests/ui/test_ui_connected_profile.py tests/ui/test_ui_home_order.py tests/ui/test_ui_eventhub.py tests/ui/test_ui_foundations.py::test_library_html_folder_import_preview_and_filter
       - name: Stage 5 workspace settings, navigation and sprite regressions
         run: python -m pytest -q -rs tests/test_workspace_settings.py tests/ui/test_ui_layout.py tests/ui/test_ui_dashboard.py tests/ui/test_ui_sprites.py

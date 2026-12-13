@@ -29,7 +29,18 @@ def test_every_page_reachable_without_sideways_scroll(clean, pg, w, h):  # noqa:
         res = pg.evaluate(PROBE, 140)
         bad = res["bad"]
         if bad or res["hOverflow"] or res["pageHOverflow"]:
-            problems.append((r, res["hOverflow"], res["pageHOverflow"], bad[:3]))
+            overflow = pg.evaluate("""() => {
+                const root = document.querySelector('.page');
+                if (!root) return [];
+                const edge = root.getBoundingClientRect().right;
+                return [...root.querySelectorAll('*')].filter(el => {
+                    const rect = el.getBoundingClientRect();
+                    return rect.width && rect.right > edge + 1 &&
+                        !el.closest('.table-scroll,[hidden]');
+                }).slice(0,8).map(el => [el.tagName, String(el.className).slice(0,100),
+                    Math.round(el.getBoundingClientRect().right - edge)]);
+            }""") if res["pageHOverflow"] else []
+            problems.append((r, res["hOverflow"], res["pageHOverflow"], bad[:3], overflow))
     assert not problems, problems
     assert not pg.errors
 

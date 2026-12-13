@@ -107,13 +107,15 @@ def test_report_sprites_shrink_in_narrow_windows_and_popout(app, browser):  # no
 
 # ---------------------------------------------------------------- Pokédex loading
 def test_returning_to_pokedex_releases_cards_without_refetching_data(app, page):
+    # Stable clock: do not make the three visible rows depend on CI wall time.
+    page.add_init_script("Date.now=()=>Date.parse('2026-12-13T17:59:59Z')")
     go(page, app, "#/pokedex")
     _until(page, "document.querySelectorAll('.dex-grid .dex-card').length === 649")
     page.evaluate("document.querySelector('.dex-card[data-id=\"25\"]').__probe = 1")
     reqs = []
     page.on("request", lambda r: reqs.append(r.url))
     page.evaluate("location.hash = '#/home'")
-    page.wait_for_selector(".home-page .card")
+    expect(page.locator(".home-events .home-event-row")).to_have_count(3)
     page.wait_for_timeout(400)
     page.evaluate("location.hash = '#/pokedex'")
     _until(page, "document.querySelectorAll('.dex-grid .dex-card').length === 649")

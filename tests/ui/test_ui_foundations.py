@@ -569,6 +569,8 @@ def test_formatted_mixed_table_sprite_and_picture_preserve_source(app, page):
 
 
 def test_library_html_folder_import_preview_and_filter(app, page, tmp_path):
+    from playwright.sync_api import expect
+
     root = tmp_path / "Routes"
     nested = root / "Kanto"
     nested.mkdir(parents=True)
@@ -596,7 +598,7 @@ def test_library_html_folder_import_preview_and_filter(app, page, tmp_path):
     assert any(n["folder"] == "Routes/Kanto" and "hidden()" not in n["body"] for n in imported)
     assert len(app.ctx.notes.list()["notes"]) == before + 2
     page.locator(".notes-side").get_by_label("Folder", exact=True).select_option("Routes/Kanto")
-    page.wait_for_function("document.querySelectorAll('.notes-side .note-row').length === 1")
-    assert "Walk" in page.locator(".notes-side .note-row").inner_text()
+    expect(page.locator(".notes-side .note-list .note-row")).to_have_count(1)
+    expect(page.locator(".notes-side .note-list .note-row")).to_contain_text("Walk")
     page.locator(".notes-side").get_by_label("Folder", exact=True).select_option("")
-    page.wait_for_function("document.querySelectorAll('.notes-side .note-row').length >= 2")
+    expect(page.locator(".notes-side .note-list .note-row")).to_have_count(before + 2)

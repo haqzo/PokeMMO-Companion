@@ -2143,6 +2143,16 @@ html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick
 .home-timer-value {font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--accent)}
 .home-events .home-event-row {width:100%;min-height:54px;padding:6px;gap:7px}
 .home-event-row .eventhub-art {flex:none}
+.home-event-row .grow {min-width:0;overflow-wrap:anywhere}
+.home-event-row .grow > strong.ellipsis {display:block}
+@container page (max-width:420px) {
+  .home-v3 .card-head,.home-page .get-started .card-head {flex-wrap:wrap}
+  .home-page .card-head .right {min-width:0;flex-wrap:wrap}
+  .home-page .home-welcome .actions {flex-wrap:wrap;min-width:0}
+  .home-v3 .roamer-row {grid-template-columns:minmax(0,1fr)}
+  .home-v3 .home-live .cur-card {min-width:0;flex-wrap:wrap}
+  .home-v3 .list-row > .grow {min-width:0;overflow-wrap:anywhere}
+}
 .board-hunt-art {display:grid;place-items:center;flex:none;width:42px;height:42px}
 .board-hunt-row {flex-wrap:wrap}
 .eventhub-dex-link {flex:none}

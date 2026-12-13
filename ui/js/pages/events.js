@@ -93,13 +93,31 @@ function summary(e,arts,compact=false){
     h('button',{class:'btn small',dataset:{eventOpen:e.id},onclick:()=>go('#/events/'+e.id)},t('common.open'),icon('chev')));
 }
 export async function homeEventRows(events,empty){
-  const arts=await loadArt(events),host=h('div',{class:'list-rows'});
+  // Fetch only the primary reward of a displayed event. Keep completed and
+  // in-flight requests for this Home view so clock transitions reuse artwork.
+  const arts=new Map(),pending=new Map(),host=h('div',{class:'list-rows'});
   const start=()=>watchEvents(host,events,now=>{
     const rows=currentEvents(events,now).slice(0,3);
     mount(host,rows.length?rows.map(e=>{
-    const row=summary(e,arts,true);
-    row.classList.add('list-row','home-event-row');
-    row.dataset.eventId=e.id;
+      const row=summary(e,arts,true);
+      row.classList.add('list-row','home-event-row');
+      row.dataset.eventId=e.id;
+      const reward=mainReward(e),id=reward?.species_id;
+      if(id&&!arts.has(id)){
+        if(!pending.has(id)){
+          pending.set(id,loadArt([e]).then(loaded=>{
+            arts.set(id,loaded.get(id)||null);
+            pending.delete(id);
+          }));
+        }
+        pending.get(id).then(()=>{
+          // Do not replace the row (or steal focus) when the image arrives,
+          // nor update a detached row after navigation or a clock transition.
+          if(row.isConnected&&host.contains(row)){
+            row.querySelector('.eventhub-art')?.replaceWith(artwork(reward,arts,true));
+          }
+        });
+      }
       return row;
     }):empty);
   });
