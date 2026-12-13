@@ -52,6 +52,8 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.rounded": True,
     "window.workspace.glass": True,
     "window.workspace.launcher_width": 960,
+    "window.workspace.horizontal_auto_width": True,
+    "window.workspace.vertical_auto_width": True,
     "window.workspace.follow_panel_width": False,
     "window.workspace.rail_width": 58,
     "window.workspace.rail_label_width": 184,
@@ -454,6 +456,12 @@ def validate(key: str, value: Any) -> Any:
     return value
 
 
+_AUTO_WIDTH_KEYS = {
+    "window.workspace.horizontal_auto_width": ("window.workspace.launcher_width",),
+    "window.workspace.vertical_auto_width": ("window.workspace.rail_width", "window.workspace.rail_label_width"),
+}
+
+
 class Settings:
     def __init__(self, storage: Storage):
         self.storage = storage
@@ -464,13 +472,27 @@ class Settings:
         for k, v in stored.items():
             if k in DEFAULTS:
                 merged[k] = v
+        for key, manual in _AUTO_WIDTH_KEYS.items():
+            if key not in stored:
+                merged[key] = not any(k in stored for k in manual)
+        if merged["window.workspace.follow_panel_width"]:
+            merged["window.workspace.horizontal_auto_width"] = False
         return merged
 
     def get(self, key: str) -> Any:
+        if key in _AUTO_WIDTH_KEYS:
+            return self.all()[key]
         return self.storage.get_setting(key, DEFAULTS.get(key))
 
     def update(self, patch: dict[str, Any]) -> dict[str, Any]:
         clean = {k: validate(k, v) for k, v in patch.items()}
+        for key, manual in _AUTO_WIDTH_KEYS.items():
+            if key not in clean and any(k in clean for k in manual):
+                clean[key] = False
+        if clean.get("window.workspace.follow_panel_width"):
+            clean["window.workspace.horizontal_auto_width"] = False
+        elif clean.get("window.workspace.horizontal_auto_width"):
+            clean["window.workspace.follow_panel_width"] = False
         self.storage.set_settings(clean)
         return clean
 

@@ -229,3 +229,24 @@ def test_saved_launcher_width_and_matching_survive_new_defaults(ctx):
     assert reopened.get("window.workspace.follow_panel_width") is True
     assert reopened.all()["window.workspace.launcher_width"] == 430
     assert reopened.all()["window.workspace.follow_panel_width"] is True
+
+
+def test_recommended_width_preserves_legacy_manual_values(ctx):
+    from companion.settings import Settings
+    settings = Settings(ctx.storage)
+    prefix = "window.workspace."
+    settings.reset(prefix)
+    assert settings.get(prefix + "horizontal_auto_width") is True
+    ctx.storage.set_settings({prefix + "launcher_width": 430, prefix + "rail_width": 64})
+    assert settings.get(prefix + "horizontal_auto_width") is False
+    assert settings.all()[prefix + "vertical_auto_width"] is False
+    settings.update({prefix + "horizontal_auto_width": True, prefix + "vertical_auto_width": True})
+    assert settings.get(prefix + "launcher_width") == 430
+    assert settings.get(prefix + "rail_width") == 64
+    settings.update({prefix + "launcher_width": 620})
+    assert settings.get(prefix + "horizontal_auto_width") is False
+    assert settings.get(prefix + "vertical_auto_width") is True
+    settings.update({prefix + "follow_panel_width": True})
+    assert settings.get(prefix + "horizontal_auto_width") is False
+    settings.update({prefix + "horizontal_auto_width": True})
+    assert settings.get(prefix + "follow_panel_width") is False

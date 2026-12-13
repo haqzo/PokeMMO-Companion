@@ -560,6 +560,7 @@ class Workspace(QMainWindow):
         self.statusBar().hide()
         self._chrome_key = None
         self._last_launcher_width = None
+        self._recommended_widths = {}
         self._last_vertical = False
         self.apply_theme()
         g = self.pref("geometry") or {}
@@ -588,13 +589,21 @@ class Workspace(QMainWindow):
         # Connected compatibility retains its existing horizontal dock header.
         return self.separate and self.pref("orientation") == "vertical"
 
+    def recommended_mode(self):
+        return ("vertical" if self.vertical_toolbar() else "horizontal") + ":" + str(self.pref("toolbar_labels"))
+
+    def auto_toolbar_width(self):
+        return self.separate and (self.pref("vertical_auto_width") if self.vertical_toolbar() else self.pref("horizontal_auto_width") and not self.pref("follow_panel_width"))
+
     def vertical_dimensions(self):
         scale = max(1, (self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
         zoom = _ui_zoom(self.shell.ctx.settings)
         # Icon rail stays close to the horizontal bar's thickness; labels opt in to width.
         width = round(int(self.pref("rail_label_width") if self.pref("toolbar_labels") == "full" else self.pref("rail_width")) * zoom * scale)
+        if self.auto_toolbar_width():
+            width = self._recommended_widths.get(self.recommended_mode(), width)
         height = round(int(self.pref("launcher_height") or 430) * zoom * scale)
-        if self.pref("vertical_auto_fit") and not self.pref("live_divider"):
+        if self.pref("vertical_auto_fit") and not self.pref("live_divider") and not self.pref("vertical_auto_width"):
             # Automatic rail is never longer than the independent horizontal preference.
             height = min(height, int(self.pref("launcher_width") or 640))
         if self.screen():
@@ -936,6 +945,8 @@ class Workspace(QMainWindow):
                           min(max(self.y(),a.top()),max(a.top(),a.bottom()-self.height()+1)))
             return
         target=int(self.pref("launcher_width") or 640)
+        if self.auto_toolbar_width():
+            target=self._recommended_widths.get(self.recommended_mode(),target)
         if self.pref("follow_panel_width") and not self.collapsed and pane is not None:
             target=width if width is not None else pane.width()
         if self.pref("toolbar_labels") == "full" and self.pref("follow_panel_width"):
@@ -1689,6 +1700,16 @@ class Workspace(QMainWindow):
                 if not isinstance(rect,list) or len(rect)!=4:
                     return
                 zoom=self.toolbar.zoomFactor()
+                recommended=data.get('recommendedWidth')
+                if (self.auto_toolbar_width() and data.get('recommendedMode')==self.recommended_mode()
+                        and isinstance(recommended,(int,float)) and 0<recommended<10000):
+                    target=max(44 if self.vertical_toolbar() else 380,round(recommended*zoom))
+                    self._recommended_widths[self.recommended_mode()]=target
+                    before=self.width()
+                    self.sync_panel_width()
+                    if self.width()!=before:
+                        self._drag_timer.start(100)
+                        return
                 natural=data.get('compactHeight')
                 if (self.vertical_toolbar() and self.pref('vertical_auto_fit') and not self.pref('live_divider')
                         and isinstance(natural,(int,float)) and 0<natural<4000):
@@ -1708,7 +1729,7 @@ class Workspace(QMainWindow):
             self.clock_drag.setGeometry(self._drag_rect.intersected(self.toolbar.rect()))
             self.clock_drag.setVisible(not self.pref('locked') and not self.clock_drag.geometry().isEmpty())
             self.clock_drag.raise_()
-        self.toolbar.page().runJavaScript("(()=>{const e=document.querySelector('.ws-clock');if(!e)return null;const r=e.getBoundingClientRect();return JSON.stringify({rect:[r.x,r.y,r.width,r.height],compactHeight:Number(document.querySelector('.ws-bar')?.dataset.compactHeight)||null});})()",received)
+        self.toolbar.page().runJavaScript("(()=>{const e=document.querySelector('.ws-clock');if(!e)return null;const r=e.getBoundingClientRect();return JSON.stringify({rect:[r.x,r.y,r.width,r.height],compactHeight:Number(document.querySelector('.ws-bar')?.dataset.compactHeight)||null,recommendedWidth:Number(document.querySelector('.ws-bar')?.dataset.recommendedWidth)||null,recommendedMode:document.querySelector('.ws-bar')?.dataset.recommendedMode});})()",received)
 
     def resizeEvent(self,e):
         super().resizeEvent(e)

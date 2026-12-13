@@ -167,7 +167,7 @@ export function startWorkspace(root){
   function updateTimer(){
     const running=timers.filter(t=>t.state==="running").map(t=>({...t,left:Math.max(0,t.remaining-(performance.now()-timerSynced)/1000)})).filter(t=>t.left>0).sort((a,b)=>a.left-b.left);
     const timer=running[0];
-    const visible=!!timer&&(vertical()||root.clientWidth>=630)&&setting("window.workspace.timer_activity")!==false;
+    const visible=!!timer&&(vertical()||root.clientWidth>=630||setting("window.workspace.horizontal_auto_width"))&&setting("window.workspace.timer_activity")!==false;
     if(timerActivity.hidden===visible){timerActivity.hidden=!visible;fitTools();}
     if(!timer)return;
     const sec=Math.ceil(timer.left), value=sec>=3600?hms(sec):Math.floor(sec/60)+":"+pad(sec%60);
@@ -200,7 +200,7 @@ export function startWorkspace(root){
   function syncDrag(){
     cancelAnimationFrame(layoutFrame);
     layoutFrame=requestAnimationFrame(()=>{
-      const r=clockBox.getBoundingClientRect(), key=[r.x,r.y,r.width,r.height].map(Math.round).join(',')+'|'+(bar.dataset.compactHeight||'');
+      const r=clockBox.getBoundingClientRect(), key=[r.x,r.y,r.width,r.height].map(Math.round).join(',')+'|'+(bar.dataset.compactHeight||'')+'|'+(bar.dataset.recommendedWidth||'')+'|'+(bar.dataset.recommendedMode||'');
       if(key!==lastClockRect){lastClockRect=key;command('workspace_toolbar_layout');}
     });
   }
@@ -217,6 +217,31 @@ export function startWorkspace(root){
     let count=0;
     const shortcuts=[...controls.querySelectorAll('[data-tool]')];
     const preferredPins=independent()?Math.min(shortcuts.length,Number(setting('window.workspace.horizontal_shortcut_target')||6)):shortcuts.length;
+    // Measure unconstrained localized text rather than the clipped current label.
+    const measure=(node)=>{
+      if(!node)return 0;
+      const style=getComputedStyle(node),probe=h('span',{style:{position:'absolute',visibility:'hidden',whiteSpace:'nowrap',font:style.font,width:'max-content'}},node.textContent);
+      document.body.append(probe);
+      const width=probe.getBoundingClientRect().width;probe.remove();return width;
+    };
+    const mode=setting('window.workspace.toolbar_labels')||'icons';
+    const barStyle=getComputedStyle(bar),gap=parseFloat(barStyle.columnGap)||2;
+    const inset=(parseFloat(barStyle.paddingLeft)||0)+(parseFloat(barStyle.paddingRight)||0);
+    const buttonSize=Math.max(24,controls.lastElementChild?.getBoundingClientRect().height||24);
+    const buttonWidth=node=>labels()&&node.querySelector('.ws-tool-label')?buttonSize+measure(node.querySelector('.ws-tool-label'))+12:buttonSize;
+    const pins=shortcuts.slice(0,preferredPins);
+    const others=[...bar.children].filter(e=>e!==controls&&e!==status&&!e.hidden);
+    let recommended;
+    if(vertical()){
+      recommended=Math.max(44,buttonSize+inset+14);
+      if(labels())recommended=Math.max(120,recommended,...shortcuts.map(buttonWidth),...others.filter(e=>e.querySelector('.ws-tool-label')).map(buttonWidth),measure(next)+inset+16);
+    }else{
+      const live=Number(setting('window.workspace.horizontal_live_width')||260)+(!railReports.hidden&&independent()?railReports.getBoundingClientRect().width+4:0);
+      recommended=Math.max(380,inset+pins.reduce((n,node)=>n+buttonWidth(node)+gap,0)+buttonSize+
+        others.reduce((n,node)=>n+(node.querySelector('.ws-tool-label')?buttonWidth(node):Math.max(buttonSize,node.getBoundingClientRect().width))+gap,0)+live+gap*3);
+    }
+    bar.dataset.recommendedWidth=String(Math.ceil(recommended));
+    bar.dataset.recommendedMode=(vertical()?'vertical':'horizontal')+':'+mode;
     if(vertical()){
       const siblings=[...bar.children].filter(e=>e!==controls&&!e.hidden);
       const gap=parseFloat(getComputedStyle(bar).rowGap)||2;
