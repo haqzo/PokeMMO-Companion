@@ -486,3 +486,43 @@ def test_auto_failure_survives_restart_without_disclosing_paths(client, ctx, mon
     assert restarted.failure == state["auto_failed_at"]
     assert restarted.run_once() and restarted.failure is None
     assert backup.AutoBackup(ctx.storage, ctx.paths.media, ctx.paths.backups, ctx.settings).failure is None
+
+
+
+def test_backup_serializes_picture_deletion_until_archive_is_complete(ctx, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    mid = ctx.media.add("snapshot.png", base64.b64encode(PNG).decode())["id"]
+    entered, release, started, deleted = Event(), Event(), Event(), Event()
+    original = backup._write_archive
+
+    def blocked(*args):
+        entered.set()
+        if not release.wait(10):
+            raise RuntimeError("Backup test barrier timed out")
+        return original(*args)
+
+    def delete():
+        started.set()
+        try:
+            return ctx.media.delete(mid)
+        finally:
+            deleted.set()
+
+    monkeypatch.setattr(backup, "_write_archive", blocked)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = pool.submit(backup.write_archive, ctx.storage, ctx.paths.media, ctx.paths.backups)
+        try:
+            assert entered.wait(5)
+            deletion = pool.submit(delete)
+            assert started.wait(5)
+            assert not deleted.wait(0.1)
+        finally:
+            release.set()
+        archive = pending.result(timeout=15)
+        assert deletion.result(timeout=15)
+    payload, pictures = backup.read_archive(archive)
+    assert any(row["id"] == mid for row in payload["tables"]["media"])
+    assert pictures[mid + ".png"] == PNG
+    assert ctx.media.path(mid) is None

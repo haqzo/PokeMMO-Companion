@@ -375,6 +375,7 @@ def register(r, ctx, ApiError, Request) -> None:
     def media_add(req):
         return ctx.media.add(req.json("filename", ""), req.json("data_b64", ""), req.json("label", ""))
     add("POST", "/api/media", media_add)
+    add("GET", "/api/media/integrity", lambda req: ctx.media.inspect_integrity())
     add("DELETE", "/api/media/<mid>", lambda req: {"deleted": ctx.media.delete(req.params["mid"])})
 
     # --------------------------------------------------------- locations

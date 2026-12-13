@@ -530,3 +530,19 @@ def test_library_zip_guides_and_folder_copy(app, page):
     assert len(copies) == 1
     target = copies[0]["links"][0]["ref"]
     assert target != guide["id"] and app.ctx.cguides.get(target)["folder"] == "Routes/Kanto"
+
+
+
+def test_backup_picture_inventory_reports_without_deleting(app, page):
+    from playwright.sync_api import expect
+    orphan = app.ctx.paths.media / "f0e1d2c3b4a5.png"
+    assert not orphan.exists()
+    orphan.write_bytes(b"unregistered synthetic file")
+    try:
+        go(page, app, "#/settings/backup")
+        page.get_by_role("button", name="Check picture files", exact=True).click()
+        expect(page.get_by_text("f0e1d2c3b4a5.png", exact=False)).to_be_visible()
+        expect(page.get_by_text("nothing was deleted", exact=False)).to_be_visible()
+        assert orphan.read_bytes() == b"unregistered synthetic file"
+    finally:
+        orphan.unlink(missing_ok=True)

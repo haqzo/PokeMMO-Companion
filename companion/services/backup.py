@@ -35,7 +35,11 @@ SINGLETON_KINDS = {"map_layout", "map_draft", "guide_extras"}
 MAX_ARCHIVE_ENTRIES = 20000
 MAX_ARCHIVE_UNCOMPRESSED = 1_000_000_000      # 1 GB
 MAX_JSON_BYTES = 200_000_000
-_RESTORE_LOCK = threading.Lock()
+# All registered media file mutations, portable archives and full profile
+# restores use the same lock before taking the Storage transaction lock.
+# Restore calls import_all while already holding this lock.
+MEDIA_IO_LOCK = threading.RLock()
+_RESTORE_LOCK = MEDIA_IO_LOCK
 _RESTORE_META = "pending_archive_restore"
 MEDIA_NAME = re.compile(r"^media/([0-9a-f]{12})\.(png|jpg|gif|webp)$")
 KEEP_AUTO = 7
@@ -54,14 +58,22 @@ GENERIC = {"lib_notes": ("id",), "note_drafts": ("note_id", "id"), "note_links":
 
 
 def export_all(db: Storage) -> dict:
-    data = {t: db.query(f"SELECT * FROM {t}") for t in TABLES}
-    settings = {k: v for k, v in db.all_settings().items() if not k.startswith("news.")}
+    # Take one coherent database snapshot, not independent table reads while
+    # another window can edit the profile. File I/O is outside this transaction.
+    with db.tx():
+        data = {t: db.query(f"SELECT * FROM {t}") for t in TABLES}
+        settings = {k: v for k, v in db.all_settings().items() if not k.startswith("news.")}
     return {"format": FORMAT, "format_version": FORMAT_VERSION,
             "media_note": "A .json export holds no image files; a complete backup (.zip) contains them.",
             "app_version": __version__, "schema": SCHEMA_VERSION, "exported_at": utcnow(), "tables": data, "settings": settings}
 
 
 def import_all(db: Storage, payload: dict, mode: str = "merge", *, pending_restore: dict | None = None) -> dict:
+    with MEDIA_IO_LOCK:
+        return _import_all(db, payload, mode, pending_restore=pending_restore)
+
+
+def _import_all(db: Storage, payload: dict, mode: str, *, pending_restore: dict | None = None) -> dict:
     if not isinstance(payload, dict) or payload.get("format") != FORMAT:
         raise ValueError("Not a PokeMMO Companion backup file")
     if int(payload.get("format_version", 0)) > FORMAT_VERSION:

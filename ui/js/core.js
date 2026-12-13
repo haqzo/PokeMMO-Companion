@@ -168,6 +168,7 @@ const API_ERROR_KEYS = {
   "The restore archive is missing": "errorui.backup_restore_missing",
   "A previous backup restore is unfinished. Open Backup & recovery to finish it before importing again.": "errorui.backup_pending",
   "Finish the pending backup restore before creating a complete backup": "errorui.backup_pending_export",
+  "Finish the pending backup restore before adding or deleting pictures.": "errorui.backup_pending_media",
   "There is no pending archive restore": "errorui.backup_no_pending",
   "A verified pending archive restore is required to choose another file": "errorui.backup_pending_unverified",
   "Backup archive is missing a listed image file": "errorui.backup_image_missing",

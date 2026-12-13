@@ -26,6 +26,7 @@ from typing import Any
 from ..config import Paths
 from ..data import reference as ref
 from ..storage import Storage, utcnow
+from . import backup
 
 
 class LibraryError(ValueError):
@@ -1023,6 +1024,15 @@ class MediaService:
         self.dir.mkdir(parents=True, exist_ok=True)
 
     def add(self, filename: str, data_b64: str, label: str = "") -> dict:
+        with backup.MEDIA_IO_LOCK:
+            self._check_restore()
+            return self._add(filename, data_b64, label)
+
+    def _check_restore(self):
+        if backup.has_pending_restore(self.db):
+            raise LibraryConflict("Finish the pending backup restore before adding or deleting pictures.")
+
+    def _add(self, filename: str, data_b64: str, label: str) -> dict:
         if not isinstance(data_b64, str):
             raise LibraryError("Image data is not valid base64")
         if len(data_b64) > 4 * ((MAX_MEDIA + 2) // 3):
@@ -1073,6 +1083,11 @@ class MediaService:
 
     def delete(self, mid: str) -> bool:
         """Do not destroy bytes still referenced by saved local data or recovery drafts."""
+        with backup.MEDIA_IO_LOCK:
+            self._check_restore()
+            return self._delete(mid)
+
+    def _delete(self, mid: str) -> bool:
         if not isinstance(mid, str) or not re.fullmatch(r"[a-f0-9]{12}", mid):
             return False
         with self.db.tx() as c:
@@ -1100,6 +1115,65 @@ class MediaService:
             except OSError:
                 logging.getLogger(__name__).warning("Could not remove unregistered local image file")
         return True
+
+
+    def inspect_integrity(self) -> dict:
+        """Read-only file inventory. Never infer that an unregistered file is safe to delete."""
+        with backup.MEDIA_IO_LOCK:
+            rows = self.db.query("SELECT id,mime,bytes,sha256 FROM media")
+            extensions = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+            expected = set()
+            counts = {"registered": len(rows), "missing": 0, "altered": 0, "unregistered": 0, "staged": 0}
+            examples = {key: [] for key in counts if key != "registered"}
+
+            def report(key, name):
+                counts[key] += 1
+                if len(examples[key]) < 20:
+                    examples[key].append(name)
+
+            for row in rows:
+                mid, ext = row["id"], extensions.get(row["mime"])
+                if not isinstance(mid, str) or not re.fullmatch(r"[a-f0-9]{12}", mid) or not ext:
+                    report("altered", str(mid)[:80])
+                    continue
+                name = mid + "." + ext
+                expected.add(name)
+                path = self.dir / name
+                try:
+                    if path.is_symlink():
+                        report("altered", name)
+                        continue
+                    if not path.exists():
+                        report("missing", name)
+                        continue
+                    size = row["bytes"]
+                    if (not path.is_file() or type(size) is not int or size <= 0
+                            or path.stat().st_size != size):
+                        report("altered", name)
+                        continue
+                    digest = hashlib.sha256()
+                    remaining = size
+                    with path.open("rb") as stream:
+                        while remaining:
+                            chunk = stream.read(min(remaining, 1024 * 1024))
+                            if not chunk:
+                                break
+                            digest.update(chunk)
+                            remaining -= len(chunk)
+                        extra = stream.read(1)
+                    if remaining or extra or digest.hexdigest() != row["sha256"]:
+                        report("altered", name)
+                except FileNotFoundError:
+                    report("missing", name)
+                except OSError:
+                    report("altered", name)
+            for path in self.dir.iterdir():
+                name = path.name
+                if re.fullmatch(r"[a-f0-9]{12}\.(png|jpg|gif|webp)\.part", name):
+                    report("staged", name)
+                elif re.fullmatch(r"[a-f0-9]{12}\.(png|jpg|gif|webp)", name) and name not in expected:
+                    report("unregistered", name)
+            return {**counts, "examples": examples, "folder": str(self.dir)}
 
 
 # ============================================================ observations

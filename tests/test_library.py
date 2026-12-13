@@ -999,3 +999,44 @@ def test_library_zip_preserves_detached_timer_provenance_without_rebinding(clien
     for action in ("preview", "import"):
         assert client.call("POST", "/api/notes/zip-" + action, bad)[0] == 400
     assert len(ctx.cguides.list()) == 2
+
+
+
+def test_picture_integrity_is_read_only_and_distinguishes_files(client, ctx):
+    valid, missing, altered = [ctx.media.add(name + ".png", PNG)["id"]
+                               for name in ("valid", "missing", "altered")]
+    (ctx.paths.media / (missing + ".png")).unlink()
+    (ctx.paths.media / (altered + ".png")).write_bytes(b"changed")
+    orphan = ctx.paths.media / "123456abcdef.png"
+    staged = ctx.paths.media / "abcdef123456.png.part"
+    orphan.write_bytes(base64.b64decode(PNG))
+    staged.write_bytes(b"unfinished")
+    before = {p.name: p.read_bytes() for p in ctx.paths.media.iterdir()}
+    before_rows = ctx.storage.query("SELECT * FROM media")
+    code, report = client.call("GET", "/api/media/integrity")
+    assert code == 200
+    assert report["registered"] == len(before_rows)
+    assert report["examples"]["missing"] == [missing + ".png"]
+    assert report["examples"]["altered"] == [altered + ".png"]
+    assert report["examples"]["unregistered"] == [orphan.name]
+    assert report["examples"]["staged"] == [staged.name]
+    assert all(report[k] == 1 for k in ("missing", "altered", "unregistered", "staged"))
+    assert {p.name: p.read_bytes() for p in ctx.paths.media.iterdir()} == before
+    assert ctx.storage.query("SELECT * FROM media") == before_rows
+    assert ctx.media.path(valid) is not None
+
+
+def test_pending_restore_blocks_picture_mutation_but_not_inventory(client, ctx):
+    mid = ctx.media.add("keep.png", PNG)["id"]
+    before = ctx.storage.query("SELECT * FROM media")
+    files = {p.name: p.read_bytes() for p in ctx.paths.media.iterdir()}
+    ctx.storage.execute("INSERT INTO meta(key,value) VALUES('pending_archive_restore','{}')")
+    try:
+        assert client.call("POST", "/api/media", {"filename": "new.png", "data_b64": PNG})[0] in (400, 409)
+        assert client.call("DELETE", "/api/media/" + mid)[0] in (400, 409)
+        assert client.call("GET", "/api/media/integrity")[0] == 200
+        assert ctx.storage.query("SELECT * FROM media") == before
+        assert {p.name: p.read_bytes() for p in ctx.paths.media.iterdir()} == files
+    finally:
+        ctx.storage.execute("DELETE FROM meta WHERE key='pending_archive_restore'")
+    assert ctx.media.delete(mid)

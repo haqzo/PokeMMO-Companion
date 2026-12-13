@@ -742,6 +742,7 @@ async function updatesSec(b) {
 async function backupSec(b) {
   const st = await get('/api/backup/list');
   const auto = st.backups.find((x) => x.label === 'automatic');
+  const mediaCheck = h('div', { class: 'stack tight', 'aria-live': 'polite' });
   const fmtSize = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   const listEl = h('div', { class: 'list-rows' }, st.backups.length ? st.backups.map((x) => h('div', { class: 'list-row compact' },
     h('div', { class: 'grow' }, h('div', null, fmtDate(x.created_at, true), h('span', { class: 'tiny muted' }, ` · ${x.label}`)),
@@ -777,6 +778,25 @@ async function backupSec(b) {
       } }, icon('download'), translateUI('ui.settings_backup_now')),
       h('button', { class: 'btn', disabled: !!st.pending_restore, onclick: () => pickBackupFile() }, icon('upload'), translateUI('ui.settings_backup_restore')),
       h('button', { class: 'btn ghost', onclick: async () => downloadJson(`pokemmo-companion-data-${new Date().toISOString().slice(0, 10)}.json`, await get('/api/backup/export')) }, translateUI('ui.settings_backup_export'))),
+    h('div', { class: 'row wrap' },
+      h('button', { class: 'btn small', onclick: async e => {
+        const button = e.currentTarget;
+        button.disabled = true;
+        mount(mediaCheck, h('span', { class: 'small muted' }, translateUI('advanced.working')));
+        try {
+          const result = await get('/api/media/integrity');
+          const issues = result.missing + result.altered + result.unregistered + result.staged;
+          mount(mediaCheck, notice(issues ? 'warn' : 'info', translateUI('system.media_check_result', result)),
+            issues ? h('div', { class: 'stack tight small' }, translateUI('system.media_check_help'),
+              h('div', { class: 'mono' }, result.folder),
+              h('ul', null, Object.entries(result.examples).filter(([, values]) => values.length).map(([key, values]) =>
+                h('li', null, translateUI('system.media_check_' + key), ': ', values.join(', '),
+                  result[key] > values.length ? ' …' : '')))) : null);
+        } catch (error) {
+          mount(mediaCheck, notice('warn', apiErrorText(error.message)));
+        } finally { button.disabled = false; }
+      } }, icon('refresh'), translateUI('system.media_check'))),
+    mediaCheck,
     h('div', { class: 'small' }, translateUI('ui.settings_backup_folder'), h('span', { class: 'mono' }, st.folder)),
     h('h3', null, translateUI('ui.settings_backup_saved')), listEl));
 

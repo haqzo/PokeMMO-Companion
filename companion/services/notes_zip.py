@@ -12,7 +12,7 @@ import uuid
 import zipfile
 import zlib
 
-from . import library_guides
+from . import backup, library_guides
 from .library import LibraryError, MAX_MEDIA, MEDIA_TYPES, prepare_notes_archive
 from ..storage import utcnow
 
@@ -110,6 +110,11 @@ def _validate_bytes(row, data):
 
 
 def export_zip(notes, media, *, library=False):
+    with backup.MEDIA_IO_LOCK:
+        return _export_zip(notes, media, library=library)
+
+
+def _export_zip(notes, media, *, library=False):
     with notes.db.tx():
         records = notes.list(state="all")["notes"]
         archive = {"format": "pokemmo-companion-notes", "notes": [
@@ -225,6 +230,11 @@ def preview_zip(encoded):
 
 
 def import_zip(notes, media, encoded, *, include_guides=False):
+    with backup.MEDIA_IO_LOCK:
+        return _import_zip(notes, media, encoded, include_guides=include_guides)
+
+
+def _import_zip(notes, media, encoded, *, include_guides=False):
     docs, pictures, guides, library = _read_zip(encoded)
     if library and not include_guides:
         raise LibraryError("Review this Library ZIP before copying guides")
