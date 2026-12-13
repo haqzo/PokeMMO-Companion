@@ -50,3 +50,16 @@ def test_pack_rows_does_not_backfill_or_overflow(app, page):
       return packRows([['a','a'],['b','b'],['c','c'],['d','d']], {a:8,b:7,c:4,d:1});
     }""")
     assert result == [["a",12],["b",7],["c",4],["d",1]]
+
+def test_updated_home_default_and_legacy_order(app, page):
+    old = ["personal", "live", "roamers", "update", "news", "events", "quick"]
+    expected = ["personal", "quick", "live", "roamers", "events", "update", "news"]
+    app.ctx.settings.update({"home.sections": old, "home.sections_schema": 1})
+    go(page, app, "#/home")
+    page.set_viewport_size({"width": 1600, "height": 900})
+    assert_order(page, expected)
+    widths = page.locator(".home-v3 > [data-section]").evaluate_all(
+        "els => Object.fromEntries(els.map(e=>[e.dataset.section,e.getBoundingClientRect().width]))")
+    assert abs(widths["live"] - widths["update"]) <= 2
+    assert abs(widths["roamers"] - widths["news"]) <= 2
+

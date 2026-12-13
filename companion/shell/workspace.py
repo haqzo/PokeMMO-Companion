@@ -640,7 +640,7 @@ class Workspace(QMainWindow):
         if not self.shell.caps["position"]:QToolTip.hideText()
 
     def show_hover_label(self,tool,rect,report_label=None):
-        live=tool in ("reports", "events") and isinstance(report_label,str) and bool(report_label.strip())
+        live=tool in ("reports", "events", "market") and isinstance(report_label,str) and bool(report_label.strip())
         # Full labels may need a passive reveal when the actual web layout
         # falls back to compact icons or elides a translated rail label.
         reveal = self.pref("toolbar_labels") in ("hover","full") or self.vertical_toolbar()

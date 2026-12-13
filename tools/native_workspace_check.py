@@ -19,7 +19,7 @@ def main():
         ctx=AppContext(tmp)
         ctx.settings.update({"market.hub.enabled":False})
         ctx.market.configure(False)
-        ctx.settings.update({"window.workspace.separate_tools":False,"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
+        ctx.settings.update({"window.workspace.separate_tools":False,"window.workspace.live_show_events":False,"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
         fixture=runpy.run_path(str(ROOT/"tests/test_live_provider.py"))["_msg"]
         ctx.live.ingest(fixture("alpha","qa-alpha",ago_s=60))
         # Keep synthetic swarms active throughout the long native tour; their
@@ -862,6 +862,8 @@ def main():
                                 name:bar.querySelector('.ws-name').getBoundingClientRect().width};
                         })())""")))
                         assert state["count"]>0 and state["first"]=="pokedex" and state["fit"],(language,orientation,mode,state)
+                        if not vertical:
+                            assert state["count"]>=3,(language,orientation,mode,state,"430px must show several pins before overflow")
                         if mode=="full":
                             assert state["label"] or (not vertical and state["compact"]),(language,orientation,mode,state)
                         if not vertical:
@@ -887,6 +889,14 @@ def main():
             result["checks"].append("owner 430px width and 490px rail: all three label modes, both orientations, EN/ES/ZH, stable targets and passive hover")
             result["checks"].append("icons and labels in both orientations; independent panel geometry preserved")
             result["checks"].append("actual orientation settings switch; clock/counts/timer; independent geometry and page preservation; left/right reanchor and transient preview")
+            # Explicitly disable the sources: truthful idle label, no reports or counts.
+            _settings_set(ctx,{"window.workspace.live_show_reports":False,"window.workspace.live_show_events":False,"window.workspace.live_show_market":False})
+            yield from ready(w.toolbar,"document.querySelector('.ws-counts').hidden && document.querySelector('.ws-ring').hidden && !document.querySelector('.ws-callout').hidden")
+            assert (yield from js(w.toolbar,"document.querySelector('.ws-callout').getAttribute('aria-label').includes('Choose sources')"))
+            yield from capture("owner-configurable-live-idle")
+            _settings_set(ctx,{"window.workspace.live_show_reports":True})
+            yield from ready(w.toolbar,"!document.querySelector('.ws-counts').hidden")
+            result["checks"].append("live source toggle and truthful idle fallback")
             independent.close()
             yield 200
             assert "calculator" not in shell.popouts and "timers" in shell.popouts

@@ -7,6 +7,9 @@ import {animatedIn} from './sprites.js';
 
 import {newsText} from './news-copy.js';
 import {currentEvents,countdown} from './event-clock.js';
+import {watchMarket,marketPriceText,marketObservationText} from './market.js';
+import {itemLabel} from './game-locale.js';
+import {lang} from './i18n.js';
 const defaultPinned=['pokedex','typechart','storyline','notes','timers','calculator'];
 const toolIcons={events:'calendar',pokedex:'dex',typechart:'shield',storyline:'guides',notes:'note',timers:'clock',calculator:'calc',reports:'live',phenomena:'live',breeding:'egg',legendaries:'crown',cave:'crystal',natures:'leaf',items:'bag',market:'market',showcase:'sparkle',customguide:'guides',locations:'map',box:'box'};
 const command=(action,extra={})=>post('/api/shell/command',{action,...extra}).catch(()=>{});
@@ -47,7 +50,7 @@ export function startWorkspace(root){
       if(live){
         if(!button.dataset.hoverText)return;
         button.classList.add('ws-reveal-outside');hoverSent=true;
-        sendHover({tool:button.dataset.tool==='events'?'events':'reports',report_label:button.dataset.hoverText,rect:[r.x,r.y,r.width,r.height]});return;
+        sendHover({tool:['events','market'].includes(button.dataset.tool)?button.dataset.tool:'reports',report_label:button.dataset.hoverText,rect:[r.x,r.y,r.width,r.height]});return;
       }
       // A passive label is anchored to the button instead of expanding a flex
       // item. That keeps neighbouring shortcuts and the live/clock targets
@@ -65,13 +68,25 @@ export function startWorkspace(root){
     button.addEventListener('click',clearHover);
   }
   function liveLabel(button,label){button.dataset.hoverText=label;button.setAttribute('aria-label',label);}
+  let feedTool='reports',feedKey=null,feedRotated=0;
   const ticker=h('button',{class:'ws-callout',type:'button',dataset:{liveHover:'true'},onclick:()=>{
-    if(selected)command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+selected});
+    if(feedTool!=='reports')command('open_popout',{tool:feedTool});
+    else if(selected)command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+selected});
     else command('workspace_active');
   }});
   const art=h('span',{class:'ws-art'}),name=h('span',{class:'ws-name ellipsis'}),ring=h('span',{class:'ws-ring'},h('span'));
   const location=h('span',{class:'ws-location ellipsis'});
   const copy=h('span',{class:'ws-report-copy'},name,location);
+  function rollingText(node,value){
+    let content=node.firstElementChild;
+    if(!content){content=h('span',{class:'ws-roll-text'});mount(node,content);}
+    if(content.textContent!==value)content.textContent=value;
+    const distance=Math.max(0,Math.ceil(content.scrollWidth-node.clientWidth));
+    const rolling=setting('window.workspace.live_scroll_text')!==false&&!setting('appearance.reduced_motion')&&distance>1&&node.clientWidth>0;
+    node.classList.toggle('ws-rolling',rolling);
+    content.style.setProperty('--ws-roll-distance',distance+'px');
+    content.style.setProperty('--ws-roll-duration',Math.max(4,distance/22+3)+'s');
+  }
   mount(ticker,art,copy,ring);bindHover(ticker);
   const alphaCount=h('span',{class:'ws-alpha-count'}),swarmCount=h('span',{class:'ws-swarm-count'});
   const counts=h('button',{class:'ws-counts',type:'button',dataset:{liveHover:'true'},onclick:()=>command('workspace_active')},alphaCount,swarmCount);
@@ -204,45 +219,31 @@ export function startWorkspace(root){
       const budget=desired?Math.min(available,Math.max(rowHeight,root.clientHeight*desired/100-before)):available;
       count=Math.max(0,Math.floor(budget/rowHeight)-1);
     }else{
-      // Use the real rendered widths instead of a fixed 320px guess. Reserve
-      // the live strip at its normal maximum to avoid jumps on countdown ticks.
-      const style=getComputedStyle(bar),gap=parseFloat(style.columnGap)||0;
+      // Measure real candidates, allowing the flexible live strip to shrink.
+      // Keep several useful pins instead of reserving its maximum width first.
+      bar.style.setProperty('--ws-live-preferred',Number(setting('window.workspace.horizontal_live_width')||170)+'px');
       const siblings=[...bar.children].filter(e=>e!==controls&&!e.hidden);
-      const reserve=siblings.reduce((n,e)=>{
-        const max=e===status?parseFloat(getComputedStyle(e).maxWidth):NaN;
-        return n+(Number.isFinite(max)?max:e.getBoundingClientRect().width);
-      },0)+gap*siblings.length+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
-      const shortcutGap=parseFloat(getComputedStyle(controls).columnGap)||0;
-      const overflow=controls.lastElementChild?.getBoundingClientRect().width||24;
+      const required=[controls.lastElementChild,...siblings].filter(Boolean);
       function fitHorizontal(withLabels){
-        let left=width-reserve-overflow,n=0;
         const display=withLabels?'flex':'grid';
-        shortcuts.forEach(b=>b.style.display=display);
-        for(const b of shortcuts){
-          left-=b.getBoundingClientRect().width+shortcutGap;
-          if(left<0)break;
-          n++;
-        }
-        // The preferred live-strip width is conservative. If it would leave
-        // no pinned shortcut, try one in the actual layout (including labels).
-        // Never clip the clock, timer, report name or overflow to force it.
-        if(n===0&&shortcuts.length&&width>=335){
-          shortcuts.forEach((b,i)=>{b.style.display=i===0?display:'none';});
+        for(let n=shortcuts.length;n>=0;n--){
+          shortcuts.forEach((b,i)=>b.style.display=i<n?display:'none');
           const bounds=bar.getBoundingClientRect();
-          const required=[controls.lastElementChild,...siblings].filter(e=>e&&e.getClientRects().length);
-          const fits=bar.scrollWidth<=bar.clientWidth+1&&required.every(e=>{
+          const fits=bar.scrollWidth<=bar.clientWidth+1&&[...shortcuts.slice(0,n),...required].every(e=>{
             const r=e.getBoundingClientRect();return r.width>0&&r.left>=bounds.left-1&&r.right<=bounds.right+1;
           });
-          const readable=ticker.hidden||name.getBoundingClientRect().width>=35;
-          if(readable&&fits)n=1;
+          // Reserve the countdown ring even on an idle ticker so active reports
+          // do not unexpectedly displace the pinned shortcuts.
+          const readable=ticker.hidden||name.getBoundingClientRect().width>=35+(ring.hidden?22:0);
+          if(fits&&readable)return n;
         }
-        return n;
+        // The narrowest scaled display may not fit every persistent control.
+        // Leave the overflow reachable, rather than forcing clipped buttons.
+        return 0;
       }
       count=fitHorizontal(labels());
-      // Saved 380/430px launchers often cannot fit a translated full label.
-      // Keep the user's mode and width, but show usable icons with passive
-      // labels until there is room for at least one full labelled shortcut.
-      if(labels()&&count===0&&shortcuts.length){
+      const target=Math.min(shortcuts.length,Number(setting('window.workspace.horizontal_shortcut_target')||4));
+      if(labels()&&count<target){
         compactLabels=true;bar.classList.add('ws-compact-labels');
         count=fitHorizontal(false);
       }
@@ -273,9 +274,31 @@ export function startWorkspace(root){
   }
   let toolbarRenderKey=null;
   let events=null,eventRefresh=0;
+  let marketData=null,marketCatalog=[],marketOff=null,catalogRequest=0;
+  const eventsEnabled=()=>setting('window.workspace.live_show_events')!==false;
+  const marketEnabled=()=>setting('window.workspace.live_show_market')===true;
+  async function refreshMarketCatalog(){
+    if(!marketEnabled())return;
+    const request=++catalogRequest;
+    try{const data=await get('/api/items?lang='+lang());if(request===catalogRequest&&marketEnabled()){marketCatalog=(data.items||[]).filter(i=>i.fav&&i.category!=='placeholder');tick();}}catch(_){}
+  }
+  function syncSources(){
+    if(eventsEnabled()&&events===null){events=[];refreshEvents();}
+    if(marketEnabled()&&!marketOff){marketOff=watchMarket(status,data=>{marketData=data;},{fetch:false});refreshMarketCatalog();}
+    else if(!marketEnabled()&&marketOff){marketOff();marketOff=null;marketData=null;marketCatalog=[];catalogRequest++;}
+  }
+  function secondaryEntries(now){
+    const entries=[];
+    if(eventsEnabled())for(const e of currentEvents(events||[],now))entries.push({key:'event:'+e.id,tool:'events',icon:'calendar',name:newsText(e.title),detail:countdown(e,now)});
+    if(marketEnabled()&&marketData?.status?.enabled)for(const i of marketCatalog){
+      const p=marketData.items?.[String(i.id)],price=marketPriceText(p);
+      if(price)entries.push({key:'market:'+i.id,tool:'market',icon:'market',name:itemLabel(i),detail:price+(p.observation_state==='stale'?' · '+t('market.old_short'):''),description:marketObservationText(p)+' · PokeMMO Hub',art:i.icon});
+    }
+    return entries;
+  }
   async function refreshEvents(){
     const pinned=setting('window.workspace.toolbar')??defaultPinned;
-    if(!pinned.includes('events'))return;
+    if(!pinned.includes('events')&&!eventsEnabled())return;
     const request=++eventRefresh;
     try{const n=await get('/api/news');if(request===eventRefresh){events=n.events||[];tick();}}catch(_){}
   }
@@ -285,7 +308,7 @@ export function startWorkspace(root){
     // under the mouse, discard keyboard focus or cancel an active label.
     const key=JSON.stringify([pinned,vertical(),setting('window.workspace.toolbar_labels'),setting('app.language'),setting('window.workspace.separate_tools'),...pinned.map(tool=>setting('window.'+tool+'.toolbar_action'))]);
     if(key!==toolbarRenderKey){
-      if(!pinned.includes('events')){events=null;eventRefresh++;}
+      if(!pinned.includes('events')&&!eventsEnabled()){events=null;eventRefresh++;}
       clearHover();toolbarRenderKey=key;
       mount(controls,pinned.map(tool=>{
       if(tool==='events' && !events){
@@ -346,8 +369,10 @@ export function startWorkspace(root){
       else button.title=label;
     }
     const filter=setting('window.workspace.live_filter')||'all';
-    const rows=filter==='all'?allRows:allRows.filter(r=>r.kind===filter);
-    glanceInfo=rows.length>0||!timerActivity.hidden;syncGlance();
+    const reportsEnabled=setting('window.workspace.live_show_reports')!==false;
+    const rows=!reportsEnabled?[]:filter==='all'?allRows:allRows.filter(r=>r.kind===filter);
+    const extras=secondaryEntries(now);
+    glanceInfo=rows.length>0||extras.length>0||!timerActivity.hidden;syncGlance();
     clock.textContent=pad(g.hour)+':'+pad(g.minute);
     phase.textContent=g.phase==='night'?'☾':'☀';
     phase.dataset.phase=g.phase;
@@ -368,29 +393,44 @@ export function startWorkspace(root){
     const r=rows.find(x=>x.id===selected);
     const alpha=allRows.filter(x=>x.kind==='alpha').length,swarm=allRows.length-alpha;
     const healthy=snapshot?.source?.enabled&&snapshot?.source?.status==='connected'&&!failed;
-    const info=failed?t('workspace.feed_unavailable'):!snapshot?.source?.enabled?t('workspace.feed_off'):healthy?(filter==='all'?t('workspace.no_reports'):t('workspace.no_filtered_reports')):t('workspace.feed_unavailable');
+    const info=!reportsEnabled?t('workspace.live_waiting'):failed?t('workspace.feed_unavailable'):!snapshot?.source?.enabled?t('workspace.feed_off'):healthy?t('workspace.live_monitoring'):t('workspace.feed_unavailable');
     const rail=vertical()&&!labels();
     alphaCount.title=t('workspace.alpha_count',{count:alpha});
     swarmCount.title=t('workspace.swarm_count',{count:swarm});
-    alphaCount.textContent=rail?'α'+alpha:alphaCount.title;
-    swarmCount.textContent=rail?'S'+swarm:swarmCount.title;
+    const shortCounts=rail||(!vertical()&&root.clientWidth<=500);
+    alphaCount.textContent=shortCounts?'α'+alpha:alphaCount.title;
+    swarmCount.textContent=shortCounts?'S'+swarm:swarmCount.title;
+    const countsChanged=counts.hidden===reportsEnabled;
+    counts.hidden=!reportsEnabled;
     counts.dataset.alpha=String(alpha);counts.dataset.swarm=String(swarm);
     liveLabel(counts,t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info));
     status.classList.toggle('stale',!healthy);
     const railChanged=updateRail(rows,now+offset,healthy,info);
-    if(!r){
-      if(shown!==null||!art.firstElementChild){mount(art,icon('live'));shown=null;delete art.dataset.art;}
-      const hadRing=!ring.hidden;
-      name.textContent=info;name.removeAttribute('data-kind');location.textContent='';location.hidden=true;ring.hidden=true;liveLabel(ticker,info);
-      if(hadRing||railChanged)fitTools();return;
+    // Individual sprite rails retain their established simultaneous report view.
+    // In the normal ticker, rotate active reports and enabled secondary entries.
+    const choices=individual&&rows.length?[{key:'reports'}]:[...(r?[{key:'reports'}]:[]),...extras];
+    if(!choices.some(e=>e.key===feedKey)){feedKey=choices[0]?.key||null;feedRotated=now;}
+    if(shouldRotateReports({individual:false,hover,focused:status.contains(document.activeElement),reduceMotion,count:choices.length,elapsed:now-feedRotated})){
+      feedKey=choices[(choices.findIndex(e=>e.key===feedKey)+1)%choices.length].key;feedRotated=now;
+    }
+    const extra=choices.find(e=>e.key===feedKey&&e.tool);
+    feedTool=extra?.tool||'reports';ticker.dataset.tool=feedTool;
+    if(!r||extra){
+      const key=extra?.key||null;
+      if(shown!==key||!art.firstElementChild){mount(art,extra?.art?h('img',{src:extra.art,class:'pixel',alt:''}):icon(extra?.icon||'live'));shown=key;delete art.dataset.art;}
+      const hadRing=!ring.hidden;ring.hidden=true;
+      const title=extra?.name||t('workspace.live_sources');
+      const detail=extra?.detail||(!reportsEnabled&&!eventsEnabled()&&!marketEnabled()?t('workspace.live_choose_sources'):info);
+      rollingText(name,title);name.removeAttribute('data-kind');location.hidden=false;rollingText(location,detail);
+      liveLabel(ticker,[title,detail,extra?.description].filter(Boolean).join(' · '));
+      if(hadRing||railChanged||countsChanged)fitTools();return;
     }
     shown=r.id;
     drawReportArt(art,r);
-    name.textContent=r.species_name||r.title||'?';
+    rollingText(name,r.species_name||r.title||'?');
     name.dataset.kind=r.kind;
     // Keep the species first; the secondary line is a compact location hint.
-    location.textContent=r.location||r.region||'';
-    location.hidden=!location.textContent;
+    location.hidden=!(r.location||r.region);rollingText(location,r.location||r.region||'');
     const left=timeLeft(r,now+offset);
     const showRing=ring.hidden;
     ring.hidden=false;
@@ -399,12 +439,13 @@ export function startWorkspace(root){
     ring.firstElementChild.textContent=left.seconds>=60?Math.ceil(left.seconds/60)+'m':'<1m';
     ring.title='~'+hms(left.seconds);
     liveLabel(ticker,reportTitle(r,left,healthy,info));
-    if(showRing||railChanged)fitTools();
+    if(showRing||railChanged||countsChanged)fitTools();
   }
   for(const event of ['live.report','live.source','live.community'])on(event,refresh);
   on('news',refreshEvents);
+  on('items',refreshMarketCatalog);on('reference',refreshMarketCatalog);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshEvents();}});
-  document.addEventListener('settings-changed',()=>{updateOrientation();drawTools();tick();fitTools();});
+  document.addEventListener('settings-changed',e=>{updateOrientation();syncSources();if(Object.hasOwn(e.detail||{},'app.language'))refreshMarketCatalog();drawTools();tick();fitTools();});
   on("timers",refreshTimers);on("timers.done",refreshTimers);
-  setInterval(tick,1000);setInterval(refresh,30000);setInterval(refreshTimers,30000);refreshTimers();refresh();tick();
+  setInterval(tick,1000);setInterval(refresh,30000);setInterval(refreshTimers,30000);refreshTimers();syncSources();refresh();tick();
 }

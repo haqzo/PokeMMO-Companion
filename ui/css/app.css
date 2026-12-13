@@ -2518,3 +2518,14 @@ html.workspace-glass .ws-timer-activity {border-radius:5px}
    uses label text to determine native width; live details appear outside. */
 .ws-vertical:not(.ws-labels) .ws-tool-label {display:none}
 .ws-vertical:not(.ws-labels) .ws-rail-report {max-width:100%;aspect-ratio:1}
+/* Owner review: horizontal pins get first claim on real spare width. */
+.ws-bar:not(.ws-vertical) .ws-live{max-width:var(--ws-live-preferred,170px);flex-basis:var(--ws-live-preferred,170px)}
+.ws-bar:not(.ws-vertical).ws-glance .ws-live:has(.ws-callout:not([hidden])){max-width:var(--ws-normal-live-width,170px);flex-basis:var(--ws-normal-live-width,170px)}
+.ws-counts[hidden]{display:none!important}
+.ws-roll-text{display:inline-block;min-width:max-content;white-space:nowrap;vertical-align:top}
+.ws-rolling{text-overflow:clip!important}
+.ws-rolling>.ws-roll-text{animation:ws-roll var(--ws-roll-duration,6s) ease-in-out infinite alternate}
+@keyframes ws-roll{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(calc(-1 * var(--ws-roll-distance,0px)))}}
+@media(prefers-reduced-motion:reduce){.ws-rolling>.ws-roll-text{animation:none}}
+.ws-rolling:focus-within>.ws-roll-text{animation-play-state:paused}
+.workspace-setting-section>h4{margin:12px 0 2px;font-weight:650}

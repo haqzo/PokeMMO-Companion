@@ -57,6 +57,12 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.rail_label_width": 156,
     "window.workspace.live_divider": 0,
     "window.workspace.live_filter": "all",
+    "window.workspace.horizontal_live_width": 170,
+    "window.workspace.horizontal_shortcut_target": 4,
+    "window.workspace.live_show_reports": True,
+    "window.workspace.live_show_events": True,
+    "window.workspace.live_show_market": False,
+    "window.workspace.live_scroll_text": True,
     "window.workspace.live_glance": False,
     "window.workspace.orientation": "horizontal",
     "window.workspace.toolbar_labels": "icons",
@@ -71,7 +77,7 @@ DEFAULTS: dict[str, Any] = {
     "game.watch": False,                     # notice PokeMMO starting/closing while Companion runs
     "app.window_backend": "auto",            # auto | wayland | xwayland (applies at next launch)
     # Home (2026-11-23): storyline run and favourites are opt-in; lists saved by older builds are translated in the UI.
-    "home.sections": ["personal", "live", "roamers", "update", "news", "events", "quick"],
+    "home.sections": ["personal", "quick", "live", "roamers", "events", "update", "news"],
     "home.shortcuts": ["guide", "pokedex_last", "breeding"],
     "home.sections_schema": 1,  # 2 means an explicit modern selection; never re-expand a subset
     "typechart.header_orientation": "vertical",
@@ -211,6 +217,8 @@ _RANGES = {
     "window.workspace.rail_width": (44,96),
     "window.workspace.rail_label_width": (120,260),
     "window.workspace.live_divider": (0,85),
+    "window.workspace.horizontal_live_width": (100,260),
+    "window.workspace.horizontal_shortcut_target": (1,6),
     "live.swarm_estimate_minutes": (5, 120),
     "appearance.text_scale": (60, 200),
     "appearance.ui_scale": (75, 150),
