@@ -643,6 +643,143 @@
       ],
       "catch_ends": "2026-12-14T19:00:00Z",
       "timing_checked_on": "2026-12-13"
+    },
+    {
+      "authority": "official",
+      "provenance": "official-indexed-copy",
+      "checked_on": "2026-12-13",
+      "timezone_note": "Announced UTC time; local display is converted by Companion.",
+      "kind": "tournament",
+      "ends": null,
+      "timing_checked_on": "2026-12-13",
+      "id": "forum-event-202172",
+      "title": "Show off your performance, my disciples!",
+      "starts": "2026-12-13T21:00:00Z",
+      "registration_starts": "2026-12-13T20:45:00Z",
+      "source_url": "https://forums.pokemmo.com/index.php?/topic/202172-ou-show-off-your-performance-my-disciples-sunday-13th-december/",
+      "organizer": "Mooonie",
+      "format": "6v6 OU · Singles · 128 players",
+      "summary": "Automated OverUsed tournament. Signup opens 15 minutes before the start.",
+      "details": [
+        {
+          "label": "Registration",
+          "value": "Use Tournament Signup in the in-game PvP menu; one account per player."
+        },
+        {
+          "label": "Clauses and bans",
+          "value": "Check the tournament menu for the current rules and banned Pokémon."
+        }
+      ],
+      "prizes": [
+        {
+          "placement": "1st",
+          "rewards": [
+            {
+              "kind": "pokemon",
+              "species_id": 620,
+              "name": "Mienshao",
+              "shiny": true,
+              "level": 100,
+              "detail": "Gift; selectable gender, nature, two moves and three IVs; remaining three IVs are 28."
+            },
+            {
+              "kind": "rp",
+              "amount": 1300
+            }
+          ]
+        },
+        {
+          "placement": "2nd",
+          "rewards": [
+            {
+              "kind": "rp",
+              "amount": 700
+            }
+          ]
+        },
+        {
+          "placement": "3rd–4th",
+          "rewards": [
+            {
+              "kind": "rp",
+              "amount": 250
+            }
+          ]
+        },
+        {
+          "placement": "5th–8th",
+          "rewards": [
+            {
+              "kind": "rp",
+              "amount": 125
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "authority": "official",
+      "provenance": "official-indexed-copy",
+      "checked_on": "2026-12-13",
+      "timezone_note": "Announced UTC time; local display is converted by Companion.",
+      "kind": "tournament",
+      "ends": null,
+      "timing_checked_on": "2026-12-13",
+      "id": "forum-event-202186",
+      "title": "A perfect bouquet",
+      "starts": "2026-12-17T22:00:00Z",
+      "registration_starts": "2026-12-17T21:45:00Z",
+      "source_url": "https://forums.pokemmo.com/index.php?/topic/202186-nu-a-perfect-bouquet-thursday-17th-december/",
+      "organizer": "ItsDonkey",
+      "format": "6v6 NU · Singles · 64 players",
+      "summary": "Automated NeverUsed tournament. Signup opens 15 minutes before the start.",
+      "details": [
+        {
+          "label": "Registration",
+          "value": "Use Tournament Signup in the in-game PvP menu; one account per player."
+        },
+        {
+          "label": "Clauses and bans",
+          "value": "Check the tournament menu for the current rules and banned Pokémon."
+        }
+      ],
+      "prizes": [
+        {
+          "placement": "1st",
+          "rewards": [
+            {
+              "kind": "pokemon",
+              "species_id": 407,
+              "name": "Roserade",
+              "shiny": false,
+              "level": 100,
+              "detail": "Gift; selectable gender, nature, four moves and all six IVs."
+            },
+            {
+              "kind": "rp",
+              "amount": 1000
+            }
+          ]
+        },
+        {
+          "placement": "2nd",
+          "rewards": [
+            {
+              "kind": "rp",
+              "amount": 500
+            }
+          ]
+        },
+        {
+          "placement": "3rd–4th",
+          "rewards": [
+            {
+              "kind": "rp",
+              "amount": 250
+            }
+          ]
+        }
+      ]
     }
   ],
   "event_snapshot_checked_at": "2026-12-10"
