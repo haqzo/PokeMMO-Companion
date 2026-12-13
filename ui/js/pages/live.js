@@ -57,7 +57,7 @@ const timeOf = (iso) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-di
 const locationStatus = (match) => match?.status === 'ambiguous' ? translateUI('ui.live_location_ambiguous')
   : match?.status === 'unverified' ? translateUI('ui.live_location_unverified') : '';
 /** Card for one current Alpha/Swarm (several identical reports are one card, timed from the earliest). */
-function currentCard(g, compact, sprite) {
+function currentCard(g, compact, sprite, open = go) {
   const st = g.status;
   const sure = g.species_name && g.species_match !== 'ambiguous';  // a report naming several Pokémon shows its own title
   const name = (sure ? speciesLabel(g.species_id, g.species_name) : g.title) || translateUI('ui.live_no_title');
@@ -66,7 +66,7 @@ function currentCard(g, compact, sprite) {
   const reported = g.source_time && st.start_basis === 'report time';
   const time = reported ? g.source_time : g.received_at;
   return h('button', { class: `cur-card kind-${g.kind}${compact ? ' compact' : ''}`, dataset: { report: g.id, state: st.state },
-    onclick: () => go('#/live/reports/' + g.id) },
+    onclick: () => open('#/live/reports/' + g.id, g) },
   sprite,
   h('div', { class: 'cur-text' },
     h('div', { class: 'row tight' }, h('span', { class: `kind-label kind-${g.kind}` }, reportKind(g.kind))),
@@ -112,7 +112,7 @@ function syncCurrentEncounter(card, g, now, compact) {
   }
 }
 // One renderer and countdown scheduler for the Home cards and the Live current list.
-export function currentEncounters(root, { compact = false, wrap = card => card } = {}) {
+export function currentEncounters(root, { compact = false, wrap = card => card, open = go } = {}) {
   let cards = new Map();
   let skew = 0;
   let timer;
@@ -142,7 +142,7 @@ export function currentEncounters(root, { compact = false, wrap = card => card }
       cards = new Map();
       mount(root, reports.length ? reports.map(report => {
         const sprite = previous.get(report.id)?.card.querySelector('.rep-sprite') || h('div', { class: 'rep-sprite' });
-        const card = currentCard(report, compact, sprite);
+        const card = currentCard(report, compact, sprite, open);
         syncCurrentEncounter(card, report, now, compact);
         cards.set(report.id, { card, report });
         return wrap(card, report);

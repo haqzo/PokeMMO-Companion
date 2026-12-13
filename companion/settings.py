@@ -67,6 +67,7 @@ DEFAULTS: dict[str, Any] = {
     "window.workspace.orientation": "horizontal",
     "window.workspace.toolbar_labels": "icons",
     "window.workspace.launcher_height": 430,
+    "window.workspace.vertical_auto_fit": True,
     "window.workspace.timer_activity": True,
     "calculator.saved": [],
     "window.workspace.toolbar": ["pokedex", "typechart", "storyline", "notes", "timers", "calculator"],
@@ -77,7 +78,7 @@ DEFAULTS: dict[str, Any] = {
     "game.watch": False,                     # notice PokeMMO starting/closing while Companion runs
     "app.window_backend": "auto",            # auto | wayland | xwayland (applies at next launch)
     # Home (2026-11-23): storyline run and favourites are opt-in; lists saved by older builds are translated in the UI.
-    "home.sections": ["personal", "quick", "live", "roamers", "events", "update", "news"],
+    "home.sections": ["personal", "live", "roamers", "update", "news", "quick", "events"],
     "home.shortcuts": ["guide", "pokedex_last", "breeding"],
     "home.sections_schema": 1,  # 2 means an explicit modern selection; never re-expand a subset
     "typechart.header_orientation": "vertical",

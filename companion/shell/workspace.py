@@ -1640,10 +1640,23 @@ class Workspace(QMainWindow):
             if self.shell.workspace is not self or not isinstance(raw,str):
                 return
             try:
-                rect=json.loads(raw)
+                data=json.loads(raw)
+                rect=data.get('rect') if isinstance(data,dict) else None
                 if not isinstance(rect,list) or len(rect)!=4:
                     return
                 zoom=self.toolbar.zoomFactor()
+                natural=data.get('compactHeight')
+                if (self.vertical_toolbar() and self.pref('vertical_auto_fit') and not self.pref('live_divider')
+                        and isinstance(natural,(int,float)) and 0<natural<4000):
+                    _,maximum=self.vertical_dimensions()
+                    # Respect the configured height cap; never modify saved geometry or widget sizes.
+                    target=min(maximum,max(round(120*zoom),round(natural*zoom)))
+                    if abs(self.toolbar.height()-target)>2:
+                        self.toolbar.setFixedHeight(target)
+                        self._update_header_height()
+                        self.sync_panel_width()
+                        self._drag_timer.start(100)
+                        return
                 bounds=QRect(*(round(float(n)*zoom) for n in rect))
             except (TypeError,ValueError,OverflowError):
                 return
@@ -1651,7 +1664,7 @@ class Workspace(QMainWindow):
             self.clock_drag.setGeometry(self._drag_rect.intersected(self.toolbar.rect()))
             self.clock_drag.setVisible(not self.pref('locked') and not self.clock_drag.geometry().isEmpty())
             self.clock_drag.raise_()
-        self.toolbar.page().runJavaScript("(()=>{const e=document.querySelector('.ws-clock');if(!e)return null;const r=e.getBoundingClientRect();return JSON.stringify([r.x,r.y,r.width,r.height]);})()",received)
+        self.toolbar.page().runJavaScript("(()=>{const e=document.querySelector('.ws-clock');if(!e)return null;const r=e.getBoundingClientRect();return JSON.stringify({rect:[r.x,r.y,r.width,r.height],compactHeight:Number(document.querySelector('.ws-bar')?.dataset.compactHeight)||null});})()",received)
 
     def resizeEvent(self,e):
         super().resizeEvent(e)

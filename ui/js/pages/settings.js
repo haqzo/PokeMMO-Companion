@@ -197,6 +197,7 @@ async function windows(b) {
         row(t('workspace.horizontal_shortcut_target'),t('workspace.horizontal_shortcut_target_help'),rangeCell('window.workspace.horizontal_shortcut_target',1,6,false,t('workspace.horizontal_shortcut_target'),'',1)),
         row(t('workspace.horizontal_live_width'),t('workspace.horizontal_live_width_help'),rangeCell('window.workspace.horizontal_live_width',100,260,false,t('workspace.horizontal_live_width'),'px',5)),
         h('h4',{class:'small muted'},t('workspace.vertical')),
+        row(t('workspace.vertical_auto_fit'),t('workspace.vertical_auto_fit_help'),workspaceSwitch('window.workspace.vertical_auto_fit',t('workspace.vertical_auto_fit'))),
         row(t('workspace.launcher_height'),t('workspace.launcher_height_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:280,max:760,step:10,value:s['window.workspace.launcher_height'],dataset:{settingKey:'window.workspace.launcher_height'},style:{width:'90px'},'aria-label':t('workspace.launcher_height'),onchange:e=>set('window.workspace.launcher_height')(Number(e.target.value))}),'px')),
         row(t('workspace.rail_width'),null,rangeCell('window.workspace.rail_width',44,96,false,t('workspace.rail_width'),'px',2)),
         row(t('workspace.rail_label_width'),null,rangeCell('window.workspace.rail_label_width',120,260,false,t('workspace.rail_label_width'),'px',2)),

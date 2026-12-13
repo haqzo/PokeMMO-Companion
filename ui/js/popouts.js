@@ -70,7 +70,7 @@ export function startPopout(el) {
     if (POPOUT === 'storyline') refreshStoryWhenIdle(renderBody);
     else renderBody();
   }, 120);
-  for (const t of ({ notes: ['notes'], items: ['items'], showcase: ['showcase', 'box'], customguide: ['cguides'], box: ['box'], storyline: ['guides'], reports: ['live.report', 'live.source'], phenomena: ['live.report'], pokedex: ['favourites', 'notes', 'dex.roster', 'dex.progress'], breeding: [], legendaries: ['legendaries', 'guides'], cave: ['cave'] })[POPOUT] || []) on(t, async (d, ev) => {
+  for (const t of ({ notes: ['notes'], items: ['items'], showcase: ['showcase', 'box'], customguide: ['cguides'], box: ['box'], storyline: ['guides'], reports: ['live.report', 'live.source', 'legendaries'], phenomena: ['live.report'], pokedex: ['favourites', 'notes', 'dex.roster', 'dex.progress'], breeding: [], legendaries: ['legendaries', 'guides'], cave: ['cave'] })[POPOUT] || []) on(t, async (d, ev) => {
     if (POPOUT === 'phenomena' && d?.kind !== 'phenomena') return;
     if (ev && ev.origin === WINDOW_ID && ['notes', 'items', 'showcase', 'customguide', 'box'].includes(POPOUT)) return;  // our own edit: don't redraw under the cursor
     if (POPOUT === 'pokedex') { state.dexCache = null; } refresh(); });
@@ -453,16 +453,19 @@ async function pokedex(el) {
 }
 
 // ---------------------------------------------------------------- reports
-let releaseSeasonal;
+let releaseSeasonal,releaseOverview,reportReturn='#/';
 async function reports(el) {
+  releaseOverview?.();releaseOverview=null;
+  if(location.hash==='#/overview'){releaseSeasonal?.();releaseSeasonal=null;return liveOverview(el);}
   const { sourceBar, reportRow, renderReportDetail } = await import('./pages/live.js');
   const detail = /^#\/report\/([A-Za-z0-9_-]+)$/.exec(location.hash);
   if(detail){
     const r=await get('/api/live/reports/'+encodeURIComponent(detail[1]));
     const host=h('div');
-    mount(el,h('button',{class:'btn ghost small',onclick:()=>{location.hash='#/';}},icon('back'),translateUI('ui.history')),host);
+    mount(el,h('button',{class:'btn ghost small',onclick:()=>{location.hash=reportReturn;}},icon('back'),translateUI(reportReturn==='#/overview'?'workspace.live_overview':'ui.history')),host);
     renderReportDetail(host,r,()=>reports(el),openInMain);return;
   }
+  reportReturn='#/';
   const r = await get('/api/live/reports?tests=1');
   const list = mode === 'compact' ? r.reports.slice(0, 1) : r.reports;  // compact = latest only; others show full history
   const link = (x) => {
@@ -486,6 +489,33 @@ async function reports(el) {
     mode === 'compact' && r.reports.length > 1 ? h('div', { class: 'tiny muted' }, translateUI('ui.floating_report_count', { count: r.reports.length - 1 })) : null,
     list.length ? list.map(link) : h('div', { class: 'small muted' }, r.source.enabled ? translateUI('ui.live_popout_no_reports') : translateUI('ui.live_popout_off'))));
   releaseSeasonal = bindSeasonal(seasonal, { compact: mode === 'compact', open: openInMain });
+}
+
+async function liveOverview(el){
+  const [{currentEncounters,renderLegendaries,sourceBar},{renderCompact},{activeReports}]=await Promise.all([import('./pages/live.js'),import('./pages/events.js'),import('./workspace-time.js')]);
+  const reportsHost=h('div',{class:'cur-grid'}),source=h('div'),roamers=h('div'),events=h('div');
+  const section=(title,host,action)=>h('section',null,h('h3',null,translateUI(title)),host,action||null);
+  const overview=h('div',{class:'ws-live-overview'},h('div',{class:'row'},h('strong',{class:'grow'},translateUI('workspace.live_overview')),h('button',{class:'btn ghost small',onclick:()=>{location.hash='#/';}},translateUI('ui.history'))),
+    section('ui.alpha_swarm',h('div',{class:'stack tight'},source,reportsHost)),section('ui.roaming_legendaries',roamers),section('ui.official_events',events));
+  mount(el,overview);
+  const encounters=currentEncounters(reportsHost,{compact:true,open:(_route,r)=>{reportReturn='#/overview';location.hash='#/report/'+r.id;}});
+  let disposed=false,timer,marketOff;
+  releaseOverview=()=>{disposed=true;clearTimeout(timer);encounters.dispose();marketOff?.();};
+  async function refreshActive(){
+    try{const data=await get('/api/live/current');if(disposed||!overview.isConnected)return;
+      const now=Date.parse(data.now),rows=activeReports(data,now);
+      mount(source,sourceBar(data.source,{compact:true}));
+      encounters.draw(rows,data.now,h('div',{class:'small muted'},translateUI(data.source.enabled?'workspace.live_monitoring':'workspace.feed_off')));
+      const earliest=rows.length?Math.min(...rows.map(r=>Date.parse(r.status.ends_at)-now)):30000;
+      timer=setTimeout(refreshActive,Math.max(1000,Math.min(30000,earliest+100)));
+    }catch(e){if(!disposed&&overview.isConnected){mount(source,notice('warn',translateUI('workspace.feed_unavailable')));timer=setTimeout(refreshActive,30000);}}
+  }
+  if(setting('window.workspace.live_show_market')){
+    const {homeMarketCard}=await import('./market-home.js');
+    if(disposed||!overview.isConnected)return;
+    const market=homeMarketCard({openItem:id=>openInMain('#/tools/items/'+id),openMarket:()=>openInMain('#/tools/market'),connect:()=>openInMain('#/settings/sources')});overview.append(market.node);marketOff=market.bind();
+  }
+  await Promise.all([refreshActive(),renderLegendaries(roamers,{compact:true,open:openInMain}).catch(()=>mount(roamers,notice('warn',translateUI('workspace.feed_unavailable')))),renderCompact(events).catch(()=>mount(events,notice('warn',translateUI('workspace.feed_unavailable'))))]);
 }
 
 const typechartView = {};

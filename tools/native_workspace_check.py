@@ -19,7 +19,7 @@ def main():
         ctx=AppContext(tmp)
         ctx.settings.update({"market.hub.enabled":False})
         ctx.market.configure(False)
-        ctx.settings.update({"window.workspace.separate_tools":False,"window.workspace.live_show_events":False,"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
+        ctx.settings.update({"window.workspace.separate_tools":False,"window.workspace.vertical_auto_fit":False,"window.workspace.live_show_events":False,"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
         fixture=runpy.run_path(str(ROOT/"tests/test_live_provider.py"))["_msg"]
         ctx.live.ingest(fixture("alpha","qa-alpha",ago_s=60))
         # Keep synthetic swarms active throughout the long native tour; their
@@ -652,7 +652,7 @@ def main():
             yield from ready(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().height>25 && document.querySelector('.ws-counts').getBoundingClientRect().width>0")
             yield from ready(w.toolbar,"document.querySelector('.ws-timer-activity').hidden===false")
             yield from ready(w.toolbar,"document.querySelectorAll('.ws-rail-report[data-kind=alpha]').length===1 && document.querySelectorAll('.ws-rail-report[data-kind=swarm]').length===2")
-            assert (yield from js(w.toolbar,"document.querySelector('.ws-callout').hidden && [...document.querySelectorAll('.ws-rail-report')].every(e=>e.querySelector('.ws-rail-sprite img,.ws-rail-sprite svg') && !e.textContent.trim() && e.getAttribute('aria-label') && e.style.getPropertyValue('--remaining'))"))
+            assert (yield from js(w.toolbar,"!document.querySelector('.ws-callout').hidden && [...document.querySelectorAll('.ws-rail-report')].every(e=>e.querySelector('.ws-rail-sprite img,.ws-rail-sprite svg') && !e.textContent.trim() && e.getAttribute('aria-label') && e.style.getPropertyValue('--remaining'))"))
             if shell.caps["position"]:
                 geometry=w.geometry()
                 yield from js(w.toolbar,"document.querySelector('.ws-rail-report').dispatchEvent(new PointerEvent('pointerenter'));true")
@@ -714,7 +714,7 @@ def main():
             _settings_set(ctx,{"window.workspace.live_glance":False})
             yield 300
             yield from js(shell.main.view,"document.querySelectorAll('[data-toolbar-labels] [role=radio]')[1].click();true")
-            yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels') && document.querySelector('.ws-rail-reports').hidden && !document.querySelector('.ws-callout').hidden")
+            yield from ready(w.toolbar,"document.querySelector('.ws-bar.ws-vertical.ws-labels') && !document.querySelector('.ws-rail-reports').hidden && !document.querySelector('.ws-callout').hidden")
             yield 400
             assert 130<=w.width()<=180 and all(p.geometry()==before[t] for t,p in shell.popouts.items() if t!=independent.tool)
             assert (yield from js(w.toolbar,"[...document.querySelectorAll('.ws-tool-label')].some(e=>e.getBoundingClientRect().width>0)"))
@@ -896,6 +896,23 @@ def main():
             yield from capture("owner-configurable-live-idle")
             _settings_set(ctx,{"window.workspace.live_show_reports":True})
             yield from ready(w.toolbar,"!document.querySelector('.ws-counts').hidden")
+            yield from ready(w.toolbar,"document.querySelectorAll('.ws-rail-report').length===3")
+            yield from js(w.toolbar,"document.querySelector('.ws-callout').click();true")
+            deadline=time.monotonic()+10
+            while 'reports' not in shell.popouts:
+                if time.monotonic()>deadline:raise RuntimeError('live overview missing')
+                yield 100
+            overview=shell.popouts['reports']
+            yield from ready(overview.view,"document.querySelector('.ws-live-overview .cur-card') && document.querySelector('.ws-live-overview .eventhub-compact') && document.querySelector('.ws-live-overview .ws-roamer-widget, .ws-live-overview .legend-card')")
+            if video:w.screen().grabWindow(0).save(str(out/'owner-live-overview.png'))
+            overview.close()
+            _settings_set(ctx,{"window.workspace.orientation":"vertical","window.workspace.vertical_auto_fit":True,"window.workspace.launcher_height":620,"window.workspace.live_divider":0})
+            yield 800
+            yield from ready(w.toolbar,"Number(document.querySelector('.ws-bar').dataset.compactHeight)>0")
+            assert w.height()<620,(w.height(),'automatic rail has unused height')
+            yield from capture('owner-auto-fit-rail')
+            _settings_set(ctx,{"window.workspace.orientation":"horizontal","window.workspace.vertical_auto_fit":False})
+            yield 400
             result["checks"].append("live source toggle and truthful idle fallback")
             independent.close()
             yield 200

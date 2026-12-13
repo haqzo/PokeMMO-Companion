@@ -18,6 +18,7 @@ def test_configurable_live_sources_and_rolling_text(app, page):
     app.ctx.settings.update({
         "app.language": "en", "appearance.ui_scale": 100, "appearance.text_scale": 100,
         "appearance.reduced_motion": False, "window.workspace.orientation": "horizontal",
+        "window.workspace.separate_tools": True,
         "window.workspace.toolbar_labels": "icons", "window.workspace.live_glance": False,
         "window.workspace.live_show_reports": False, "window.workspace.live_show_events": True,
         "window.workspace.live_show_market": True, "window.workspace.live_scroll_text": True,
@@ -64,7 +65,7 @@ def test_configurable_live_sources_and_rolling_text(app, page):
     expect(ticker).to_contain_text("1,250")
     assert "PokeMMO Hub" in (ticker.get_attribute("aria-label") or "")
     ticker.click()
-    assert any(c.get("tool") == "market" and c.get("action") == "open_popout" for c in commands)
+    assert any(c.get("tool") == "reports" and c.get("hash") == "#/overview" and c.get("action") == "open_popout" for c in commands)
     assert market_requests == []
     # Real settings save, same workspace document, no restart.
     patch = {"window.workspace.live_show_market": False, "appearance.reduced_motion": True}
