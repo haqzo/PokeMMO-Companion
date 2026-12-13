@@ -106,6 +106,10 @@ export function startWorkspace(root){
   bindHover(counts);
   const railReports=h('div',{class:'ws-rail-reports',hidden:true,role:'group','aria-label':t('ui.alpha_swarm_reports')});
   const railNodes=new Map();
+  railReports.addEventListener('wheel',e=>{
+    if(vertical()||railReports.scrollWidth<=railReports.clientWidth||Math.abs(e.deltaX)>=Math.abs(e.deltaY))return;
+    railReports.scrollLeft+=e.deltaY;e.preventDefault();
+  },{passive:false});
   let pointerInside=false,glanceInfo=false;
   function syncGlance(){
     const enabled=!!setting('window.workspace.live_glance');
@@ -239,8 +243,11 @@ export function startWorkspace(root){
       bar.style.setProperty('--ws-report-space',independent()&&!railReports.hidden?Math.ceil(railReports.getBoundingClientRect().width+4)+'px':'0px');
       const siblings=[...bar.children].filter(e=>e!==controls&&!e.hidden);
       const required=[controls.lastElementChild,...siblings].filter(Boolean);
+      const target=Math.min(shortcuts.length,Number(setting('window.workspace.horizontal_shortcut_target')||4));
+      const preferred=Number(setting('window.workspace.horizontal_live_width')||170)+(!railReports.hidden&&independent()?railReports.getBoundingClientRect().width+4:0);
       function fitHorizontal(withLabels){
         const display=withLabels?'flex':'grid';
+        let fallback=null;
         for(let n=shortcuts.length;n>=0;n--){
           shortcuts.forEach((b,i)=>b.style.display=i<n?display:'none');
           const bounds=bar.getBoundingClientRect();
@@ -250,14 +257,18 @@ export function startWorkspace(root){
           // Reserve the countdown ring even on an idle ticker so active reports
           // do not unexpectedly displace the pinned shortcuts.
           const readable=ticker.hidden||name.getBoundingClientRect().width>=(independent()? (root.clientWidth>=430?42:30):35+(ring.hidden?22:0));
-          if(fits&&readable)return n;
+          if(fits&&readable){
+            if(fallback===null)fallback=n;
+            // At least the preferred number of pins before allocating spare
+            // width to the ticker; every remaining pixel is used by the strip.
+            if(!independent()||n<=target||status.getBoundingClientRect().width>=preferred)return n;
+          }
         }
         // The narrowest scaled display may not fit every persistent control.
         // Leave the overflow reachable, rather than forcing clipped buttons.
-        return 0;
+        return fallback??0;
       }
       count=fitHorizontal(labels());
-      const target=Math.min(shortcuts.length,Number(setting('window.workspace.horizontal_shortcut_target')||4));
       if(labels()&&count<target){
         compactLabels=true;bar.classList.add('ws-compact-labels');
         count=fitHorizontal(false);

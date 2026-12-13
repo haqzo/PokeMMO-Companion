@@ -2534,7 +2534,7 @@ html.workspace-glass .ws-timer-activity {border-radius:5px}
 .ws-unified-live .ws-name{font-size:.84rem;line-height:1.04}
 .ws-unified-live .ws-location{font-size:.72rem;line-height:1.04}
 .ws-unified-live .ws-report-copy{gap:1px}
-.ws-unified-live:not(.ws-vertical) .ws-live{max-width:calc(var(--ws-live-preferred,170px) + var(--ws-report-space,0px));flex:1 1 calc(var(--ws-live-preferred,170px) + var(--ws-report-space,0px));gap:3px}
+ .ws-unified-live:not(.ws-vertical) .ws-live{max-width:none;flex:1 1 0;gap:3px;min-width:0}
 .ws-unified-live:not(.ws-vertical).ws-glance .ws-live{max-width:var(--ws-normal-live-width,170px);flex:0 1 var(--ws-normal-live-width,170px)}
 .ws-unified-live:not(.ws-vertical) .ws-rail-reports{flex-direction:row;max-width:min(112px,28vw);max-height:none;overflow:auto;flex:none;gap:3px}
 .ws-unified-live .ws-rail-report{width:27px;height:27px;position:relative}

@@ -909,7 +909,7 @@ def main():
             _settings_set(ctx,{"window.workspace.orientation":"vertical","window.workspace.vertical_auto_fit":True,"window.workspace.launcher_height":620,"window.workspace.live_divider":0})
             yield 800
             yield from ready(w.toolbar,"Number(document.querySelector('.ws-bar').dataset.compactHeight)>0")
-            assert w.height()<620,(w.height(),'automatic rail has unused height')
+            assert w.height()<620 and w.height()<=ctx.settings.get("window.workspace.launcher_width"),(w.height(),'automatic rail has unused height')
             yield from capture('owner-auto-fit-rail')
             _settings_set(ctx,{"window.workspace.orientation":"horizontal","window.workspace.vertical_auto_fit":False})
             yield 400

@@ -122,7 +122,7 @@ export const UI_STRINGS = {
   "workspace.live_choose_sources": ["Choose sources in Settings","Elige fuentes en Ajustes","在设置中选择数据源"],
   "workspace.live_waiting": ["Waiting for updates","Esperando novedades","等待更新"],
   "workspace.vertical_auto_fit": ["Fit vertical toolbar to content","Ajustar barra vertical al contenido","垂直工具栏适应内容"],
-  "workspace.vertical_auto_fit_help": ["Use only the height needed for shortcuts and live information. The chosen height is a maximum; a manual divider keeps fixed height.","Usa solo la altura necesaria para accesos e información. La altura elegida es un máximo; un separador manual conserva la altura fija.","仅使用快捷方式和实时信息所需高度。所选高度为上限；手动分隔线保留固定高度。"],
+  "workspace.vertical_auto_fit_help": ["Use only the height needed, up to the chosen maximum and horizontal width. A manual divider keeps fixed height.","Usa solo la altura necesaria, hasta el máximo elegido y el ancho horizontal. Un separador manual conserva la altura fija.","仅使用所需高度，不超过所选上限和水平宽度。手动分隔线保留固定高度。"],
   "workspace.live_overview": ["Live overview","Resumen en directo","实时概览"],
   "workspace.live_overview_hint": ["Open live overview","Abrir resumen en directo","打开实时概览"],
   "workspace.orientation": ["Toolbar orientation","Orientación de la barra","工具栏方向"],

@@ -78,3 +78,40 @@ def test_configurable_live_sources_and_rolling_text(app, page):
     app.ctx.bus.publish("settings", patch)
     expect(ticker).to_contain_text("Choose sources in Settings")
     assert "No recent reports" not in ticker.inner_text()
+
+def test_active_reports_stack_and_expire_in_both_orientations(app, page):
+    now = datetime.now(timezone.utc)
+    end = (now + timedelta(seconds=5)).isoformat()
+    later = (now + timedelta(minutes=10)).isoformat()
+    reports = [
+        {"id": "alpha-qa", "kind": "alpha", "species_name": "Alpha QA", "status": {"state": "recent", "ends_at": later, "duration_min": 75}},
+        {"id": "swarm-one", "kind": "swarm", "species_name": "First swarm", "status": {"state": "recent", "ends_at": end, "duration_min": 20}},
+        {"id": "swarm-two", "kind": "swarm", "species_name": "Second swarm", "status": {"state": "recent", "ends_at": later, "duration_min": 20}},
+    ]
+    app.ctx.settings.update({
+        "app.language": "en", "appearance.ui_scale": 100, "appearance.text_scale": 100,
+        "window.workspace.separate_tools": True, "window.workspace.orientation": "horizontal",
+        "window.workspace.toolbar_labels": "icons", "window.workspace.live_glance": False,
+        "window.workspace.live_show_reports": True, "window.workspace.live_filter": "all",
+        "window.workspace.live_show_events": False, "window.workspace.live_show_market": False,
+    })
+    page.set_viewport_size({"width": 640, "height": 36})
+    page.route("**/api/live/current", lambda route: route.fulfill(json={
+        "current": reports, "now": now.isoformat(), "source": {"enabled": True, "status": "connected"},
+    }))
+    page.route("**/api/shell/command?**", lambda route: route.fulfill(json={}))
+    page.goto(app.url("#/workspace-launcher"))
+    rings = page.locator(".ws-rail-report")
+    expect(rings).to_have_count(3)
+    expect(page.locator(".ws-rail-report[data-kind=alpha]")).to_have_count(1)
+    expect(page.locator(".ws-rail-report[data-kind=swarm]")).to_have_count(2)
+    assert all(rings.evaluate_all("els=>els.map(e=>!!e.style.getPropertyValue('--remaining')&&!!e.dataset.remaining)"))
+    expect(page.locator(".ws-callout")).to_be_visible()
+    page.set_viewport_size({"width": 156, "height": 430})
+    patch = {"window.workspace.orientation": "vertical", "window.workspace.toolbar_labels": "full"}
+    app.ctx.settings.update(patch)
+    app.ctx.bus.publish("settings", patch)
+    expect(page.locator(".ws-bar")).to_have_attribute("aria-orientation", "vertical")
+    expect(page.locator(".ws-rail-report[data-report-id=swarm-one]")).to_have_count(0, timeout=10000)
+    expect(rings).to_have_count(2)
+    expect(page.locator(".ws-callout")).to_be_visible()

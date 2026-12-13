@@ -557,6 +557,9 @@ class Workspace(QMainWindow):
         # Icon rail stays close to the horizontal bar's thickness; labels opt in to width.
         width = round(int(self.pref("rail_label_width") if self.pref("toolbar_labels") == "full" else self.pref("rail_width")) * zoom * scale)
         height = round(int(self.pref("launcher_height") or 430) * zoom * scale)
+        if self.pref("vertical_auto_fit") and not self.pref("live_divider"):
+            # Automatic rail is never longer than the independent horizontal preference.
+            height = min(height, int(self.pref("launcher_width") or 640))
         if self.screen():
             a = self.screen().availableGeometry()
             width = min(width, a.width())
