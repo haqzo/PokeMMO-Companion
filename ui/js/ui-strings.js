@@ -2780,6 +2780,7 @@ export const UI_STRINGS = {
   'system.pictures': ["pictures","imágenes","图片"],
   'system.documents': ["teams, timers and other items","equipos, temporizadores y otros elementos","队伍、计时器及其他项目"],
   'system.restore_backup': ["Restore backup","Restaurar copia de seguridad","恢复备份"],
+  'system.backup_missing_media': ["This older backup is missing {count} registered image file(s). You can recover the remaining data, but these images are not included. Keep the original ZIP and any other copies of your pictures.", "A esta copia antigua le faltan {count} archivo(s) de imagen registrados. Puedes recuperar los demás datos, pero estas imágenes no están incluidas. Conserva el ZIP original y las demás copias de tus imágenes.", "此旧备份缺少 {count} 个已登记的图片文件。你仍可恢复其他数据，但这些图片不在备份中。请保留原始 ZIP 和图片的其他副本。"],
   'system.backup_made': ["Made {date} by Companion {version}.","Creada {date} con Companion {version}.","由 Companion {version} 于{date}创建。"],
   'system.unknown_date': ["at an unknown time","en fecha desconocida","未知时间"],
   'system.newer_backup': ["This backup was made by a newer version of Companion and cannot be restored here.","Esta copia se creó con una versión más reciente de Companion y no se puede restaurar aquí.","此备份由较新版本的 Companion 创建，无法在此恢复。"],

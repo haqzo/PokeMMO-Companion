@@ -228,7 +228,8 @@ def preview(db: Storage, payload: dict) -> dict:
             "format_version": payload.get("format_version"), "newer": int(payload.get("format_version", 0)) > FORMAT_VERSION,
             "counts": counts, "document_kinds": kinds, "runs_conflicting": sum(1 for r in tables.get("runs", []) if r["id"] in runs_existing),
             "documents_conflicting": doc_conflicts, "settings": len(payload.get("settings", {})),
-            "media_files": len(payload.get("_media", []))}
+            "media_files": len(payload.get("_media", [])),
+            "media_missing": len(payload.get("_missing_media", []))}
 
 
 # ------------------------------------------------------------------ complete archives (.zip with images)
@@ -251,6 +252,7 @@ def _media_records(payload: dict) -> dict[str, dict]:
     if not isinstance(tables, dict) or not isinstance(tables.get("media", []), list):
         raise ValueError("Invalid backup media metadata")
     records = {}
+    ids = set()
     extensions = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
     for row in tables.get("media", []):
         if not isinstance(row, dict):
@@ -262,8 +264,9 @@ def _media_records(payload: dict) -> dict[str, dict]:
                 or not isinstance(row.get("sha256"), str) or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"])):
             raise ValueError("Invalid backup media metadata")
         name = f"{mid}.{extensions[mime]}"
-        if name in records or any(other.split(".", 1)[0] == mid for other in records):
+        if mid in ids:
             raise ValueError("Duplicate backup media identifier")
+        ids.add(mid)
         records[name] = row
     return records
 

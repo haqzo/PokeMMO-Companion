@@ -823,6 +823,7 @@ async function backupSec(b) {
     const mode = await modal({ title: translateUI('system.restore_backup'), body: h('div', { class: 'stack' },
       h('div', { class: 'small' }, translateUI('system.backup_made', { date: pv.exported_at ? fmtDate(pv.exported_at, true) : translateUI('system.unknown_date'), version: pv.app_version || '?' })),
       pv.newer ? notice('warn', translateUI('system.newer_backup')) : null,
+      pv.media_missing ? notice('warn', translateUI('system.backup_missing_media', { count: pv.media_missing })) : null,
       h('ul', { class: 'small', style: { margin: 0 } }, lines),
       pv.runs_conflicting || pv.documents_conflicting ? h('div', { class: 'small muted' }, translateUI('system.conflicts', { runs: pv.runs_conflicting, items: pv.documents_conflicting })) : null,
       h('div', { class: 'small muted' }, translateUI('system.restore_scope')),

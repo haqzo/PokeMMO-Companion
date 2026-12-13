@@ -325,6 +325,8 @@ def test_archive_cross_checks_database_media_and_preserves_legacy_recovery(two):
         dst.writestr("manifest.json", json.dumps(manifest))
     payload, images = backup.read_archive(legacy)
     assert not images and payload["_missing_media"] == [name.removeprefix("media/")]
+    assert backup.preview(a.storage, payload)["media_missing"] == 1
+    assert backup.preview(a.storage, backup.read_archive(source)[0])["media_missing"] == 0
 
 
 def test_manual_archives_created_in_same_second_are_distinct(two, monkeypatch):
