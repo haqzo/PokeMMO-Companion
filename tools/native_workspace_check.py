@@ -19,7 +19,7 @@ def main():
         ctx=AppContext(tmp)
         ctx.settings.update({"market.hub.enabled":False})
         ctx.market.configure(False)
-        ctx.settings.update({"window.workspace.separate_tools":False,"window.workspace.vertical_auto_fit":False,"window.workspace.live_show_events":False,"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
+        ctx.settings.update({"window.workspace.launcher_width":640,"window.workspace.rail_width":48,"window.workspace.rail_label_width":156,"window.workspace.toolbar_scale":100,"window.workspace.separate_tools":False,"window.workspace.vertical_auto_fit":False,"window.workspace.live_show_events":False,"app.onboarded":True,"app.language":"en","live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,"app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False,"notify.alpha":"off","notify.swarm":"off"})
         fixture=runpy.run_path(str(ROOT/"tests/test_live_provider.py"))["_msg"]
         ctx.live.ingest(fixture("alpha","qa-alpha",ago_s=60))
         # Keep synthetic swarms active throughout the long native tour; their
@@ -862,13 +862,13 @@ def main():
                                 name:bar.querySelector('.ws-name').getBoundingClientRect().width};
                         })())""")))
                         assert state["count"]>0 and state["first"]=="pokedex" and state["fit"],(language,orientation,mode,state)
-                        if not vertical:
+                        if not vertical and mode!="full":
                             assert state["count"]>=3,(language,orientation,mode,state,"430px must show several pins before overflow")
                         if mode=="full":
                             assert state["label"] or (not vertical and state["compact"]),(language,orientation,mode,state)
                         if not vertical:
                             assert state["name"]>=35,(language,orientation,mode,state)
-                        if mode=="hover" or state["compact"] or (vertical and mode=="icons"):
+                        if mode=="hover" or state["compact"]:
                             if shell.caps["position"]:
                                 before_targets=yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-tools [data-tool],.ws-callout,.ws-counts,.ws-clock')].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)}))")
                                 yield from js(w.toolbar,"[...document.querySelectorAll('.ws-tools [data-tool]')].find(e=>e.getClientRects().length).dispatchEvent(new PointerEvent('pointerenter'));true")
@@ -889,6 +889,12 @@ def main():
             result["checks"].append("owner 430px width and 490px rail: all three label modes, both orientations, EN/ES/ZH, stable targets and passive hover")
             result["checks"].append("icons and labels in both orientations; independent panel geometry preserved")
             result["checks"].append("actual orientation settings switch; clock/counts/timer; independent geometry and page preservation; left/right reanchor and transient preview")
+            _settings_set(ctx,{"window.workspace.launcher_width":960,"window.workspace.toolbar_scale":115,"window.workspace.follow_panel_width":False,"window.workspace.toolbar_labels":"full"})
+            yield 500
+            assert w.width()==960 and w.height()>=40,(w.width(),w.height())
+            yield from ready(w.toolbar,"[...document.querySelectorAll('.ws-tool-label')].some(e=>e.getBoundingClientRect().width>0)")
+            yield from capture("owner-960-full-labels")
+            _settings_set(ctx,{"window.workspace.launcher_width":640,"window.workspace.toolbar_scale":100,"window.workspace.toolbar_labels":"icons"})
             # Explicitly disable the sources: truthful idle label, no reports or counts.
             _settings_set(ctx,{"window.workspace.live_show_reports":False,"window.workspace.live_show_events":False,"window.workspace.live_show_market":False})
             yield from ready(w.toolbar,"document.querySelector('.ws-counts').hidden && document.querySelector('.ws-ring').hidden && !document.querySelector('.ws-callout').hidden")

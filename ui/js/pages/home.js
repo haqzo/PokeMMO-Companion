@@ -94,7 +94,11 @@ async function renderHome(el, setup = false) {
     h('div', { class: 'actions' }, communityLink(), h('button', { class: 'btn ghost small', onclick: () => go('#/settings/home') }, icon('gear'), translateUI('ui.customize_home')))));
   if (welcoming) {
     const welcome = getStarted(board, cur.source, runs, game, rerender, setup);
-    page.append(welcome.node);
+    const overlay=h('div',{class:'modal-back home-setup-back'},welcome.node);
+    welcome.node.setAttribute('role','dialog');
+    welcome.node.setAttribute('aria-modal','true');
+    welcome.node.setAttribute('aria-label',translateUI('ui.b272_welcome'));
+    page.append(overlay);
     unsub.push(welcome.bind());
   }
   if (data.update_available) page.append(installBanner(data, rerender, true));

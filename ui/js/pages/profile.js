@@ -4,6 +4,7 @@ import { t, number } from '../i18n.js';
 import { gameTerm } from '../game-locale.js';
 import { go } from '../shell.js';
 import { profileArt, editProfileArt } from '../profile-appearance.js';
+import { animatedIn } from '../sprites.js';
 const link = (label,route,cls='btn small') => h('button',{class:cls,onclick:()=>go(route)},label,icon('chev'));
 const source=()=>extLink('https://shinyboard.net/','ShinyBoard');
 // Public provider destinations; no embedded browser, API keys, scraping or ranking mirror.
@@ -213,7 +214,9 @@ function catchCard(r, species, characters) {
   // Provider IDs are not assumed to be National Dex IDs. Use an exact unique
   // name match; never substitute base artwork for a named alternate form.
   const sp = providerSpecies(r,species);
-  const art = sp && sp.still_shiny ? sizedSprite(sp,80,{still:sp.still_shiny,tier:sp.size||'m'}) : null;
+  const still=sp?.still_shiny, url=sp?.icon_shiny||null;
+  const ani=animatedIn('dex_grid')?sp?.ani_shiny:null;
+  const art=sp&&(still||url||ani)?sizedSprite(sp,96,{still,url,ani,tier:sp.size||'m'}):null;
   return h('article',{class:'card stack tight board-catch'},h('div',{class:'board-catch-art'},art||icon('sparkle')),
     h('div',{class:'row wrap'},h('strong',null,r.pokemon||'—'),h('span',{class:'small muted'},r.variant||'')),
     r.secret_shiny===true||r.is_alpha===true?h('div',{class:'row wrap'},r.secret_shiny===true?h('span',{class:'chip'},t('profile.secret')):null,r.is_alpha===true?h('span',{class:'chip'},'Alpha'):null):null,

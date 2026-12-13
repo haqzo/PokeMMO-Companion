@@ -23,7 +23,7 @@ export function startWorkspace(root){
   const independent=()=>setting('window.workspace.separate_tools')!==false;
   const openOverview=()=>command('open_popout',{tool:'reports',mode:'standard',hash:'#/overview'});
   let compactLabels=false;
-  const hoverLabels=()=>setting("window.workspace.toolbar_labels")==="hover"||(vertical()&&!labels())||compactLabels;
+  const hoverLabels=()=>setting("window.workspace.toolbar_labels")==="hover"||compactLabels;
   function toolReveal(button){
     const label=button.querySelector('.ws-tool-label');
     return hoverLabels()||(labels()&&label&&label.clientWidth>0&&label.scrollWidth>label.clientWidth+1);
@@ -216,6 +216,7 @@ export function startWorkspace(root){
     compactLabels=false;bar.classList.remove('ws-compact-labels');
     let count=0;
     const shortcuts=[...controls.querySelectorAll('[data-tool]')];
+    const preferredPins=independent()?Math.min(shortcuts.length,Number(setting('window.workspace.horizontal_shortcut_target')||6)):shortcuts.length;
     if(vertical()){
       const siblings=[...bar.children].filter(e=>e!==controls&&!e.hidden);
       const gap=parseFloat(getComputedStyle(bar).rowGap)||2;
@@ -226,7 +227,7 @@ export function startWorkspace(root){
       const before=[pageButton,timerActivity].filter(e=>!e.hidden).reduce((n,e)=>n+e.getBoundingClientRect().height+gap,0)+parseFloat(style.paddingTop)+gap;
       const available=Math.max(0,root.clientHeight-reserve);
       const budget=desired?Math.min(available,Math.max(rowHeight,root.clientHeight*desired/100-before)):available;
-      count=Math.max(0,Math.floor(budget/rowHeight)-1);
+      count=Math.min(preferredPins,Math.max(0,Math.floor(budget/rowHeight)-1));
     }else{
       // Measure real candidates, allowing the flexible live strip to shrink.
       // Keep several useful pins instead of reserving its maximum width first.
@@ -234,12 +235,12 @@ export function startWorkspace(root){
       bar.style.setProperty('--ws-report-space',independent()&&!railReports.hidden?Math.ceil(railReports.getBoundingClientRect().width+4)+'px':'0px');
       const siblings=[...bar.children].filter(e=>e!==controls&&!e.hidden);
       const required=[controls.lastElementChild,...siblings].filter(Boolean);
-      const target=Math.min(shortcuts.length,Number(setting('window.workspace.horizontal_shortcut_target')||4));
+      const target=preferredPins;
       const preferred=Number(setting('window.workspace.horizontal_live_width')||170)+(!railReports.hidden&&independent()?railReports.getBoundingClientRect().width+4:0);
       function fitHorizontal(withLabels){
         const display=withLabels?'flex':'grid';
         let fallback=null;
-        for(let n=shortcuts.length;n>=0;n--){
+        for(let n=preferredPins;n>=0;n--){
           shortcuts.forEach((b,i)=>b.style.display=i<n?display:'none');
           const bounds=bar.getBoundingClientRect();
           const fits=bar.scrollWidth<=bar.clientWidth+1&&[...shortcuts.slice(0,n),...required].every(e=>{
@@ -260,7 +261,7 @@ export function startWorkspace(root){
         return fallback??0;
       }
       count=fitHorizontal(labels());
-      if(labels()&&count<target){
+      if(labels()&&count===0&&target>0){
         compactLabels=true;bar.classList.add('ws-compact-labels');
         count=fitHorizontal(false);
       }
@@ -280,7 +281,7 @@ export function startWorkspace(root){
         const style=getComputedStyle(bar),gap=parseFloat(style.rowGap)||2;
         const row=controls.lastElementChild?.getBoundingClientRect().height||24;
         const other=[...bar.children].filter(e=>e!==controls&&!e.hidden);
-        const natural=(shortcuts.length+1)*row+shortcuts.length*(parseFloat(getComputedStyle(controls).rowGap)||2)+other.reduce((n,e)=>n+e.getBoundingClientRect().height,0)+gap*other.length+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
+        const natural=(preferredPins+1)*row+preferredPins*(parseFloat(getComputedStyle(controls).rowGap)||2)+other.reduce((n,e)=>n+e.getBoundingClientRect().height,0)+gap*other.length+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
         bar.dataset.compactHeight=String(Math.ceil(natural));
       }else delete bar.dataset.compactHeight;
       if(desired){
@@ -362,7 +363,7 @@ export function startWorkspace(root){
     fitTools();
   }
   const bar=h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse);
-  function updateOrientation(){bar.classList.toggle('ws-unified-live',independent());bar.classList.toggle('ws-fit-vertical',vertical()&&setting('window.workspace.vertical_auto_fit')!==false&&!Number(setting('window.workspace.live_divider')));bar.classList.toggle("ws-vertical",vertical());bar.classList.toggle("ws-labels",labels());bar.classList.toggle("ws-hover-labels",hoverLabels());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
+  function updateOrientation(){bar.style.setProperty("--ws-size",String((Number(setting("window.workspace.toolbar_scale"))||115)/100));bar.classList.toggle('ws-unified-live',independent());bar.classList.toggle('ws-fit-vertical',vertical()&&setting('window.workspace.vertical_auto_fit')!==false&&!Number(setting('window.workspace.live_divider')));bar.classList.toggle("ws-vertical",vertical());bar.classList.toggle("ws-labels",labels());bar.classList.toggle("ws-hover-labels",hoverLabels());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
   mount(root,bar);
   bar.addEventListener('pointerenter',()=>{pointerInside=true;syncGlance();tick();});
   bar.addEventListener('pointerleave',()=>{pointerInside=false;syncGlance();tick();});

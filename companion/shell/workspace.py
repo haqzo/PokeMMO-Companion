@@ -746,7 +746,7 @@ class Workspace(QMainWindow):
         zoom = _ui_zoom(self.shell.ctx.settings)
         self.toolbar.setZoomFactor(zoom)
         vertical = self.vertical_toolbar()
-        height = round(36 * zoom * scale)
+        height = round(36 * zoom * scale * ((self.pref("toolbar_scale") or 100)/100 if self.separate else 1))
         if vertical:
             width, height = self.vertical_dimensions()
             self.setFixedWidth(width)
@@ -1345,7 +1345,7 @@ class Workspace(QMainWindow):
             number("Vertical toolbar height","launcher_height",280,760,10)
             number("Live divider position (0 = automatic)","live_divider",0,85,5)
         else:
-            number("Horizontal toolbar width","launcher_width",380,760,10,{"window.workspace.follow_panel_width":False})
+            number("Horizontal toolbar width","launcher_width",380,1400,10,{"window.workspace.follow_panel_width":False})
             if self.separate:
                 follow=menu.addAction(tr("Follow open widget width"))
                 follow.setCheckable(True);follow.setChecked(bool(self.pref("follow_panel_width")))

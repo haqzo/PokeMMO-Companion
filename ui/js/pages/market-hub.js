@@ -66,12 +66,13 @@ async function drawHub(el,{popout=false,mode='standard',selected=null}={}){
   const pager=h('div',{class:'row'},count,prev,next);
   const browser=h('section',{class:'card stack tight'},h('div',{class:'row wrap hub-dashboard-filters'},search,cat,sort,fav),rows,pager);
   const history=h('div',{class:'small muted hub-dashboard-history'},t('market.hub_history_open'),' ',marketSourceLink());
-  const preview=!popout&&!selected?h('div',{class:'stack tight hub-dashboard-preview'},h('section',{class:'card small muted'},t('market.hub_history_open'))):null;
+  const preview=!popout&&!selected?h('div',{class:'stack tight hub-dashboard-preview',hidden:true},h('section',{class:'card small muted'},t('market.hub_history_open'))):null;
   let previewId=null,previewOff=null;
   cleanup.push(()=>previewOff?.());
   function selectHistory(item){
     if(!preview)return;
     const id=item?.id??null;
+    preview.hidden=id===null;
     if(id===previewId)return;
     previewOff?.();previewOff=null;previewId=id;
     if(id===null){mount(preview,h('section',{class:'card small muted'},t('market.hub_history_open')));return;}
