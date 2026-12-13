@@ -149,7 +149,7 @@ def _prizes(placements, names):
         # An alternative is not an additive reward. Leave the choice to the
         # original announcement rather than display both as guaranteed prizes.
         if any(re.search(r"\b(?:either|or|choose one|one of the following)\b", line, re.I)
-               for line in lines):
+               for line in lines if not re.match(r"^Your choice\b", line, re.I)):
             result.append({"placement": place, "rewards": [{"kind": "other", "text": "See official prize choices"}]})
             continue
         unknown = False
