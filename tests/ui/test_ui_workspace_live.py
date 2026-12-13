@@ -11,7 +11,7 @@ from tests.ui.test_ui_flows import app, browser, data_dir, page  # noqa: F401
 pytestmark = pytest.mark.ui
 
 
-def test_configurable_live_sources_and_rolling_text(app, page):
+def test_configurable_live_sources_and_static_strip(app, page):
     now = datetime.now(timezone.utc)
     event = "QA upcoming official event with a sufficiently long name to require scrolling across the horizontal strip"
     starts = (now + timedelta(hours=2)).isoformat()
@@ -55,7 +55,10 @@ def test_configurable_live_sources_and_rolling_text(app, page):
     ticker = page.locator(".ws-callout")
     expect(ticker).to_have_attribute("data-tool", "events")
     expect(ticker).to_contain_text(event)
-    expect(page.locator(".ws-name")).to_have_class(re.compile("ws-rolling"))
+    expect(page.locator(".ws-name")).not_to_have_class(re.compile("ws-rolling"))
+    ticker.hover()
+    page.wait_for_function("() => document.querySelector('.ws-callout').classList.contains('ws-reveal-outside')")
+    assert event in (ticker.get_attribute("data-hover-text") or "")
     expect(page.locator(".ws-counts")).to_be_hidden()
     # Keyboard selection works without having to hover or wait for animation.
     ticker.focus()

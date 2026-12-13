@@ -51,8 +51,8 @@ function provenanceLine(item) {
 export const HOME_SECTIONS = [['personal', 'Personal overview'], ['roamers', 'Roaming Legendaries'], ['live', 'Alpha & Swarm'], ['update', 'Latest official update'], ['news', 'More official updates'],
   ['events', 'Official events'], ['quick', 'Quick access'], ['run', 'Storyline run'], ['favourites', 'Favourite Pokémon'],
   ['progress', 'Regional progression'], ['timers', 'Timers'], ['notes', 'Notes'], ['market', 'Market watchlist']];
-const PREVIOUS_HOME_DEFAULTS = [['personal', 'live', 'roamers', 'update', 'news', 'events', 'quick'], ['personal', 'quick', 'live', 'roamers', 'events', 'update', 'news']];
-export const HOME_DEFAULT = ['personal', 'live', 'roamers', 'update', 'news', 'quick', 'events'];
+const PREVIOUS_HOME_DEFAULTS = [['personal', 'live', 'roamers', 'update', 'news', 'quick', 'events'], ['personal', 'live', 'roamers', 'update', 'news', 'events', 'quick'], ['personal', 'quick', 'live', 'roamers', 'events', 'update', 'news']];
+export const HOME_DEFAULT = ['personal', 'roamers', 'live', 'update', 'news', 'quick', 'events'];
 export function homeSections(saved = setting('home.sections'), schema = setting('home.sections_schema')) {
   if (!Array.isArray(saved)) return [...HOME_DEFAULT];
   // Refresh only the exact former default order; preserve distinct custom arrangements.

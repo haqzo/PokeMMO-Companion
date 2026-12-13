@@ -1889,7 +1889,8 @@ html.high-contrast body.showcase-display.workspace-panel .popout-root { backgrou
 /* Full event discovery in main; compact independently navigable workspace list. */
 .eventhub-filters {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .eventhub-filters .input {width:auto;min-width:120px}
-.eventhub-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px;align-items:start}
+.eventhub-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));grid-auto-rows:1fr;gap:10px;align-items:stretch}
+.eventhub-discoveries {margin-top:12px}
 .eventhub-card {display:flex;flex-direction:column;gap:8px;min-width:0}
 .eventhub-head {display:flex;align-items:center;gap:10px}
 .eventhub-art {position:relative;width:72px;height:72px;flex:none;display:grid;place-items:center}
@@ -2543,10 +2544,25 @@ html.workspace-glass .ws-timer-activity {border-radius:5px}
 .ws-unified-live:not(.ws-vertical) .ws-counts{font-size:.63rem;gap:1px;padding-left:2px}
 .ws-unified-live.ws-vertical .ws-rail-reports{max-height:132px}
 .ws-unified-live.ws-vertical.ws-labels .ws-rail-reports{flex-direction:row;flex-wrap:wrap;justify-content:center;max-height:88px}
-.ws-unified-live.ws-vertical:not(.ws-labels) .ws-report-copy{display:flex;width:100%;text-align:center;gap:1px;overflow:hidden}
-.ws-unified-live.ws-vertical:not(.ws-labels) .ws-name{font-size:.72rem;text-align:center}
-.ws-unified-live.ws-vertical:not(.ws-labels) .ws-location{font-size:.67rem;text-align:center}
-.ws-unified-live.ws-vertical:not(.ws-labels) .ws-callout{padding-block:3px}
+/* Vertical is the same compact toolbar along its other axis. Icon modes
+   never render fragments of event names; the passive hover label does that. */
+.ws-unified-live.ws-vertical{padding:3px;gap:3px;align-items:stretch}
+.ws-unified-live.ws-vertical .ws-tools{gap:2px}
+.ws-unified-live.ws-vertical .ws-btn{height:max(24px,1.7rem);border-radius:5px}
+.ws-unified-live.ws-vertical .ws-live{margin:0;padding:3px 2px;gap:3px;border-top:1px solid var(--border-subtle);border-radius:5px}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-report-copy{display:none}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-callout{display:grid;place-items:center;min-height:26px;padding:2px 0}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-callout[hidden]{display:none!important}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-art{width:24px!important;height:24px!important}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-counts{flex-direction:row;gap:3px;font-size:.67rem;padding:2px 0}
+.ws-unified-live.ws-vertical.ws-labels .ws-callout{min-height:26px;padding:2px 3px;text-align:left}
+.ws-unified-live.ws-vertical.ws-labels .ws-report-copy{overflow:hidden;min-width:0}
+.ws-unified-live.ws-vertical .ws-clock{margin-top:0;border-radius:5px;padding:3px 1px}
+.ws-unified-live.ws-vertical .ws-clock-line{min-width:0}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-clock-line{gap:1px}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-time{font-size:.78rem}
+.ws-unified-live.ws-vertical.ws-adaptive.ws-auto-divider .ws-live,
+.ws-unified-live.ws-vertical.ws-adaptive.ws-auto-divider .ws-timer-activity{margin-top:0}
 .ws-fit-vertical .ws-clock,.ws-fit-vertical.ws-adaptive.ws-auto-divider .ws-live,.ws-fit-vertical.ws-adaptive.ws-auto-divider .ws-timer-activity{margin-top:0}
 .ws-live-overview{display:flex;flex-direction:column;gap:10px}
 .ws-live-overview>section{min-width:0;padding:8px;border:1px solid var(--border-subtle);border-radius:7px;background:var(--bg-card)}
@@ -2555,3 +2571,10 @@ html.workspace-glass .ws-timer-activity {border-radius:5px}
 .ws-live-overview .cur-card{width:100%;min-width:0}
 .ws-live-overview .rep-sprite{width:48px;height:48px}
 .ws-live-overview .rep-sprite img{max-width:48px;max-height:48px}
+
+/* Owner PC refinement: solid, theme-aware reading surfaces inside glass widgets. */
+html.workspace-glass body.workspace-fixed-panel:not(.showcase-display) .popout-body :is(.card,.report-row,.cur-card,.ws-live-overview>section) {
+  background:color-mix(in srgb,var(--bg-card) 96%,transparent);
+}
+html.workspace-glass body.workspace-fixed-panel:not(.showcase-display) .popout-root {color:var(--text-primary)}
+html.workspace-glass body.workspace-fixed-panel .ws-live-overview>section {border-color:var(--border-subtle)}

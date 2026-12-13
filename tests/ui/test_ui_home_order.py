@@ -53,7 +53,7 @@ def test_pack_rows_does_not_backfill_or_overflow(app, page):
 
 def test_updated_home_default_and_legacy_order(app, page):
     old = ["personal", "live", "roamers", "update", "news", "events", "quick"]
-    expected = ["personal", "live", "roamers", "update", "news", "quick", "events"]
+    expected = ["personal", "roamers", "live", "update", "news", "quick", "events"]
     app.ctx.settings.update({"home.sections": old, "home.sections_schema": 2})
     go(page, app, "#/home")
     page.set_viewport_size({"width": 1600, "height": 900})
@@ -64,6 +64,9 @@ def test_updated_home_default_and_legacy_order(app, page):
     assert abs(widths["roamers"] - widths["news"]) <= 2
     assert abs(widths["quick"] - widths["news"]) <= 2
     assert abs(widths["events"] - widths["update"]) <= 2
+    roamers = page.locator("[data-section=roamers]").bounding_box()
+    live = page.locator("[data-section=live]").bounding_box()
+    assert roamers["x"] < live["x"] and abs(roamers["y"]-live["y"]) <= 2
     quick = page.locator("[data-section=quick]").bounding_box()
     events = page.locator("[data-section=events]").bounding_box()
     assert quick["x"] < events["x"] and abs(quick["y"]-events["y"]) <= 2

@@ -7,6 +7,7 @@ import re
 import copy
 import uuid
 from datetime import datetime, timezone
+from time import monotonic
 
 from PySide6.QtCore import QByteArray, QPoint, Qt, QTimer, QUrl, QSize, QVariantAnimation, QEasingCurve, QRectF, QRect, QEvent
 from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QPainterPath, QRegion, QPainter, QPen, QColor, QLinearGradient, QBrush
@@ -112,7 +113,28 @@ class GlassEdge(QWidget):
 
 
 class HoverLabel(QLabel):
-    """Paint the passive tooltip surface explicitly on translucent native windows."""
+    """Paint a passive tooltip; only this label may scroll long text."""
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.scroll_enabled = False
+        self.scroll_start = 0.0
+        self.scroll_timer = QTimer(self)
+        self.scroll_timer.setInterval(33)
+        self.scroll_timer.timeout.connect(self.update)
+
+    def configure_scroll(self, enabled):
+        self.scroll_enabled = bool(enabled)
+        self.scroll_start = monotonic()
+        if self.scroll_enabled:
+            self.scroll_timer.start()
+        else:
+            self.scroll_timer.stop()
+        self.update()
+
+    def hideEvent(self, event):
+        self.scroll_timer.stop()
+        super().hideEvent(event)
+
     def set_colors(self, surface, text, border, high_contrast, rounded):
         self.fill = QColor(surface)
         self.fill.setAlpha(255 if high_contrast else 238)
@@ -141,8 +163,20 @@ class HoverLabel(QLabel):
         if text_rect.width() > 0:
             painter.setFont(self.font())
             painter.setPen(self.ink)
-            painter.drawText(text_rect, Qt.AlignLeft | Qt.AlignVCenter | Qt.TextSingleLine,
-                             self.fontMetrics().elidedText(self.text(), Qt.ElideRight, int(text_rect.width())))
+            metrics = self.fontMetrics()
+            distance = max(0, metrics.horizontalAdvance(self.text()) - text_rect.width())
+            if self.scroll_enabled and distance > 1:
+                travel = distance / 38.0
+                phase = (monotonic() - self.scroll_start) % (2 * travel + 2.4)
+                offset = min(distance, max(0, (phase - 1.2) * 38.0,)) if phase < travel + 2.4 else max(0, distance - (phase - travel - 2.4) * 38.0)
+                painter.save()
+                painter.setClipRect(text_rect)
+                full_rect = QRectF(text_rect.x() - offset, text_rect.y(), metrics.horizontalAdvance(self.text()) + 2, text_rect.height())
+                painter.drawText(full_rect, Qt.AlignLeft | Qt.AlignVCenter | Qt.TextSingleLine, self.text())
+                painter.restore()
+            else:
+                painter.drawText(text_rect, Qt.AlignLeft | Qt.AlignVCenter | Qt.TextSingleLine,
+                                 metrics.elidedText(self.text(), Qt.ElideRight, int(text_rect.width())))
 
 
 class ActivityLabel(QLabel):
@@ -331,6 +365,8 @@ class ToolPane(QDockWidget):
         self.view.page().runJavaScript("JSON.stringify("+expr+")",measured)
 
     def use_panel_chrome(self, enabled):
+        if enabled and self.workspace.shell.caps["window_opacity"]:
+            self.setAttribute(Qt.WA_TranslucentBackground, True)
         if enabled and self.titleBarWidget() is None:
             # Custom dock title bars suppress the OS decorations when floating.
             # Unhandled mouse events propagate to Qt's dock drag handler.
@@ -366,6 +402,7 @@ class ToolPane(QDockWidget):
             self.setTitleBarWidget(None)
             title.deleteLater()
         if not enabled:
+            self.setStyleSheet("")
             self.widget_mask_timer.stop()
             self.drag_handle.hide()
             self.panel_edge.hide()
@@ -677,7 +714,10 @@ class Workspace(QMainWindow):
         g=self.toolbar.geometry()
         pt=self.toolbar.mapToGlobal(QPoint(0,0))
         b=self.toolbar.mapToGlobal(bounds.topLeft())
-        width=min(a.width(),self.hover_label.fontMetrics().horizontalAdvance(label)+24)
+        full_width=self.hover_label.fontMetrics().horizontalAdvance(label)+24
+        scroll=bool(self.pref("live_scroll_text")) and not self.shell.ctx.settings.get("appearance.reduced_motion")
+        width=min(a.width(),full_width,round(420*zoom) if scroll else full_width)
+        self.hover_label.configure_scroll(scroll and full_width>width)
         height=max(bounds.height(),self.hover_label.fontMetrics().height()+12)
         x,y,w,h=hover_label_rect((b.x(),b.y(),bounds.width(),bounds.height()),(pt.x(),pt.y(),g.width(),g.height()),(width,height),(a.x(),a.y(),a.width(),a.height()),self.vertical_toolbar())
         end=QRect(x,y,w,h)
@@ -867,12 +907,13 @@ class Workspace(QMainWindow):
             if visible:
                 pane.show()
 
-        # Use the platform compositor for genuine whole-window translucency,
-        # without sampling the game or blurring/capturing its pixels. The
-        # shared workspace opacity remains user-controlled; Showcase retains
-        # its existing sprite/background treatment, and high contrast is opaque.
+        # Independent widgets use their own background alpha, not the
+        # launcher's whole-window opacity. Keep text and sprites opaque by
+        # default; an explicit per-tool window opacity still works.
         if self.shell.caps["window_opacity"]:
-            opacity=(self.pref("window_opacity") or 100)/100 if self.glass_enabled() and pane.tool!="showcase" else 1.0
+            glass=self.glass_enabled()
+            pane.setStyleSheet(f"QDockWidget#workspace-tool-{pane.tool} {{ background:transparent; }}" if glass else "")
+            opacity=(self.shell.ctx.settings.get(f"window.{pane.tool}.window_opacity") or 100)/100 if glass and pane.tool!="showcase" else 1.0
             pane.setWindowOpacity(opacity)
 
     def sync_panel_width(self, pane=None, width=None):

@@ -78,7 +78,7 @@ DEFAULTS: dict[str, Any] = {
     "game.watch": False,                     # notice PokeMMO starting/closing while Companion runs
     "app.window_backend": "auto",            # auto | wayland | xwayland (applies at next launch)
     # Home (2026-11-23): storyline run and favourites are opt-in; lists saved by older builds are translated in the UI.
-    "home.sections": ["personal", "live", "roamers", "update", "news", "quick", "events"],
+    "home.sections": ["personal", "roamers", "live", "update", "news", "quick", "events"],
     "home.shortcuts": ["guide", "pokedex_last", "breeding"],
     "home.sections_schema": 1,  # 2 means an explicit modern selection; never re-expand a subset
     "typechart.header_orientation": "vertical",

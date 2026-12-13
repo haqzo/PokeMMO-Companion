@@ -80,21 +80,12 @@ export function startWorkspace(root){
   const art=h('span',{class:'ws-art'}),name=h('span',{class:'ws-name ellipsis'}),ring=h('span',{class:'ws-ring'},h('span'));
   const location=h('span',{class:'ws-location ellipsis'});
   const copy=h('span',{class:'ws-report-copy'},name,location);
+  // The strip is a steady, elided label. Scrolling belongs to the passive
+  // native hover reveal, never to the narrow toolbar or its geometry.
   function rollingText(node,value){
-    let content=node.firstElementChild;
-    if(!content){content=h('span',{class:'ws-roll-text'});mount(node,content);}
-    if(content.textContent!==value){
-      content.textContent=value;
-      if(node===name){content.style.animation='none';void content.offsetWidth;content.style.removeProperty('animation');}
-    }
-    const distance=Math.max(0,Math.ceil(content.scrollWidth-node.clientWidth));
-    const rolling=setting('window.workspace.live_scroll_text')!==false&&!setting('appearance.reduced_motion')&&distance>1&&node.clientWidth>0;
-    node.classList.toggle('ws-rolling',rolling);
-    content.style.setProperty('--ws-roll-distance',distance+'px');
-    const seconds=Math.max(4,distance/22+3);
-    content.style.setProperty('--ws-roll-duration',seconds+'s');
-    // Let a long label reach its far end before the next feed entry replaces it.
-    return rolling?Math.ceil(seconds*1000)+1000:5000;
+    if(node.textContent!==value)node.textContent=value;
+    node.classList.remove('ws-rolling');
+    return 5000;
   }
   mount(ticker,art,copy,ring);bindHover(ticker);
   ticker.addEventListener('keydown',e=>{
@@ -230,7 +221,7 @@ export function startWorkspace(root){
       const gap=parseFloat(getComputedStyle(bar).rowGap)||2;
       const style=getComputedStyle(bar);
       const reserve=siblings.reduce((n,e)=>n+e.getBoundingClientRect().height,0)+gap*(siblings.length+1)+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
-      const rowHeight=(controls.lastElementChild?.getBoundingClientRect().height||24)+2;
+      const rowHeight=(controls.lastElementChild?.getBoundingClientRect().height||24)+(parseFloat(getComputedStyle(controls).rowGap)||2);
       const desired=Number(setting('window.workspace.live_divider'))||0;
       const before=[pageButton,timerActivity].filter(e=>!e.hidden).reduce((n,e)=>n+e.getBoundingClientRect().height+gap,0)+parseFloat(style.paddingTop)+gap;
       const available=Math.max(0,root.clientHeight-reserve);
@@ -289,7 +280,7 @@ export function startWorkspace(root){
         const style=getComputedStyle(bar),gap=parseFloat(style.rowGap)||2;
         const row=controls.lastElementChild?.getBoundingClientRect().height||24;
         const other=[...bar.children].filter(e=>e!==controls&&!e.hidden);
-        const natural=(shortcuts.length+1)*row+shortcuts.length*(parseFloat(getComputedStyle(controls).rowGap)||2)+other.reduce((n,e)=>n+e.getBoundingClientRect().height,0)+gap*other.length+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom)+2;
+        const natural=(shortcuts.length+1)*row+shortcuts.length*(parseFloat(getComputedStyle(controls).rowGap)||2)+other.reduce((n,e)=>n+e.getBoundingClientRect().height,0)+gap*other.length+parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
         bar.dataset.compactHeight=String(Math.ceil(natural));
       }else delete bar.dataset.compactHeight;
       if(desired){
