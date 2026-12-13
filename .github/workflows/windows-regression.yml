@@ -61,6 +61,8 @@ jobs:
           tests/ui/test_ui_shared_community.py
           tests/ui/test_ui_storyline_progress.py
           tests/ui/test_ui_guides_batch.py
+          tests/ui/test_ui_sprites.py::test_notes_semantic_sprite_uses_exact_form_and_motion
+          tests/ui/test_ui_sprites.py::test_notes_semantic_sprite_respects_reduced_motion
           tests/ui/test_ui_foundations.py::test_note_conflict_preserves_draft_across_reopen
           tests/ui/test_ui_foundations.py::test_library_text_import_preview_cancel_then_copy_and_focus
           tests/ui/test_ui_foundations.py::test_note_csv_import_previews_literal_data_and_opens_formatted_table

@@ -501,7 +501,7 @@ def test_notes_local_picture_insert_preview_and_reopen(app, page):
     dialog.get_by_role('textbox', name='Image description and caption').fill('Bridge [entrance]')
     dialog.get_by_role('button', name='Save', exact=True).click()
     import re
-    expect(field).to_have_value(re.compile(r'(?s).*\(/media/[a-f0-9]{12}\).*'))
+    expect(field).to_have_value(re.compile(r'[\s\S]*\(/media/[a-f0-9]{12}\)[\s\S]*'))
     expect(page.locator('.note-editor').get_by_text('Saved', exact=True)).to_be_visible()
     saved = app.ctx.notes.get(note['id'])['body']
     assert '**Bridge**' in saved and '| Ball | 1 |' in saved
