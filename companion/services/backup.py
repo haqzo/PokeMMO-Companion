@@ -72,6 +72,10 @@ def import_all(db: Storage, payload: dict, mode: str = "merge", *, pending_resto
     safety = str(db.backup(f"before-import-{mode}"))
     stats: dict = {"mode": mode, "safety_backup": safety, "runs_added": 0, "runs_renamed": 0}
     with db.tx() as c:
+        # Never discard the recovery record from a database commit whose media
+        # stage has not finished. This also protects it against JSON imports.
+        if c.execute("SELECT 1 FROM meta WHERE key=?", (_RESTORE_META,)).fetchone():
+            raise ValueError("A previous backup restore is unfinished. Reopen Companion with the original archive available before importing again.")
         if pending_restore is not None and mode == "merge":
             for media in tables.get("media", []):
                 local = c.execute("SELECT mime, bytes, sha256 FROM media WHERE id=?", (media["id"],)).fetchone()
@@ -233,7 +237,9 @@ def write_archive(db: Storage, media_dir: Path, dest_dir: Path, label: str = "ma
     dest_dir.mkdir(parents=True, exist_ok=True)
     payload = export_all(db)
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    target = dest_dir / f"companion-backup-{stamp}-{label}.zip"
+    # Separate simultaneous/manual backups, including their temporary files.
+    # Keep the label suffix stable for retention and the backup list.
+    target = dest_dir / f"companion-backup-{stamp}-{uuid.uuid4().hex[:12]}-{label}.zip"
     tmp = target.with_suffix(".zip.part")
     manifest = {"format": FORMAT, "format_version": FORMAT_VERSION, "created_at": utcnow(), "label": label, "files": {}}
     with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:

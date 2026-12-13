@@ -265,3 +265,70 @@ def test_archive_rejects_missing_image_listed_in_manifest(two):
             dst.writestr(name, src.read(name))
     with pytest.raises(ValueError, match='missing a listed image file'):
         backup.read_archive(incomplete)
+
+
+def test_manual_archives_created_in_same_second_are_distinct(two, monkeypatch):
+    a, _ = two
+    original = time.strftime
+    monkeypatch.setattr(backup.time, "strftime",
+                        lambda fmt, *args: "20261213-010000" if fmt == "%Y%m%d-%H%M%S" else original(fmt, *args))
+    first = backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+    first_bytes = first.read_bytes()
+    a.guides.create_run("Second backup")
+    second = backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+    assert first != second and first.name.endswith("-manual.zip") and second.name.endswith("-manual.zip")
+    assert first.read_bytes() == first_bytes
+    assert backup.read_archive(first)[0]["tables"]["runs"] == []
+    assert len(backup.read_archive(second)[0]["tables"]["runs"]) == 1
+
+
+def test_uploaded_archive_previews_in_same_second_are_distinct(client, monkeypatch):
+    original = time.strftime
+    monkeypatch.setattr(backup.time, "strftime",
+                        lambda fmt, *args: "20261213-010000" if fmt == "%Y%m%d-%H%M%S" else original(fmt, *args))
+    import hashlib
+    import io
+    body = json.dumps({"format": backup.FORMAT, "format_version": backup.FORMAT_VERSION, "tables": {}}).encode()
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w") as archive:
+        archive.writestr("backup.json", body)
+        archive.writestr("manifest.json", json.dumps({
+            "format": backup.FORMAT, "files": {"backup.json": hashlib.sha256(body).hexdigest()}
+        }))
+    payload = {"data_b64": base64.b64encode(stream.getvalue()).decode()}
+    s1, first = client.call("POST", "/api/backup/preview", payload)
+    s2, second = client.call("POST", "/api/backup/preview", payload)
+    assert s1 == s2 == 200 and first["name"] != second["name"]
+    for result in (first, second):
+        status, preview = client.call("POST", "/api/backup/preview", {"name": result["name"]})
+        assert status == 200 and preview["name"] == result["name"]
+
+
+@pytest.mark.parametrize("mode", ["merge", "replace"])
+def test_pending_restore_cannot_be_discarded_by_another_import(two, monkeypatch, mode):
+    a, b = two
+    *_, media = _seed(a)
+    original = backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+    a.guides.create_run("Another run")
+    second = backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+
+    def interrupted(*args, **kwargs):
+        raise OSError("simulated media write interruption")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(backup, "_write_media", interrupted)
+        with pytest.raises(OSError, match="simulated media write interruption"):
+            backup.restore_archive(b.storage, b.paths.media, original, "replace", b.restore_marker)
+
+    before = backup.export_all(b.storage)["tables"]
+    record = b.storage.query_one("SELECT value FROM meta WHERE key=?", (backup._RESTORE_META,))
+    assert record is not None
+    with pytest.raises(ValueError, match="previous backup restore is unfinished"):
+        backup.restore_archive(b.storage, b.paths.media, second, mode, b.restore_marker)
+    with pytest.raises(ValueError, match="previous backup restore is unfinished"):
+        backup.import_all(b.storage, backup.read_archive(second)[0], mode)
+    assert b.storage.query_one("SELECT value FROM meta WHERE key=?", (backup._RESTORE_META,)) == record
+    assert backup.export_all(b.storage)["tables"] == before
+    assert backup.finish_interrupted(b.storage, b.paths.media, b.restore_marker)["recovered"]
+    assert b.media.path(media["id"])[0].read_bytes() == PNG
+    assert backup.restore_archive(b.storage, b.paths.media, second, mode, b.restore_marker)["media_files"] == 0

@@ -811,7 +811,9 @@ def build_router(ctx: AppContext) -> Router:
                 data = _b64.b64decode(b64, validate=True)
             except ValueError:
                 raise ApiError(400, "Backup file could not be read")
-            p = ctx.paths.backups / f"uploaded-{time.strftime('%Y%m%d-%H%M%S')}.zip"
+            # An upload can be the source of a pending restore. Never reuse its
+            # filename, even if another preview is uploaded in the same second.
+            p = ctx.paths.backups / f"uploaded-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:12]}.zip"
             ctx.paths.backups.mkdir(parents=True, exist_ok=True)
             p.write_bytes(data)
             return p
