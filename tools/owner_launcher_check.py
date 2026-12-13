@@ -51,7 +51,18 @@ def run():
                         raise RuntimeError("No matching native window and responding backend")
                     assert window
                     assert (profile / "companion.sqlite3").is_file()
-                    subprocess.run(["wmctrl", "-ic", window], check=True)
+                    # Closing the main window is not a quit when the workspace
+                    # remains visible (or close-to-tray is enabled). Exercise the
+                    # same explicit local shell command as the UI instead.
+                    quit_request = urllib.request.Request(
+                        info["url"].rstrip("/") + "/api/shell/command",
+                        data=json.dumps({"action": "quit"}).encode("utf-8"),
+                        headers={"X-Companion-Token": info["token"], "Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(quit_request, timeout=5) as response:
+                        assert response.status == 200
+                        json.load(response)
                     assert proc.wait(timeout=45) == 0
                     assert (workspace / "last-clean-exit").read_text().strip() == expected
                     print(f"Native owner launcher cycle {cycle} passed: exact pinned candidate, window, backend and clean exit.", flush=True)
