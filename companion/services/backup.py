@@ -75,7 +75,7 @@ def import_all(db: Storage, payload: dict, mode: str = "merge", *, pending_resto
         # Never discard the recovery record from a database commit whose media
         # stage has not finished. This also protects it against JSON imports.
         if c.execute("SELECT 1 FROM meta WHERE key=?", (_RESTORE_META,)).fetchone():
-            raise ValueError("A previous backup restore is unfinished. Reopen Companion with the original archive available before importing again.")
+            raise ValueError("A previous backup restore is unfinished. Open Backup & recovery to finish it before importing again.")
         if pending_restore is not None and mode == "merge":
             for media in tables.get("media", []):
                 local = c.execute("SELECT mime, bytes, sha256 FROM media WHERE id=?", (media["id"],)).fetchone()
@@ -232,8 +232,20 @@ def preview(db: Storage, payload: dict) -> dict:
 
 
 # ------------------------------------------------------------------ complete archives (.zip with images)
+def has_pending_restore(db: Storage) -> bool:
+    """A committed database restore still needs its image files."""
+    return db.query_one("SELECT value FROM meta WHERE key=?", (_RESTORE_META,)) is not None
+
+
 def write_archive(db: Storage, media_dir: Path, dest_dir: Path, label: str = "manual") -> Path:
-    """Write a complete backup archive atomically (tmp file → rename). Returns its path."""
+    """Write a complete backup archive atomically, never during an incomplete restore."""
+    with _RESTORE_LOCK:
+        if has_pending_restore(db):
+            raise ValueError("Finish the pending backup restore before creating a complete backup")
+        return _write_archive(db, media_dir, dest_dir, label)
+
+
+def _write_archive(db: Storage, media_dir: Path, dest_dir: Path, label: str) -> Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     payload = export_all(db)
     stamp = time.strftime("%Y%m%d-%H%M%S")
@@ -346,11 +358,20 @@ def _write_media(media_dir: Path, media: dict[str, bytes], *, mode: str) -> int:
     return n
 
 
-def finish_interrupted(db: Storage, media_dir: Path, marker: Path) -> dict | None:
-    """Retry pending media writes from a committed restore or a legacy marker."""
+def finish_interrupted(db: Storage, media_dir: Path, marker: Path, *,
+                       archive_path: Path | None = None) -> dict | None:
+    """Retry only the image stage, optionally using a verified copy of the original archive."""
+    with _RESTORE_LOCK:
+        return _finish_interrupted(db, media_dir, marker, archive_path)
+
+
+def _finish_interrupted(db: Storage, media_dir: Path, marker: Path,
+                        archive_path: Path | None) -> dict | None:
     pending = db.query_one("SELECT value FROM meta WHERE key=?", (_RESTORE_META,))
     if not pending and not marker.is_file():
         return None
+    if archive_path is not None and not pending:
+        return {"recovered": False, "reason": "A verified pending archive restore is required to choose another file"}
     try:
         info = json.loads(pending["value"] if pending else marker.read_text(encoding="utf-8"))
         if not isinstance(info, dict) or info.get("stage") not in ("database", "media"):
@@ -360,12 +381,17 @@ def finish_interrupted(db: Storage, media_dir: Path, marker: Path) -> dict | Non
     result = {"stage": info.get("stage"), "recovered": True}
     if info.get("stage") == "media":
         try:
-            archive_name = info.get("archive")
+            archive_name = str(archive_path.resolve()) if archive_path is not None else info.get("archive")
             if not isinstance(archive_name, str) or not Path(archive_name).is_file():
                 raise ValueError("The restore archive is missing")
             _, media = read_archive(Path(archive_name))
             if pending and _media_checksums(media) != info.get("media_checksums"):
                 raise ValueError("The restore archive's image files have changed")
+            if pending and archive_path is not None:
+                # The replacement source is only accepted after comparing the
+                # committed checksums. Retain its path if another write fails.
+                info["archive"] = archive_name
+                db.execute("UPDATE meta SET value=? WHERE key=?", (json.dumps(info), _RESTORE_META))
             # Older markers did not record whether the user authorized replacement.
             mode = "replace" if info.get("mode") == "replace" else "merge"
             result["media_files"] = _write_media(media_dir, media, mode=mode)
@@ -395,8 +421,15 @@ def list_backups(dest_dir: Path) -> list[dict]:
     return out
 
 
-def prune(dest_dir: Path) -> int:
-    """Keep the newest 7 automatic archives, 10 other archives and 15 database copies; never touches anything else."""
+def prune(dest_dir: Path, db: Storage | None = None) -> int:
+    """Keep the normal retention limits, but protect recovery sources and safety copies."""
+    with _RESTORE_LOCK:
+        if db is not None and has_pending_restore(db):
+            return 0
+        return _prune(dest_dir)
+
+
+def _prune(dest_dir: Path) -> int:
     removed = 0
     files = sorted(Path(dest_dir).glob("companion-*"), key=lambda x: x.stat().st_mtime, reverse=True)
     groups = {"auto": [f for f in files if f.suffix == ".zip" and f.stem.endswith("-auto")],
@@ -427,10 +460,10 @@ class AutoBackup:
         return (now or time.time()) - last >= hours * 3600
 
     def run_once(self) -> Path | None:
-        if not self.due():
+        if has_pending_restore(self.db) or not self.due():
             return None
         p = write_archive(self.db, self.media_dir, self.dest_dir, "auto")
-        prune(self.dest_dir)
+        prune(self.dest_dir, self.db)
         return p
 
     def start(self) -> None:

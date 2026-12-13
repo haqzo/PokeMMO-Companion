@@ -746,11 +746,16 @@ async function backupSec(b) {
   const listEl = h('div', { class: 'list-rows' }, st.backups.length ? st.backups.map((x) => h('div', { class: 'list-row compact' },
     h('div', { class: 'grow' }, h('div', null, fmtDate(x.created_at, true), h('span', { class: 'tiny muted' }, ` · ${x.label}`)),
       h('div', { class: 'tiny muted mono ellipsis' }, `${x.name} · ${fmtSize(x.bytes)}`)),
-    x.kind === 'archive' ? h('button', { class: 'btn small', onclick: () => restoreFlow({ name: x.name }) }, translateUI('system.restore'))
+    x.kind === 'archive' ? h('button', { class: 'btn small', disabled: !!st.pending_restore, onclick: () => restoreFlow({ name: x.name }) }, translateUI('system.restore'))
       : h('span', { class: 'tiny muted', title: translateUI('system.database_help') }, translateUI('system.database_copy')))) :
     h('div', { class: 'small muted' }, translateUI('ui.settings_backup_no')));
   b.append(h('div', null, h('h2', { style: { marginTop: 0 } }, translateUI('ui.backup_recovery')),
     st.recovered ? notice(st.recovered.recovered ? 'info' : 'warn', st.recovered.recovered ? translateUI('system.restore_finished') : translateUI('system.restore_interrupted', { reason: apiErrorText(st.recovered.reason) })) : null,
+    st.pending_restore ? h('div', { class: 'stack tight' },
+      notice('warn', translateUI('system.pending_restore_help')),
+      h('div', { class: 'row wrap' },
+        h('button', { class: 'btn primary', onclick: () => retryRestore() }, translateUI('system.retry_restore')),
+        h('button', { class: 'btn', onclick: () => pickBackupFile(true) }, translateUI('system.retry_restore_file')))) : null,
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('ui.settings_backup_full')),
     h('p', { class: 'small muted' }, translateUI('ui.settings_backup_scope')),
     row(translateUI('ui.settings_backup_auto'), auto ? translateUI('system.backup_last', { date: fmtDate(auto.created_at, true) }) : translateUI('system.backup_auto'),
@@ -758,22 +763,50 @@ async function backupSec(b) {
         [[0, translateUI('settings.off')], [6, translateUI('system.every6')], [12, translateUI('system.every12')], [24, translateUI('system.daily')], [72, translateUI('system.every3days')], [168, translateUI('system.weekly')]].map(([v, l]) =>
           h('option', { value: v, selected: Number(st.auto_hours) === v ? 'selected' : null }, l)))),
     h('div', { class: 'row wrap', style: { margin: '10px 0' } },
-      h('button', { class: 'btn primary', onclick: async (e) => { e.currentTarget.disabled = true; const r = await post('/api/backup/archive'); toast(translateUI('system.backup_saved', { name: r.name }), { timeout: 6000 }); b.innerHTML = ''; backupSec(b); } }, icon('download'), translateUI('ui.settings_backup_now')),
-      h('button', { class: 'btn', onclick: () => pickBackupFile() }, icon('upload'), translateUI('ui.settings_backup_restore')),
+      h('button', { class: 'btn primary', disabled: !!st.pending_restore, onclick: async (e) => {
+        const button = e.currentTarget;
+        button.disabled = true;
+        try {
+          const r = await post('/api/backup/archive');
+          toast(translateUI('system.backup_saved', { name: r.name }), { timeout: 6000 });
+          mount(b); await backupSec(b);
+        } catch (error) {
+          toast(error.message, { kind: 'warn', timeout: 7000 });
+        } finally { button.disabled = false; }
+      } }, icon('download'), translateUI('ui.settings_backup_now')),
+      h('button', { class: 'btn', disabled: !!st.pending_restore, onclick: () => pickBackupFile() }, icon('upload'), translateUI('ui.settings_backup_restore')),
       h('button', { class: 'btn ghost', onclick: async () => downloadJson(`pokemmo-companion-data-${new Date().toISOString().slice(0, 10)}.json`, await get('/api/backup/export')) }, translateUI('ui.settings_backup_export'))),
     h('div', { class: 'small' }, translateUI('ui.settings_backup_folder'), h('span', { class: 'mono' }, st.folder)),
     h('h3', null, translateUI('ui.settings_backup_saved')), listEl));
 
-  function pickBackupFile() {
-    const inp = h('input', { type: 'file', accept: '.zip,.json,application/zip,application/json', style: { display: 'none' } });
+  let retrying = false;
+  async function retryRestore(src = {}) {
+    if (retrying) return;
+    retrying = true;
+    try {
+      const result = await post('/api/backup/retry', src);
+      if (result.recovered) {
+        toast(translateUI('system.restore_finished'), { timeout: 7000 });
+        location.reload();
+      } else {
+        toast(apiErrorText(result.reason), { kind: 'warn', timeout: 7000 });
+        if (b.isConnected) { mount(b); await backupSec(b); }
+      }
+    } catch (error) {
+      toast(error.message, { kind: 'warn', timeout: 7000 });
+    } finally { retrying = false; }
+  }
+
+  function pickBackupFile(recovery = false) {
+    const inp = h('input', { type: 'file', accept: recovery ? '.zip,application/zip' : '.zip,.json,application/zip,application/json', style: { display: 'none' } });
     inp.addEventListener('change', () => {
       const f = inp.files[0]; inp.remove(); if (!f) return;
       const r = new FileReader();
-      if (f.name.toLowerCase().endsWith('.json')) {
+      if (!recovery && f.name.toLowerCase().endsWith('.json')) {
         r.onload = () => { try { restoreFlow({ payload: JSON.parse(r.result) }); } catch (e) { toast(translateUI('system.invalid_backup'), { kind: 'warn' }); } };
         r.readAsText(f);
       } else {
-        r.onload = () => restoreFlow({ data_b64: String(r.result).split(',')[1] });
+        r.onload = () => (recovery ? retryRestore : restoreFlow)({ data_b64: String(r.result).split(',')[1] });
         r.readAsDataURL(f);
       }
     });

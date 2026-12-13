@@ -332,3 +332,43 @@ def test_pending_restore_cannot_be_discarded_by_another_import(two, monkeypatch,
     assert backup.finish_interrupted(b.storage, b.paths.media, b.restore_marker)["recovered"]
     assert b.media.path(media["id"])[0].read_bytes() == PNG
     assert backup.restore_archive(b.storage, b.paths.media, second, mode, b.restore_marker)["media_files"] == 0
+
+
+def test_pending_restore_retry_api_verifies_replacement_archive_and_preserves_retention(ctx, client, monkeypatch):
+    empty = backup.write_archive(ctx.storage, ctx.paths.media, ctx.paths.backups)
+    *_, media = _seed(ctx)
+    source = backup.write_archive(ctx.storage, ctx.paths.media, ctx.paths.backups)
+    original_bytes = source.read_bytes()
+
+    def interrupted(*args, **kwargs):
+        raise OSError("simulated media write interruption")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(backup, "_write_media", interrupted)
+        with pytest.raises(OSError, match="simulated media write interruption"):
+            backup.restore_archive(ctx.storage, ctx.paths.media, source, "replace", ctx.restore_marker)
+    # Force the missing-source case without changing the saved database.
+    source.unlink()
+    record = ctx.storage.query_one("SELECT value FROM meta WHERE key=?", (backup._RESTORE_META,))
+    before = backup.export_all(ctx.storage)["tables"]
+    status, state = client.call("GET", "/api/backup/list")
+    assert status == 200 and state["pending_restore"] is True
+    status, missing = client.call("POST", "/api/backup/retry", {})
+    assert status == 200 and not missing["recovered"] and "missing" in missing["reason"]
+    status, wrong = client.call("POST", "/api/backup/retry", {"name": empty.name})
+    assert status == 200 and not wrong["recovered"] and "changed" in wrong["reason"]
+    assert ctx.storage.query_one("SELECT value FROM meta WHERE key=?", (backup._RESTORE_META,)) == record
+    assert backup.export_all(ctx.storage)["tables"] == before
+    status, _ = client.call("POST", "/api/backup/archive", {})
+    assert status == 400
+    assert backup.prune(ctx.paths.backups, ctx.storage) == 0
+    assert backup.AutoBackup(ctx.storage, ctx.paths.media, ctx.paths.backups, ctx.settings).run_once() is None
+
+    status, result = client.call("POST", "/api/backup/retry", {"data_b64": base64.b64encode(original_bytes).decode()})
+    assert status == 200 and result["recovered"]
+    assert ctx.media.path(media["id"])[0].read_bytes() == PNG
+    assert backup.export_all(ctx.storage)["tables"] == before
+    status, state = client.call("GET", "/api/backup/list")
+    assert status == 200 and state["pending_restore"] is False
+    assert client.call("POST", "/api/backup/retry", {})[0] == 400
+    assert client.call("POST", "/api/backup/archive", {})[0] == 200

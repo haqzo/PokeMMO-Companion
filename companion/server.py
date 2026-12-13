@@ -826,11 +826,15 @@ def build_router(ctx: AppContext) -> Router:
 
     r.add("GET", "/api/backup/list", lambda req: {"folder": str(ctx.paths.backups), "backups": backup.list_backups(ctx.paths.backups),
                                                 "auto_hours": ctx.settings.get("backup.auto_hours"),
-                                                "recovered": ctx.restore_recovered})
+                                                "recovered": ctx.restore_recovered,
+                                                "pending_restore": backup.has_pending_restore(ctx.storage)})
 
     def backup_archive(req: Request) -> dict:
-        p = backup.write_archive(ctx.storage, ctx.paths.media, ctx.paths.backups, "manual")
-        backup.prune(ctx.paths.backups)
+        try:
+            p = backup.write_archive(ctx.storage, ctx.paths.media, ctx.paths.backups, "manual")
+        except ValueError as exc:
+            raise ApiError(400, str(exc))
+        backup.prune(ctx.paths.backups, ctx.storage)
         return {"name": p.name, "path": str(p), "bytes": p.stat().st_size}
     r.add("POST", "/api/backup/archive", backup_archive)
 
@@ -856,6 +860,19 @@ def build_router(ctx: AppContext) -> Router:
         _after_restore()
         return res
     r.add("POST", "/api/backup/restore", backup_restore)
+
+    def backup_retry(req: Request) -> dict:
+        if not backup.has_pending_restore(ctx.storage):
+            raise ApiError(400, "There is no pending archive restore")
+        source = _archive_path(req) if req.json("name") or req.json("data_b64") else None
+        result = backup.finish_interrupted(ctx.storage, ctx.paths.media, ctx.restore_marker, archive_path=source)
+        if result is None:
+            raise ApiError(400, "There is no pending archive restore")
+        ctx.restore_recovered = result
+        if result["recovered"]:
+            _after_restore()
+        return result
+    r.add("POST", "/api/backup/retry", backup_retry)
 
     # ------------------------------------------------------------ reference data + application updates
     from .services.refdata import RefDataError
