@@ -1,6 +1,8 @@
 import { h } from './core.js';
 import { t } from './i18n.js';
 import { createDocumentEditor } from './vendor/library-editor.js';
+import { hasNoteMedia, noteMediaParts } from './note-media.js';
+import { noteMediaFigure } from './note-media-view.js';
 
 const FORMATS = [
   ['bold', (chain) => chain.toggleBold(), 'bold'],
@@ -18,6 +20,7 @@ const FORMATS = [
 ];
 
 export function formattedNote({ element, toolbar, markdown, label, onChange }) {
+  if (hasNoteMedia(markdown)) return null;
   const editor = createDocumentEditor({
     element, content: markdown, label,
     onUpdate: ({ editor: current }) => {
@@ -69,6 +72,30 @@ export function formattedNote({ element, toolbar, markdown, label, onChange }) {
 /** A read-only view of the current draft using the same offline document schema.
  * Normalization is reported, not saved back to the source Markdown. */
 export function readOnlyNote({ element, markdown, label }) {
+  const parts = noteMediaParts(markdown);
+  if (!parts.some(part => part.kind === 'image')) return readOnlyText({ element, markdown, label });
+  const host = h('div', { class: 'note-media-reader' });
+  const readers = [];
+  try {
+    for (const part of parts) {
+      if (part.kind === 'image') host.append(noteMediaFigure(part));
+      else if (part.text.trim()) {
+        const segment = h('div', { class: 'note-media-text' });
+        host.append(segment);
+        readers.push(readOnlyText({ element: segment, markdown: part.text.trim(), label }));
+      }
+    }
+    element.append(host);
+    return { normalized: readers.some(reader => reader.normalized),
+      close: () => { readers.forEach(reader => reader.close()); host.remove(); } };
+  } catch (error) {
+    readers.forEach(reader => reader.close());
+    host.remove();
+    throw error;
+  }
+}
+
+function readOnlyText({ element, markdown, label }) {
   const editor = createDocumentEditor({ element, content: markdown, label, editable: false });
   try {
     editor.view.dom.setAttribute('aria-readonly', 'true');

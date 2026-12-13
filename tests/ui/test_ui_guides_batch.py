@@ -484,3 +484,53 @@ def test_notes_widget_preview_reads_conflicted_draft_without_a_write(app, page):
     assert not writes
     assert app.ctx.notes.get(note['id'])['body'] == 'Saved from the other window'
     assert app.ctx.settings.get('window.notes.mode') == 'standard'
+
+
+def test_notes_local_picture_insert_preview_and_reopen(app, page):
+    from tests.test_backup_v2 import PNG
+
+    note = app.ctx.notes.create({'title': 'Hunt pictures', 'body': '**Bridge**\n\n| Item | Count |\n| --- | --- |\n| Ball | 1 |'})
+    path = f"#/tools/notes/{note['id']}"
+    go(page, app, path)
+    field = page.locator('.note-body')
+    field.evaluate('(input) => input.setSelectionRange(0, 0)')
+    with page.expect_file_chooser() as picker:
+        page.get_by_role('button', name='Insert picture', exact=True).click()
+    picker.value.set_files({'name': 'bridge.png', 'mimeType': 'image/png', 'buffer': PNG})
+    dialog = page.get_by_role('dialog', name='Insert picture')
+    dialog.get_by_role('textbox', name='Image description and caption').fill('Bridge [entrance]')
+    dialog.get_by_role('button', name='Save', exact=True).click()
+    import re
+    expect(field).to_have_value(re.compile(r'(?s).*\(/media/[a-f0-9]{12}\).*'))
+    expect(page.locator('.note-editor').get_by_text('Saved', exact=True)).to_be_visible()
+    saved = app.ctx.notes.get(note['id'])['body']
+    assert '**Bridge**' in saved and '| Ball | 1 |' in saved
+    assert r'![Bridge \[entrance\]](/media/' in saved
+    go(page, app, path)
+    expect(field).to_have_value(saved)
+    page.get_by_role('button', name='Preview', exact=True).click()
+    picture = page.locator('.note-preview').get_by_role('img', name='Bridge [entrance]')
+    expect(picture).to_be_visible()
+    assert picture.evaluate('(image) => image.decode().then(() => image.naturalWidth)') == 1
+    expect(page.locator('.note-preview').get_by_role('cell', name='Ball', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Preview Notes widget').click()
+    widget = page.get_by_role('dialog', name='Preview Notes widget')
+    for mode in ('compact', 'standard', 'expanded'):
+        widget.get_by_role('combobox', name='Mode', exact=True).select_option(mode)
+        expect(widget.get_by_role('img', name='Bridge [entrance]')).to_be_visible()
+    widget.locator('.m-foot').get_by_role('button', name='Close').click()
+    assert app.ctx.notes.get(note['id'])['body'] == saved
+
+
+def test_notes_picture_preview_rejects_nonlocal_and_fenced_images(app, page):
+    body = '![Remote](https://example.invalid/a.gif)\n\n' + \
+        '~~~markdown\n\n![Literal](/media/abcdef123456)\n\n~~~\n\n' + \
+        '![Missing](/media/000000000001)'
+    note = app.ctx.notes.create({'title': 'Picture boundaries', 'body': body})
+    go(page, app, f"#/tools/notes/{note['id']}")
+    requests = []
+    page.on('request', lambda request: requests.append(request.url))
+    page.get_by_role('button', name='Preview', exact=True).click()
+    expect(page.locator('.note-preview').get_by_text('Picture unavailable', exact=True)).to_be_visible()
+    assert not any('example.invalid' in url or '/media/abcdef123456' in url for url in requests)
+    assert app.ctx.notes.get(note['id'])['body'] == body
