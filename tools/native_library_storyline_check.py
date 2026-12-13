@@ -355,6 +355,18 @@ def main():
             copy = next(n for n in ctx.notes.list(state="all")["notes"] if n["title"] == "Library media QA" and n["id"] != media_note["id"])
             assert image["id"] not in copy["body"] and "pokemmo-sprite:479/wash" in copy["body"]
             assert ctx.notes.get(media_note["id"])["body"] == media_body
+            # The transaction is visible before the browser receives its response.
+            # Let the import handler open its first copy before selecting the media
+            # copy, which need not be first when the original timestamps differ.
+            original_ids = {n["id"] for n in original_notes}
+            imported_ids = [n["id"] for n in ctx.notes.list(state="all")["notes"] if n["id"] not in original_ids]
+            yield from ready(view, """(() => {
+                const id = document.querySelector('.note-editor')?.dataset.id;
+                return """ + json.dumps(imported_ids) + """.includes(id)
+                    && location.hash === '#/tools/notes/' + id
+                    && document.querySelector('#main')?.dataset.renderedRoute === location.hash;
+            })()""")
+            yield from capture(shell.main, "notes-zip-first-imported-note")
             yield from js(view, "location.hash=" + json.dumps("#/tools/notes/" + copy["id"]) + "; true")
             yield from ready(view, "document.querySelector('.note-body')?.value===" + json.dumps(copy["body"]))
             yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Preview').click(); true")

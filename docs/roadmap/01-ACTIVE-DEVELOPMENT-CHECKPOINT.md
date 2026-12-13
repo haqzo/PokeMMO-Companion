@@ -653,3 +653,22 @@ original captures and continuous recordings are under the private development
 workspace Audit-98c4363. Previous CI belongs to its original revision.
 Windows, packaged qualification, full control coverage and owner review
 remain open. No pin change, release or public promotion.
+
+### December 13 — Windows Library audit ordering
+
+Run 49146124661, job 151182094425 at 87153fd, failed in
+native_library_storyline_check.py:359 waiting for the imported media note
+body. GitHub's report and log both show this assertion after the copy,
+original and media count checks. The ZIP handler navigates to its first
+imported note after receiving the response. The probe selected a particular
+media copy as soon as the database changed.
+
+Reproduced the exact body timeout on Linux xcb with distinct fixture
+timestamps and a 1.5 s delayed synthetic import return. Captured the
+selected media copy being displaced by the first imported note. Same-ID
+ordering passed. This is a demonstrated race consistent with the Windows
+trace, which did not log its actual route. Wait for a newly imported editor,
+hash and rendered route to agree before navigating to the media copy.
+Preserve existing data, body, image and preview assertions. Both delayed
+different-ID and normal native checks passed after the probe change.
+No application behavior change. Windows confirmation is still required.
