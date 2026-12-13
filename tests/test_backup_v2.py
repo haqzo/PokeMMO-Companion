@@ -267,6 +267,66 @@ def test_archive_rejects_missing_image_listed_in_manifest(two):
         backup.read_archive(incomplete)
 
 
+@pytest.mark.parametrize("damage", ["missing", "corrupt"])
+def test_complete_backup_refuses_missing_or_corrupt_registered_media(two, damage):
+    a, _ = two
+    *_, media = _seed(a)
+    good = backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+    original = good.read_bytes()
+    path, _ = a.media.path(media["id"])
+    if damage == "missing":
+        path.unlink()
+    else:
+        path.write_bytes(PNG[:-1] + bytes([PNG[-1] ^ 1]))
+    with pytest.raises(ValueError, match="missing registered image|does not match registered media"):
+        backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+    assert list(a.paths.backups.glob("*.zip")) == [good]
+    assert not list(a.paths.backups.glob("*.zip.part"))
+    assert good.read_bytes() == original
+    assert backup.read_archive(good)[1][path.name] == PNG
+
+
+def test_archive_cross_checks_database_media_and_preserves_legacy_recovery(two):
+    import hashlib
+    a, _ = two
+    *_, media = _seed(a)
+    source = backup.write_archive(a.storage, a.paths.media, a.paths.backups)
+    name = f"media/{media['id']}.png"
+    with zipfile.ZipFile(source) as src:
+        body = src.read("backup.json")
+        manifest = json.loads(src.read("manifest.json"))
+        assert manifest["media_complete"] is True
+
+    # The archive's manifest alone is insufficient if it disagrees with the
+    # database media record. A recomputed manifest must not hide that mismatch.
+    altered = PNG[:-1] + bytes([PNG[-1] ^ 1])
+    bad = source.with_name("altered.zip")
+    manifest["files"][name] = hashlib.sha256(altered).hexdigest()
+    with zipfile.ZipFile(bad, "w") as dst:
+        dst.writestr("backup.json", body)
+        dst.writestr(name, altered)
+        dst.writestr("manifest.json", json.dumps(manifest))
+    with pytest.raises(ValueError, match="does not match registered media"):
+        backup.read_archive(bad)
+
+    manifest["files"].pop(name)
+    incomplete = source.with_name("new-incomplete.zip")
+    with zipfile.ZipFile(incomplete, "w") as dst:
+        dst.writestr("backup.json", body)
+        dst.writestr("manifest.json", json.dumps(manifest))
+    with pytest.raises(ValueError, match="missing a registered image"):
+        backup.read_archive(incomplete)
+
+    # Legacy archives can still recover their text and other personal data.
+    manifest.pop("media_complete")
+    legacy = source.with_name("legacy-incomplete.zip")
+    with zipfile.ZipFile(legacy, "w") as dst:
+        dst.writestr("backup.json", body)
+        dst.writestr("manifest.json", json.dumps(manifest))
+    payload, images = backup.read_archive(legacy)
+    assert not images and payload["_missing_media"] == [name.removeprefix("media/")]
+
+
 def test_manual_archives_created_in_same_second_are_distinct(two, monkeypatch):
     a, _ = two
     original = time.strftime

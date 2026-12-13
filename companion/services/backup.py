@@ -245,6 +245,34 @@ def write_archive(db: Storage, media_dir: Path, dest_dir: Path, label: str = "ma
         return _write_archive(db, media_dir, dest_dir, label)
 
 
+def _media_records(payload: dict) -> dict[str, dict]:
+    """Canonical filenames and integrity metadata; legacy archives can lack media rows."""
+    tables = payload.get("tables")
+    if not isinstance(tables, dict) or not isinstance(tables.get("media", []), list):
+        raise ValueError("Invalid backup media metadata")
+    records = {}
+    extensions = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+    for row in tables.get("media", []):
+        if not isinstance(row, dict):
+            raise ValueError("Invalid backup media metadata")
+        mid, mime = row.get("id"), row.get("mime")
+        if (not isinstance(mid, str) or not re.fullmatch(r"[a-f0-9]{12}", mid)
+                or not isinstance(mime, str) or mime not in extensions
+                or type(row.get("bytes")) is not int or row["bytes"] <= 0
+                or not isinstance(row.get("sha256"), str) or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"])):
+            raise ValueError("Invalid backup media metadata")
+        name = f"{mid}.{extensions[mime]}"
+        if name in records or any(other.split(".", 1)[0] == mid for other in records):
+            raise ValueError("Duplicate backup media identifier")
+        records[name] = row
+    return records
+
+
+def _check_media_record(name: str, data: bytes, row: dict) -> None:
+    if len(data) != row["bytes"] or hashlib.sha256(data).hexdigest() != row["sha256"]:
+        raise ValueError(f"Backup image does not match registered media metadata: {name}")
+
+
 def _write_archive(db: Storage, media_dir: Path, dest_dir: Path, label: str) -> Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     payload = export_all(db)
@@ -253,20 +281,26 @@ def _write_archive(db: Storage, media_dir: Path, dest_dir: Path, label: str) -> 
     # Keep the label suffix stable for retention and the backup list.
     target = dest_dir / f"companion-backup-{stamp}-{uuid.uuid4().hex[:12]}-{label}.zip"
     tmp = target.with_suffix(".zip.part")
-    manifest = {"format": FORMAT, "format_version": FORMAT_VERSION, "created_at": utcnow(), "label": label, "files": {}}
-    with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        z.writestr("backup.json", body)
-        manifest["files"]["backup.json"] = hashlib.sha256(body).hexdigest()
-        for m in payload["tables"].get("media", []):
-            ext = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}.get(m["mime"])
-            src = Path(media_dir) / f"{m['id']}.{ext}"
-            if ext and src.is_file():
+    manifest = {"format": FORMAT, "format_version": FORMAT_VERSION, "created_at": utcnow(),
+                "label": label, "files": {}, "media_complete": True}
+    records = _media_records(payload)
+    try:
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            z.writestr("backup.json", body)
+            manifest["files"]["backup.json"] = hashlib.sha256(body).hexdigest()
+            for name, row in records.items():
+                src = Path(media_dir) / name
+                if not src.is_file():
+                    raise ValueError(f"Cannot create complete backup: missing registered image {name}")
                 data = src.read_bytes()
-                z.writestr(f"media/{src.name}", data, compress_type=zipfile.ZIP_STORED)
-                manifest["files"][f"media/{src.name}"] = hashlib.sha256(data).hexdigest()
-        z.writestr("manifest.json", json.dumps(manifest, indent=1))
-    tmp.replace(target)
+                _check_media_record(name, data, row)
+                z.writestr(f"media/{name}", data, compress_type=zipfile.ZIP_STORED)
+                manifest["files"][f"media/{name}"] = row["sha256"]
+            z.writestr("manifest.json", json.dumps(manifest, indent=1))
+        tmp.replace(target)
+    finally:
+        tmp.unlink(missing_ok=True)
     return target
 
 
@@ -283,7 +317,7 @@ def read_archive(path: Path) -> tuple[dict, dict[str, bytes]]:
         if "backup.json" not in names or "manifest.json" not in names:
             raise ValueError("Not a PokeMMO Companion backup archive")
         manifest = json.loads(z.read("manifest.json"))
-        if manifest.get("format") != FORMAT:
+        if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
             raise ValueError("Not a PokeMMO Companion backup archive")
         body = z.read("backup.json")
         if len(body) > MAX_JSON_BYTES:
@@ -305,7 +339,20 @@ def read_archive(path: Path) -> tuple[dict, dict[str, bytes]]:
                     raise ValueError(f"Backup archive is damaged (checksum mismatch in {i.filename})")
                 media[i.filename[len("media/"):]] = data
     payload = json.loads(body)
+    if not isinstance(payload, dict) or payload.get("format") != FORMAT:
+        raise ValueError("Not a PokeMMO Companion backup archive")
+    records = _media_records(payload)
+    for name, data in media.items():
+        if name not in records:
+            raise ValueError(f"Backup archive contains an unregistered image: {name}")
+        _check_media_record(name, data, records[name])
+    # Old format-v2 writers sometimes omitted missing images. Retain recovery of
+    # their remaining personal data, but new complete archives must be complete.
+    missing = sorted(set(records) - set(media))
+    if manifest.get("media_complete") is True and missing:
+        raise ValueError("Complete backup archive is missing a registered image file")
     payload["_media"] = sorted(media)
+    payload["_missing_media"] = missing
     return payload, media
 
 
