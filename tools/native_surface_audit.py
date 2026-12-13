@@ -50,7 +50,7 @@ def main():
         ctx=AppContext(tmp)
         ctx.settings.update({"market.hub.enabled":False})
         ctx.market.configure(False)
-        ctx.settings.update({"window.workspace.separate_tools":fixed_only or full_showcase,"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
+        ctx.settings.update({"window.workspace.separate_tools":fixed_only or full_showcase,"window.workspace.follow_panel_width":True,"app.onboarded":True,"app.language":"en","app.last_route":"#/home",
             "live.ntfy.enabled":False,"live.phenomena.enabled":False,"updates.auto_check":False,"reference.auto_update":False,
             "app_updates.auto_check":False,"backup.auto_hours":0,"game.watch":False})
         run=ctx.guides.create_run("QA Local","Audit","kanto")

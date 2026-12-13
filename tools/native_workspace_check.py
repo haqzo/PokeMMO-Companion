@@ -77,7 +77,8 @@ def main():
             yield from ready(w.toolbar,"document.querySelector('.ws-counts[data-alpha=\\'1\\'][data-swarm=\\'2\\']')")
             yield from ready(w.toolbar,"document.querySelector('.ws-art img')?.naturalWidth>0 || document.querySelector('.ws-art svg')")
             assert w.height()<=36,(w.width(),w.height())
-            assert w.width()<=450
+            assert w.width()==640
+            yield from ready(w.toolbar,"[...document.querySelectorAll('.ws-tools [data-tool]')].filter(e=>e.getClientRects().length).length===6")
             yield from ready(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().width>0")
             w.update_drag_region()
             deadline=time.monotonic()+5
@@ -430,8 +431,9 @@ def main():
             yield from ready(w.toolbar,"document.querySelector('.ws-page-button').hidden")
             yield from ready(shell.popouts["timers"].view,"document.querySelector('.tm-card[data-state=running]')")
             result["checks"].extend(["independent workspace page layouts","page rename and reorder","remove page preserves shared timers"])
-            # Alternative presentation: same existing views, independent native windows.
-            _settings_set(ctx,{"window.workspace.separate_tools":True})
+            # Alternative presentation: stable independent width is the fresh
+            # default. Explicitly test it before exercising optional matching.
+            _settings_set(ctx,{"window.workspace.separate_tools":True,"window.workspace.launcher_width":640,"window.workspace.follow_panel_width":False})
             yield 600
             assert w.separate and w.height()<=36,(w.separate,w.height())
             assert all(p.isFloating() and p.isVisible() for p in shell.popouts.values())
@@ -442,6 +444,9 @@ def main():
             yield from ready(independent.view,"document.querySelector('.calc')")
             assert independent.isFloating() and independent.isVisible()
             assert independent.titleBarWidget() is not None
+            assert w.width()==640
+            _settings_set(ctx,{"window.workspace.follow_panel_width":True})
+            yield 400
             assert w.width()==independent.width()
             deadline=time.monotonic()+5
             while not independent.drag_handle.isVisible() and time.monotonic()<deadline:yield 100
@@ -622,6 +627,14 @@ def main():
             yield from ready(w.toolbar,"document.querySelector('.ws-timer-activity').hidden===false")
             yield from ready(w.toolbar,"document.querySelectorAll('.ws-rail-report[data-kind=alpha]').length===1 && document.querySelectorAll('.ws-rail-report[data-kind=swarm]').length===2")
             assert (yield from js(w.toolbar,"document.querySelector('.ws-callout').hidden && [...document.querySelectorAll('.ws-rail-report')].every(e=>e.querySelector('.ws-rail-sprite img,.ws-rail-sprite svg') && !e.textContent.trim() && e.getAttribute('aria-label') && e.style.getPropertyValue('--remaining'))"))
+            if shell.caps["position"]:
+                geometry=w.geometry()
+                yield from js(w.toolbar,"document.querySelector('.ws-rail-report').dispatchEvent(new PointerEvent('pointerenter'));true")
+                yield 450
+                assert w.hover_label.isVisible() and w.geometry()==geometry
+                yield from js(w.toolbar,"document.querySelector('.ws-rail-report').dispatchEvent(new PointerEvent('pointerleave'));true")
+                yield 200
+                assert not w.hover_label.isVisible()
             ids=yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-rail-report')].map(e=>e.dataset.reportId))")
             yield 5200
             assert ids==(yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-rail-report')].map(e=>e.dataset.reportId))"))

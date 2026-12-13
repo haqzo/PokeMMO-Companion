@@ -2499,3 +2499,20 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .ws-bar:not(.ws-vertical) .ws-season {flex:0 0 1.3em;text-align:center}
 .ws-bar:not(.ws-vertical) .ws-time {font-variant-numeric:tabular-nums}
 .ws-vertical:not(.ws-labels) .ws-next-line {display:none}
+
+/* Owner review: keep Companion aligned with the game's quieter, sharper UI.
+   Native masks use the same seven-pixel radius. Preserve theme and sizing. */
+.popout-root {border-radius:7px}
+body.shell-qt .popout-root {border-radius:0 0 7px 7px}
+body.workspace-fixed-panel {--widget-radius:7px}
+html.workspace-square body.workspace-fixed-panel {--widget-radius:0px}
+body.workspace-panel:not(.workspace-widget-stack) .popout-root {border-radius:0 0 7px 7px}
+html.workspace-square body.workspace-panel .popout-root {border-radius:0}
+body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick-actions,.eventhub-compact-row,.eventhub-widget-meta,.eventhub-widget-empty,.ws-roamer-widget > *,.ws-cave-widget,.popout-foot) {border-radius:var(--widget-radius,7px)}
+.ws-btn,.ws-vertical .ws-btn {border-radius:5px}
+.ws-bar:not(.ws-vertical) .ws-clock:hover,html.workspace-glass .ws-clock {border-radius:5px}
+html.workspace-glass .ws-timer-activity {border-radius:5px}
+/* Countdown rings intentionally remain circular. Vertical icon rail never
+   uses label text to determine native width; live details appear outside. */
+.ws-vertical:not(.ws-labels) .ws-tool-label {display:none}
+.ws-vertical:not(.ws-labels) .ws-rail-report {max-width:100%;aspect-ratio:1}

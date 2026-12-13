@@ -56,11 +56,13 @@ class ClockDragSurface(QWidget):
     def mousePressEvent(self, e):
         w = self.workspace
         if e.button() == Qt.LeftButton and not w.pref("locked"):
-            handle = w.windowHandle()
-            if handle is not None and handle.startSystemMove():
-                self.offset = None
-            elif w.shell.caps["position"]:
+            # Same pointer-offset behavior as independent widgets on X11 and
+            # Windows. Wayland keeps compositor-managed system movement.
+            if w.shell.caps["position"]:
                 self.offset = e.globalPosition().toPoint() - w.pos()
+            else:
+                handle = w.windowHandle()
+                if handle is not None:handle.startSystemMove()
             e.accept()
         else:
             super().mousePressEvent(e)
@@ -218,7 +220,7 @@ class ToolPane(QDockWidget):
         self.view.urlChanged.connect(self.remember_route)
 
     def panel_radius(self):
-        return min(18 if self.workspace.glass_enabled() else 12, self.width()/2, self.height()/2)
+        return min(7, self.width()/2, self.height()/2)
 
     def apply_full_panel_shape(self):
         w=self.workspace
@@ -286,7 +288,7 @@ class ToolPane(QDockWidget):
                 x,y,r,b=rect
                 x,y,r,b=[round(v*zoom) for v in (x,y,r,b)]
                 path=QPainterPath()
-                radius= min(14, (r-x)/2, (b-y)/2) if w.pref("rounded") else 0
+                radius= min(7, (r-x)/2, (b-y)/2) if w.pref("rounded") else 0
                 path.addRoundedRect(QRectF(origin.x()+x,origin.y()+y,max(1,r-x),max(1,b-y)),radius,radius)
                 mask=mask.united(QRegion(path.toFillPolygon().toPolygon()))
             mask=mask.intersected(QRegion(self.rect()))
@@ -498,7 +500,7 @@ class Workspace(QMainWindow):
         self.expanded_size = (initial["size"]["w"], initial["size"]["h"])
         # Startup with restoration disabled must not erase saved layouts.
         self._page_loaded = not bool(initial["layout"].get("tools"))
-        launcher_width = int(self.pref("launcher_width") or 430)
+        launcher_width = int(self.pref("launcher_width") or 640)
         self.resize(launcher_width,32)
         if shell.caps["position"] and "x" in g and "y" in g:
             screens = [(s.availableGeometry().x(),s.availableGeometry().y(),s.availableGeometry().width(),s.availableGeometry().height()) for s in QGuiApplication.screens()]
@@ -563,7 +565,7 @@ class Workspace(QMainWindow):
         quiet_border = QColor(*(round(a*.8+b*.2) for a,b in zip(QColor(surface).getRgb()[:3],QColor(border).getRgb()[:3]))).name() if glass else border
         backing = "transparent" if showcase_only and not self.separate else surface
         title_surface=f"qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 {card},stop:1 {surface})" if glass else surface
-        panel_rules = (f"QDockWidget {{ background:{surface}; border:0; }} QWidget#workspace-panel-title {{ background:{title_surface}; border:0; }} QLabel#workspace-panel-label {{ color:{text}; background:transparent; }}" if self.separate else "")
+        panel_rules = (f"QDockWidget {{ background:{surface}; border:0; }} QWidget#workspace-panel-title {{ background:{title_surface}; border:0; border-bottom:1px solid {quiet_border}; }} QLabel#workspace-panel-label {{ color:{text}; background:transparent; }}" if self.separate else "")
         self.setStyleSheet(f"""QMainWindow {{ background:{backing}; }}
           QDockWidget#workspace-tool-showcase {{ background:transparent; }}
           QStatusBar {{ background:{backing}; }}
@@ -587,11 +589,8 @@ class Workspace(QMainWindow):
         return bool(self.pref("glass")) and not self.shell.ctx.settings.get("appearance.high_contrast")
 
     def shape_radius(self):
-        if self.collapsed or self.separate:
-            if self.vertical_toolbar():
-                return min(self.width()/2, self.height()/2, 16)
-            return min(self.height()/2, self.toolbar.height()/2 + min(self._alert_extra/8, 7))
-        return min(self.height()/2, 19 if self.glass_enabled() else 14)
+        # A restrained game-like frame, not a fully rounded capsule.
+        return min(self.width()/2, self.height()/2, 7 if self.collapsed or self.separate else 9)
 
     def sync_glass_edge(self):
         self.glass_edge.setGeometry(self.rect())
@@ -607,7 +606,8 @@ class Workspace(QMainWindow):
 
     def show_hover_label(self,tool,rect,report_label=None):
         live=tool in ("reports", "events") and isinstance(report_label,str) and bool(report_label.strip())
-        if tool not in TOOL_TITLES or (not live and self.pref("toolbar_labels")!="hover") or not self.isVisible():
+        reveal = self.pref("toolbar_labels")=="hover" or (self.vertical_toolbar() and self.pref("toolbar_labels")!="full")
+        if tool not in TOOL_TITLES or (not live and not reveal) or not self.isVisible():
             self.hide_hover_label()
             return
         if not isinstance(rect,list) or len(rect)!=4:
@@ -688,7 +688,7 @@ class Workspace(QMainWindow):
                 self.apply_panel_size(pane)
                 pane.widget_mask_timer.start(150)
         self.statusBar().setSizeGripEnabled(not self.pref("locked"))
-        launcher_width = int(self.pref("launcher_width") or 430)
+        launcher_width = int(self.pref("launcher_width") or 640)
         if self.separate:
             self.setFixedHeight(self.menuWidget().height())
             self.sync_panel_width()
@@ -851,7 +851,7 @@ class Workspace(QMainWindow):
                 self.move(min(max(self.x(),a.left()),max(a.left(),a.right()-self.width()+1)),
                           min(max(self.y(),a.top()),max(a.top(),a.bottom()-self.height()+1)))
             return
-        target=int(self.pref("launcher_width") or 430)
+        target=int(self.pref("launcher_width") or 640)
         if self.pref("follow_panel_width") and not self.collapsed and pane is not None:
             target=width if width is not None else pane.width()
         if self.pref("toolbar_labels") == "full" and self.pref("follow_panel_width"):
@@ -1211,7 +1211,7 @@ class Workspace(QMainWindow):
             pane.hide()
         self.statusBar().hide()
         self.setFixedHeight(self.menuWidget().height())
-        self.resize(int(self.pref("launcher_width") or 430),self.menuWidget().height())
+        self.resize(int(self.pref("launcher_width") or 640),self.menuWidget().height())
         self._apply_shape()
         self.apply_theme()
         self.publish()

@@ -17,7 +17,7 @@ export function startWorkspace(root){
   const controls=h('div',{class:'ws-tools'});
   const vertical=()=>setting("window.workspace.separate_tools")!==false&&setting("window.workspace.orientation")==="vertical";
   const labels=()=>setting("window.workspace.toolbar_labels")==="full";
-  const hoverLabels=()=>setting("window.workspace.toolbar_labels")==="hover";
+  const hoverLabels=()=>setting("window.workspace.toolbar_labels")==="hover"||(vertical()&&!labels());
   let hoverDelay=0,hoverTarget=null,hoverSent=false,hoverQueue=Promise.resolve();
   function sendHover(extra={}){hoverQueue=hoverQueue.then(()=>command('workspace_hover_label',extra));}
   function clearHover(){
@@ -188,7 +188,7 @@ export function startWorkspace(root){
     if(idleHorizontal)bar.classList.remove('ws-glance');
     status.style.removeProperty('margin-top');
     const width=root.clientWidth;
-    let count=Math.max(width>=335&&pageButton.hidden?1:0,Math.floor((width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:27))/24)-1);
+    let count=0;
     const shortcuts=[...controls.querySelectorAll('[data-tool]')];
     if(vertical()){
       const siblings=[...bar.children].filter(e=>e!==controls&&!e.hidden);
@@ -201,13 +201,24 @@ export function startWorkspace(root){
       const available=Math.max(0,root.clientHeight-reserve);
       const budget=desired?Math.min(available,Math.max(rowHeight,root.clientHeight*desired/100-before)):available;
       count=Math.max(0,Math.floor(budget/rowHeight)-1);
-    }else if(labels()){
-      // Measure real translated labels; reserve the live strip, clock, controls,
-      // overflow and active timer. Hide a suffix, never compress text into icons.
-      shortcuts.forEach(b=>b.style.display='flex');
-      let left=width-320-(timerActivity.hidden?0:105)-(pageButton.hidden?0:27)-(controls.lastElementChild?.getBoundingClientRect().width||24);
-      count=0;
-      for(const b of shortcuts){left-=b.getBoundingClientRect().width+1;if(left<0)break;count++;}
+    }else{
+      // Use the real rendered widths instead of a fixed 320px guess. Reserve
+      // the live strip at its normal maximum to avoid jumps on countdown ticks.
+      const style=getComputedStyle(bar),gap=parseFloat(style.columnGap)||0;
+      const siblings=[...bar.children].filter(e=>e!==controls&&!e.hidden);
+      const reserve=siblings.reduce((n,e)=>{
+        const max=e===status?parseFloat(getComputedStyle(e).maxWidth):NaN;
+        return n+(Number.isFinite(max)?max:e.getBoundingClientRect().width);
+      },0)+gap*siblings.length+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
+      const shortcutGap=parseFloat(getComputedStyle(controls).columnGap)||0;
+      const overflow=controls.lastElementChild?.getBoundingClientRect().width||24;
+      let left=width-reserve-overflow;
+      shortcuts.forEach(b=>b.style.display=labels()?'flex':'grid');
+      for(const b of shortcuts){
+        left-=b.getBoundingClientRect().width+shortcutGap;
+        if(left<0)break;
+        count++;
+      }
     }
     shortcuts.forEach((b,i)=>{b.style.display=i<count?(labels()?'flex':'grid'):'none';});
     if(vertical()){
