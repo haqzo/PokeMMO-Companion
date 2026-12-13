@@ -58,7 +58,11 @@ function speciesAction(r,arts){
   const sp=arts.get(r.species_id);
   return sp&&!r.form?h('button',{class:'btn ghost small eventhub-dex-link','aria-label':t('nav.pokedex')+' · '+r.name,onclick:()=>go('#/pokedex/'+sp.id)},icon('book'),icon('chev')):null;
 }
-const rewardLabel=r=>r.kind==='rp'&&r.amount!=null?String(r.amount)+' RP':r.kind==='money'&&r.amount!=null?String(r.amount)+' Pokéyen':(r.quantity!=null?String(r.quantity)+' × ':'')+(r.name||r.text||'—');
+const prizeText=r=>r.text==='See official prize choices'?t('eventhub.prize_choices'):
+  r.text==='See official announcement for additional prize details'?t('eventhub.prize_details'):r.text;
+const eventSummary=e=>e.provenance==='official-events-rss'?
+  t(e.source_unconfirmed||e.source_postponed?'eventhub.auto_changed':'eventhub.auto_summary'):newsText(e.summary||'');
+const rewardLabel=r=>r.kind==='rp'&&r.amount!=null?String(r.amount)+' RP':r.kind==='money'&&r.amount!=null?String(r.amount)+' Pokéyen':(r.quantity!=null?String(r.quantity)+' × ':'')+(r.name||prizeText(r)||'—');
 const normalizeSearch=value=>String(value??'').normalize('NFC').toLowerCase();
 function eventSearchText(e){
   return normalizeSearch([e.title,newsText(e.title),e.location,e.format,e.organizer,e.summary,newsText(e.summary),
@@ -84,8 +88,8 @@ function summary(e,arts,compact=false){
   const title=h('div',{class:'grow'},h('strong',{class:compact?'ellipsis':''},newsText(e.title)),h('div',{class:'tiny muted'},when(e.starts),' · ',t('eventhub.'+kind(e))),clock(e),r?h('div',{class:'small'},(r.shiny?t('eventhub.shiny')+' ':'')+r.name):null);
   if(compact)return h('button',{class:'eventhub-compact-row',onclick:()=>openRoute('#/events/'+e.id)},artwork(r,arts,true),title,icon('chev'));
   return h('article',{class:'card eventhub-card'},h('div',{class:'eventhub-head'},artwork(r,arts),title),
-    h('div',{class:'small muted'},newsText(e.location||e.format||e.summary||'')),
-    h('div',{class:'row wrap small'},h('span',{class:'muted'},t('eventhub.'+authority(e)))),
+    h('div',{class:'small muted'},e.location||e.format||eventSummary(e)),
+    h('div',{class:'row wrap small'},h('span',{class:'muted'},t('eventhub.'+authority(e))),e.source_edited?h('span',{class:'muted'},t('eventhub.source_edited')):null),
     h('button',{class:'btn small',dataset:{eventOpen:e.id},onclick:()=>go('#/events/'+e.id)},t('common.open'),icon('chev')));
 }
 export async function homeEventRows(events,empty){
@@ -101,11 +105,16 @@ export async function homeEventRows(events,empty){
   });
   return {host,start};
 }
-function freshness(n){
+function freshness(n,event=null,compact=false){
   const f=n.event_feed;
   const status=f?.last_ok_at?t(f.ok&&!f.stale?'eventhub.feed_current':'eventhub.feed_cached',{date:when(f.last_ok_at)}):
     t('eventhub.feed_pending');
-  return h('div',{class:'eventhub-freshness'},h('p',{class:'tiny muted'},t('eventhub.snapshot',{date:n.event_snapshot_checked_at||n.snapshot_checked_at})),h('p',{class:'tiny muted'},status));
+  const record=event?(event.source_unconfirmed||event.source_postponed?t('eventhub.record_unconfirmed'):
+    t('eventhub.record_checked',{date:when(event.timing_checked_on||event.checked_on)})):
+    t('eventhub.snapshot',{date:n.event_snapshot_checked_at||n.snapshot_checked_at});
+  return h('div',{class:'eventhub-freshness'},compact?null:h('p',{class:'tiny muted'},record),
+    h('p',{class:'tiny muted'},status),event?.source_edited?h('p',{class:'tiny muted'},t('eventhub.source_edited')):null);
+}
 }
 export async function render(el,route){
   const seq=++version,page=h('div',{class:'page eventhub'});mount(el,page);
@@ -122,7 +131,7 @@ export async function render(el,route){
       e.registration_starts?h('div',null,t('eventhub.registration')+' · '+scheduled(e.registration_starts)):null,
       e.catch_ends?h('div',null,t('eventhub.catch_until')+' · '+scheduled(e.catch_ends)):null,
       h('div',{class:'row wrap'},h('span',null,t('eventhub.starts')+': '+scheduled(e.starts)),h('span',{class:'muted'},e.ends?t('eventhub.ends')+': '+scheduled(e.ends):t('eventhub.unknown_end'))),
-      h('div',{class:'small muted'},[e.location,e.format,e.organizer].filter(Boolean).join(' · ')),h('p',null,newsText(e.summary||'')),extLink(e.source_url,t('eventhub.source')),freshness({...n,event_snapshot_checked_at:e.timing_checked_on||e.checked_on})));
+      h('div',{class:'small muted'},[e.location,e.format,e.organizer].filter(Boolean).join(' · ')),h('p',null,eventSummary(e)),extLink(e.source_url,t('eventhub.source')),freshness(n,e)));
     if(e.targets?.length)page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.targets')),h('div',{class:'eventhub-targets'},e.targets.map(x=>h('div',{class:'eventhub-target'},artwork({...x,shiny:false},arts,true),h('div',{class:'grow'},x.name,h('div',{class:'tiny muted'},signed(x.bonus))),speciesAction(x,arts))))));
     page.append(h('section',{class:'card stack'},h('h2',null,t('eventhub.rewards')),e.prizes?.length?h('div',{class:'eventhub-placements'},e.prizes.map(p=>h('div',{class:'eventhub-placement'},h('strong',null,p.placement),p.condition?h('span',{class:'tiny muted'},p.condition):null,(p.rewards||[]).map(r=>reward(r,arts,items))))):h('p',{class:'small muted'},t('eventhub.no_prizes'))));
     if(e.details?.length)page.append(h('section',{class:'card stack'},e.details.map(d=>h('div',null,h('strong',null,newsText(d.label)),h('p',{class:'small muted'},newsText(d.value))))));
@@ -131,7 +140,7 @@ export async function render(el,route){
       const next=await get('/api/news');if(seq!==version||!page.isConnected)return;
       const updated=(next.events||[]).find(x=>x.id===selected);
       if(JSON.stringify({...updated,status:null})!==JSON.stringify({...e,status:null}))return render(el,route);
-      page.querySelector('.eventhub-freshness')?.replaceWith(freshness({...next,event_snapshot_checked_at:e.timing_checked_on||e.checked_on}));
+      page.querySelector('.eventhub-freshness')?.replaceWith(freshness(next,e));
     });
     return;
   }
@@ -175,7 +184,7 @@ export async function renderCompact(el){
   if(!host.isConnected)return;
   const draw=now=>{
     const rows=currentEvents(events,now).slice(0,4);
-    mount(host,h('div',{class:'eventhub-compact'},rows.length?rows.map(e=>summary(e,arts,true)):h('div',{class:'small muted eventhub-widget-empty'},t('eventhub.empty')),h('div',{class:'eventhub-widget-meta'},h('button',{class:'btn ghost small',onclick:()=>openRoute('#/events')},t('eventhub.more')),freshness(n))));
+    mount(host,h('div',{class:'eventhub-compact'},rows.length?rows.map(e=>summary(e,arts,true)):h('div',{class:'small muted eventhub-widget-empty'},t('eventhub.empty')),h('div',{class:'eventhub-widget-meta'},h('button',{class:'btn ghost small',onclick:()=>openRoute('#/events')},t('eventhub.more')),freshness(n,null,true))));
   };
   watchEvents(host,events,draw);
   let refreshSeq=0;
