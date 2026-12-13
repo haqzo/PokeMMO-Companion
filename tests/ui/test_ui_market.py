@@ -372,3 +372,36 @@ def test_dex_evolution_item_reference_opens_shared_summary(hub, page):
 def test_stage5_market_enabled_by_default():
     from companion.settings import DEFAULTS
     assert DEFAULTS["market.hub.enabled"] is True
+
+
+def test_market_rows_fit_actual_content_column(hub, page):
+    app, calls = hub
+    app.ctx.settings.update({"market.hub.enabled": True})
+    go(page, app, "#/tools/market")
+    page.get_by_role("searchbox", name="Search market items").fill("Leppa Berry")
+    row = page.locator('.hub-dashboard-item[data-id="1138"]')
+    pw.expect(row.locator(".hub-dashboard-price")).to_have_text("≈ ¥1,250")
+
+    def contained():
+        return row.evaluate("""e => {
+          const box=e.getBoundingClientRect();
+          return [e,...e.querySelectorAll('.hub-dashboard-name,.hub-dashboard-name > *, .hub-dashboard-value,.hub-dashboard-value > *')].every(node=>{
+            const b=node.getBoundingClientRect();
+            return b.left>=box.left-1 && b.right<=box.right+1 && node.scrollWidth<=node.clientWidth+2;
+          });
+        }""")
+
+    for width in (760, 1100, 1440, 1600, 2560):
+        page.set_viewport_size({"width":width,"height":900})
+        assert contained(), ("unselected",width)
+    row.click()
+    pw.expect(page.locator(".hub-dashboard-preview .hub-history")).to_be_visible()
+    for width in (2560, 1600, 1440, 1100, 760):
+        page.set_viewport_size({"width":width,"height":900})
+        assert contained(), ("selected",width)
+        assert page.locator(".hub-dashboard-preview").evaluate("e => e.scrollWidth <= e.clientWidth+2"), width
+    # Long localized labels/large observations cannot escape the actual row.
+    row.locator(".hub-dashboard-name strong").evaluate("e => e.textContent='Extraordinarily long localized item name with multiple words'")
+    row.locator(".hub-dashboard-price").evaluate("e => e.textContent='≈ ¥123,456,789,012,345'")
+    assert contained(), "long labels"
+    assert len(calls)==1

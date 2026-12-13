@@ -59,6 +59,7 @@ function refreshProfileButtons() { document.querySelectorAll('.profile-nav').for
 export function navIdFor(r) {
   if (r.page === 'news') return 'home';
   if (r.page === 'tools' && r.parts[0] === 'market') return 'market';
+  if (r.page === 'tools' && r.parts[0] === 'links') return 'links';
   if (r.page === 'guides') return 'tools';
   if (r.page === 'tools' && ['typechart', 'notes'].includes(r.parts[0])) return 'tools';
   if (r.page === 'tools' && ['box', 'showcase'].includes(r.parts[0])) return 'collection';
@@ -206,6 +207,7 @@ export function renderChrome() {
   const activeId = navIdFor(r);
   const gear = h('button', { class: 'icon-btn' + (r.page === 'settings' ? ' on' : ''), title: translateUI('ui.shell_settings_shortcut'), 'aria-label': translateUI('ui.settings'), dataset: { action: 'settings' },
     onclick: () => go('#/settings') }, icon('gear'));
+  const websites = h('button', {class: vertical ? 'nav-item' + (activeId === 'links' ? ' active' : '') : 'icon-btn' + (activeId === 'links' ? ' on' : ''),dataset: vertical ? {nav:'links'} : {action:'links'},title:t('links.title'),'aria-label':t('links.title'),'aria-current':activeId === 'links' ? 'page' : null,onclick:()=>go('#/tools/links')},icon('external'),vertical?h('span',{class:'label'},t('links.title')):null);
   const brand = h('div', { class: 'brand' }, logo(28), h('div', { class: 'text' },
     h('div', { class: 'name' }, 'PokeMMO Companion')),
   vertical ? h('div', { class: 'brand-tools' }, toolbarExtras(true)) : null);
@@ -222,6 +224,7 @@ export function renderChrome() {
             h('button', { class: 'icon-btn sm', title: translateUI('ui.shell_add_pin_hint'), 'aria-label': translateUI('ui.shell_add_pin'), onclick: () => go('#/tools') }, icon('plus'))),
           quickEl),
         h('div', { class: 'sidebar-footer' },
+          websites,
           SHELL === 'qt' ? h('button', {class:'nav-item',dataset:{nav:'workspace'},title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),h('span',{class:'label'},t('workspace.title'))) : null,
           h('button', { class: 'nav-item' + (r.page === 'settings' ? ' active' : ''), dataset: { nav: 'settings' }, onclick: () => go('#/settings'), title: translateUI('ui.shell_settings_shortcut'), 'aria-label': t('nav.settings') },
             icon('gear'), h('span', { class: 'label' }, t('nav.settings'))),
@@ -230,7 +233,7 @@ export function renderChrome() {
   } else {
     shell = h('div', { class: 'app nav-horizontal' },
       h('header', { class: 'topbar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, [profileButton(activeId === 'profile'), ...primaryNav.map(n => navButton(n, n.id === activeId))]),
-        h('span', { class: 'grow' }), quickEl, toolbarExtras(false), SHELL==='qt'?h('button',{class:'icon-btn',title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout')):null, gear),
+        h('span', { class: 'grow' }), quickEl, toolbarExtras(false), websites, SHELL==='qt'?h('button',{class:'icon-btn',title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout')):null, gear),
       mainEl);
   }
   shell.dataset.nav = vertical ? 'vertical' : 'horizontal';
@@ -258,6 +261,7 @@ async function renderRoute() {
     b.classList.toggle('active', on_); b.setAttribute('aria-current', on_ ? 'page' : 'false');
   });
   document.querySelectorAll('.topbar .icon-btn[data-action=settings]').forEach((b) => b.classList.toggle('on', r.page === 'settings'));
+  document.querySelectorAll('.topbar .icon-btn[data-action=links]').forEach(b=>{b.classList.toggle('on',activeId==='links');b.setAttribute('aria-current',activeId==='links'?'page':'false');});
   try {
     const mod = await load();
     if (seq !== routeSequence || host !== mainEl || !host.isConnected) return;
@@ -280,7 +284,7 @@ async function renderRoute() {
     console.error(e);
     mount(host, h('div', { class: 'page' }, h('div', { class: 'notice bad' }, translateUI('ui.ui_error', { message: e.message }))));
   }
-  const title = NAV.find((n) => n.id === activeId) ? t('nav.' + activeId) : r.page === 'settings' ? t('nav.settings') : r.page === 'profile' ? t('nav.profile') : '';
+  const title = NAV.find((n) => n.id === activeId) ? t('nav.' + activeId) : activeId === 'links' ? t('links.title') : r.page === 'settings' ? t('nav.settings') : r.page === 'profile' ? t('nav.profile') : '';
   document.title = `${title} — PokeMMO Companion`;
   saveRoute(r.hash);
 }

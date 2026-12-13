@@ -118,3 +118,32 @@ def test_active_reports_stack_and_expire_in_both_orientations(app, page):
     expect(page.locator(".ws-rail-report[data-report-id=swarm-one]")).to_have_count(0, timeout=10000)
     expect(rings).to_have_count(2)
     expect(page.locator(".ws-callout")).to_be_visible()
+
+
+def test_workspace_settings_label_follows_full_mode(app, page):
+    app.ctx.settings.update({
+        "app.language":"en","window.workspace.separate_tools":True,
+        "window.workspace.orientation":"vertical","window.workspace.toolbar_labels":"full",
+        "window.workspace.live_show_reports":False,"window.workspace.live_show_events":False,
+        "window.workspace.live_show_market":False,
+    })
+    page.set_viewport_size({"width":184,"height":480})
+    commands=[]
+    def shell_command(route):
+        commands.append(route.request.post_data_json)
+        route.fulfill(json={})
+    page.route("**/api/shell/command?**",shell_command)
+    page.goto(app.url("#/workspace-launcher"))
+    gear=page.locator(".ws-settings-button")
+    expect(gear.locator(".ws-tool-label")).to_have_text("Settings")
+    expect(gear.locator(".ws-tool-label")).to_be_visible()
+    gear.click()
+    assert any(c.get("action")=="workspace_controls" for c in commands)
+    for mode in ("icons","hover","full"):
+        patch={"window.workspace.toolbar_labels":mode}
+        app.ctx.settings.update(patch)
+        app.ctx.bus.publish("settings",patch)
+        if mode=="full":
+            expect(gear.locator(".ws-tool-label")).to_be_visible()
+        else:
+            expect(gear.locator(".ws-tool-label")).to_be_hidden()

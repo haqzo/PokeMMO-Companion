@@ -146,7 +146,7 @@ async function renderHub(el) {
     return card;
   };
   const group = (id, title, sub) => h('section', { class: 'tool-group' }, h('div', { class: 'tg-head' }, h('h2', null, title), h('div', { class: 'small muted' }, sub)),
-    h('div', { class: 'tool-cards' }, Object.entries(TOOLS).filter(([, t]) => t.group === id).map(([k, t]) => toolCard(k, t))));
+    h('div', { class: 'tool-cards' }, Object.entries(TOOLS).filter(([key, t]) => key !== 'links' && t.group === id).map(([k, t]) => toolCard(k, t))));
   page.append(h('div', { class: 'tools-layout' },
     h('div', { class: 'stack' },
       group('battle', translateUI('ui.b272_tools_battle'), translateUI('ui.b272_tools_battle_sub')),

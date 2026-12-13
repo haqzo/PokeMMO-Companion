@@ -362,8 +362,12 @@ export function startWorkspace(root){
     collapse.classList.toggle('expanded',!collapsed);
     fitTools();
   }
-  const bar=h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,btn('gear',t('workspace.controls'),'workspace_controls'),collapse);
-  function updateOrientation(){bar.style.setProperty("--ws-size",String((Number(setting("window.workspace.toolbar_scale"))||115)/100));bar.classList.toggle('ws-unified-live',independent());bar.classList.toggle('ws-fit-vertical',vertical()&&setting('window.workspace.vertical_auto_fit')!==false&&!Number(setting('window.workspace.live_divider')));bar.classList.toggle("ws-vertical",vertical());bar.classList.toggle("ws-labels",labels());bar.classList.toggle("ws-hover-labels",hoverLabels());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
+  const settingsButton=btn('gear',t('workspace.controls'),'workspace_controls');
+  settingsButton.classList.add('ws-settings-button');
+  const settingsLabel=h('span',{class:'ws-tool-label'},t('nav.settings'));
+  settingsButton.append(settingsLabel);
+  const bar=h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,settingsButton,collapse);
+  function updateOrientation(){settingsLabel.textContent=t('nav.settings');settingsButton.title=t('workspace.controls');settingsButton.setAttribute('aria-label',t('workspace.controls'));bar.style.setProperty("--ws-size",String((Number(setting("window.workspace.toolbar_scale"))||115)/100));bar.classList.toggle('ws-unified-live',independent());bar.classList.toggle('ws-fit-vertical',vertical()&&setting('window.workspace.vertical_auto_fit')!==false&&!Number(setting('window.workspace.live_divider')));bar.classList.toggle("ws-vertical",vertical());bar.classList.toggle("ws-labels",labels());bar.classList.toggle("ws-hover-labels",hoverLabels());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
   mount(root,bar);
   bar.addEventListener('pointerenter',()=>{pointerInside=true;syncGlance();tick();});
   bar.addEventListener('pointerleave',()=>{pointerInside=false;syncGlance();tick();});

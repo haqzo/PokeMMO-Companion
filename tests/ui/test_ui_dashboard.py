@@ -327,3 +327,21 @@ def test_live_timer_counts_down_and_reclassifies(app, page):
     page.clock.fast_forward(12_000)
     assert page.locator(".live-cur .cur-estimate[data-tone=ended]").inner_text() == "Estimate ended"
     app.ctx.storage.execute("DELETE FROM reports")
+
+
+def test_websites_utility_navigation_preserves_route(app, page):
+    app.ctx.settings.update({"appearance.nav":"vertical","appearance.sidebar":"full"})
+    go(page,app,"#/home")
+    utility=page.locator('.sidebar-footer [data-nav="links"]')
+    assert utility.count()==1
+    assert utility.locator(".label").inner_text()=="Websites & links"
+    utility.click()
+    page.wait_for_function("location.hash === '#/tools/links'")
+    assert utility.get_attribute("aria-current")=="page"
+    go(page,app,"#/tools")
+    assert page.locator('.tool-cards').get_by_text("Websites & links",exact=True).count()==0
+    app.ctx.settings.update({"appearance.nav":"horizontal"})
+    go(page,app,"#/home")
+    page.locator('.topbar [data-action="links"]').click()
+    page.wait_for_function("location.hash === '#/tools/links'")
+    assert page.locator('.topbar [data-action="links"]').get_attribute("aria-current")=="page"

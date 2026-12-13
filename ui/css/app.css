@@ -2455,7 +2455,7 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 /* Stage 5: one market selection, one contextual history panel. */
 .hub-market-workbench{grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))}
 .hub-dashboard-item.selected{background:var(--accent-soft);border-color:var(--accent)}
-@media (min-width:1250px){.hub-market-workbench{grid-template-columns:minmax(320px,.85fr) minmax(0,1.15fr)}}
+/* Keep the selected workbench responsive to the available content width, not the desktop viewport. */
 
 /* Opt-in glance mode: leave geometry, clock and overflow controls intact. */
 .ws-glance .ws-tools [data-tool]{display:none!important}
@@ -2597,11 +2597,34 @@ html.workspace-glass body.workspace-fixed-panel .ws-live-overview>section {borde
 .collection-tabs {margin-top:12px}
 .board-catch-art {min-height:110px}
 .hub-market-workbench:has(.hub-dashboard-preview[hidden]) {grid-template-columns:minmax(0,1fr)}
-.market-hub-page:not(.market-hub-widget) .hub-dashboard-value {display:grid;grid-template-columns:minmax(100px,auto) minmax(80px,auto);gap:3px 12px;align-items:center}
-.market-hub-page:not(.market-hub-widget) .hub-dashboard-price {grid-column:1;grid-row:span 2;font-size:1rem}
-@media(max-width:780px){.market-hub-page:not(.market-hub-widget) .hub-dashboard-value{display:block}}
+/* Market rows must fit the actual browser column even with the history open. */
+.hub-dashboard-list {container-type:inline-size;min-width:0}
+.market-hub-page .hub-dashboard-item {display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,42%);gap:6px 10px;min-width:0;white-space:normal;align-items:center}
+.market-hub-page .hub-dashboard-item > :is(img,svg) {max-width:100%;object-fit:contain;justify-self:center}
+.market-hub-page .hub-dashboard-name,.market-hub-page .hub-dashboard-value {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+.market-hub-page .hub-dashboard-value {display:grid;grid-template-columns:minmax(0,1fr);gap:2px;text-align:end}
+.market-hub-page .hub-dashboard-value > * {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.market-hub-page .hub-dashboard-price {font-size:1rem}
+@container (min-width:580px) {
+  .market-hub-page:not(.market-hub-widget) .hub-dashboard-item {grid-template-columns:32px minmax(0,1fr) minmax(0,48%)}
+  .market-hub-page:not(.market-hub-widget) .hub-dashboard-value {grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;align-items:center}
+  .market-hub-page:not(.market-hub-widget) .hub-dashboard-price {grid-column:1;grid-row:span 2}
+}
+@container (max-width:300px) {
+  .market-hub-page .hub-dashboard-item {grid-template-columns:32px minmax(0,1fr);align-items:start}
+  .market-hub-page .hub-dashboard-value {grid-column:2;text-align:start}
+}
+.hub-dashboard-preview,.hub-dashboard-preview > .card {min-width:0;max-width:100%}
+.hub-history-controls .hub-history-dates {white-space:normal;overflow-wrap:anywhere;min-width:0}
+
 .home-setup-back{z-index:79}
 .home-setup-back .get-started{width:min(760px,100%);max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5);background:var(--bg-dialog)}
 .home-setup-back .get-started>.card-head{position:sticky;top:0;background:var(--bg-dialog);z-index:1;padding-block:6px}
 .home-setup-back .gs-steps{gap:7px}
 .home-setup-back .gs-step{padding:9px}
+
+/* Settings retains its existing native controls action in every label mode. */
+.ws-labels:not(.ws-compact-labels) .ws-settings-button {display:flex;align-items:center;justify-content:flex-start;gap:4px;padding:2px 6px;width:auto;min-width:var(--ws-button,24px);max-width:100%;flex-shrink:0}
+.ws-labels:not(.ws-compact-labels) .ws-settings-button svg {flex:none}
+.ws-vertical.ws-labels:not(.ws-compact-labels) > .ws-settings-button {width:100%;align-self:stretch}
+.ws-vertical.ws-labels:not(.ws-compact-labels) > .ws-settings-button .ws-tool-label {text-align:start}
