@@ -114,7 +114,7 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
         h('div', { class: 'team-stats' }, h('span', { class: 'label' }, translateUI('ui.team_evs')), STATS.map(([k, l]) => h('label', { class: 'tiny' }, translateUI('boxui.stat_' + l.toLowerCase()), num('evs', k, 252)))),
         field(uiLabel('Notes'), h('textarea', { class: 'input', rows: '2', maxlength: '1000', oninput: (e) => { s.notes = e.target.value; } }, s.notes || '')));
       }
-      mount(box, speciesPicker({ label: translateUI('ui.team_slot', { count: number(i + 1) }), value: s ? s.species : null, onChange: (sid) => {
+      mount(box, speciesPicker({ index: d.idx, label: translateUI('ui.team_slot', { count: number(i + 1) }), value: s ? s.species : null, onChange: (sid) => {
         t.slots[i] = sid ? { ...(t.slots[i] && t.slots[i].species === sid ? t.slots[i] : {}), species: sid } : null; draw(); redraw(); } }), s ? details : null);
     };
     draw();
