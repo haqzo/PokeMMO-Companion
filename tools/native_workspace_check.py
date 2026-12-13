@@ -447,8 +447,26 @@ def main():
             assert shell.popouts["timers"].window()!=w
             # Opening another tool must not enlarge the toolbar or re-dock
             # already-open windows. Its actual content must load independently.
+            # Settings permits percentages between the widget's quick presets.
+            previous_scale=ctx.settings.get("window.calculator.sprite_scale")
+            _settings_set(ctx,{"window.calculator.sprite_scale":115})
             independent=shell.open_popout("calculator","standard","#/")
             yield from ready(independent.view,"document.querySelector('.calc')")
+            yield from js(independent.view,"document.querySelector('.popout-foot .ts-btn').click();true")
+            yield from ready(independent.view,"document.querySelector('.ts-pop[role=dialog]')")
+            yield 350
+            dialog=json.loads((yield from js(independent.view,"""(()=>{
+                const pop=document.querySelector('.ts-pop');
+                const sizes=pop.querySelector('select:has(option[value="125"])');
+                return JSON.stringify({value:sizes.value,options:[...sizes.options].map(e=>Number(e.value)),
+                    width:pop.clientWidth,contentWidth:pop.scrollWidth});
+            })()""")))
+            assert dialog["value"]=="115" and dialog["options"]==[70,85,100,115,125,150],dialog
+            assert dialog["contentWidth"]<=dialog["width"]+2,dialog
+            yield from js(independent.view,"document.querySelector('.popout-foot .ts-btn').click();true")
+            yield from ready(independent.view,"!document.querySelector('.ts-pop')")
+            _settings_set(ctx,{"window.calculator.sprite_scale":previous_scale})
+            result["checks"].append("custom sprite size selected and quick text controls fit the widget dialog")
             assert independent.isFloating() and independent.isVisible()
             assert independent.titleBarWidget() is not None
             assert independent.titleBarWidget().height()==30

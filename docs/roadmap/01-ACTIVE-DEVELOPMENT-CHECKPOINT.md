@@ -672,3 +672,21 @@ hash and rendered route to agree before navigating to the media copy.
 Preserve existing data, body, image and preview assertions. Both delayed
 different-ID and normal native checks passed after the probe change.
 No application behavior change. Windows confirmation is still required.
+
+### December 13 — widget appearance readback and fit
+
+At f3dfff6 a 115% sprite override set through Settings appeared as 70% in
+the widget menu because the select lacked the saved option. The quick
+text buttons overflowed the available 223 px (268 en, 303 es, 260 zh).
+The popup's minimum height also put its top above the viewport on short
+Cave and Timer stacks. Include the current saved value among existing
+presets, allow the action row to wrap and bound the menu above the footer.
+Panel size, launcher size, saved preferences and compact defaults are unchanged.
+
+Linux xcb verification before commit: 19 widgets × en/es/zh, all 57 cases
+passed the actual Settings override, launch, dialog readback and bounds
+checks. Workspace passed 39 checks including the new custom percentage
+assertion. Evidence under Audit-98c4363/*-dialog-fit and workspace-fit,
+with exact input patches. Original reports and interrupted runs retained.
+Keep upstream CI separate from these local revisions. Fresh Windows checks,
+remaining conditional actions and owner approval still gate promotion.

@@ -176,12 +176,15 @@ function textSizeButton(ts) {
 function openTextPopover(btn) {
   const existing = document.querySelector('.ts-pop'); if (existing) { existing.remove(); btn.setAttribute('aria-expanded', 'false'); return; }
   const key = `window.${POPOUT}.text_scale`, outlineKey = `window.${POPOUT}.text_outline`;
+  // Settings accepts custom percentages in addition to the widget presets.
+  const spriteScale = setting(`window.${POPOUT}.sprite_scale`) || 100;
+  const spriteSizes = [...new Set([70, 85, 100, 125, 150, spriteScale])].sort((a, b) => a - b);
   let val = setting(key) || 100;
   const label = h('strong', { 'aria-live': 'polite' }, val + '%');
   const apply = (v, save) => { val = Math.max(60, Math.min(200, v)); state.settings[key] = val; applyAppearance(); label.textContent = val + '%'; slider.value = val;
     btn.querySelector('.tiny').textContent = val + '%'; if (save) saveSettings({ [key]: val }); place(); };
   const place = () => { const rr = btn.getBoundingClientRect(); pop.style.left = Math.max(6, Math.min(rr.left, innerWidth - pop.offsetWidth - 6)) + 'px';
-    pop.style.bottom = Math.max(6, innerHeight - rr.top + 6) + 'px'; pop.style.maxHeight = Math.max(120, rr.top - 12) + 'px'; };
+    pop.style.bottom = Math.max(6, innerHeight - rr.top + 6) + 'px'; pop.style.maxHeight = Math.max(0, rr.top - 12) + 'px'; };
   const slider = h('input', { type: 'range', min: 60, max: 200, step: 5, value: val, 'aria-label': t('common.text_size'), style: { width: '100%' },
     oninput: (e) => apply(Number(e.target.value), false), onchange: (e) => apply(Number(e.target.value), true) });
   const outline = h('input', { type: 'checkbox', class: 'check', checked: !!setting(outlineKey), onchange: (e) => saveSettings({ [outlineKey]: e.target.checked }).then(applyAppearance) });
@@ -189,7 +192,7 @@ function openTextPopover(btn) {
   const pop = h('div', { class: 'ts-pop menu', role: 'dialog', 'aria-label': t('common.text_size'), style: { left: Math.max(6, Math.min(r.left, innerWidth - 250)) + 'px', bottom: (innerHeight - r.top + 6) + 'px' } },
     h('div', { class: 'row' }, h('span', { class: 'grow small' }, t('common.text_size')), label),
     h('div', { class: 'row', style: { gap: '6px' } }, h('span', { class: 'tiny', 'aria-hidden': 'true' }, 'A'), slider, h('span', { 'aria-hidden': 'true', style: { fontSize: '1.2rem' } }, 'A')),
-    h('div', { class: 'row', style: { gap: '4px' } }, [90, 100, 120, 150].map((p) => h('button', { class: 'btn ghost small', onclick: () => apply(p, true) }, p + '%')),
+    h('div', { class: 'row wrap', style: { gap: '4px' } }, [90, 100, 120, 150].map((p) => h('button', { class: 'btn ghost small', onclick: () => apply(p, true) }, p + '%')),
       h('span', { class: 'grow' }), h('button', { class: 'btn small', onclick: () => apply(100, true) }, t('common.reset'))),
     h('label', { class: 'row small', title: translateUI('ui.pop_outline_hint') }, outline, translateUI('ui.pop_outline')),
     document.body.classList.contains('workspace-panel')?h('label',{class:'row small'},h('span',{class:'grow'},translateUI('ui.background_opacity')),h('input',{type:'range',min:20,max:100,step:1,value:setting(`window.${POPOUT}.bg_opacity`),'aria-label':translateUI('ui.background_opacity'),oninput:e=>document.documentElement.style.setProperty('--panel-alpha',String(e.target.value/100)),onchange:e=>saveSettings({[`window.${POPOUT}.bg_opacity`]:Number(e.target.value)})})):null,
@@ -197,7 +200,7 @@ function openTextPopover(btn) {
     h('div', { class: 'row small', style: { gap: '6px' } }, h('span', { class: 'grow' }, translateUI('ui.pop_sprite_size')),
       h('select', { class: 'input', style: { width: 'auto', minHeight: '26px', padding: '2px 6px' }, 'aria-label': translateUI('ui.pop_sprite_size_window'),
         onchange: (e) => saveSettings({ [`window.${POPOUT}.sprite_scale`]: Number(e.target.value) }).then(() => document.dispatchEvent(new CustomEvent('settings-changed', { detail: { [`window.${POPOUT}.sprite_scale`]: 1 } }))) },
-        [70, 85, 100, 125, 150].map((p) => h('option', { value: p, selected: (setting(`window.${POPOUT}.sprite_scale`) || 100) === p ? 'selected' : null }, p + '%')))),
+        spriteSizes.map((p) => h('option', { value: p, selected: spriteScale === p ? 'selected' : null }, p + '%')))),
     h('div', { class: 'row small', style: { gap: '6px' } }, h('span', { class: 'grow' }, translateUI('ui.floating_sprite_animation')),
       h('select', { class: 'input', style: { width: 'auto', minHeight: '26px', padding: '2px 6px' }, 'aria-label': translateUI('ui.floating_sprite_animation_window'),
         onchange: (e) => saveSettings({ [`window.${POPOUT}.sprite_motion`]: e.target.value }).then(() => document.dispatchEvent(new CustomEvent('settings-changed', { detail: { [`window.${POPOUT}.sprite_motion`]: 1 } }))) },
