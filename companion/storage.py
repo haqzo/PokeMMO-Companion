@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 
 MIGRATIONS: dict[int, list[str]] = {
     1: [
@@ -178,6 +178,12 @@ MIGRATIONS: dict[int, list[str]] = {
                guide_id TEXT NOT NULL REFERENCES custom_guides(id) ON DELETE CASCADE,
                id TEXT NOT NULL, content TEXT NOT NULL, updated_at TEXT NOT NULL,
                PRIMARY KEY (guide_id, id))""",
+    ],
+    # Logical Library folder paths only. Keep the existing Markdown, execution
+    # identities, revisions and recovery drafts byte-for-byte on upgrade.
+    13: [
+        "ALTER TABLE lib_notes ADD COLUMN folder TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE custom_guides ADD COLUMN folder TEXT NOT NULL DEFAULT ''",
     ],
 }
 

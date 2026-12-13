@@ -1,7 +1,7 @@
 import { h } from './core.js';
 import { t } from './i18n.js';
 import { createDocumentEditor } from './vendor/library-editor.js';
-import { hasNoteMedia, noteMediaParts } from './note-media.js';
+import { noteMediaParts } from './note-media.js';
 import { noteMediaFigure } from './note-media-view.js';
 
 const FORMATS = [
@@ -20,13 +20,24 @@ const FORMATS = [
 ];
 
 export function formattedNote({ element, toolbar, markdown, label, onChange }) {
-  if (hasNoteMedia(markdown)) return null;
+  const parts = noteMediaParts(markdown);
+  const withMedia = parts.some(part => part.kind !== 'text');
+  const media = source => noteMediaFigure(noteMediaParts(source)[0]);
   const editor = createDocumentEditor({
-    element, content: markdown, label,
+    element, content: withMedia ? '' : markdown, label, media,
     onUpdate: ({ editor: current }) => {
       if (!current.view.composing) onChange(current.getMarkdown());
     },
   });
+  if (withMedia) {
+    // Split only at recognized blocks. Keep literal examples inside code fences.
+    const content = parts.flatMap(part => {
+      if (part.kind !== 'text') return [{ type: 'libraryMedia', attrs: { source: part.source } }];
+      const text = part.text.replace(/^\n+|\n+$/g, '');
+      return text ? editor.markdown.parse(text).content : [];
+    });
+    editor.chain().setMeta('addToHistory', false).setContent({ type: 'doc', content }, { emitUpdate: false }).run();
+  }
   // Leave notes using unsupported Markdown syntax on the original text editor.
   if (editor.getMarkdown().trimEnd() !== markdown.trimEnd()) {
     editor.destroy();
@@ -58,6 +69,12 @@ export function formattedNote({ element, toolbar, markdown, label, onChange }) {
   });
   editor.view.dom.addEventListener('compositionend', compositionEnded);
   return {
+    insertMedia(source) {
+      const { selection, doc } = editor.state;
+      const pos = selection.$from.depth ? selection.$from.after(1) : selection.to;
+      return editor.chain().focus().insertContentAt(Math.min(pos, doc.content.size),
+        { type: 'libraryMedia', attrs: { source } }).run();
+    },
     focus: () => editor.commands.focus(),
     preview: (previewing) => editor.setEditable(!previewing, false),
     close: () => {

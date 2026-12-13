@@ -512,6 +512,8 @@ class AutoBackup:
 
     def __init__(self, db: Storage, media_dir: Path, dest_dir: Path, settings):
         self.db, self.media_dir, self.dest_dir, self.settings = db, Path(media_dir), Path(dest_dir), settings
+        row = db.query_one("SELECT value FROM meta WHERE key='auto_backup_failure'")
+        self.failure = row["value"] if row else None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -524,9 +526,24 @@ class AutoBackup:
         return (now or time.time()) - last >= hours * 3600
 
     def run_once(self) -> Path | None:
-        if has_pending_restore(self.db) or not self.due():
-            return None
-        p = write_archive(self.db, self.media_dir, self.dest_dir, "auto")
+        try:
+            if has_pending_restore(self.db) or not self.due():
+                return None
+            p = write_archive(self.db, self.media_dir, self.dest_dir, "auto")
+        except StorageClosedError:
+            raise
+        except Exception:
+            # Keep the warning in memory even if a full disk prevents persistence.
+            # Don't expose paths, filenames or exception text in the UI.
+            self.failure = utcnow()
+            try:
+                self.db.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('auto_backup_failure',?)", (self.failure,))
+            except Exception:
+                log.warning("Could not persist automatic backup status")
+            raise
+        if self.failure:
+            self.db.execute("DELETE FROM meta WHERE key='auto_backup_failure'")
+            self.failure = None
         prune(self.dest_dir, self.db)
         return p
 

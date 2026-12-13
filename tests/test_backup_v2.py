@@ -471,3 +471,18 @@ def test_archive_reader_rejects_oversized_json_before_decompression(two, monkeyp
     monkeypatch.setattr(zipfile.ZipFile, "read", unexpected_read)
     with pytest.raises(ValueError, match="Backup data is too large"):
         backup.read_archive(source)
+
+def test_auto_failure_survives_restart_without_disclosing_paths(client, ctx, monkeypatch):
+    ctx.settings.update({"backup.auto_hours": 24})
+    with monkeypatch.context() as patch:
+        def fail(*args):
+            raise OSError("private-path.png")
+        patch.setattr(backup, "write_archive", fail)
+        with pytest.raises(OSError):
+            ctx.auto_backup.run_once()
+    state = client.call("GET", "/api/backup/list")[1]
+    assert state["auto_failed_at"] and "private-path" not in state["auto_failed_at"]
+    restarted = backup.AutoBackup(ctx.storage, ctx.paths.media, ctx.paths.backups, ctx.settings)
+    assert restarted.failure == state["auto_failed_at"]
+    assert restarted.run_once() and restarted.failure is None
+    assert backup.AutoBackup(ctx.storage, ctx.paths.media, ctx.paths.backups, ctx.settings).failure is None

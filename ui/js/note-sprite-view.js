@@ -32,19 +32,33 @@ export function noteSpriteFigure(part) {
     const name = speciesLabel(dex.id, dex.name) + (form ? ' · ' + formLabel(dex.id, form.form_name) : '') +
       (part.shiny ? ' · ' + t('ui.shiny') : '');
     caption.textContent = name;
-    let visible = false, previous;
+    let visible = typeof IntersectionObserver !== 'function', previous;
+    const failed = new Set();
     const reduce = matchMedia('(prefers-reduced-motion: reduce)');
     const draw = () => {
       if (!figure.isConnected) return;
       const animate = part.animated && visible && !document.hidden && !reduce.matches &&
         !setting('appearance.reduced_motion') && motionGlobal();
-      const resolved = exactNoteArt(art, { ...part, animated: animate });
+      const available = { ...art };
+      for (const key of failed) delete available[key];
+      const resolved = exactNoteArt(available, { ...part, animated: animate });
       const url = resolved?.url || null;
       if (url === previous) return;
       previous = url;
-      if (!resolved) { missing(); return; }
+      if (!resolved) {
+        // An animation-only exact form isn't missing while waiting for visibility.
+        if (part.animated && (!visible || document.hidden) && exactNoteArt(available, part)) {
+          host.replaceChildren(t('common.loading'));
+          source.textContent = '';
+        } else missing();
+        return;
+      }
       const img = h('img', { class: 'pixel note-inline-sprite', alt: name, loading: 'lazy',
-        onerror: event => { if (event.currentTarget.isConnected) missing(); } });
+        onerror: event => { if (event.currentTarget.isConnected && previous === url) {
+          failed.add(resolved.key);
+          previous = undefined;
+          draw();
+        } } });
       host.replaceChildren(img);
       img.src = url;
       const layout = resolved.source?.layout;
@@ -54,7 +68,7 @@ export function noteSpriteFigure(part) {
     draw();
     if (!part.animated || typeof IntersectionObserver !== 'function') return;
     const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+      visible = entries[entries.length - 1].isIntersecting;
       draw();
     });
     intersection.observe(figure);

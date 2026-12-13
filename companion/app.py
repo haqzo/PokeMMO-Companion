@@ -65,6 +65,7 @@ class AppContext:
         self.restore_marker = self.paths.root / "restore-in-progress.json"
         self.restore_recovered = _backup.finish_interrupted(self.storage, self.paths.media, self.restore_marker)
         self.settings = Settings(self.storage)
+        self.auto_backup = _backup.AutoBackup(self.storage, self.paths.media, self.paths.backups, self.settings)
         self.bus = EventBus()
         # Interrupted earlier swap? Put the last complete private install back before anything reads it.
         try:
@@ -207,8 +208,6 @@ class AppContext:
         from .services.gamelaunch import GamePresence
         self.game = GamePresence(self.settings, self.bus, shell_queue=self.shell.submit)
         self.game.start()
-        from .services.backup import AutoBackup
-        self.auto_backup = AutoBackup(self.storage, self.paths.media, self.paths.backups, self.settings)
         self.auto_backup.start()
 
     def shutdown(self, join_timeout: float = 4.0) -> None:

@@ -209,7 +209,10 @@ def test_import_preview_all_pages_and_cancel(app, page):
 
 
 def test_copy_guide_to_note_previews_and_keeps_source_progress(app, page):
-    guide = app.ctx.cguides.create({"title": "Weekly rerun", "recurring": True, "steps": [{"text": "Brock"}]})
+    import base64
+    from tests.test_backup_v2 import PNG
+    mid = app.ctx.media.add("gym.png", base64.b64encode(PNG).decode(), "Gym [1]")["id"]
+    guide = app.ctx.cguides.create({"title": "Weekly rerun", "recurring": True, "steps": [{"text": "Brock", "media_id": mid}]})
     sid = guide["steps"][0]["id"]
     saved = app.ctx.cguides.mark(guide["id"], sid, True)
     before = len(app.ctx.notes.list()["notes"])
@@ -225,13 +228,17 @@ def test_copy_guide_to_note_previews_and_keeps_source_progress(app, page):
     editor = page.locator(".note-editor")
     editor.wait_for()
     copy = app.ctx.notes.get(editor.get_attribute("data-id"))
+    assert rf"![Gym \[1\]](/media/{mid})" in copy["body"]
     assert copy["title"] == "Weekly rerun" and "- [x] Brock" in copy["body"]
     assert copy["links"] == [{"kind": "custom_guide", "ref": guide["id"], "label": "Weekly rerun"}]
     assert app.ctx.cguides.get(guide["id"]) == saved
 
 
 def test_copy_note_to_guide_previews_steps_and_links_back(app, page):
-    note = app.ctx.notes.create({"title": "Gym notes", "body": "## Kanto\n- [x] Brock"})
+    import base64
+    from tests.test_backup_v2 import PNG
+    mid = app.ctx.media.add("gym.png", base64.b64encode(PNG).decode())["id"]
+    note = app.ctx.notes.create({"title": "Gym notes", "body": f"## Kanto\n- [x] Brock\n\n![Leader](/media/{mid})"})
     before = len(app.ctx.cguides.list())
     go(page, app, f"#/tools/notes/{note['id']}")
     preview = page.get_by_role("dialog", name="Copy to guide")
@@ -247,6 +254,7 @@ def test_copy_note_to_guide_previews_steps_and_links_back(app, page):
     page.get_by_role("button", name="Gym notes", exact=True).wait_for()
     guide_id = page.url.split("#/guides/mine/")[-1]
     result = app.ctx.cguides.get(guide_id)
+    assert result["steps"][-1]["media_id"] == mid and result["steps"][-1]["text"] == "Leader"
     assert result["checks"] == 1 and result["done"] == 0
     assert result["steps"][0]["links"] == [{"kind": "note", "ref": note["id"], "label": "Gym notes"}]
     assert app.ctx.notes.get(note["id"]) == note
@@ -534,3 +542,41 @@ def test_notes_picture_preview_rejects_nonlocal_and_fenced_images(app, page):
     expect(page.locator('.note-preview').get_by_text('Picture unavailable', exact=True)).to_be_visible()
     assert not any('example.invalid' in url or '/media/abcdef123456' in url for url in requests)
     assert app.ctx.notes.get(note['id'])['body'] == body
+
+def test_formatted_media_paste_insert_undo_and_reopen(app, page):
+    from tests.test_backup_v2 import PNG
+    body = '**Bridge**\n\n![Wash](pokemmo-sprite:479/wash/shiny/animated)\n\nEnd'
+    note = app.ctx.notes.create({'title': 'Rich pictures', 'body': body})
+    go(page, app, f"#/tools/notes/{note['id']}")
+    page.get_by_role('button', name='Formatted editor').click()
+    editor = page.get_by_role('textbox', name='Formatted editor')
+    expect(editor.locator('.note-sprite-figure img')).to_be_visible()
+    editor.press('Control+Home')
+    editor.press('Control+z')
+    expect(editor.locator('strong')).to_have_text('Bridge')
+    editor.evaluate("""el => {
+        const data = new DataTransfer();
+        data.setData('text/html', '<img src="https://invalid.invalid/p.png">');
+        data.setData('text/plain', '路线');
+        el.dispatchEvent(new ClipboardEvent('paste', {clipboardData:data, bubbles:true, cancelable:true}));
+    }""")
+    expect(editor).to_contain_text('路线')
+    expect(editor.locator('img[src^=http]')).to_have_count(0)
+    with page.expect_file_chooser() as picker:
+        page.get_by_role('button', name='Insert picture', exact=True).click()
+    picker.value.set_files({'name': 'bridge.png', 'mimeType': 'image/png', 'buffer': PNG})
+    page.get_by_role('dialog', name='Insert picture').get_by_role('button', name='Save', exact=True).click()
+    image = editor.locator('.note-inline-image')
+    expect(image).to_be_visible()
+    editor.press('Control+z')
+    expect(image).to_have_count(0)
+    editor.press('Control+y')
+    expect(image).to_be_visible()
+    expect(page.locator('.note-editor [aria-live]')).to_have_text('Saved')
+    saved = app.ctx.notes.get(note['id'])['body']
+    assert '路线' in saved and '![bridge.png](/media/' in saved and body.split('\n\n')[1] in saved
+    page.reload()
+    page.get_by_role('button', name='Formatted editor').click()
+    expect(image).to_be_visible()
+    assert image.evaluate('img => img.decode().then(() => img.naturalWidth)') == 1
+    expect(editor.locator('.note-sprite-figure img')).to_be_visible()

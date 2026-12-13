@@ -16,6 +16,7 @@ import traceback
 import zipfile
 
 from PySide6.QtCore import QPoint, QRect, QCoreApplication, QTimer, Qt, qVersion
+from PySide6.QtTest import QTest
 from PySide6.QtGui import QImage, QColor
 from PySide6.QtWidgets import QApplication
 
@@ -236,6 +237,16 @@ def main():
             media_path = f"#/tools/notes/{media_note['id']}"
             yield from js(view, f"location.hash={json.dumps(media_path)}; true")
             yield from ready(view, "document.querySelector('.note-body')?.value.includes('pokemmo-sprite:479/wash')")
+            rich = ctx.notes.create({"title": "Editable media", "body": media_body.split("| Item")[0] +
+                                     "![Wash](pokemmo-sprite:479/wash/shiny/animated)"})
+            yield from js(view, f"location.hash='#/tools/notes/{rich['id']}'; true")
+            yield from ready(view, "document.querySelector('.note-body')?.value.includes('shiny/animated')")
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Formatted editor').click(); true")
+            yield from ready(view, "document.querySelector('.tiptap[contenteditable=true] .note-inline-image')?.naturalWidth===160")
+            yield from ready(view, """document.querySelector('.tiptap img[src*="/ani-shiny/479-wash.gif"]')?.naturalWidth>0""")
+            yield from capture(shell.main, "note-editable-sprites-and-picture")
+            yield from js(view, f"location.hash={json.dumps(media_path)}; true")
+            yield from ready(view, "document.querySelector('.note-body')?.value.includes('| Great Ball |')")
             yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Preview').click(); true")
             yield from ready(view, "document.querySelector('.note-preview .note-inline-image')?.naturalWidth===160")
             yield from ready(view, "document.querySelector('.note-preview .note-inline-sprite')?.naturalWidth>0")
@@ -421,16 +432,30 @@ def main():
             _settings_set(ctx, {"nav.quick_access": [{"kind": "tool", "id": "typechart"}]})
             yield from js(view, "location.hash='#/pokedex'; true")
             yield from ready(view, "document.querySelector('.dex-card[data-entry=\"25\"]') && document.querySelector('.quick .qa-item')")
-            yield from js(view, """(() => {
-                const card = document.querySelector('.dex-card[data-entry="25"]');
-                card.focus();
-                card.click();
-                return true;
-            })()""")
-            yield from ready(view, "document.querySelector('.dex-summary .detail-head h2')")
-            yield from js(view, "location.hash='#/pokedex'; document.querySelector('.quick .qa-item').focus(); true")
-            yield from ready(view, "!document.querySelector('.dex-summary-back') && document.activeElement.matches('.quick .qa-item')")
-            yield from capture(shell.main, "pokedex-return-quick-access-focus")
+            shell.main.raise_()
+            shell.main.activateWindow()
+            view.setFocus()
+            for external in (False, True):
+                yield from js(view, """(() => {
+                    const card = document.querySelector('.dex-card[data-entry="25"]');
+                    card.scrollIntoView({block:'center'});
+                    card.focus();
+                    card.click();
+                    return true;
+                })()""")
+                yield from ready(view, "document.querySelector('.dex-summary .detail-head h2') && document.activeElement.closest('.dex-summary')")
+                if external:
+                    yield from js(view, "document.querySelector('.quick .qa-item').focus(); true")
+                QTest.keyClick(view.focusProxy() or view, Qt.Key_Escape)
+                target = '.quick .qa-item' if external else '.dex-card[data-entry="25"]'
+                state = f"""!document.querySelector('.dex-summary-back,.dex-summary,.dex-card.selected') &&
+                    document.querySelector('.dex-page:not([aria-hidden]) .dex-grid')?.offsetWidth > 0 &&
+                    document.activeElement.matches({json.dumps(target)}) && document.activeElement.checkVisibility()"""
+                yield from ready(view, state)
+                yield from js(view, "window.gridPainted=false; requestAnimationFrame(()=>requestAnimationFrame(()=>window.gridPainted=true)); true")
+                yield from ready(view, "window.gridPainted && " + state)
+                yield from capture(shell.main, "pokedex-return-" + ("quick-access" if external else "card") + "-focus")
+                assert (yield from js(view, "Boolean(" + state + ")"))
 
             for locale, title in (("es", "¿Eres un Shuckle?"), ("zh", "你是壶壶吗？")):
                 _settings_set(ctx, {"app.language": locale})

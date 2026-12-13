@@ -193,12 +193,15 @@ def register(r, ctx, ApiError, Request) -> None:
                          "notes": [ctx.notes.get(i) for i in ids] if ids else ctx.notes.list(state="all")["notes"]}}
     add("GET", "/api/notes/export", notes_export)
     add("GET", "/api/notes/zip-export", lambda req: {"data_b64": notes_zip.export_zip(ctx.notes, ctx.media)})
+    add("GET", "/api/notes/library-export", lambda req: {"data_b64": notes_zip.export_zip(ctx.notes, ctx.media, library=True)})
     add("POST", "/api/notes/zip-preview", lambda req: notes_zip.preview_zip(req.json("data_b64")))
 
     def notes_zip_import(req):
-        notes = notes_zip.import_zip(ctx.notes, ctx.media, req.json("data_b64"))
+        notes, guides = notes_zip.import_zip(ctx.notes, ctx.media, req.json("data_b64"), include_guides=True)
+        for gid in guides:
+            bus.publish("cguides", {"id": gid}, origin=req.q("origin"))
         bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
-        return {"notes": notes}
+        return {"notes": notes, "guide_ids": guides}
     add("POST", "/api/notes/zip-import", notes_zip_import)
 
     def species_notes(req):
@@ -320,7 +323,7 @@ def register(r, ctx, ApiError, Request) -> None:
     add("POST", "/api/cguides/<gid>/mark", lambda req: cg_pub(req, ctx.cguides.mark(req.params["gid"], str(req.json("step_id")), bool(req.json("done")))))
     add("POST", "/api/cguides/<gid>/complete", lambda req: cg_pub(req, ctx.cguides.complete_cycle(req.params["gid"], req.json("note", ""))))
     add("POST", "/api/cguides/<gid>/archive", lambda req: cg_pub(req, ctx.cguides.archive(req.params["gid"], bool(req.json("archived", True)))))
-    add("GET", "/api/cguides/<gid>/export", lambda req: {"markdown": ctx.cguides.export_markdown(req.params["gid"])})
+    add("GET", "/api/cguides/<gid>/export", lambda req: {"markdown": ctx.cguides.export_markdown(req.params["gid"], local_pictures=req.q("pictures") == "local")})
 
     def cg_delete(req):
         ok = ctx.cguides.delete(req.params["gid"])
@@ -345,6 +348,25 @@ def register(r, ctx, ApiError, Request) -> None:
         else:
             text = str(body.get("text") or "")
         steps = parse_guide_text(text)
+        if body.get("note_id") and not body.get("content_b64"):
+            if not isinstance(body["note_id"], str):
+                raise LibraryError("Invalid source note")
+            saved = ctx.notes.get(body["note_id"])
+            if saved["body"] != text:
+                raise LibraryConflict("The note changed. Reopen it before copying.")
+            # This parser emits one step per nonblank line. Only saved local
+            # notes may resolve pictures, never external guide imports.
+            blocks = {i: mid for i, mid, _ in notes_zip.image_blocks(text)}
+            index = 0
+            for line, raw in enumerate(text.split("\n")):
+                if raw.strip():
+                    if line in blocks:
+                        mid = blocks[line]
+                        row = ctx.storage.query_one("SELECT label FROM media WHERE id=?", (mid,))
+                        if row:
+                            label = notes_zip.image_caption(raw)
+                            steps[index].update(media_id=mid, text=label)
+                    index += 1
         return {"steps": steps, "warnings": warnings, "count": len(steps),
                 "title": re.sub(r"\.[a-z]+$", "", body.get("filename") or "") or "Imported guide"}
     add("POST", "/api/cguides/import/preview", cg_preview)

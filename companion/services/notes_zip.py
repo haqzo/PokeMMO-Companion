@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import io
 import json
@@ -11,6 +12,7 @@ import uuid
 import zipfile
 import zlib
 
+from . import library_guides
 from .library import LibraryError, MAX_MEDIA, MEDIA_TYPES, prepare_notes_archive
 from ..storage import utcnow
 
@@ -44,9 +46,13 @@ def image_blocks(body):
         match = IMAGE.fullmatch(line)
         if match:
             # JavaScript's regex counts UTF-16 code units (escaped punctuation is one token).
-            label = re.sub(r"\\([\\\[\]])", r"\1", match.group(1))
+            label = image_caption(line)
             if len(label.encode("utf-16-le", errors="surrogatepass")) // 2 <= 400:
                 yield i, match.group(2), match.span(2)
+
+
+def image_caption(line):
+    return re.sub(r"\\([\\\[\]])", r"\1", IMAGE.fullmatch(line.removesuffix("\r")).group(1))
 
 
 def image_ids(documents):
@@ -103,14 +109,20 @@ def _validate_bytes(row, data):
         raise LibraryError("Notes ZIP image is missing, altered or has an invalid type")
 
 
-def export_zip(notes, media):
+def export_zip(notes, media, *, library=False):
     with notes.db.tx():
         records = notes.list(state="all")["notes"]
         archive = {"format": "pokemmo-companion-notes", "notes": [
             {key: n[key] for key in ("id", "title", "body", "tags", "pinned", "colour", "links")}
             for n in records]}
-        docs = prepare_notes_archive(archive)
+        guides = library_guides.snapshot(notes.db) if library else []
+        if library:
+            for doc, original in zip(archive["notes"], records):
+                doc["folder"] = original["folder"]
+        docs = prepare_notes_archive(archive) if records or not guides else []
         ids = image_ids(docs)
+        if library:
+            ids.update(library_guides.validate(copy.deepcopy(guides), docs))
         if len(ids) > MAX_IMAGES:
             raise LibraryError("A Notes ZIP can contain at most 250 pictures")
         rows = []
@@ -119,8 +131,10 @@ def export_zip(notes, media):
             if not row:
                 raise LibraryError("A registered note picture is missing. Restore the picture before exporting.")
             rows.append(_media_record(row))
-        metadata = json.dumps({"format": "pokemmo-companion-notes-zip", "version": 1,
-                               "archive": archive, "media": rows}, ensure_ascii=False).encode("utf-8")
+        manifest = {"format": "pokemmo-companion-notes-zip", "version": 1, "archive": archive, "media": rows}
+        if library:
+            manifest.update(format="pokemmo-companion-library-zip", version=2, guides=guides)
+        metadata = json.dumps(manifest, ensure_ascii=False).encode("utf-8")
         if len(metadata) > MAX_METADATA or len(metadata) + sum(row["bytes"] for row in rows) > MAX_ZIP:
             raise LibraryError("Notes ZIP exceeds the 12 MB limit")
         result = io.BytesIO()
@@ -141,7 +155,7 @@ def export_zip(notes, media):
     return base64.b64encode(data).decode("ascii")
 
 
-def read_zip(encoded):
+def _read_zip(encoded):
     if not isinstance(encoded, str) or len(encoded) > 4 * ((MAX_ZIP + 2) // 3):
         raise LibraryError("Choose a Notes ZIP up to 12 MB")
     try:
@@ -166,14 +180,18 @@ def read_zip(encoded):
                     raise LibraryError("Invalid Notes ZIP member size")
                 return raw
             manifest = json.loads(read("manifest.json", MAX_METADATA).decode("utf-8"))
-            if (not isinstance(manifest, dict) or manifest.get("format") != "pokemmo-companion-notes-zip"
-                    or type(manifest.get("version")) is not int or manifest["version"] != 1
+            library = isinstance(manifest, dict) and manifest.get("format") == "pokemmo-companion-library-zip"
+            if (not isinstance(manifest, dict) or (not library and manifest.get("format") != "pokemmo-companion-notes-zip")
+                    or type(manifest.get("version")) is not int or manifest["version"] != (2 if library else 1)
                     or not isinstance(manifest.get("media"), list) or len(manifest["media"]) > MAX_IMAGES):
                 raise LibraryError("Unsupported Notes ZIP format")
-            docs = prepare_notes_archive(manifest.get("archive"))
+            guides = manifest.get("guides") if library else []
+            source = manifest.get("archive")
+            docs = [] if guides and source == {"format": "pokemmo-companion-notes", "notes": []} else prepare_notes_archive(source)
+            required = image_ids(docs) | library_guides.validate(guides, docs)
             rows = [_media_record(row) for row in manifest["media"]]
             ids = {row["id"] for row in rows}
-            if (len(ids) != len(rows) or ids != image_ids(docs)
+            if (len(ids) != len(rows) or ids != required
                     or names != {"manifest.json", *(_member(row) for row in rows)}):
                 raise LibraryError("Notes ZIP picture references and files do not match")
             pictures = []
@@ -181,24 +199,38 @@ def read_zip(encoded):
                 raw = read(_member(row), MAX_MEDIA)
                 _validate_bytes(row, raw)
                 pictures.append((row, raw))
-            return docs, pictures
+            return docs, pictures, guides, library
     except LibraryError:
         raise
-    except (ValueError, KeyError, zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError, zlib.error, RecursionError):
+    except (ValueError, KeyError, OverflowError, TypeError, zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError, zlib.error, RecursionError):
         raise LibraryError("The file could not be read as a Notes ZIP") from None
 
 
+def read_zip(encoded):
+    """Preserve the v1 service contract without silently dropping guide data."""
+    docs, pictures, _, library = _read_zip(encoded)
+    if library:
+        raise LibraryError("Choose a Notes ZIP for this operation")
+    return docs, pictures
+
+
 def preview_zip(encoded):
-    docs, pictures = read_zip(encoded)
-    return {"notes": [{**doc, "body": doc["body"][:1200]} for doc in docs],
+    docs, pictures, guides, library = _read_zip(encoded)
+    return {"library": library, "guides": [{"title": g["title"], "folder": g["folder"], "steps": len(g["steps"]),
+            "cycles": len(g["cycles"]), "omitted_links": len(g["omitted_links"]), "linked_team": g["linked_team"]} for g in guides],
+            "notes": [{**doc, "body": doc["body"][:1200]} for doc in docs],
             "media_files": len(pictures)}
 
 
-def import_zip(notes, media, encoded):
-    docs, pictures = read_zip(encoded)
+def import_zip(notes, media, encoded, *, include_guides=False):
+    docs, pictures, guides, library = _read_zip(encoded)
+    if library and not include_guides:
+        raise LibraryError("Review this Library ZIP before copying guides")
     created = []
     try:
         with notes.db.tx() as c:
+            if c.execute("SELECT 1 FROM meta WHERE key='pending_archive_restore'").fetchone():
+                raise LibraryError("Finish the pending profile restore before importing")
             picture_map = {}
             now = utcnow()
             for row, raw in pictures:
@@ -214,9 +246,10 @@ def import_zip(notes, media, encoded):
                 picture_map[row["id"]] = mid
             mapping = {doc["source_id"]: notes._create(c, {**doc, "links": [],
                        "body": remap_images(doc["body"], picture_map)}) for doc in docs}
+            guide_ids = library_guides.copy_guides(c, guides, mapping, picture_map)
             for doc in docs:
                 for link in doc["links"]:
-                    target = mapping[link["ref"]] if link["kind"] == "note" else link["ref"]
+                    target = library_guides.remap(link, mapping, guide_ids)["ref"]
                     c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
                               (mapping[doc["source_id"]], link["kind"], target, link["label"], now))
             result = [notes.get(mapping[doc["source_id"]]) for doc in docs]
@@ -226,4 +259,4 @@ def import_zip(notes, media, encoded):
         if isinstance(exc, OSError):
             raise LibraryError("Could not save Notes ZIP pictures; no notes were imported") from exc
         raise
-    return result
+    return (result, list(guide_ids.values())) if include_guides else result

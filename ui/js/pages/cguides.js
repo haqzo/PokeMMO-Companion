@@ -41,7 +41,7 @@ export async function render(el, route) {
   const active = res.guides.filter((g) => !g.archived_at && inCat(g)), archived = res.guides.filter((g) => g.archived_at && inCat(g));
   const card = (g) => h('button', { class: 'card cg-card', onclick: () => go('#/guides/mine/' + g.id) },
     h('div', { class: 'row' }, h('strong', { class: 'grow' }, g.title), h('span', { class: 'chip' }, uiLabel(g.scope_label)), g.recurring ? h('span', { class: 'chip', title: t('personal.guide_repeatable') }, '↻ ' + g.cycle_number) : null),
-    h('div', { class: 'small muted' }, [g.region && gameTerm('region', cap(g.region)), g.location].filter(Boolean).join(' · ') || ' '),
+    h('div', { class: 'small muted' }, [g.folder, g.region && gameTerm('region', cap(g.region)), g.location].filter(Boolean).join(' · ') || ' '),
     progressBar(g.done, g.checks), h('div', { class: 'tiny muted' }, t('personal.guide_progress_detail', { done: number(g.done), total: number(g.checks), age: relTime(g.updated_at) })
       + (g.cycles_completed ? ' · ' + plural('personal.guide_cycles_completed', g.cycles_completed) : '')));
   page.append(active.length ? h('div', { class: 'cg-grid' }, active.map(card)) :
@@ -79,17 +79,17 @@ async function importDialog() {
 }
 
 export async function copyNoteToGuide(note) {
-  const preview = await post('/api/cguides/import/preview', { text: note.body });
+  const preview = await post('/api/cguides/import/preview', { text: note.body, note_id: note.id });
   if (preview.steps.length >= 2000) throw new Error(t('personal.note_copy_limit'));
   const title = note.title || preview.title;
   const source = t('personal.guide_source_note');
   const link = { kind: 'note', ref: note.id, label: [...(note.title || t('notes.untitled'))].slice(0, 120).join('') };
   const linked = { kind: 'text', depth: 0, text: source, links: [link] };
   await reviewGuideImport({ ...preview, title, count: preview.count + 1, steps: [linked, ...preview.steps] },
-    { source: title, copyingNote: true });
+    { source: title, folder: note.folder, copyingNote: true });
 }
 
-async function reviewGuideImport(prev, { source, copyingNote = false }) {
+async function reviewGuideImport(prev, { source, folder = '', copyingNote = false }) {
   const title = h('input', { class: 'input', 'aria-label': t('ui.title'), maxlength: 120, value: [...prev.title].slice(0, 120).join('') });
   const size = 60;
   let pageIndex = 0;
@@ -101,7 +101,7 @@ async function reviewGuideImport(prev, { source, copyingNote = false }) {
   function showPage(index) {
     pageIndex = Math.max(0, Math.min(pages - 1, index));
     const start = pageIndex * size, end = Math.min(start + size, prev.steps.length);
-    mount(preview, prev.steps.slice(start, end).map((s) => h('div', { class: 'cg-step k-' + s.kind, style: { paddingLeft: (s.depth * 16) + 'px' } }, s.kind === 'check' ? '☐ ' : '', s.text, s.links?.length ? ' · ' + s.links.map((link) => link.label).join(', ') : '')));
+    mount(preview, prev.steps.slice(start, end).map((s) => h('div', { class: 'cg-step k-' + s.kind, style: { paddingLeft: (s.depth * 16) + 'px' } }, s.kind === 'check' ? '☐ ' : '', s.text, s.media_id ? h('img', { class: 'cg-img', src: '/media/' + s.media_id, alt: s.text, loading: 'lazy' }) : null, s.links?.length ? ' · ' + s.links.map((link) => link.label).join(', ') : '')));
     preview.scrollTop = 0;
     status.textContent = t('personal.guide_import_range', { first: number(prev.steps.length ? start + 1 : 0), last: number(end), total: number(prev.steps.length) });
     previous.disabled = pageIndex === 0;
@@ -114,13 +114,13 @@ async function reviewGuideImport(prev, { source, copyingNote = false }) {
     preview, h('div', { class: 'row wrap tight cg-preview-pages' }, status, h('span', { class: 'grow' }), pages > 1 ? [previous, next] : null)),
   actions: [{ label: t('common.cancel'), kind: 'ghost', value: false }, { label: t(copyingNote ? 'cguide.new' : 'common.import'), kind: 'primary', value: true }] });
   if (!ok) return;
-  const g = await post('/api/cguides', { title: title.value.trim() || [...prev.title].slice(0, 120).join(''), steps: prev.steps, source });
+  const g = await post('/api/cguides', { title: title.value.trim() || [...prev.title].slice(0, 120).join(''), steps: prev.steps, source, folder });
   go('#/guides/mine/' + g.id);
 }
 
 async function copyGuideToNote(guide) {
   try {
-    const { markdown } = await get(`/api/cguides/${guide.id}/export`);
+    const { markdown } = await get(`/api/cguides/${guide.id}/export?pictures=local`);
     if ([...markdown].length > 200_000) {
       toast(t('personal.guide_note_too_long'), { kind: 'warn' });
       return;
@@ -132,7 +132,7 @@ async function copyGuideToNote(guide) {
       actions: [{ label: t('common.cancel'), value: false, kind: 'ghost' },
         { label: t('notes.new'), value: true, kind: 'primary' }] });
     if (!accepted) return;
-    const note = await post('/api/notes', { title: guide.title, body: markdown,
+    const note = await post('/api/notes', { title: guide.title, folder: guide.folder, body: markdown,
       links: [{ kind: 'custom_guide', ref: guide.id, label: guide.title }] });
     go('#/tools/notes/' + note.id);
   } catch (e) { toast(e.message, { kind: 'warn' }); }
@@ -225,7 +225,7 @@ async function renderGuide(el, id, route) {
 }
 
 function editor(g, onSaved) {
-  const meta = { title: g.title, scope: g.scope, region: g.region || '', location: g.location || '', recurring: g.recurring, description: g.description };
+  const meta = { folder: g.folder || '', title: g.title, scope: g.scope, region: g.region || '', location: g.location || '', recurring: g.recurring, description: g.description };
   const editableSteps = (guide) => guide.steps.map((s) => ({ id: s.id, kind: s.kind, depth: s.depth, text: s.text, links: s.links.map((link) => ({ ...link })), media_id: s.media_id, media_label: s.media_label || '' }));
   let steps = editableSteps(g);
   let savedGuide = g;
@@ -426,6 +426,8 @@ function editor(g, onSaved) {
     h('div', { class: 'grid-3' }, h('div', null, h('label', { class: 'label' }, t('ui.region')), h('select', { class: 'input', 'aria-label': t('ui.region'), onchange: (e) => { meta.region = e.target.value; updateDirty(); } }, REGIONS.map((r) => h('option', { value: r, selected: meta.region === r ? 'selected' : null }, r ? gameTerm('region', cap(r)) : '—')))),
       h('div', null, h('label', { class: 'label' }, t('ui.location')), h('input', { class: 'input', value: meta.location, 'aria-label': t('ui.location'), maxlength: 80, oninput: (e) => { meta.location = e.target.value; updateDirty(); } })),
       h('label', { class: 'row', style: { alignSelf: 'end' } }, h('input', { type: 'checkbox', class: 'check', checked: meta.recurring, onchange: (e) => { meta.recurring = e.target.checked; updateDirty(); } }), t('personal.guide_repeatable'))),
+    h('input', { class: 'input', 'aria-label': t('notes.folder'), placeholder: t('notes.folder_hint'), value: meta.folder,
+      maxlength: 200, oninput: (e) => { meta.folder = e.target.value; updateDirty(); } }),
     h('label', { class: 'label' }, t('ui.description')), h('textarea', { class: 'input', 'aria-label': t('ui.description'), rows: 2, maxlength: 4000, oninput: (e) => { meta.description = e.target.value; updateDirty(); } }, meta.description),
     h('div', { class: 'tiny muted' }, t('personal.guide_editor_help')),
     list,

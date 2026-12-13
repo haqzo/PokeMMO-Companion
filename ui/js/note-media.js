@@ -34,8 +34,8 @@ export function noteMediaParts(markdown) {
     if (!match) { text.push(lines[i]); continue; }
     flush();
     const description = match[1].replace(/\\([\\[\]])/g, '$1');
-    parts.push(image ? { kind: 'image', id: match[2], description } :
-      { kind: 'sprite', species: Number(match[2]), form: match[3] === '-' ? '' : match[3],
+    parts.push(image ? { kind: 'image', source: line, id: match[2], description } :
+      { kind: 'sprite', source: line, species: Number(match[2]), form: match[3] === '-' ? '' : match[3],
         shiny: match[4] === 'shiny', animated: match[5] === 'animated', description });
   }
   flush();

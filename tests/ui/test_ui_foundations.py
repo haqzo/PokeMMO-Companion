@@ -502,3 +502,25 @@ def test_library_zip_download_preview_cancel_and_copy(app, page):
     assert len(app.ctx.notes.list(state="all")["notes"]) == before * 2
     assert len(app.ctx.storage.query("SELECT * FROM media")) == before_media + 1
     assert app.ctx.notes.get(note["id"])["body"] == f"![Picture](/media/{old})"
+
+def test_library_zip_guides_and_folder_copy(app, page):
+    from playwright.sync_api import expect
+    guide = app.ctx.cguides.create({"title": "Linked plan", "folder": "Routes/Kanto", "steps": [{"text": "Walk"}]})
+    note = app.ctx.notes.create({"title": "Trip", "links": [{"kind": "custom_guide", "ref": guide["id"]}]})
+    go(page, app, f"#/tools/notes/{note['id']}")
+    page.get_by_role("textbox", name="Folder", exact=True).fill("Routes/Kanto")
+    expect(page.locator(".note-editor [aria-live]")).to_have_text("Saved")
+    with page.expect_download() as downloaded:
+        page.locator(".page-head").get_by_role("button", name="Export", exact=True).click()
+        page.get_by_role("dialog").get_by_role("button", name="Library ZIP", exact=True).click()
+    with page.expect_file_chooser() as picker:
+        page.locator(".page-head").get_by_role("button", name="Import", exact=True).click()
+    picker.value.set_files({"name": "library.zip", "mimeType": "application/zip", "buffer": downloaded.value.path().read_bytes()})
+    dialog = page.get_by_role("dialog", name="Review notes to import")
+    expect(dialog.get_by_text("Routes/Kanto / Linked plan", exact=True)).to_be_visible()
+    dialog.get_by_role("button", name="Import", exact=True).click()
+    expect(page.locator(".note-editor")).not_to_have_attribute("data-id", note["id"])
+    copies = [n for n in app.ctx.notes.list(q="Trip Routes/Kanto")["notes"] if n["id"] != note["id"]]
+    assert len(copies) == 1
+    target = copies[0]["links"][0]["ref"]
+    assert target != guide["id"] and app.ctx.cguides.get(target)["folder"] == "Routes/Kanto"

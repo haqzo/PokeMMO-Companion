@@ -758,6 +758,7 @@ async function backupSec(b) {
         h('button', { class: 'btn', onclick: () => pickBackupFile(true) }, translateUI('system.retry_restore_file')))) : null,
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('ui.settings_backup_full')),
     h('p', { class: 'small muted' }, translateUI('ui.settings_backup_scope')),
+    st.auto_failed_at ? notice('warn', translateUI('system.backup_failed', { date: fmtDate(st.auto_failed_at, true) })) : null,
     row(translateUI('ui.settings_backup_auto'), auto ? translateUI('system.backup_last', { date: fmtDate(auto.created_at, true) }) : translateUI('system.backup_auto'),
       h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': translateUI('ui.settings_backup_auto'), onchange: (e) => saveSettings({ 'backup.auto_hours': Number(e.target.value) }) },
         [[0, translateUI('settings.off')], [6, translateUI('system.every6')], [12, translateUI('system.every12')], [24, translateUI('system.daily')], [72, translateUI('system.every3days')], [168, translateUI('system.weekly')]].map(([v, l]) =>

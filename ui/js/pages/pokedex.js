@@ -142,6 +142,7 @@ function closeSummary() {
   const active = document.activeElement;
   const restoreFocus = back && (active === document.body || back.contains(active));
   back?.remove();
+  gridEl?.querySelectorAll('.dex-card.selected').forEach(card => card.classList.remove('selected'));
   document.querySelector('#main .dex-page')?.removeAttribute('aria-hidden');
   if (restoreFocus && lastFocus?.isConnected) lastFocus.focus({ preventScroll: true });
   lastFocus = null;

@@ -825,6 +825,7 @@ def build_router(ctx: AppContext) -> Router:
         return p
 
     r.add("GET", "/api/backup/list", lambda req: {"folder": str(ctx.paths.backups), "backups": backup.list_backups(ctx.paths.backups),
+                                                "auto_failed_at": ctx.auto_backup.failure,
                                                 "auto_hours": ctx.settings.get("backup.auto_hours"),
                                                 "recovered": ctx.restore_recovered,
                                                 "pending_restore": backup.has_pending_restore(ctx.storage)})

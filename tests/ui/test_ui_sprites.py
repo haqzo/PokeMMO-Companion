@@ -500,8 +500,20 @@ def test_notes_semantic_sprite_uses_exact_form_and_motion(app, page, library):
     go(page, app, f"#/tools/notes/{note['id']}")
     page.get_by_role('button', name='Preview', exact=True).click()
     preview = page.locator('.note-preview')
-    expect(preview.locator('img[src*="/ani-shiny/479-wash.gif"]')).to_be_visible()
-    expect(preview.get_by_text('Exact sprite unavailable', exact=True)).to_be_visible()
+    # Wait for the settled rich reader, not the temporary fallback renderer.
+    reader = preview.locator('.note-reader-host')
+    expect(reader).to_be_visible()
+    figures = reader.locator('.note-sprite-figure')
+    expect(figures).to_have_count(2)
+    wash, chill = figures.nth(0), figures.nth(1)  # source document order
+    expect(wash.locator('img[src*="/ani-shiny/479-wash.gif"]')).to_be_visible()
+    _until(page, """(() => {
+        const img = document.querySelector('.note-preview .note-reader-host .note-sprite-figure img[src*="/ani-shiny/479-wash.gif"]');
+        return !!img && img.complete && img.naturalWidth > 0;
+    })()""")
+    expect(chill.get_by_text('Exact sprite unavailable', exact=True)).to_be_visible()
+    expect(chill.locator('img')).to_have_count(0)
+    expect(wash.locator('.note-sprite-unavailable')).to_have_count(0)
     assert preview.locator('img[src*="/649."]').count() == 0
     assert app.ctx.notes.get(note['id'])['body'] == note['body']
 
@@ -518,3 +530,23 @@ def test_notes_semantic_sprite_respects_reduced_motion(app, browser, library):
         assert page.locator('.note-preview img[src*="/ani/"]').count() == 0
     finally:
         ctx.close()
+
+def test_animated_only_note_waits_for_visibility(app, page, library):
+    note = app.ctx.notes.create({'body': '![Wash](pokemmo-sprite:479/wash/shiny/animated)'})
+    go(page, app, f"#/tools/notes/{note['id']}")
+    page.evaluate("""() => {
+      const IO = window.IntersectionObserver;
+      window.IntersectionObserver = class extends IO {
+        observe(el) {
+          if (!el.matches('.note-sprite-figure')) return super.observe(el);
+          window.observeSprite = () => super.observe(el);
+          window.waitingSprite = el;
+        }
+      };
+    }""")
+    page.get_by_role('button', name='Preview', exact=True).click()
+    _until(page, "!!window.waitingSprite?.closest('.note-reader-host')")
+    figure = page.locator('.note-reader-host .note-sprite-figure')
+    expect(figure.locator('.note-sprite-unavailable')).to_have_count(0)
+    page.evaluate("window.observeSprite()")
+    expect(figure.locator('img[src*="/ani-shiny/479-wash.gif"]')).to_be_visible()

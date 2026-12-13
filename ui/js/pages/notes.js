@@ -7,7 +7,7 @@ import { t, t as translateUI, lang } from '../i18n.js';
 import { speciesLabel, formLabel } from '../game-locale.js';
 import { workspaceDraftPreview } from '../library-workspace-preview.js';
 import { linkChip, pickLink, downloadText, openRoute, pickFiles, pickFile, fileToBase64 } from '../links.js';
-import { noteMediaParts, insertNoteImage, insertNoteBlock, noteSpriteMarkdown, hasNoteMedia } from '../note-media.js';
+import { noteMediaParts, noteImageMarkdown, insertNoteImage, insertNoteBlock, noteSpriteMarkdown, hasNoteMedia } from '../note-media.js';
 import { noteMediaFigure } from '../note-media-view.js';
 
 const COLOURS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'grey'];
@@ -79,12 +79,16 @@ async function importNotesArchive(file) {
     }
   }
   const route = zip ? 'zip' : 'archive';
-  const { notes, media_files } = await post('/api/notes/' + route + '-preview', archive);
+  const { notes, media_files, guides = [], library } = await post('/api/notes/' + route + '-preview', archive);
   const review = h('div', { class: 'stack tight' },
     h('p', { class: 'small' }, t('notes.archive_copy_hint')),
     zip ? h('p', { class: 'small' }, t('notes.zip_pictures', { count: media_files })) : null,
+    library ? notice('info', t('notes.library_copy')) : null,
+    guides.map(g => h('div', { class: 'stack tight' }, h('strong', null, [g.folder, g.title].filter(Boolean).join(' / ')),
+      h('span', { class: 'small' }, t('notes.guide_counts', g)),
+      g.linked_team || g.omitted_links ? notice('warn', t('notes.guide_omissions')) : null)),
     notes.map((doc) => h('details', null,
-      h('summary', null, doc.title || t('notes.untitled')),
+      h('summary', null, [doc.folder, doc.title || t('notes.untitled')].filter(Boolean).join(' / ')),
       h('pre', { class: 'note-import-excerpt' }, doc.body),
       doc.tags.length ? h('p', { class: 'small muted' }, doc.tags.map((tag) => '#' + tag).join(' ')) : null,
       doc.links.length ? h('p', { class: 'small' }, t('common.links') + ': ' + doc.links.map((link) => link.label || link.ref).join(', ')) : null,
@@ -94,7 +98,7 @@ async function importNotesArchive(file) {
       { label: t('common.import'), kind: 'primary', value: true }] })) return;
   const imported = await post('/api/notes/' + route + '-import', archive);
   st.state = 'active';
-  go('#/tools/notes/' + imported.notes[0].id);
+  go(imported.notes.length ? '#/tools/notes/' + imported.notes[0].id : '#/guides/mine/' + imported.guide_ids[0]);
 }
 
 async function importNotes() {
@@ -144,15 +148,15 @@ async function importNotes() {
 }
 
 async function exportNotes() {
-  const format = await modal({ title: t('common.export'), body: h('div', { class: 'stack tight' }, h('p', null, t('notes.export_formats')), notice('info', t('notes.media_export_hint'))),
+  const format = await modal({ title: t('common.export'), body: h('div', { class: 'stack tight' }, h('p', null, t('notes.export_formats')), notice('info', t('notes.media_export_hint')), h('p', { class: 'small' }, t('notes.library_copy'))),
     actions: [{ label: t('common.cancel'), kind: 'ghost', value: null },
-      { label: 'JSON', kind: 'ghost', value: 'json' }, { label: 'ZIP', kind: 'ghost', value: 'zip' }, { label: 'Markdown', kind: 'primary', value: 'md' }] });
+      { label: t('notes.library_zip'), kind: 'ghost', value: 'library' }, { label: 'JSON', kind: 'ghost', value: 'json' }, { label: 'ZIP', kind: 'ghost', value: 'zip' }, { label: 'Markdown', kind: 'primary', value: 'md' }] });
   if (!format) return;
   try {
-    if (format === 'zip') {
-      const { data_b64 } = await get('/api/notes/zip-export');
+    if (format === 'zip' || format === 'library') {
+      const { data_b64 } = await get('/api/notes/' + format + '-export');
       const bytes = Uint8Array.from(atob(data_b64), char => char.charCodeAt(0));
-      const name = 'pokemmo-notes-' + new Date().toISOString().slice(0, 10) + '.zip';
+      const name = (format === 'library' ? 'pokemmo-library-' : 'pokemmo-notes-') + new Date().toISOString().slice(0, 10) + '.zip';
       downloadText(name, bytes, 'application/zip');
       return;
     }
@@ -170,7 +174,7 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
   const draftId = crypto.randomUUID().replaceAll('-', '');
   const draftRoute = `/api/notes/${n.id}/drafts`;
   const content = () => ({ title: title.value, body: body.value, colour: n.colour, pinned: n.pinned,
-    tags: tags.value, links: n.links });
+    folder: folder.value, tags: tags.value, links: n.links });
   const openCopy = (copy) => {
     if (popout) location.hash = '#/note/' + copy.id;
     else onChange?.(copy, 'duplicate');
@@ -225,6 +229,9 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
   };
   const title = h('input', { class: 'input note-title', value: n.title, placeholder: t('notes.title_ph'), maxlength: 200, 'aria-label': t('notes.title_ph'),
     disabled: trash ? 'disabled' : null, oninput: (e) => queue({ title: e.target.value }) });
+  const folder = h('input', { class: 'input grow', value: n.folder || '', maxlength: 200,
+    'aria-label': t('notes.folder'), placeholder: t('notes.folder_hint'), disabled: trash ? 'disabled' : null,
+    oninput: () => queue({ folder: folder.value }), onblur: flush });
   const body = h('textarea', { class: 'input note-body', placeholder: t('notes.body_ph'), 'aria-label': translateUI('ui.b272_note_text'), disabled: trash ? 'disabled' : null,
     oninput: (e) => queue({ body: e.target.value }), onblur: flush,
     onkeydown: (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); flush(); } } }, n.body);
@@ -280,8 +287,8 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     formatHost.hidden = !formatted;
     formatToolbar.hidden = !formatted || previewing;
     formatBtn.hidden = previewing;
-    attachBtn.hidden = previewing || !!formatted;
-    spriteBtn.hidden = previewing || !!formatted;
+    attachBtn.hidden = previewing;
+    spriteBtn.hidden = previewing;
     if (previewing && !formatted) void showReader();
     formatted?.preview(previewing);
     prevBtn.textContent = previewing ? t('common.edit') : translateUI('noteui.preview');
@@ -334,7 +341,8 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     finally { openingFormat = false; formatBtn.disabled = false; }
   } }, t('notes.formatted_editor'));
   const attachBtn = h('button', { class: 'btn ghost small', onclick: async () => {
-    if (attachBtn.disabled || previewing || formatted) return;
+    if (attachBtn.disabled || previewing) return;
+    const mode = formatted;
     attachBtn.disabled = true;
     try {
       const position = body.selectionEnd;
@@ -360,7 +368,7 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
           notice('info', t('notes.media_export_hint'))),
         actions: [{ label: t('common.cancel'), kind: 'ghost', value: false },
           { label: t('common.save'), kind: 'primary', value: true }] });
-      if (!accepted || !attachBtn.isConnected || previewing || formatted) return;
+      if (!accepted || !attachBtn.isConnected || previewing || formatted !== mode) return;
       const label = description.value.trim();
       if (!label) throw new Error(t('notes.image_description'));
       // Check the insertion against the current draft before creating local media.
@@ -369,7 +377,11 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
       if (!placeholder || placeholder.value.length > 200000) throw new Error(t('notes.image_insert_failed'));
       const media = await post('/api/media', { filename: file.name, label, data_b64: data });
       if (!attachBtn.isConnected) return;
-      if (formatted || previewing) throw new Error(t('notes.image_insert_failed'));
+      if (formatted !== mode || previewing || original !== body.value) throw new Error(t('notes.image_insert_failed'));
+      if (formatted) {
+        if (!formatted.insertMedia(noteImageMarkdown(media.id, label))) throw new Error(t('notes.image_insert_failed'));
+        return;
+      }
       const insertion = insertNoteImage(body.value, original === body.value ? position : body.selectionEnd, media.id, label);
       if (!insertion || insertion.value.length > 200000) throw new Error(t('notes.image_insert_failed'));
       body.value = insertion.value;
@@ -380,7 +392,8 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     finally { attachBtn.disabled = false; }
   } }, icon('plus'), t('notes.attach_picture'));
   const spriteBtn = h('button', { class: 'btn ghost small', onclick: async () => {
-    if (spriteBtn.disabled || previewing || formatted) return;
+    if (spriteBtn.disabled || previewing) return;
+    const mode = formatted;
     spriteBtn.disabled = true;
     try {
       const position = body.selectionEnd;
@@ -403,9 +416,13 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
           notice('info', t('notes.sprite_hint'))),
         actions: [{ label: t('common.cancel'), kind: 'ghost', value: false },
           { label: t('common.save'), kind: 'primary', value: true }] });
-      if (!accepted || !spriteBtn.isConnected || formatted || previewing) return;
+      if (!accepted || !spriteBtn.isConnected || formatted !== mode || previewing) return;
       const description = speciesLabel(species, dex.name) + (form.value ? ' · ' + form.options[form.selectedIndex].text : '');
       const block = noteSpriteMarkdown({ species, form: form.value, shiny: colour.value === 'shiny', animated: motion.value === 'animated', description });
+      if (formatted) {
+        if (body.value.length + block.length + 4 > 200000 || !formatted.insertMedia(block)) throw new Error(t('notes.image_insert_failed'));
+        return;
+      }
       const insertion = insertNoteBlock(body.value, position, block);
       if (!insertion || insertion.value.length > 200000) throw new Error(t('notes.image_insert_failed'));
       body.value = insertion.value;
@@ -476,6 +493,7 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     h('button', { class: 'btn ghost small', onclick: () => act('duplicate') }, t('common.duplicate')),
     popout ? null : h('button', { class: 'btn ghost small', onclick: async () => {
       try {
+        if (!await flush()) return;
         const { copyNoteToGuide } = await import('./cguides.js');
         await copyNoteToGuide({ ...n, title: title.value, body: body.value });
       } catch (e) { toast(e.message, { kind: 'warn' }); }
@@ -532,7 +550,7 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     recovery,
     h('div', { class: 'row' }, title, pin),
     body, formatToolbar, formatHost, preview,
-    compact ? null : h('div', { class: 'row wrap' }, h('span', { class: 'label' }, t('common.tags')), tags),
+    compact ? null : h('div', { class: 'row wrap' }, h('span', { class: 'label' }, t('common.tags')), tags, !popout ? folder : null),
     compact ? null : h('div', { class: 'stack tight' }, h('span', { class: 'label' }, t('common.links')), links),
     compact ? null : colours,
     compact || trash ? null : backlinks,
@@ -550,6 +568,7 @@ function noteRow(n, sel, onClick) {
   return h('button', { class: 'note-row' + (n.id === sel ? ' selected' : '') + (n.colour ? ' nc-' + n.colour : ''), dataset: { id: n.id }, onclick: onClick, 'aria-current': n.id === sel ? 'true' : null },
     h('div', { class: 'row' }, n.pinned ? h('span', { title: t('notes.pinned') }, '📌') : null, h('strong', { class: 'grow ellipsis' }, n.title || t('notes.untitled')), h('span', { class: 'tiny muted nowrap' }, relTime(n.updated_at))),
     h('div', { class: 'small muted ellipsis' }, (n.body || '').replace(/\s+/g, ' ').slice(0, 120) || '—'),
+    n.folder ? h('div', { class: 'tiny muted ellipsis' }, n.folder) : null,
     n.tags.length || n.links.length ? h('div', { class: 'tiny muted ellipsis' }, n.tags.map((x) => '#' + x).join(' '), n.links.length ? ` · 🔗 ${n.links.length}` : '') : null);
 }
 

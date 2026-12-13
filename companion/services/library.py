@@ -65,6 +65,13 @@ def _text(v: Any, field: str, max_len: int, required: bool = False) -> str:
     return s
 
 
+def _folder(value):
+    """Logical path, never used as a filesystem or archive member name."""
+    if not isinstance(value, str) or len(value) > 200 or any(ord(ch) < 32 for ch in value):
+        raise LibraryError("Invalid Library folder")
+    return "/".join(part.strip() for part in value.split("/") if part.strip())
+
+
 def _tags(v: Any) -> list[str]:
     if v is None:
         return []
@@ -205,7 +212,7 @@ def prepare_notes_archive(archive: Any) -> list[dict]:
             )
             (links if portable else omitted).append(link)
         prepared.append({"source_id": record["id"], "title": title, "body": body,
-                         "tags": _tags(record.get("tags")), "colour": colour, "pinned": pinned,
+                         "folder": _folder(record.get("folder", "")), "tags": _tags(record.get("tags")), "colour": colour, "pinned": pinned,
                          "links": links, "omitted_links": omitted})
     return prepared
 
@@ -249,7 +256,7 @@ class NotesService:
             notes = [n for n in notes if tag.lower() in n["tags"]]
         if q:
             terms = q.lower().split()
-            notes = [n for n in notes if all(t in (n["title"] + "\n" + n["body"] + "\n" + " ".join(n["tags"]) + "\n" +
+            notes = [n for n in notes if all(t in (n["title"] + "\n" + n["folder"] + "\n" + n["body"] + "\n" + " ".join(n["tags"]) + "\n" +
                                                    " ".join((l["label"] or "") for l in n["links"])).lower() for t in terms)]
         tags: dict[str, int] = {}
         for r in self.db.query("SELECT tags FROM lib_notes WHERE deleted_at IS NULL"):
@@ -306,8 +313,8 @@ class NotesService:
         text = _text(body.get("body"), "body", 200_000)
         tags = _tags(body.get("tags"))
         links = _links(body.get("links"))
-        c.execute("INSERT INTO lib_notes(id, title, body, tags, pinned, colour, created_at, updated_at, revision) VALUES(?,?,?,?,?,?,?,?,?)",
-                  (nid, title, text, json.dumps(tags), int(bool(body.get("pinned"))), body.get("colour"), now, now, uuid.uuid4().hex))
+        c.execute("INSERT INTO lib_notes(id, title, body, tags, pinned, colour, created_at, updated_at, revision, folder) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (nid, title, text, json.dumps(tags), int(bool(body.get("pinned"))), body.get("colour"), now, now, uuid.uuid4().hex, _folder(body.get("folder", ""))))
         for l in links:
             c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
                       (nid, l["kind"], l["ref"], l["label"], now))
@@ -319,6 +326,8 @@ class NotesService:
             fields["title"] = _text(body["title"], "title", 200)
         if "body" in body:
             fields["body"] = _text(body["body"], "body", 200_000)
+        if "folder" in body:
+            fields["folder"] = _folder(body["folder"])
         if "tags" in body:
             fields["tags"] = json.dumps(_tags(body["tags"]))
         if "pinned" in body:
@@ -363,7 +372,7 @@ class NotesService:
             raise LibraryError("Invalid note draft")
         did = self._draft_id(draft.get("id"))
         body = draft["content"]
-        content = {"title": _text(body.get("title"), "title", 200), "body": _text(body.get("body"), "body", 200_000),
+        content = {"folder": _folder(body.get("folder", "")), "title": _text(body.get("title"), "title", 200), "body": _text(body.get("body"), "body", 200_000),
                    "tags": _tags(body.get("tags")), "links": _links(body.get("links")), "pinned": bool(body.get("pinned")),
                    "colour": body.get("colour") if body.get("colour") in ("red", "orange", "yellow", "green", "blue", "purple", "grey") else None}
         with self.db.tx() as c:
@@ -451,7 +460,7 @@ class NotesService:
     def duplicate(self, nid: str) -> dict:
         cur = self.get(nid)
         return self.create({"title": (cur["title"] or "Untitled") + " (copy)", "body": cur["body"], "tags": cur["tags"],
-                            "links": cur["links"]})
+                            "links": cur["links"], "folder": cur["folder"]})
 
     def export_markdown(self, ids: list[str] | None = None) -> str:
         notes = [self.get(i) for i in ids] if ids else self.list(state="all")["notes"]
@@ -767,7 +776,8 @@ class CustomGuideService:
         g["done"] = sum(1 for s in g["steps"] if s["kind"] == "check" and s["done_at"])
         return g
 
-    def _meta(self, body: dict) -> dict:
+    @staticmethod
+    def _meta(body: dict) -> dict:
         scope = body.get("scope") or "custom"
         if not isinstance(scope, str) or scope not in SCOPES:
             raise LibraryError("Unknown guide type")
@@ -777,7 +787,7 @@ class CustomGuideService:
         region = region.lower() or None
         if region and region not in ref.REGIONS:
             raise LibraryError("Unknown region")
-        return {"title": _text(body.get("title"), "title", 120, True), "scope": scope, "region": region,
+        return {"folder": _folder(body.get("folder", "")), "title": _text(body.get("title"), "title", 120, True), "scope": scope, "region": region,
                 "location": _text(body.get("location"), "location", 80) or None, "recurring": int(bool(body.get("recurring"))),
                 "description": _text(body.get("description"), "description", 4000)}
 
@@ -789,9 +799,9 @@ class CustomGuideService:
         m = self._meta(body)
         gid = _id()
         now = utcnow()
-        c.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at, revision) "
-                  "VALUES(?,?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
-                                                   m["description"], _text(body.get("source"), "source", 200) or None, now, now, uuid.uuid4().hex))
+        c.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at, revision, folder) "
+                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
+                                                   m["description"], _text(body.get("source"), "source", 200) or None, now, now, uuid.uuid4().hex, m["folder"]))
         self._write_steps(c, gid, body.get("steps", []), now, set(), recovery_copy=recovery_copy)
         return gid
 
@@ -811,7 +821,7 @@ class CustomGuideService:
                 raise LibraryError("Invalid guide draft text")
             return value
         content = {key: raw(body.get(key, ""), limit) for key, limit in
-                   (("title", 120), ("description", 4000), ("location", 80))}
+                   (("title", 120), ("description", 4000), ("location", 80), ("folder", 200))}
         content.update(revision=body["revision"], scope=body.get("scope"), region=body.get("region") or "",
                        recurring=bool(body.get("recurring")))
         if not isinstance(content["scope"], str) or content["scope"] not in SCOPES or not isinstance(content["region"], str) or (content["region"] and content["region"] not in ref.REGIONS):
@@ -878,8 +888,8 @@ class CustomGuideService:
             _check_revision(cur, body)
             m = self._meta({**cur, **body})
             c.execute("UPDATE custom_guides SET title=?, scope=?, region=?, location=?, recurring=?, description=?, "
-                      "updated_at=?, revision=? WHERE id=?",
-                      (m["title"], m["scope"], m["region"], m["location"], m["recurring"], m["description"],
+                      "folder=?, updated_at=?, revision=? WHERE id=?",
+                      (m["title"], m["scope"], m["region"], m["location"], m["recurring"], m["description"], m["folder"],
                        now, uuid.uuid4().hex, gid))
             if "steps" in body:
                 existing = {r[0] for r in c.execute("SELECT id FROM custom_guide_steps WHERE guide_id=?", (gid,))}
@@ -980,7 +990,7 @@ class CustomGuideService:
             n = c.execute("DELETE FROM custom_guides WHERE id=?", (gid,)).rowcount
         return n > 0
 
-    def export_markdown(self, gid: str) -> str:
+    def export_markdown(self, gid: str, *, local_pictures=False) -> str:
         g = self.get(gid)
         lines = [f"# {g['title']}", "", f"<!-- type: {g['scope_label']}" + (f" | region: {g['region']}" if g["region"] else "") + " -->", ""]
         if g["description"]:
@@ -993,6 +1003,10 @@ class CustomGuideService:
                 lines.append(f"{pad}- [{'x' if s['done_at'] else ' '}] {s['text']}")
             else:
                 lines.append(f"{pad}{s['text']}")
+            if local_pictures and s["media_id"]:
+                label = " ".join((s["media_label"] or s["text"] or g["title"]).split())[:200] or "Picture"
+                escaped = re.sub(r"([\\\[\]])", r"\\\1", label)
+                lines += ["", f"![{escaped}](/media/{s['media_id']})", ""]
         return "\n".join(lines).strip() + "\n"
 
 

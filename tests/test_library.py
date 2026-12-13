@@ -853,3 +853,100 @@ def test_legacy_guide_draft_with_missing_picture_can_be_recovered(ctx):
     assert copied["steps"][0]["media_id"] == missing
     assert copied["steps"][0]["text"] == "Preserve my work"
     assert ctx.cguides.drafts(guide["id"]) == []
+
+def test_library_zip_graph_copy_and_rollback(client, ctx, monkeypatch):
+    from companion.services import notes_zip, library_guides
+    from companion.services.guide_extras import GuideExtras
+    mid = ctx.media.add("route.png", PNG)["id"]
+    note = ctx.notes.create({"title": "Plan", "folder": "Hunts / Routes", "body": f"![Route](/media/{mid})"})
+    guides = ctx.cguides
+    g = guides.create({"title": "Route", "folder": "Hunts/Routes", "recurring": True, "steps": [
+        {"text": "Go", "media_id": mid, "links": [{"kind": "note", "ref": note["id"]}]}]})
+    gid, sid = g["id"], g["steps"][0]["id"]
+    ctx.notes.add_link(note["id"], {"kind": "custom_guide", "ref": gid})
+    guides.mark(gid, sid, True)
+    guides.complete_cycle(gid, "Round one")
+    original = guides.mark(gid, sid, True)
+    extras = GuideExtras(ctx.storage)
+    extras.put("cg:" + gid, {"step_timers": {sid: [{"id": "coffee", "seconds": 90}]}})
+    code, archive = client.call("GET", "/api/notes/library-export")
+    assert code == 200
+    code, preview = client.call("POST", "/api/notes/zip-preview", archive)
+    assert code == 200 and preview["guides"][0]["cycles"] == 2 and preview["media_files"] == 1
+    assert not preview["notes"][0]["omitted_links"]
+    code, result = client.call("POST", "/api/notes/zip-import", archive)
+    assert code == 200
+    copied = guides.get(result["guide_ids"][0])
+    step = copied["steps"][0]
+    new_note = result["notes"][0]
+    assert copied["folder"] == new_note["folder"] == "Hunts/Routes"
+    assert copied["id"] != gid and step["id"] != sid and copied["cycle"]["id"] != original["cycle"]["id"]
+    assert [row["done"] for row in copied["history"]] == [1, 1]
+    assert copied["history"][1]["note"] == "Round one"
+    assert step["media_id"] != mid and step["media_id"] in new_note["body"]
+    assert step["links"][0]["ref"] == new_note["id"]
+    assert new_note["links"][0]["ref"] == copied["id"]
+    assert extras.get("cg:" + copied["id"])["step_timers"][step["id"]][0]["seconds"] == 90
+    assert guides.get(gid) == original
+    before = backup.export_all(ctx.storage)["tables"]
+    files = set(ctx.paths.media.iterdir())
+    copy = library_guides.copy_guides
+
+    def fail(*args):
+        copy(*args)
+        raise sqlite3.OperationalError("interrupted")
+
+    monkeypatch.setattr(library_guides, "copy_guides", fail)
+    with pytest.raises(sqlite3.OperationalError):
+        notes_zip.import_zip(ctx.notes, ctx.media, archive["data_b64"], include_guides=True)
+    assert before == backup.export_all(ctx.storage)["tables"] and files == set(ctx.paths.media.iterdir())
+
+
+def test_library_zip_guide_only_and_foreign_marks(client, ctx):
+    import io
+    g = ctx.cguides.create({"title": "Solo", "steps": [{"text": "Walk"}]})
+    ctx.cguides.mark(g["id"], g["steps"][0]["id"], True)
+    code, archive = client.call("GET", "/api/notes/library-export")
+    assert code == 200
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(archive["data_b64"]))) as src:
+        manifest = json.loads(src.read("manifest.json"))
+    manifest["guides"][0]["cycles"][0]["marks"][0]["step_id"] = "0" * 12
+    dst = io.BytesIO()
+    with zipfile.ZipFile(dst, "w") as out:
+        out.writestr("manifest.json", json.dumps(manifest))
+    bad = {"data_b64": base64.b64encode(dst.getvalue()).decode()}
+    for action in ("preview", "import"):
+        assert client.call("POST", "/api/notes/zip-" + action, bad)[0] == 400
+    assert len(ctx.cguides.list()) == 1
+    ctx.cguides.delete(g["id"])
+    code, result = client.call("POST", "/api/notes/zip-import", archive)
+    assert code == 200 and result["guide_ids"] == [g["id"]]
+    restored = ctx.cguides.get(g["id"])
+    assert restored["steps"][0]["id"] == g["steps"][0]["id"] and restored["done"] == 1
+
+def test_library_v12_folder_migration_preserves_execution_and_backup(tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    con = sqlite3.connect(path)
+    for version in range(1, 13):
+        for statement in MIGRATIONS[version]:
+            con.execute(statement)
+    con.execute("INSERT INTO meta VALUES('schema_version','12')")
+    con.execute("INSERT INTO lib_notes(id,body,created_at,updated_at,revision) VALUES('n','**Keep**','t','t','rev')")
+    con.execute("INSERT INTO note_drafts VALUES('n','d','{}','t')")
+    con.execute("INSERT INTO custom_guides(id,title,created_at,updated_at,revision) VALUES('g','Guide','t','t','old')")
+    con.execute("INSERT INTO custom_guide_steps(id,guide_id,position,created_at,updated_at) VALUES('s','g',0,'t','t')")
+    con.execute("INSERT INTO guide_cycles(id,guide_id,number,started_at) VALUES('c','g',1,'t')")
+    con.execute("INSERT INTO guide_cycle_marks VALUES('c','s','t')")
+    con.commit()
+    con.close()
+    db = Storage(path, tmp_path / "backups")
+    try:
+        assert db.migrated_from == 12
+        assert db.query_one("SELECT folder,body,revision FROM lib_notes") == {"folder": "", "body": "**Keep**", "revision": "rev"}
+        assert db.query_one("SELECT folder,revision FROM custom_guides") == {"folder": "", "revision": "old"}
+        with sqlite3.connect(db.backup_created) as old:
+            assert old.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone() == ("12",)
+            for table in ("note_drafts", "custom_guide_steps", "guide_cycles", "guide_cycle_marks"):
+                assert tuple(db.query_one(f"SELECT * FROM {table}").values()) == old.execute(f"SELECT * FROM {table}").fetchone()
+    finally:
+        db.close()
