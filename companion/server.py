@@ -784,10 +784,7 @@ def build_router(ctx: AppContext) -> Router:
             res = backup.import_all(ctx.storage, req.json("payload"), req.json("mode", "merge"))
         except ValueError as exc:
             raise ApiError(400, str(exc))
-        ctx.market.configure(S.get("market.hub.enabled"))
-        ctx.bus.publish("guides", {"imported": True})
-        ctx.bus.publish("settings", {})
-        ctx.bus.publish("favourites", {})
+        _after_restore()  # JSON and ZIP restores share runtime refresh semantics.
         return res
     r.add("POST", "/api/backup/import", backup_import)
     r.add("POST", "/api/backup/snapshot", lambda req: {"path": str(ctx.storage.backup("manual"))})

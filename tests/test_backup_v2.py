@@ -122,6 +122,24 @@ def test_replace_needs_confirmation_over_http(client, tmp_path):
     assert any(x["name"] == r["name"] for x in lst["backups"])
 
 
+def test_json_import_refreshes_live_timers_and_connected_topics(ctx, client):
+    timer = ctx.timers.create("Restore me", 600)
+    payload = backup.export_all(ctx.storage)
+    ctx.timers.delete(timer["id"])
+    assert timer["id"] not in {t["id"] for t in ctx.timers.list()["timers"]}
+    sub, events = ctx.bus.subscribe()
+    try:
+        status, _ = client.call("POST", "/api/backup/import", {"payload": payload, "mode": "merge"})
+        assert status == 200
+        assert timer["id"] in {t["id"] for t in ctx.timers.list()["timers"]}
+        topics = set()
+        while not events.empty():
+            topics.add(events.get_nowait()["topic"])
+        assert {"guides", "cguides", "documents", "timers", "favourites", "settings"} <= topics
+    finally:
+        ctx.bus.unsubscribe(sub)
+
+
 def test_interrupted_media_stage_is_finished_on_next_start(two, tmp_path):
     a, b = two
     *_, m = _seed(a)
