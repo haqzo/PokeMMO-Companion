@@ -176,6 +176,8 @@ class NewsService:
                     same = all(old.get(key) == current.get(key) for key in timing)
                     if same and not row.get("edited"):
                         current = {**current, **old, "timing_checked_on": current["timing_checked_on"]}
+                    if old.get("confirmed_status") in ("cancelled", "concluded") and not row.get("edited"):
+                        current["confirmed_status"] = old["confirmed_status"]
                     current["id"] = existing_id
                 current.update(source_last_seen_at=row.get("last_seen_at"),
                                source_edited=bool(row.get("edited")),
@@ -187,7 +189,8 @@ class NewsService:
                 current = {**old, **dict.fromkeys(timing), "title": row["title"],
                            "prizes": [], "targets": [], "details": [],
                            "summary": "The official announcement changed. Open the source to confirm the new schedule and rewards.",
-                           "provenance": "official-events-rss",
+                           "provenance": "official-events-rss", "source_unconfirmed": True,
+                           "timing_checked_on": None, "checked_on": row.get("last_seen_at"),
                            "source_edited": True, "source_last_seen_at": row.get("last_seen_at"),
                            "source_in_feed": bool(row.get("feed_present"))}
                 bundled[existing_id] = current
@@ -380,7 +383,7 @@ class NewsService:
                 "next_check_at": cache.get("_next_due_iso"),
                 "auto": bool(self.db.get_setting("updates.auto_check", True))}
 
-    def check_events_feed(self, timeout=10.0, manual=True):
+    def check_events_feed(self, timeout=10.0, manual=True, opener=None):
         """Use the existing news scheduler and separate conditional cache.
         Never poll this public RSS channel more than once per hour, including
         manual refresh and failures. No page scraping or alternate hosts.
@@ -401,7 +404,8 @@ class NewsService:
                 headers["If-Modified-Since"] = prev["last_modified"]
             try:
                 request = urllib.request.Request(event_feed.EVENT_FEED_URL, headers=headers)
-                with urllib.request.urlopen(request, timeout=timeout) as response:
+                open_feed = opener or urllib.request.build_opener(event_feed.NoRedirect()).open
+                with open_feed(request, timeout=timeout) as response:
                     body = response.read(event_feed.MAX_BYTES + 1)
                     etag, lm = response.headers.get("ETag"), response.headers.get("Last-Modified")
                 fresh = event_feed.parse_feed(body, checked, self._event_species_names())
@@ -415,7 +419,7 @@ class NewsService:
                         current = dict(row)
                         if current.get("feed_present"):
                             current["last_seen_at"] = checked
-                            if current.get("event"):
+                            if current.get("event") and current["event"].get("starts") and not current["event"].get("source_unconfirmed"):
                                 current["event"] = {**current["event"], "timing_checked_on": checked}
                         items.append(current)
                     result.update(ok=True, unchanged=True, items=items, count=prev.get("count", 0),
@@ -519,7 +523,10 @@ class NewsService:
                             res = self.check_feed(manual=False)
                             refreshed = True
                         event_prev = self._event_cache()
-                        event_due = event_prev.get("_next_due") or (event_prev.get("_checked_epoch", 0) + hours * 3600)
+                        event_interval = event_prev.get("_checked_epoch", 0) + hours * 3600
+                        event_due = event_prev.get("_next_due") or event_interval
+                        if event_prev.get("ok"):
+                            event_due = min(event_due, event_interval)
                         if not self._auto_stop.is_set() and time.time() >= event_due:
                             self.check_events_feed(manual=False)
                             refreshed = True
