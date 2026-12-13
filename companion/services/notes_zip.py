@@ -18,7 +18,9 @@ MAX_METADATA = 5_000_000
 MAX_IMAGES = 250
 EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
 IMAGE = re.compile(r"^!\[((?:\\[\\\[\]]|[^\]\\\r\n]){1,400})\]\(/media/([a-f0-9]{12})\)$")
-FENCE = re.compile(r"^ {0,3}(\x60{3,}|~{3,})(.*)$")
+FENCE = re.compile(r"^ {0,3}(\x60{3,}|~{3,})([^\r\n\u2028\u2029]*)$")
+# ECMAScript trim whitespace, not Python's broader/different Unicode isspace().
+JS_SPACE = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 
 
 def image_blocks(body):
@@ -27,20 +29,23 @@ def image_blocks(body):
     opened = None
     for i, original in enumerate(lines):
         line = original.removesuffix("\r")
-        fence = FENCE.match(line)
+        fence = FENCE.fullmatch(line)
         if fence:
             run, suffix = fence.groups()
             if opened:
-                if run[0] == opened[0] and len(run) >= len(opened) and not suffix.strip():
+                if run[0] == opened[0] and len(run) >= len(opened) and not suffix.strip(JS_SPACE):
                     opened = None
             elif run[0] != "\x60" or "\x60" not in suffix:
                 opened = run
             continue
-        if opened or (i and lines[i - 1].strip()) or (i + 1 < len(lines) and lines[i + 1].strip()):
+        if opened or (i and lines[i - 1].strip(JS_SPACE)) or (i + 1 < len(lines) and lines[i + 1].strip(JS_SPACE)):
             continue
         match = IMAGE.fullmatch(line)
         if match:
-            yield i, match.group(2), match.span(2)
+            # JavaScript's regex counts UTF-16 code units (escaped punctuation is one token).
+            label = re.sub(r"\\([\\\[\]])", r"\1", match.group(1))
+            if len(label.encode("utf-16-le", errors="surrogatepass")) // 2 <= 400:
+                yield i, match.group(2), match.span(2)
 
 
 def image_ids(documents):
@@ -54,9 +59,16 @@ def remap_images(body, mapping):
     return "\n".join(lines)
 
 
+def reject_text_images(documents):
+    # Plain imports have no attachment bytes: never interpret a foreign local ID.
+    if isinstance(documents, list) and any(
+            isinstance(doc, dict) and isinstance(doc.get("body"), str)
+            and next(image_blocks(doc["body"]), None) is not None for doc in documents):
+        raise LibraryError("This import contains local picture references but no picture files. Export a Notes ZIP from the original profile instead.")
+
+
 def reject_plain_images(archive):
-    if image_ids(prepare_notes_archive(archive)):
-        raise LibraryError("This JSON contains local picture references but no picture files. Export a Notes ZIP from the original profile instead.")
+    reject_text_images(prepare_notes_archive(archive))
 
 
 def _media_record(row):
@@ -68,11 +80,13 @@ def _media_record(row):
             or type(row.get("bytes")) is not int or not 1 <= row["bytes"] <= MAX_MEDIA
             or not isinstance(row.get("sha256"), str) or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"])):
         raise LibraryError("Invalid Notes ZIP image metadata")
+    # Older valid media rows may have a NULL label; it means no caption.
+    record = {**row, "label": "" if row.get("label") is None else row["label"]}
     for field in ("filename", "label"):
-        value = row.get(field)
+        value = record.get(field)
         if not isinstance(value, str) or len(value) > 200 or "\0" in value:
             raise LibraryError("Invalid Notes ZIP image metadata")
-    return {key: row[key] for key in ("id", "mime", "bytes", "sha256", "filename", "label")}
+    return {key: record[key] for key in ("id", "mime", "bytes", "sha256", "filename", "label")}
 
 
 def _member(row):

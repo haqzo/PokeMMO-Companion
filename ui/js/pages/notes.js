@@ -127,6 +127,9 @@ async function importNotes() {
         documents.push({ title, body: table.body, table });
       } else documents.push({ title, body });
     }
+    if (documents.some(doc => noteMediaParts(doc.body).some(part => part.kind === 'image'))) {
+      throw new Error(t('notes.plain_image_import'));
+    }
     const list = h('div', { class: 'stack tight' }, t('notes.import_new_copies'), documents.map((doc) =>
       h('details', null, h('summary', null, doc.title || t('notes.untitled')),
         doc.table ? tableSample(doc.table) : h('pre', { class: 'note-import-excerpt' }, doc.body.slice(0, 1200)))));
@@ -143,7 +146,7 @@ async function importNotes() {
 async function exportNotes() {
   const format = await modal({ title: t('common.export'), body: h('div', { class: 'stack tight' }, h('p', null, t('notes.export_formats')), notice('info', t('notes.media_export_hint'))),
     actions: [{ label: t('common.cancel'), kind: 'ghost', value: null },
-      { label: 'JSON', kind: 'ghost', value: 'json' }, { label: 'Markdown', kind: 'ghost', value: 'md' }, { label: 'ZIP', kind: 'primary', value: 'zip' }] });
+      { label: 'JSON', kind: 'ghost', value: 'json' }, { label: 'ZIP', kind: 'ghost', value: 'zip' }, { label: 'Markdown', kind: 'primary', value: 'md' }] });
   if (!format) return;
   try {
     if (format === 'zip') {

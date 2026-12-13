@@ -165,7 +165,9 @@ def register(r, ctx, ApiError, Request) -> None:
     add("POST", "/api/notes", notes_create)
 
     def notes_import(req):
-        notes = ctx.notes.import_notes(req.json("documents"))
+        documents = req.json("documents")
+        notes_zip.reject_text_images(documents)
+        notes = ctx.notes.import_notes(documents)
         bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
         return {"notes": notes}
     add("POST", "/api/notes/import", notes_import)

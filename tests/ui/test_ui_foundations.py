@@ -467,3 +467,36 @@ def test_language_switch_translates_navigation_with_fallback(app, page):
         expect(nav).to_contain_text("Herramientas", use_inner_text=True)
     finally:
         app.ctx.settings.update(previous)
+
+
+def test_library_zip_download_preview_cancel_and_copy(app, page):
+    import base64
+    import re
+    from playwright.sync_api import expect
+
+    png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 32).decode()
+    media = app.ctx.media.add("shot.png", png, "Picture")
+    old = media["id"]
+    note = app.ctx.notes.create({"title": "Portable picture", "body": f"![Picture](/media/{old})"})
+    before = len(app.ctx.notes.list(state="all")["notes"])
+    before_media = len(app.ctx.storage.query("SELECT * FROM media"))
+    go(page, app, f"#/tools/notes/{note['id']}")
+    with page.expect_download() as downloaded:
+        page.locator(".page-head").get_by_role("button", name="Export", exact=True).click()
+        page.get_by_role("dialog", name="Export").get_by_role("button", name="ZIP", exact=True).click()
+    assert downloaded.value.suggested_filename.endswith(".zip")
+    archive = downloaded.value.path().read_bytes()
+    preview = page.get_by_role("dialog", name="Review notes to import")
+    for action in ("Cancel", "Import"):
+        with page.expect_file_chooser() as chooser:
+            page.locator(".page-head").get_by_role("button", name="Import", exact=True).click()
+        chooser.value.set_files({"name": "notes.zip", "mimeType": "application/zip", "buffer": archive})
+        expect(preview.get_by_text("Verified pictures to copy: 1", exact=True)).to_be_visible()
+        assert len(app.ctx.notes.list(state="all")["notes"]) == before
+        assert len(app.ctx.storage.query("SELECT * FROM media")) == before_media
+        preview.get_by_role("button", name=action, exact=True).click()
+        preview.wait_for(state="hidden")
+    expect(page.locator(".note-body")).to_have_value(re.compile(r"^!\[Picture\]\(/media/(?!"+old+r")[a-f0-9]{12}\)$"))
+    assert len(app.ctx.notes.list(state="all")["notes"]) == before + 1
+    assert len(app.ctx.storage.query("SELECT * FROM media")) == before_media + 1
+    assert app.ctx.notes.get(note["id"])["body"] == f"![Picture](/media/{old})"

@@ -753,3 +753,18 @@ def test_portable_notes_zip_rejects_tampering_and_rolls_back(client, ctx, monkey
     assert ctx.notes.list(state="all")["notes"] == before_notes
     ctx.media.path(media["id"])[0].unlink()
     assert client.call("GET", "/api/notes/zip-export")[0] == 400
+
+
+def test_notes_zip_image_grammar_matches_local_reader(client, ctx):
+    from companion.services import notes_zip
+    mid = "123456abcdef"
+    line = f"![Caption](/media/{mid})"
+    assert notes_zip.image_ids([{"body": "\ufeff\r\n" + line + "\r\n\u00a0"}]) == {mid}
+    assert notes_zip.image_ids([{"body": "\x1c\n" + line}]) == set()
+    assert notes_zip.image_ids([{"body": "~~~\n\n" + line + "\n\n~~~"}]) == set()
+    assert notes_zip.image_ids([{"body": "![escaped \\[label\\]](/media/" + mid + ")"}]) == {mid}
+    assert notes_zip.image_ids([{"body": "![" + "😀" * 201 + "](/media/" + mid + ")"}]) == set()
+    before = len(ctx.notes.list(state="all")["notes"])
+    assert client.call("POST", "/api/notes/import", {"documents": [{"title": "Foreign", "body": line}]})[0] == 400
+    assert len(ctx.notes.list(state="all")["notes"]) == before
+    assert client.call("POST", "/api/notes/import", {"documents": [{"title": "Literal", "body": "~~~\n\n" + line + "\n\n~~~"}]})[0] == 200
