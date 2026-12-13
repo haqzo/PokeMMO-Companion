@@ -310,6 +310,53 @@ def test_media_upload_validates_type_and_serves_locally(client, ctx):
     assert (ctx.paths.media / f"{m['id']}.png").exists()
 
 
+def test_note_link_capacity_is_consistent_and_duplicates_are_idempotent(client, ctx):
+    links = [{"kind": "item", "ref": str(i), "label": str(i)} for i in range(1, 51)]
+    note = ctx.notes.create({"title": "Full note", "links": links})
+    path = f"/api/notes/{note['id']}"
+    status, same = client.call("POST", path + "/links", links[0])
+    assert status == 200 and same == note
+    assert client.call("POST", path + "/links", {"kind": "item", "ref": "51"})[0] == 400
+    assert ctx.notes.get(note["id"]) == note
+    assert client.call("DELETE", path + "/links/item/1")[0] == 200
+    assert client.call("POST", path + "/links", {"kind": "item", "ref": "51"})[0] == 200
+    status, exported = client.call("GET", "/api/notes/export?ids=" + note["id"])
+    assert status == 200
+    status, copied = client.call("POST", "/api/notes/archive-import", exported["json"])
+    assert status == 200 and len(copied["notes"][0]["links"]) == 50
+
+
+def test_media_failed_metadata_or_registration_leaves_no_orphan(client, ctx, monkeypatch):
+    before = set(ctx.paths.media.iterdir())
+    before_rows = ctx.storage.query("SELECT * FROM media")
+    for field in ("filename", "label"):
+        payload = {"filename": "shot.png", "data_b64": PNG, field: "x" * 201}
+        assert client.call("POST", "/api/media", payload)[0] == 400
+        assert set(ctx.paths.media.iterdir()) == before
+    def fail(*args, **kwargs):
+        raise sqlite3.OperationalError("simulated media registration failure")
+    with monkeypatch.context() as patch:
+        patch.setattr(ctx.storage, "execute", fail)
+        with pytest.raises(sqlite3.OperationalError):
+            ctx.media.add("shot.png", PNG)
+    assert set(ctx.paths.media.iterdir()) == before
+    assert ctx.storage.query("SELECT * FROM media") == before_rows
+
+
+def test_media_id_collision_cannot_overwrite_existing_image(ctx, monkeypatch):
+    from companion.services import library
+    first = ctx.media.add("original.png", PNG)
+    path, _ = ctx.media.path(first["id"])
+    old = path.read_bytes()
+    before = ctx.storage.query("SELECT * FROM media")
+    monkeypatch.setattr(library, "_id", lambda: first["id"])
+    other = base64.b64encode(old + b"other").decode()
+    with pytest.raises(library.LibraryError, match="identifier already exists"):
+        ctx.media.add("other.png", other)
+    assert path.read_bytes() == old
+    assert ctx.storage.query("SELECT * FROM media") == before
+
+
 # --------------------------------------------------------------- migration / backup
 def test_v2_database_migrates_to_v3_keeping_progress(tmp_path):
     db = tmp_path / "v2.sqlite3"

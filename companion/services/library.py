@@ -399,6 +399,13 @@ class NotesService:
                 _check_revision(cur, {"revision": expected})
             if cur["state"] == "trash":
                 raise LibraryError("Restore the note from the trash before editing it")
+            # Keep individual link additions compatible with create, edit and archive import.
+            # An existing link is still an idempotent no-op, even at capacity.
+            if c.execute("SELECT 1 FROM note_links WHERE note_id=? AND kind=? AND ref=?",
+                         (nid, l["kind"], l["ref"])).fetchone():
+                return cur
+            if len(cur["links"]) >= 50:
+                raise LibraryError("links must be a list of at most 50 entries")
             now = utcnow()
             changed = c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
                                 (nid, l["kind"], l["ref"], l["label"], now)).rowcount
@@ -995,11 +1002,25 @@ class MediaService:
             kind = ("image/webp", "webp")
         if not kind:
             raise LibraryError("Only PNG, JPEG, GIF or WebP images can be attached")
+        # Validate all metadata before touching disk. Never overwrite another image,
+        # and remove only the file created by this request if registration fails.
+        filename = _text(filename, "filename", 200) or f"image.{kind[1]}"
+        label = _text(label, "label", 200)
         mid = _id()
-        (self.dir / f"{mid}.{kind[1]}").write_bytes(data)
-        self.db.execute("INSERT INTO media(id, filename, mime, bytes, sha256, label, created_at) VALUES(?,?,?,?,?,?,?)",
-                        (mid, _text(filename, "filename", 200) or f"image.{kind[1]}", kind[0], len(data), hashlib.sha256(data).hexdigest(),
-                         _text(label, "label", 200), utcnow()))
+        path = self.dir / f"{mid}.{kind[1]}"
+        created = False
+        try:
+            with path.open("xb") as stream:
+                created = True
+                stream.write(data)
+            self.db.execute("INSERT INTO media(id, filename, mime, bytes, sha256, label, created_at) VALUES(?,?,?,?,?,?,?)",
+                            (mid, filename, kind[0], len(data), hashlib.sha256(data).hexdigest(), label, utcnow()))
+        except Exception as exc:
+            if created:
+                path.unlink(missing_ok=True)
+            elif isinstance(exc, FileExistsError):
+                raise LibraryError("Image identifier already exists. Try attaching the image again.") from exc
+            raise
         return {"id": mid, "url": f"/media/{mid}", "mime": kind[0], "bytes": len(data)}
 
     def path(self, mid: str):
