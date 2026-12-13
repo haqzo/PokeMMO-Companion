@@ -197,3 +197,51 @@ jobs:
               print(json.dumps({"verified_rss": False, "error": str(exc)[:240]}))
               raise SystemExit(1)
           PY
+
+  event-feed-qa:
+    if: github.ref == 'refs/heads/develop' && contains(github.event.head_commit.message, '[event-feed-qa]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      COMPANION_NO_SPAWN: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+      - name: Dependencies
+        run: |
+          python -m pip install -r requirements-dev.txt playwright==1.65.2 cryptography keyring==25.7.0
+          python -m playwright install chromium
+      - name: Event feed and browser regressions
+        run: python -m pytest -q -rs tests/test_timers_news.py tests/ui/test_ui_eventhub.py
+      - name: Event JavaScript syntax
+        run: |
+          for f in ui/js/event-clock.js ui/js/pages/events.js ui/js/workspace-launcher.js ui/js/ui-strings.js; do node --input-type=module --check < "$f"; done
+      - name: One-time live RSS parser validation
+        if: always() && !cancelled()
+        run: |
+          python - <<'PY'
+          import json, urllib.request
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from companion.services import event_feed as ef
+          names = {ef._key(x["name"]): x["id"] for x in json.loads(Path("companion/data/species_index.json").read_text())["species"]}
+          req = urllib.request.Request(ef.EVENT_FEED_URL, headers={
+              "User-Agent": "PokeMMO-Companion/0.8.2 (one-time developer parser validation)",
+              "Accept": "application/rss+xml, application/xml, text/xml",
+          })
+          with urllib.request.build_opener(ef.NoRedirect()).open(req, timeout=15) as response:
+              body = response.read(ef.MAX_BYTES + 1)
+          rows = ef.parse_feed(body, datetime.now(timezone.utc).isoformat(), names)
+          parsed = [row["event"] for row in rows if row.get("event") and row["event"].get("starts")]
+          result = {"topics": len(rows), "structured": len(parsed),
+                    "events": [{**{k: e.get(k) for k in ("id", "kind", "starts", "ends", "registration_starts", "catch_ends")},
+                                "rewards": sum(r["kind"] != "other" for p in e["prizes"] for r in p["rewards"]),
+                                "targets": len(e["targets"])} for e in parsed]}
+          print(json.dumps(result, indent=2))
+          assert parsed, "No explicit schedules recognized in live RSS"
+          assert any(e["rewards"] for e in result["events"]), "No structured rewards recognized in live RSS"
+          PY
