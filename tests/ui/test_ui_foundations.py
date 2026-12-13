@@ -497,6 +497,8 @@ def test_library_zip_download_preview_cancel_and_copy(app, page):
         preview.get_by_role("button", name=action, exact=True).click()
         preview.wait_for(state="hidden")
     expect(page.locator(".note-body")).to_have_value(re.compile(r"^!\[Picture\]\(/media/(?!"+old+r")[a-f0-9]{12}\)$"))
-    assert len(app.ctx.notes.list(state="all")["notes"]) == before + 1
+    # The Export button exports the entire Notes library, not just the open
+    # note. This module shares a profile with earlier UI tests.
+    assert len(app.ctx.notes.list(state="all")["notes"]) == before * 2
     assert len(app.ctx.storage.query("SELECT * FROM media")) == before_media + 1
     assert app.ctx.notes.get(note["id"])["body"] == f"![Picture](/media/{old})"

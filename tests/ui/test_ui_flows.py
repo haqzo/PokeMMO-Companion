@@ -469,16 +469,13 @@ def test_quick_access_pin_reorder_unpin_and_persist(app, page):
     app.ctx.settings.update({"nav.quick_access": [], "appearance.nav": "vertical", "appearance.sidebar": "full"})
     go(page, app, "#/tools/natures")
     page.get_by_role("button", name="Pin to sidebar").click()
-    page.wait_for_selector(".quick .qa-item")
+    pw.expect(page.locator(".quick .qa-item .label")).to_have_text(["Natures"])
     go(page, app, "#/tools/typechart")
     page.get_by_role("button", name="Pin to sidebar").click()
-    page.wait_for_timeout(400)
-    labels = page.locator(".quick .qa-item .label").all_inner_texts()
-    assert labels == ["Natures", "Type matchups"]
+    pw.expect(page.locator(".quick .qa-item .label")).to_have_text(["Natures", "Type matchups"], timeout=10000)
     page.locator(".quick .qa-item").nth(1).focus()
     page.keyboard.press("Alt+ArrowUp")  # keyboard reorder
-    page.wait_for_timeout(500)
-    assert page.locator(".quick .qa-item .label").all_inner_texts() == ["Type matchups", "Natures"]
+    pw.expect(page.locator(".quick .qa-item .label")).to_have_text(["Type matchups", "Natures"], timeout=10000)
     # drag a tool card from the hub into the sidebar
     go(page, app, "#/tools")
     page.locator(".tool-card", has_text="Team builder").drag_to(page.locator(".quick"), timeout=8000)
@@ -492,8 +489,7 @@ def test_quick_access_pin_reorder_unpin_and_persist(app, page):
     go(page, app, "#/pokedex/25")
     page.wait_for_selector(".detail-head h2")
     page.locator(".detail-head").get_by_role("button", name="Pin to sidebar").click()  # dragging a card is covered by the manual tour
-    page.wait_for_timeout(600)
-    assert "Pikachu" in page.locator(".quick").inner_text()
+    pw.expect(page.locator(".quick .qa-item .label")).to_have_text(dropped + ["Pikachu"], timeout=10000)
     page.reload()
     page.wait_for_selector(".dex-summary .detail-head h2")  # the reloaded route reopens the Summary (it takes focus)
     page.keyboard.press("Escape")
