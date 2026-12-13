@@ -1,6 +1,7 @@
 // The server supplies a complete ordered schedule, including its terminal state.
 // Nothing here guesses durations, extrapolates feed posts or requests the network.
 import { t } from './i18n.js';
+import { on } from './core.js';
 import { hms } from './workspace-time.js';
 
 export function phaseAt(event, now = Date.now()) {
@@ -26,6 +27,14 @@ export function countdown(event, now = Date.now()) {
 // One wall clock per document. Rebuild lists only at actual phase changes.
 // Keep focus, scroll and running artwork intact on ordinary ticks.
 const views = new Map();
+const refreshViews = new Map();
+on('news', () => {
+  for (const [host, refresh] of refreshViews) {
+    if (!host.isConnected) refreshViews.delete(host);
+    else Promise.resolve().then(refresh).catch(()=>{});
+  }
+});
+export function watchEventFeed(host, refresh) { refreshViews.set(host, refresh); }
 let timer;
 function tick() {
   const now = Date.now();
@@ -33,8 +42,9 @@ function tick() {
     if (!host.isConnected) views.delete(host);
     else update(now);
   }
+  for (const host of refreshViews.keys()) if (!host.isConnected) refreshViews.delete(host);
   clearTimeout(timer);
-  if (views.size) timer = setTimeout(tick, 1000 - Date.now()%1000);
+  if (views.size || refreshViews.size) timer = setTimeout(tick, 1000 - Date.now()%1000);
 }
 document.addEventListener('visibilitychange', tick);
 window.addEventListener('pageshow', tick);
