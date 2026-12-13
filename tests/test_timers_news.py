@@ -451,3 +451,155 @@ class TestEventStatus(unittest.TestCase):
         self.assertEqual(at(dict(CATCH,catch_ends=None),'2026-12-13T17:30:00Z')['phase'],'running')
     def test_no_assumed_end(self):
         self.assertEqual(at(dict(CATCH,ends=None,catch_ends=None),'2026-12-13T17:30:00Z')['code'],'started_unknown')
+
+
+# Official Events RSS fixtures: no external traffic from the regression suite.
+def event_rss(*rows, channel="Official Events Latest Topics"):
+    import xml.etree.ElementTree as ET
+    root = ET.Element("rss", version="2.0")
+    ch = ET.SubElement(root, "channel")
+    ET.SubElement(ch, "title").text = channel
+    ET.SubElement(ch, "link").text = "https://forums.pokemmo.com/index.php?/forum/36-official-events/"
+    for topic, title, description in rows:
+        item = ET.SubElement(ch, "item")
+        ET.SubElement(item, "title").text = title
+        ET.SubElement(item, "link").text = "https://forums.pokemmo.com/index.php?/topic/" + topic + "-qa/"
+        ET.SubElement(item, "pubDate").text = "Sun, 13 Dec 2026 10:00:00 +0000"
+        ET.SubElement(item, "description").text = description
+    return ET.tostring(root, encoding="utf-8")
+
+
+EVENT_CATCH_HTML = """
+<p><strong>Date</strong><br>Sunday, 20th December 2026</p>
+<p><strong>Time</strong><br>18:00 UTC | 19:00 CET</p>
+<p><strong>Location</strong><br>QA Location</p>
+<p><strong>Duration</strong><br>2 hours for catching<br>another 15 minutes for players to submit entries</p>
+<p>Pokémon accepted as valid entries</p>
+<table><tr><td>Horsea</td><td>+10</td></tr><tr><td>Krabby</td><td>-3</td></tr></table>
+<p>1st Place Prize</p><p>GIFT SHINY Horsea Lv. 1</p><p>1,000 Reward Points</p>
+<p>2nd Place Prize</p><p>500 RP</p>
+<p>3rd-4th Place Prize</p><p>250 Reward Points</p>
+"""
+EVENT_PVP_HTML = """
+<p>Details</p><p>Automated Tournament | Single Battle | 128 Players | 6v6 OU</p>
+<p>Date: Monday, December 21st 2026</p><p>Time: 21:00 UTC | 22:00 CET</p>
+<p>Registration</p><p>Registrations will open 30 minutes prior to the tournament.</p>
+<p>1st Place Prize</p><p>GIFT SHINY Pikachu Lv.100</p><p>1,300 Reward Points</p>
+<p>2nd Place Prize</p><p>700 Reward Points</p>
+<p>3rd-4th Place Prize</p><p>250 Reward Points</p><p>5th-8th Place Prize</p><p>125 Reward Points</p>
+"""
+
+
+def test_official_event_feed_structured_phases_prizes_and_unknown_leads():
+    from companion.services import event_feed as ef
+    checked = "2026-12-13T16:00:00Z"
+    rows = ef.parse_feed(event_rss(
+        ("990601", "QA catching", EVENT_CATCH_HTML),
+        ("990602", "[OU] QA tournament", EVENT_PVP_HTML),
+        ("990603", "Unconfirmed QA event", "<p>Watch this space</p>"),
+        ("990601", "Duplicate", ""),
+        ("990604", "PTS test event", EVENT_CATCH_HTML)),
+        checked, {"horsea": 116, "krabby": 98, "pikachu": 25})
+    assert [r["topic_id"] for r in rows] == ["990601", "990602", "990603"]
+    catch, pvp = (r["event"] for r in rows[:2])
+    assert (catch["starts"], catch["catch_ends"], catch["ends"]) == (
+        "2026-12-20T18:00:00Z", "2026-12-20T20:00:00Z", "2026-12-20T20:15:00Z")
+    assert catch["targets"] == [{"name": "Horsea", "species_id": 116, "bonus": 10},
+                                 {"name": "Krabby", "species_id": 98, "bonus": -3}]
+    assert catch["prizes"][0]["rewards"] == [
+        {"kind": "pokemon", "species_id": 116, "name": "Horsea", "shiny": True, "level": 1},
+        {"kind": "rp", "amount": 1000}]
+    assert pvp["registration_starts"] == "2026-12-21T20:30:00Z"
+    assert pvp["starts"] == "2026-12-21T21:00:00Z" and pvp["ends"] is None
+    assert len(pvp["prizes"]) == 4 and pvp["prizes"][-1]["rewards"] == [{"kind": "rp", "amount": 125}]
+    assert rows[-1]["event"] is None
+    assert all("description" not in row for row in rows)
+    assert at(catch, "2026-12-20T20:00:00Z")["phase"] == "submission"
+    assert at(catch, "2026-12-20T20:15:00Z")["code"] == "window_passed"
+    assert at(pvp, "2026-12-21T20:30:00Z")["phase"] == "registration"
+    assert at(pvp, "2026-12-21T21:00:00Z")["code"] == "started_unknown"
+
+
+def test_official_event_feed_never_guesses_date_duration_or_reward():
+    from companion.services import event_feed as ef
+    def parse(body, title="QA event"):
+        return ef.parse_feed(event_rss(("990601", title, body)), "2026-12-13", {"horsea": 116})[0]["event"]
+    assert parse(EVENT_CATCH_HTML.replace("Sunday,", "Monday,")) is None
+    assert parse(EVENT_CATCH_HTML.replace("18:00 UTC", "18:00 local")) is None
+    assert parse(EVENT_CATCH_HTML.replace("December 2026", "December")) is None
+    partial = parse(EVENT_CATCH_HTML.replace("another 15 minutes for players to submit entries", "Submission details to come"))
+    assert partial["starts"] and partial["ends"] is None and partial["catch_ends"] is None
+    unknown = parse(EVENT_CATCH_HTML.replace("GIFT SHINY Horsea", "GIFT SHINY Unknown form"))
+    assert all(r["kind"] != "pokemon" for r in unknown["prizes"][0]["rewards"])
+    choice = parse(EVENT_CATCH_HTML.replace("1,000 Reward Points", "or 1,000 Reward Points"))
+    assert choice["prizes"][0]["rewards"] == [{"kind": "other", "text": "See official prize choices"}]
+    cancelled = parse("", "[Cancelled] QA event")
+    assert cancelled["confirmed_status"] == "cancelled"
+    postponed = parse(EVENT_CATCH_HTML, "[Postponed] QA event")
+    assert postponed["starts"] is None and postponed["source_postponed"] is True
+
+
+def test_official_event_feed_rejects_untrusted_or_invalid_channel():
+    from companion.services import event_feed as ef
+    good = event_rss(("990601", "QA event", EVENT_CATCH_HTML))
+    for bad in (b"<html>not an RSS feed</html>", b"<!DOCTYPE rss>" + good,
+                event_rss(("990601", "QA event", EVENT_CATCH_HTML), channel="Updates"),
+                good.replace(b"forums.pokemmo.com", b"untrusted.example"),
+                event_rss()):
+        with pytest.raises(ValueError):
+            ef.parse_feed(bad, "2026-12-13", {})
+
+
+def test_official_event_feed_cache_conditional_refresh_and_edit(ctx):
+    from urllib.error import HTTPError
+    from companion.services import event_feed as ef
+    svc = NewsService(ctx.storage)
+    first = event_rss(("990601", "QA catching", EVENT_CATCH_HTML),
+                      ("990603", "QA unconfirmed", "<p>Details later</p>"))
+    calls = []
+    def initial(req, timeout=0):
+        calls.append(req)
+        assert req.full_url == ef.EVENT_FEED_URL
+        assert "PokeMMO-Companion/" in req.get_header("User-agent")
+        return _Resp(first, {"ETag": '"qa-1"'})
+    assert svc.check_events_feed(manual=False, opener=initial)["ok"]
+    assert svc.check_events_feed(manual=True, opener=initial)["throttled"]
+    assert len(calls) == 1
+    listing = svc.listing(now=datetime(2026, 12, 13, tzinfo=timezone.utc))
+    assert any(e["id"] == "forum-event-990601" for e in listing["home"]["events"])
+    assert any(e["id"] == "event-discovery-990603" for e in listing["event_discoveries"])
+    assert svc.event("forum-event-990601")["prizes"][0]["rewards"][0]["species_id"] == 116
+    assert listing["event_feed"]["ok"] is True
+    def due():
+        cache = ctx.storage.get_setting("news.event_feed_cache")
+        ctx.storage.set_settings({"news.event_feed_cache": {**cache, "_checked_epoch": 0}})
+    def not_modified(req, timeout=0):
+        assert req.get_header("If-none-match") == '"qa-1"'
+        raise HTTPError(req.full_url, 304, "Not modified", {}, None)
+    due()
+    assert svc.check_events_feed(opener=not_modified)["unchanged"]
+    def offline(req, timeout=0):
+        raise OSError("QA offline")
+    due()
+    fail = svc.check_events_feed(opener=offline)
+    assert not fail["ok"] and fail["last_ok_at"]
+    assert fail["_next_due"] - fail["_checked_epoch"] >= 3600
+    assert svc.event("forum-event-990601")["starts"] == "2026-12-20T18:00:00Z"
+    due()
+    changed = event_rss(("990601", "QA changed announcement", "<p>New schedule pending</p>"))
+    assert svc.check_events_feed(opener=lambda req, timeout=0: _Resp(changed))["ok"]
+    record = svc.event("forum-event-990601")
+    assert record["source_edited"] and record["source_unconfirmed"]
+    assert record["status"]["code"] == "unknown" and record["starts"] is None and not record["prizes"]
+    assert not any(e["id"] == record["id"] for e in svc.listing()["upcoming"])
+    assert NewsService(ctx.storage).event(record["id"])["status"]["code"] == "unknown"
+
+
+def test_official_feed_postponement_overrides_bundled_schedule(ctx):
+    svc = NewsService(ctx.storage)
+    body = event_rss(("202184", "[Postponed] QA existing event", EVENT_CATCH_HTML))
+    assert svc.check_events_feed(opener=lambda req, timeout=0: _Resp(body))["ok"]
+    record = svc.event("forum-event-202184")
+    assert record["source_postponed"] and record["starts"] is None
+    assert record["status"]["code"] == "unknown"
+    assert sum(e["id"] == record["id"] for e in svc.listing()["events"]) == 1
