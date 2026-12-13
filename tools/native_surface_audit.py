@@ -226,6 +226,8 @@ def main():
                 yield from ready(w.toolbar,"document.querySelector('.ws-clock')")
                 stage("Default startup • main and independent horizontal toolbar together")
                 yield 3500
+                from native_event_feed_check import audit_live_event_feed
+                yield from audit_live_event_feed(ctx,shell,w,js,ready,capture,record)
             for i,route in enumerate([] if fixed_only else MAIN_ROUTES,1):
                 name=f"main-{i:02d}-"+route[2:].replace("/","-")
                 entry={"name":name,"route":route,"status":"failed","actions":[]}

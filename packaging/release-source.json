@@ -98,6 +98,7 @@
     "ui/licenses/library-editor.txt",
     "ui/licenses/pillow.txt",
     "companion/services/image_validation.py",
+    "companion/services/event_feed.py",
     "ui/fonts/companion-han.woff2",
     "ui/fonts/ofl.txt",
     "ui/licenses/pokeapi.txt",

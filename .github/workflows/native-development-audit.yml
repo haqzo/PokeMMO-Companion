@@ -221,7 +221,7 @@ jobs:
         run: |
           for f in ui/js/event-clock.js ui/js/pages/events.js ui/js/workspace-launcher.js ui/js/ui-strings.js; do node --input-type=module --check < "$f"; done
       - name: One-time live RSS parser validation
-        if: always() && !cancelled()
+        if: always() && !cancelled() && contains(github.event.head_commit.message, '[event-feed-live]')
         run: |
           python - <<'PY'
           import json, urllib.request

@@ -113,7 +113,7 @@ function freshness(n,event=null,compact=false){
     t('eventhub.record_checked',{date:when(event.timing_checked_on||event.checked_on)})):
     t('eventhub.snapshot',{date:n.event_snapshot_checked_at||n.snapshot_checked_at});
   return h('div',{class:'eventhub-freshness'},compact?null:h('p',{class:'tiny muted'},record),
-    h('p',{class:'tiny muted'},status),event?.source_edited?h('p',{class:'tiny muted'},t('eventhub.source_edited')):null);
+    h('p',{class:'tiny muted'},status),f?.auto===false?h('p',{class:'tiny muted',dataset:{eventFeedAuto:'off'}},t('eventhub.feed_auto_off')):null,event?.source_edited?h('p',{class:'tiny muted'},t('eventhub.source_edited')):null);
 }
 export async function render(el,route){
   const seq=++version,page=h('div',{class:'page eventhub'});mount(el,page);

@@ -28,11 +28,17 @@ export function countdown(event, now = Date.now()) {
 // Keep focus, scroll and running artwork intact on ordinary ticks.
 const views = new Map();
 const refreshViews = new Map();
-on('news', () => {
+function refreshEventViews() {
   for (const [host, refresh] of refreshViews) {
     if (!host.isConnected) refreshViews.delete(host);
     else Promise.resolve().then(refresh).catch(()=>{});
   }
+}
+on('news', refreshEventViews);
+// Refresh after the shared settings acknowledgement, without polling either RSS source.
+document.addEventListener('settings-changed', ev => {
+  const keys = Object.keys(ev.detail || {});
+  if (keys.includes('updates.auto_check') || keys.includes('updates.check_hours')) refreshEventViews();
 });
 export function watchEventFeed(host, refresh) { refreshViews.set(host, refresh); }
 let timer;

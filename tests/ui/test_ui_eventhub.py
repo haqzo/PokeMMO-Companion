@@ -164,3 +164,39 @@ def test_live_event_feed_refresh_preserves_search_and_updates_compact(app, page,
     page.locator('[data-event-open="forum-event-990602"]').click()
     expect(page.locator(".eventhub")).to_contain_text("Schedule unconfirmed")
 
+
+
+def test_event_feed_auto_setting_refreshes_open_views(app, page, monkeypatch):
+    from datetime import datetime, timezone
+    from playwright.sync_api import expect
+
+    # Only the local API response is varied; no official source is contacted.
+    checked = datetime.now(timezone.utc).isoformat()
+    state = {"auto": True}
+    original = app.ctx.news.event_feed_status
+
+    def status(*args, **kwargs):
+        return {**original(*args, **kwargs), **state, "last_ok_at": checked,
+                "ok": True, "stale": False}
+
+    monkeypatch.setattr(app.ctx.news, "event_feed_status", status)
+    go(page, app, "#/events")
+    expect(page.locator(".eventhub-freshness")).to_contain_text("Official event feed checked")
+    page.evaluate("""async () => {
+        const {renderCompact} = await import('./js/pages/events.js');
+        const host = document.createElement('section');
+        document.body.append(host);
+        await renderCompact(host);
+    }""")
+    auto = page.locator('[data-event-feed-auto="off"]')
+    expect(auto).to_have_count(0)
+    state["auto"] = False
+    page.evaluate("""() => document.dispatchEvent(new CustomEvent('settings-changed',
+        {detail: {'updates.auto_check': false}}))""")
+    expect(auto).to_have_count(2)
+    expect(auto.first).to_have_text("Automatic official updates are off")
+    expect(page.locator(".eventhub-freshness").first).to_contain_text("Official event feed checked")
+    state["auto"] = True
+    page.evaluate("""() => document.dispatchEvent(new CustomEvent('settings-changed',
+        {detail: {'updates.auto_check': true}}))""")
+    expect(auto).to_have_count(0)

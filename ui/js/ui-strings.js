@@ -161,6 +161,7 @@ export const UI_STRINGS = {
   "eventhub.snapshot": ["Bundled forum snapshot · {date}. The live feed may be incomplete.","Resumen incluido del foro · {date}. El canal en directo puede estar incompleto.","内置论坛快照 · {date}。实时信息源可能不完整。"],
   "eventhub.feed_current": ["Official event feed checked · {date}","Canal oficial comprobado · {date}","官方活动信息源已检查 · {date}"],
   "eventhub.feed_cached": ["Cached official events · last successful check {date}","Eventos oficiales en caché · última comprobación correcta {date}","已缓存官方活动 · 上次成功检查 {date}"],
+  "eventhub.feed_auto_off": ["Automatic official updates are off","Las actualizaciones oficiales automáticas están desactivadas","官方信息自动更新已关闭"],
   "eventhub.feed_pending": ["Official event feed not yet checked; showing offline data","Canal oficial aún sin comprobar; se muestran datos sin conexión","官方活动信息源尚未检查；正在显示离线数据"],
   "eventhub.feed_unconfirmed": ["Official announcements without a verified schedule or structured rewards. Open the original post.","Anuncios oficiales sin horario verificado o premios estructurados. Abre el anuncio original.","尚无已确认日程或结构化奖励的官方公告。请查看原帖。"],
   "eventhub.record_checked": ["Event source checked · {date}","Fuente del evento comprobada · {date}","活动来源已检查 · {date}"],
