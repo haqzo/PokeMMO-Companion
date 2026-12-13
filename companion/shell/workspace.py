@@ -111,6 +111,40 @@ class GlassEdge(QWidget):
         painter.drawPath(edge)
 
 
+class HoverLabel(QLabel):
+    """Paint the passive tooltip surface explicitly on translucent native windows."""
+    def set_colors(self, surface, text, border, high_contrast, rounded):
+        self.fill = QColor(surface)
+        self.fill.setAlpha(255 if high_contrast else 238)
+        self.ink = QColor(text)
+        self.outline = QColor(border)
+        self.radius = 5 if rounded else 0
+        self.update()
+
+    def paintEvent(self, event):
+        # A QSS background alone is unreliable with WA_TranslucentBackground.
+        # Keep a tiny shadow inside the window bounds; no extra child windows,
+        # compositor blur, or effect on the launcher itself.
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -3, -3)
+        if r.width() <= 0 or r.height() <= 0:
+            return
+        radius = min(self.radius, r.width()/2, r.height()/2)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(0, 0, 0, 65))
+        painter.drawRoundedRect(r.translated(1, 2), radius, radius)
+        painter.setBrush(self.fill)
+        painter.setPen(QPen(self.outline, 1))
+        painter.drawRoundedRect(r, radius, radius)
+        text_rect = r.adjusted(8, 0, -8, 0)
+        if text_rect.width() > 0:
+            painter.setFont(self.font())
+            painter.setPen(self.ink)
+            painter.drawText(text_rect, Qt.AlignLeft | Qt.AlignVCenter | Qt.TextSingleLine,
+                             self.fontMetrics().elidedText(self.text(), Qt.ElideRight, int(text_rect.width())))
+
+
 class ActivityLabel(QLabel):
     """Keep long provider text legible in a narrow, user-sized workspace."""
     def __init__(self):
@@ -314,17 +348,17 @@ class ToolPane(QDockWidget):
             row.setSpacing(4)
             label=QLabel(self.windowTitle(),title)
             label.setAttribute(Qt.WA_TransparentForMouseEvents,True)
-            label.setStyleSheet("font-size:11px; font-weight:600;")
+            label.setStyleSheet("font-size:12px; font-weight:650;")
             label.setObjectName("workspace-panel-label")
             row.addWidget(label,1)
             close=QToolButton(title)
             close.setText("×")
             close.setAccessibleName(self.workspace.shell.tr_ui("Close"))
-            close.setFixedSize(22,22)
+            close.setFixedSize(24,24)
             close.setStyleSheet("QToolButton { border:0; background:transparent; font-size:16px; }")
             close.clicked.connect(self.close)
             row.addWidget(close)
-            title.setFixedHeight(24)
+            title.setFixedHeight(30)
             self.windowTitleChanged.connect(label.setText)
             self.setTitleBarWidget(title)
         elif not enabled and self.titleBarWidget() is not None:
@@ -419,7 +453,8 @@ class Workspace(QMainWindow):
         row.addWidget(self.toolbar, 1)
         self.clock_drag = ClockDragSurface(self)
         self.clock_drag.hide()
-        self.hover_label = QLabel(self, Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
+        self.hover_label = HoverLabel(self, Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput)
+        self.hover_label.set_colors("#161924", "#ebecf1", "#4f525d", False, True)
         self.hover_label.setObjectName("workspace-hover-label")
         self.hover_label.setAttribute(Qt.WA_ShowWithoutActivating)
         self.hover_label.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -581,7 +616,7 @@ class Workspace(QMainWindow):
           QMainWindow::separator:hover {{ background:{selected}; }}
           QTabBar::tab {{ background:{card}; color:{secondary}; padding:4px 8px; }}
           QTabBar::tab:selected {{ background:{selected}; color:{text}; }} {panel_rules}""")
-        self.hover_label.setStyleSheet(f"QLabel {{ background:{surface}; color:{text}; border:1px solid {quiet_border}; border-radius:7px; padding:0 8px; }}")
+        self.hover_label.set_colors(surface, text, quiet_border, high, bool(self.pref("rounded")))
         self._chrome_key = key
         self.sync_glass_edge()
 
@@ -634,8 +669,8 @@ class Workspace(QMainWindow):
         g=self.toolbar.geometry()
         pt=self.toolbar.mapToGlobal(QPoint(0,0))
         b=self.toolbar.mapToGlobal(bounds.topLeft())
-        width=min(a.width(),self.hover_label.fontMetrics().horizontalAdvance(label)+20)
-        height=max(bounds.height(),self.hover_label.fontMetrics().height()+8)
+        width=min(a.width(),self.hover_label.fontMetrics().horizontalAdvance(label)+24)
+        height=max(bounds.height(),self.hover_label.fontMetrics().height()+12)
         x,y,w,h=hover_label_rect((b.x(),b.y(),bounds.width(),bounds.height()),(pt.x(),pt.y(),g.width(),g.height()),(width,height),(a.x(),a.y(),a.width(),a.height()),self.vertical_toolbar())
         end=QRect(x,y,w,h)
         if self.shell.ctx.settings.get("appearance.reduced_motion"):

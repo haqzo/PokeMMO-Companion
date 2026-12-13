@@ -444,6 +444,7 @@ def main():
             yield from ready(independent.view,"document.querySelector('.calc')")
             assert independent.isFloating() and independent.isVisible()
             assert independent.titleBarWidget() is not None
+            assert independent.titleBarWidget().height()==30
             assert w.width()==640
             _settings_set(ctx,{"window.workspace.follow_panel_width":True})
             yield 400
@@ -632,6 +633,12 @@ def main():
                 yield from js(w.toolbar,"document.querySelector('.ws-rail-report').dispatchEvent(new PointerEvent('pointerenter'));true")
                 yield 450
                 assert w.hover_label.isVisible() and w.geometry()==geometry
+                assert not w.hover_label.frameGeometry().intersects(w.frameGeometry())
+                # Check the rendered backing, not just visibility or text.
+                backing=w.hover_label.grab().toImage()
+                pixel=backing.pixelColor(5,backing.height()//2)
+                assert pixel.alpha()>=225, ("hover backing transparent",pixel.getRgb())
+                w.screen().grabWindow(0).save(str(out/"26a-live-hover-backing.png"))
                 yield from js(w.toolbar,"document.querySelector('.ws-rail-report').dispatchEvent(new PointerEvent('pointerleave'));true")
                 yield 200
                 assert not w.hover_label.isVisible()
