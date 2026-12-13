@@ -154,3 +154,46 @@ jobs:
           path: ${{ runner.temp }}/connected-preview
           if-no-files-found: warn
           retention-days: 7
+
+  official-event-feed-probe:
+    if: github.ref == 'refs/heads/develop' && contains(github.event.head_commit.message, '[event-feed-probe]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Check whether Official Events exposes a public RSS channel
+        run: |
+          python - <<'PY'
+          import json, urllib.request, urllib.error, xml.etree.ElementTree as ET
+          from urllib.parse import urlsplit
+          url = "https://forums.pokemmo.com/index.php?/forum/36-official-events.xml/"
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+          request = urllib.request.Request(url, headers={
+              "User-Agent": "PokeMMO-Companion/0.8.2 (one-time developer RSS contract check)",
+              "Accept": "application/rss+xml, application/xml, text/xml"
+          })
+          try:
+              with urllib.request.build_opener(NoRedirect()).open(request, timeout=15) as response:
+                  body = response.read(2_000_001)
+                  content_type = response.headers.get("Content-Type", "")
+              if len(body) > 2_000_000 or b"<!DOCTYPE" in body.upper() or b"<!ENTITY" in body.upper():
+                  raise ValueError("Feed exceeds safety limits")
+              root = ET.fromstring(body)
+              channel = root.find("channel")
+              if root.tag != "rss" or channel is None:
+                  raise ValueError("Not a public RSS channel")
+              title = (channel.findtext("title") or "").strip()
+              source = urlsplit(channel.findtext("link") or "")
+              if "official events" not in title.lower() or source.scheme != "https" or source.hostname != "forums.pokemmo.com":
+                  raise ValueError("Unexpected RSS channel identity")
+              items = channel.findall("item")
+              topics = [i for i in items if (i.findtext("link") or "").startswith("https://forums.pokemmo.com/") and "topic/" in (i.findtext("link") or "")]
+              print(json.dumps({"verified_rss": True, "channel": title, "content_type": content_type,
+                  "topic_count": len(topics), "with_description": sum(bool(i.findtext("description")) for i in topics)}))
+              if not topics:
+                  raise ValueError("No official topic records to validate")
+          except (urllib.error.URLError, ValueError, ET.ParseError, OSError) as exc:
+              print(json.dumps({"verified_rss": False, "error": str(exc)[:240]}))
+              raise SystemExit(1)
+          PY
