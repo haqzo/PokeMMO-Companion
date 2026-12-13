@@ -592,7 +592,7 @@ def test_reopenable_setup_opt_in_and_navigation(browser, tmp_path, monkeypatch):
         assert app.ctx.settings.get("app.onboarded")
         pw.expect(page.locator(".home-personal").get_by_text("Connect ShinyBoard", exact=True)).to_be_visible()
         assert page.locator(".sidebar-middle nav .nav-item").evaluate_all(
-            "nodes => nodes.map(n => n.dataset.nav)") == ["home", "pokedex", "collection", "tools", "live", "events", "market"]
+            "nodes => nodes.map(n => n.dataset.nav)") == ["home", "pokedex", "collection", "live", "events", "market", "tools"]
         assert page.locator('.nav-item[data-nav="tools"]').count() == 1
         go(page, app, "#/settings/startup")
         page.get_by_role("button", name="Open setup guide").click()
