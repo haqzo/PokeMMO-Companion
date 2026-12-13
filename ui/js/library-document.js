@@ -73,16 +73,16 @@ export function formattedNote({ element, toolbar, markdown, label, onChange }) {
  * Normalization is reported, not saved back to the source Markdown. */
 export function readOnlyNote({ element, markdown, label }) {
   const parts = noteMediaParts(markdown);
-  if (!parts.some(part => part.kind === 'image')) return readOnlyText({ element, markdown, label });
+  if (!parts.some(part => part.kind !== 'text')) return readOnlyText({ element, markdown, label });
   const host = h('div', { class: 'note-media-reader' });
   const readers = [];
   try {
     for (const part of parts) {
-      if (part.kind === 'image') host.append(noteMediaFigure(part));
+      if (part.kind !== 'text') host.append(noteMediaFigure(part));
       else if (part.text.trim()) {
         const segment = h('div', { class: 'note-media-text' });
         host.append(segment);
-        readers.push(readOnlyText({ element: segment, markdown: part.text.trim(), label }));
+        readers.push(readOnlyText({ element: segment, markdown: part.text.replace(/^\n+|\n+$/g, ''), label }));
       }
     }
     element.append(host);

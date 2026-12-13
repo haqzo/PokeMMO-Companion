@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import expect
 
 from tests.ui.test_ui_flows import DUMPS, app, browser, data_dir, go, page  # noqa: F401  (fixtures)
 
@@ -490,3 +491,30 @@ def test_live_source_response_cannot_restart_disposed_page(app, page):
         }
     }""")
     assert result == 0
+
+
+def test_notes_semantic_sprite_uses_exact_form_and_motion(app, page, library):
+    note = app.ctx.notes.create({'title': 'Exact sprite references',
+        'body': '![Wash shiny](pokemmo-sprite:479/wash/shiny/animated)\n\n'
+                '![Chill drive](pokemmo-sprite:649/chill/normal/static)'})
+    go(page, app, f"#/tools/notes/{note['id']}")
+    page.get_by_role('button', name='Preview', exact=True).click()
+    preview = page.locator('.note-preview')
+    expect(preview.locator('img[src*="/ani-shiny/479-wash.gif"]')).to_be_visible()
+    expect(preview.get_by_text('Exact sprite unavailable', exact=True)).to_be_visible()
+    assert preview.locator('img[src*="/649."]').count() == 0
+    assert app.ctx.notes.get(note['id'])['body'] == note['body']
+
+
+def test_notes_semantic_sprite_respects_reduced_motion(app, browser, library):
+    note = app.ctx.notes.create({'title': 'Reduced motion sprite',
+        'body': '![Wash](pokemmo-sprite:479/wash/normal/animated)'})
+    ctx = browser.new_context(viewport={'width': 1280, 'height': 820}, reduced_motion='reduce')
+    try:
+        page = ctx.new_page()
+        page.goto(app.url(f"#/tools/notes/{note['id']}"))
+        page.get_by_role('button', name='Preview', exact=True).click()
+        expect(page.locator('.note-preview img[src*="/static/479-wash.png"]')).to_be_visible()
+        assert page.locator('.note-preview img[src*="/ani/"]').count() == 0
+    finally:
+        ctx.close()

@@ -1,8 +1,10 @@
 // Shared local media rendering for Notes main, workspace and fallback previews.
 import { h } from './core.js';
+import { noteSpriteFigure } from './note-sprite-view.js';
 import { t } from './i18n.js';
 
 export function noteMediaFigure(part) {
+  if (part.kind === 'sprite') return noteSpriteFigure(part);
   const caption = h('figcaption', { class: 'small muted' }, part.description);
   const unavailable = () => h('span', { class: 'small muted note-image-unavailable', role: 'status' },
     t('personal.guide_picture_unavailable'));

@@ -5,6 +5,7 @@ tests/test_storyline_progress.py; this probe samples native checkpoints.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ import time
 import traceback
 
 from PySide6.QtCore import QPoint, QRect, QCoreApplication, QTimer, Qt, qVersion
+from PySide6.QtGui import QImage, QColor
 from PySide6.QtWidgets import QApplication
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -201,6 +203,30 @@ def main():
             yield from ready(view, "document.querySelector('.note-preview .tiptap[contenteditable=false] td')?.textContent==='Great Ball'")
             assert ctx.notes.get(table_note["id"])["body"] == table_note["body"]
             yield from capture(shell.main, "note-markdown-table-reader")
+
+            fixture = QImage(160, 96, QImage.Format_RGB32)
+            fixture.fill(QColor("#537db1"))
+            fixture_path = Path(directory) / "library-test-picture.png"
+            assert fixture.save(str(fixture_path))
+            image = ctx.media.add("library-test-picture.png", base64.b64encode(fixture_path.read_bytes()).decode(), "Local route reference")
+            media_body = ("**Route reference**\n\n![Local route reference](/media/" + image["id"] + ")\n\n"
+                          "![Rotom Wash](pokemmo-sprite:479/wash/shiny/static)\n\n"
+                          "| Item | Count |\n| --- | --- |\n| Great Ball | 1 |")
+            media_note = ctx.notes.create({"title": "Library media QA", "body": media_body})
+            media_path = f"#/tools/notes/{media_note['id']}"
+            yield from js(view, f"location.hash={json.dumps(media_path)}; true")
+            yield from ready(view, "document.querySelector('.note-body')?.value.includes('pokemmo-sprite:479/wash')")
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Preview').click(); true")
+            yield from ready(view, "document.querySelector('.note-preview .note-inline-image')?.naturalWidth===160")
+            yield from ready(view, "document.querySelector('.note-preview .note-inline-sprite')?.naturalWidth>0")
+            yield from ready(view, "document.querySelector('.note-preview .tiptap td')?.textContent==='Great Ball'")
+            yield from capture(shell.main, "note-inline-media-and-sprite")
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Preview Notes widget').click(); true")
+            yield from ready(view, "document.querySelector('.library-workspace-draft .note-inline-image')?.naturalWidth===160")
+            yield from ready(view, "document.querySelector('.library-workspace-draft .note-inline-sprite')?.naturalWidth>0")
+            yield from capture(shell.main, "note-inline-media-workspace-preview")
+            yield from js(view, "[...document.querySelectorAll('.modal .m-foot button')].find(e=>e.textContent==='Close').click(); true")
+            assert ctx.notes.get(media_note["id"])["body"] == media_body
 
             guide = ctx.cguides.create({"title": "Saved rerun guide", "recurring": True,
                                          "steps": [{"text": "Brock"}, {"text": "Misty"}]})

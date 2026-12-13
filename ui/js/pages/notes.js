@@ -4,10 +4,10 @@
 import { h, mount, icon, get, api, post, setting, saveSettings, on, notice, debounce, toast, relTime, confirmDialog, modal, WINDOW_ID, POPOUT } from '../core.js';
 import { go, popoutButton, pinButton, openPopout } from '../shell.js';
 import { t, t as translateUI, lang } from '../i18n.js';
-import { speciesLabel } from '../game-locale.js';
+import { speciesLabel, formLabel } from '../game-locale.js';
 import { workspaceDraftPreview } from '../library-workspace-preview.js';
 import { linkChip, pickLink, downloadText, openRoute, pickFiles, pickFile, fileToBase64 } from '../links.js';
-import { noteMediaParts, insertNoteImage, hasNoteMedia } from '../note-media.js';
+import { noteMediaParts, insertNoteImage, insertNoteBlock, noteSpriteMarkdown, hasNoteMedia } from '../note-media.js';
 import { noteMediaFigure } from '../note-media-view.js';
 
 const COLOURS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'grey'];
@@ -18,9 +18,9 @@ export function dispose() { unsub.forEach((u) => u()); unsub = []; }
 /** Small renderer for note text: **bold**, *italic*, `code`, lists, links. Text is escaped first. */
 export function renderNoteText(text) {
   const parts = noteMediaParts(text || '');
-  if (parts.some(part => part.kind === 'image')) {
+  if (parts.some(part => part.kind !== 'text')) {
     return h('div', { class: 'note-render note-media-reader' }, parts.map(part =>
-      part.kind === 'image' ? noteMediaFigure(part) : part.text.trim() ? renderNoteText(part.text) : null));
+      part.kind !== 'text' ? noteMediaFigure(part) : part.text.trim() ? renderNoteText(part.text) : null));
   }
   const esc = (x) => x.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const inline = (x) => esc(x).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*(.+?)\*/g, '<em>$1</em>').replace(/`(.+?)`/g, '<code>$1</code>')
@@ -265,6 +265,7 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     formatToolbar.hidden = !formatted || previewing;
     formatBtn.hidden = previewing;
     attachBtn.hidden = previewing || !!formatted;
+    spriteBtn.hidden = previewing || !!formatted;
     if (previewing && !formatted) void showReader();
     formatted?.preview(previewing);
     prevBtn.textContent = previewing ? t('common.edit') : translateUI('noteui.preview');
@@ -352,6 +353,7 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
       if (!placeholder || placeholder.value.length > 200000) throw new Error(t('notes.image_insert_failed'));
       const media = await post('/api/media', { filename: file.name, label, data_b64: data });
       if (!attachBtn.isConnected) return;
+      if (formatted || previewing) throw new Error(t('notes.image_insert_failed'));
       const insertion = insertNoteImage(body.value, original === body.value ? position : body.selectionEnd, media.id, label);
       if (!insertion || insertion.value.length > 200000) throw new Error(t('notes.image_insert_failed'));
       body.value = insertion.value;
@@ -361,6 +363,42 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     } catch (error) { toast(error.message, { kind: 'warn' }); }
     finally { attachBtn.disabled = false; }
   } }, icon('plus'), t('notes.attach_picture'));
+  const spriteBtn = h('button', { class: 'btn ghost small', onclick: async () => {
+    if (spriteBtn.disabled || previewing || formatted) return;
+    spriteBtn.disabled = true;
+    try {
+      const position = body.selectionEnd;
+      const chosen = await pickLink(['species']);
+      if (!chosen || !spriteBtn.isConnected) return;
+      const species = Number(chosen.ref);
+      const dex = await get('/api/dex/species/' + species + '?run=none');
+      if (!spriteBtn.isConnected || Number(dex.id) !== species) return;
+      const forms = dex.catalog_forms || [];
+      const form = h('select', { class: 'input' },
+        h('option', { value: '' }, speciesLabel(species, dex.name)),
+        forms.filter(entry => !entry.base).map(entry => h('option', { value: entry.form_key }, formLabel(species, entry.form_name))));
+      const colour = h('select', { class: 'input' }, h('option', { value: 'normal' }, t('ui.normal')), h('option', { value: 'shiny' }, t('ui.shiny')));
+      const motion = h('select', { class: 'input' }, h('option', { value: 'static' }, t('ui.static')), h('option', { value: 'animated' }, t('ui.animated')));
+      const accepted = await modal({ title: t('notes.insert_sprite'),
+        body: h('div', { class: 'stack tight' },
+          h('label', { class: 'field' }, t('ui.form'), form),
+          h('label', { class: 'field' }, t('dex.colours'), colour),
+          h('label', { class: 'field' }, t('dex.motion'), motion),
+          notice('info', t('notes.sprite_hint'))),
+        actions: [{ label: t('common.cancel'), kind: 'ghost', value: false },
+          { label: t('common.save'), kind: 'primary', value: true }] });
+      if (!accepted || !spriteBtn.isConnected || formatted || previewing) return;
+      const description = speciesLabel(species, dex.name) + (form.value ? ' · ' + form.options[form.selectedIndex].text : '');
+      const block = noteSpriteMarkdown({ species, form: form.value, shiny: colour.value === 'shiny', animated: motion.value === 'animated', description });
+      const insertion = insertNoteBlock(body.value, position, block);
+      if (!insertion || insertion.value.length > 200000) throw new Error(t('notes.image_insert_failed'));
+      body.value = insertion.value;
+      body.focus({ preventScroll: true });
+      body.setSelectionRange(insertion.caret, insertion.caret);
+      queue({ body: body.value });
+    } catch (error) { toast(error.message, { kind: 'warn' }); }
+    finally { spriteBtn.disabled = false; }
+  } }, icon('plus'), t('notes.insert_sprite'));
   const focusBtn = h('button', { class: 'btn ghost small', 'aria-pressed': 'false', onclick: () => {
     const layout = focusBtn.closest('.notes-layout');
     if (!layout) return;
@@ -482,7 +520,7 @@ export function noteEditor(n, { onChange, compact, popout } = {}) {
     compact ? null : h('div', { class: 'stack tight' }, h('span', { class: 'label' }, t('common.links')), links),
     compact ? null : colours,
     compact || trash ? null : backlinks,
-    h('div', { class: 'row wrap' }, status, retry, keepCopy, h('span', { class: 'grow' }), !popout && !trash ? [focusBtn, formatBtn, widgetPreview] : null, !trash && !compact ? attachBtn : null, compact ? null : prevBtn, compact ? null : actions));
+    h('div', { class: 'row wrap' }, status, retry, keepCopy, h('span', { class: 'grow' }), !popout && !trash ? [focusBtn, formatBtn, widgetPreview] : null, !trash && !compact ? [attachBtn, spriteBtn] : null, compact ? null : prevBtn, compact ? null : actions));
   editor.hasUncommittedEdits = () => Boolean(formatted || saving || Object.keys(pending).length);
   if (!popout) queueMicrotask(() => {
     if (!editor.closest('.notes-layout.note-focused')) return;
