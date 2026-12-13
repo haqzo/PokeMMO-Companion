@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import traceback
+import zipfile
 
 from PySide6.QtCore import QPoint, QRect, QCoreApplication, QTimer, Qt, qVersion
 from PySide6.QtGui import QImage, QColor
@@ -23,6 +24,7 @@ sys.path.insert(0, str(ROOT))
 from companion.app import AppContext
 from companion.data.reference import REGIONS
 from companion.server import CompanionServer
+from companion.services import backup, notes_zip
 from companion.shell.qt_shell import QSS, QtShell, _settings_set
 
 
@@ -86,6 +88,24 @@ def main():
         def click(target, selector):
             yield from ready(target, f"document.querySelector({json.dumps(selector)})")
             yield from js(target, f"document.querySelector({json.dumps(selector)}).click(); true")
+
+        def fixture_picker(target, filename, encoded):
+            # Synthetic local file selection in real Qt; the browser regression
+            # exercises the chooser event separately. Never open an OS dialog in CI.
+            script = """(() => {
+                const original = HTMLInputElement.prototype.click;
+                HTMLInputElement.prototype.click = function() {
+                    if (this.type !== 'file') return original.call(this);
+                    HTMLInputElement.prototype.click = original;
+                    const bytes = Uint8Array.from(atob(%s), c => c.charCodeAt(0));
+                    const transfer = new DataTransfer();
+                    transfer.items.add(new File([bytes], %s, {type: 'application/zip'}));
+                    this.files = transfer.files;
+                    this.dispatchEvent(new Event('change', {bubbles: true}));
+                };
+                return true;
+            })()""" % (json.dumps(encoded), json.dumps(filename))
+            assert (yield from js(target, script))
 
         def objective(target, selector, step):
             yield from ready(target, f"document.querySelector({json.dumps(selector)})?.dataset.objective === {json.dumps(step)}")
@@ -227,6 +247,68 @@ def main():
             yield from capture(shell.main, "note-inline-media-workspace-preview")
             yield from js(view, "[...document.querySelectorAll('.modal .m-foot button')].find(e=>e.textContent==='Close').click(); true")
             assert ctx.notes.get(media_note["id"])["body"] == media_body
+            yield from ready(view, "!document.querySelector('.library-workspace-draft')")
+
+            # Real native Notes ZIP preview and cancel, then import the same fixture.
+            # All existing note IDs and image bytes remain unchanged.
+            encoded = notes_zip.export_zip(ctx.notes, ctx.media)
+            original_notes = ctx.notes.list(state="all")["notes"]
+            original_media = ctx.storage.query("SELECT * FROM media")
+            yield from js(view, "[...document.querySelectorAll('.page-head button')].find(e=>e.textContent.trim()==='Export').click(); true")
+            yield from ready(view, "[...document.querySelectorAll('.modal button')].some(e=>e.textContent==='ZIP')")
+            yield from capture(shell.main, "notes-zip-export-options")
+            yield from js(view, "[...document.querySelectorAll('.modal .m-foot button')].find(e=>e.textContent==='Cancel').click(); true")
+            yield from ready(view, "!document.querySelector('.modal-back')")
+            for action in ("Cancel", "Import"):
+                yield from fixture_picker(view, "notes-qa.zip", encoded)
+                yield from js(view, "[...document.querySelectorAll('.page-head button')].find(e=>e.textContent.trim()==='Import').click(); true")
+                yield from ready(view, "document.querySelector('.modal')?.innerText.includes('Verified pictures to copy: 1')")
+                assert ctx.notes.list(state="all")["notes"] == original_notes
+                assert ctx.storage.query("SELECT * FROM media") == original_media
+                if action == "Cancel":
+                    yield from capture(shell.main, "notes-zip-import-preview")
+                yield from js(view, "[...document.querySelectorAll('.modal .m-foot button')].find(e=>e.textContent===" + json.dumps(action) + ").click(); true")
+                yield from ready(view, "!document.querySelector('.modal-back')")
+            deadline = time.monotonic() + 15
+            while len(ctx.notes.list(state="all")["notes"]) != 2 * len(original_notes):
+                if time.monotonic() > deadline:
+                    raise RuntimeError("Notes ZIP import did not create copies")
+                yield 100
+            assert len(ctx.storage.query("SELECT * FROM media")) == len(original_media) + 1
+            copy = next(n for n in ctx.notes.list(state="all")["notes"] if n["title"] == "Library media QA" and n["id"] != media_note["id"])
+            assert image["id"] not in copy["body"] and "pokemmo-sprite:479/wash" in copy["body"]
+            assert ctx.notes.get(media_note["id"])["body"] == media_body
+            yield from js(view, "location.hash=" + json.dumps("#/tools/notes/" + copy["id"]) + "; true")
+            yield from ready(view, "document.querySelector('.note-body')?.value===" + json.dumps(copy["body"]))
+            yield from js(view, "[...document.querySelectorAll('.note-editor button')].find(e=>e.textContent==='Preview').click(); true")
+            yield from ready(view, "document.querySelector('.note-preview .note-inline-image')?.naturalWidth===160")
+            yield from capture(shell.main, "notes-zip-imported-picture")
+
+            # Legacy full-profile ZIP without one registered image: warn before
+            # any merge/replace. Keep the complete source and cancel the preview.
+            complete = backup.write_archive(ctx.storage, ctx.paths.media, ctx.paths.backups)
+            complete_bytes = complete.read_bytes()
+            legacy = Path(directory) / "legacy-missing-picture.zip"
+            omitted = "media/" + image["id"] + ".png"
+            with zipfile.ZipFile(complete) as src, zipfile.ZipFile(legacy, "w") as dst:
+                manifest = json.loads(src.read("manifest.json"))
+                manifest.pop("media_complete")
+                manifest["files"].pop(omitted)
+                for name in src.namelist():
+                    if name not in ("manifest.json", omitted):
+                        dst.writestr(name, src.read(name))
+                dst.writestr("manifest.json", json.dumps(manifest))
+            yield from js(view, "location.hash='#/settings/backup'; true")
+            yield from ready(view, "[...document.querySelectorAll('#main button')].some(e=>e.textContent.includes('Restore from a file'))")
+            state_before = ctx.notes.list(state="all")["notes"]
+            yield from fixture_picker(view, legacy.name, base64.b64encode(legacy.read_bytes()).decode())
+            yield from js(view, "[...document.querySelectorAll('#main button')].find(e=>e.textContent.includes('Restore from a file')).click(); true")
+            yield from ready(view, "document.querySelector('.modal')?.innerText.includes('missing 1 registered image')")
+            yield from capture(shell.main, "backup-legacy-missing-picture-warning")
+            yield from js(view, "[...document.querySelectorAll('.modal .m-foot button')].find(e=>e.textContent==='Cancel').click(); true")
+            yield from ready(view, "!document.querySelector('.modal-back')")
+            assert ctx.notes.list(state="all")["notes"] == state_before
+            assert complete.read_bytes() == complete_bytes
 
             guide = ctx.cguides.create({"title": "Saved rerun guide", "recurring": True,
                                          "steps": [{"text": "Brock"}, {"text": "Misty"}]})
