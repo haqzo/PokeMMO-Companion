@@ -220,15 +220,14 @@ export function renderChrome() {
       h('aside', { class: 'sidebar connected-sidebar' }, brand, profileButton(activeId === 'profile'),
         h('div', { class: 'sidebar-middle' },
           h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, primaryNav.map(n => navButton(n, n.id === activeId))),
-          h('div', { class: 'quick-head' }, h('span', { class: 'label-text' }, t('nav.quick')),
-            h('button', { class: 'icon-btn sm', title: translateUI('ui.shell_add_pin_hint'), 'aria-label': translateUI('ui.shell_add_pin'), onclick: () => go('#/tools') }, icon('plus'))),
+          h('div', { class: 'quick-head' }, h('span', { class: 'label-text' }, t('nav.quick'))),
           quickEl),
         h('div', { class: 'sidebar-footer' },
           websites,
           SHELL === 'qt' ? h('button', {class:'nav-item',dataset:{nav:'workspace'},title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),h('span',{class:'label'},t('workspace.title'))) : null,
           h('button', { class: 'nav-item' + (r.page === 'settings' ? ' active' : ''), dataset: { nav: 'settings' }, onclick: () => go('#/settings'), title: translateUI('ui.shell_settings_shortcut'), 'aria-label': t('nav.settings') },
             icon('gear'), h('span', { class: 'label' }, t('nav.settings'))),
-          h('button',{class:'sidebar-label-toggle icon-btn',type:'button','aria-expanded':'false',onclick:e=>toggleSidebarLabels(e.currentTarget)},icon('chev')))),
+          h('div',{class:'sidebar-utility-row'},h('button',{class:'icon-btn sidebar-add-pin',title:translateUI('ui.shell_add_pin_hint'),'aria-label':translateUI('ui.shell_add_pin'),onclick:()=>go('#/tools')},icon('plus')),h('button',{class:'sidebar-label-toggle icon-btn',type:'button','aria-expanded':'false',onclick:e=>toggleSidebarLabels(e.currentTarget)},icon('chev'))))),
       mainEl);
   } else {
     shell = h('div', { class: 'app nav-horizontal' },

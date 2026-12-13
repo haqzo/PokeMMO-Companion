@@ -115,3 +115,24 @@ def test_first_run_uses_canonical_connections_and_persists_dismissal(app, page, 
     finally:
         app.ctx.shinyboard.disconnect()
         app.ctx.settings.update({"app.onboarded": True})
+
+
+def test_my_pokemon_unified_read_only_sources(app, page, monkeypatch):
+    monkeypatch.setattr(sb, "request_json", provider)
+    app.ctx.shinyboard.connect("test-key-not-real")
+    try:
+        go(page, app, "#/collection")
+        cards=page.locator(".box-grid .board-catch")
+        cards.first.wait_for()
+        assert cards.count()==2
+        assert len(set(cards.evaluate_all("(nodes)=>nodes.map(n=>n.dataset.collectionKey)")))==2
+        assert page.get_by_role("tab",name="Shinies",exact=True).count()==0
+        page.locator("[data-collection-source-filter]").select_option("local")
+        assert cards.count()==0
+        page.locator("[data-collection-source-filter]").select_option("board")
+        assert cards.count()==2
+        go(page, app, "#/collection/shinies?character=5&species=Pikachu&status=owned")
+        cards.first.wait_for()
+        assert cards.count()==2
+    finally:
+        app.ctx.shinyboard.disconnect()

@@ -29,7 +29,7 @@ function metrics(b) {
     [t('profile.goals'),Array.isArray(goals)?count(goals.filter(x=>x.is_complete===true).length)+' / '+count(goals.length):'—','#/collection/hunts']
   ].map(([label,value,route])=>h('button',{class:'profile-metric',onclick:()=>go(route)},h('strong',null,value),h('span',{class:'small muted'},label))));
 }
-function freshness(b) {
+export function freshness(b) {
   return h('div',{class:'small muted'},source(),' · ',stateText(b),b.updated_at?' · '+fmtDate(b.updated_at):'',
     Object.values(b.sections||{}).some(s=>s.error)?' · '+t('profile.partial'):'',b.error?' · '+error(b.error):'',b.credential_error?' · '+error(b.credential_error):'');
 }
@@ -191,14 +191,14 @@ export async function render(el,route={}) {
 }
 function tabs(active) {
   return h('div',{class:'tabs collection-tabs',role:'tablist','aria-label':t('collection.title')},
-    [['pokemon',t('collection.mine'),'#/collection'],['shinies',t('profile.shinies'),'#/collection/shinies'],['hunts',t('profile.hunts_goals'),'#/collection/hunts'],['showcases',t('collection.showcases'),'#/collection/showcases']].map(([id,label,route])=>h('button',{role:'tab',class:'tab'+(active===id?' active':''),'aria-selected':String(active===id),onclick:()=>go(route)},label)));
+    [['pokemon',t('collection.mine'),'#/collection'],['hunts',t('profile.hunts_goals'),'#/collection/hunts'],['showcases',t('collection.showcases'),'#/collection/showcases']].map(([id,label,route])=>h('button',{role:'tab',class:'tab'+(active===id?' active':''),'aria-selected':String(active===id),onclick:()=>go(route)},label)));
 }
-function sectionState(s) {
+export function sectionState(s) {
   if(!s?.data)return notice('info',error(s?.error));
   if(s.error)return notice('info',error(s.error)+' · '+t('profile.context_cached')+(s.updated_at?' · '+fmtDate(s.updated_at):''));
   return s.updated_at?h('div',{class:'tiny muted'},fmtDate(s.updated_at)):null;
 }
-async function boardSpecies() {
+export async function boardSpecies() {
   const species=new Map(),catalog=await get('/api/dex/species?run=none').catch(()=>({species:[]}));
   for(const sp of catalog.species||[]){
     const name=String(sp.name||'').trim().toLowerCase();
@@ -206,11 +206,11 @@ async function boardSpecies() {
   }
   return species;
 }
-function providerSpecies(r,species) {
+export function providerSpecies(r,species) {
   const base=r.variant==null||(typeof r.variant==='string'&&['','normal','default','base','male'].includes(r.variant.trim().toLowerCase()));
   return base?species.get(String(r.pokemon||'').trim().toLowerCase()):null;
 }
-function catchCard(r, species, characters) {
+export function catchCard(r, species, characters) {
   // Provider IDs are not assumed to be National Dex IDs. Use an exact unique
   // name match; never substitute base artwork for a named alternate form.
   const sp = providerSpecies(r,species);

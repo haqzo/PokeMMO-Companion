@@ -1069,7 +1069,9 @@ export const UI_STRINGS = {
   'ui.b272_cmp_method_tmhm': ["TM/HM","MT/MO","招式／秘传学习器"],
   'ui.b272_cmp_method_display': ["Lv {level}","Nv. {level}","等级 {level}"],
 
-  'ui.b272_collection_001': ["Only the Pokémon you choose to record — not your whole PC or Pokédex. Entered by you; never read from the game.","Solo los Pokémon que decidas registrar, no todo tu PC ni la Pokédex. Los introduces tú; no se leen del juego.","仅记录你选择的宝可梦，并非整个电脑盒子或图鉴。数据由你输入，不会从游戏读取。"],
+  'ui.b272_collection_001': ["Your manually recorded Pokémon and optional read-only ShinyBoard collection. Nothing is read from the game.","Tus Pokémon registrados manualmente y tu colección opcional de ShinyBoard, de solo lectura. No se lee nada del juego.","手动记录的宝可梦和可选的只读 ShinyBoard 收藏。不会从游戏读取数据。"],
+  'collection.source': ["Collection source","Origen de la colección","收藏来源"],
+  'collection.picker_board_readonly': ["ShinyBoard catches are visible here; only local entries can currently be saved to a Showcase.","Las capturas de ShinyBoard se muestran aquí; por ahora solo se pueden guardar registros locales en una exposición.","此处显示 ShinyBoard 捕获记录；目前仅本地条目可保存到展示。"],
   'ui.b272_collection_002': ["Pick recorded Pokémon to display. Sensitive details (OT, IVs, encounter counts) stay hidden unless you switch them on.","Elige los Pokémon registrados que quieras mostrar. Los datos sensibles (EO, IV y número de encuentros) permanecen ocultos hasta que los actives.","选择要展示的已记录宝可梦。敏感信息（初训家、个体值、遭遇次数）默认隐藏，除非你主动开启。"],
   'ui.b272_collection_003': ["No entries match.","No hay registros que coincidan.","没有匹配的条目。"],
   'ui.b272_collection_004': ["Your Box is empty","Tu caja está vacía","你的盒子为空"],

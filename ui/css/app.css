@@ -2628,3 +2628,17 @@ html.workspace-glass body.workspace-fixed-panel .ws-live-overview>section {borde
 .ws-labels:not(.ws-compact-labels) .ws-settings-button svg {flex:none}
 .ws-vertical.ws-labels:not(.ws-compact-labels) > .ws-settings-button {width:100%;align-self:stretch}
 .ws-vertical.ws-labels:not(.ws-compact-labels) > .ws-settings-button .ws-tool-label {text-align:start}
+
+/* Unified collection and collapsible Showcase collection picker. */
+.box-grid.unified-board-grid {grid-template-columns:repeat(auto-fill,minmax(min(188px,100%),1fr));align-items:start}
+.collection-source-label {overflow-wrap:anywhere;max-width:100%}
+.collection-source-state,.collection-pager {padding:4px 16px;flex-shrink:0}
+.collection-pager[hidden],.showcase-picker[hidden] {display:none!important}
+.showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(180px,250px) minmax(260px,380px) minmax(0,1fr)}
+.showcase-picker .sc-pick {max-height:58vh;overflow:auto;min-width:0}
+@media(max-width:1150px){.showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(180px,250px) minmax(0,1fr)} .showcase-with-picker:has(.showcase-picker:not([hidden]))>.stack:last-child{grid-column:2}}
+@media(max-width:780px){.showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(0,1fr)} .showcase-with-picker:has(.showcase-picker:not([hidden]))>.stack:last-child{grid-column:1}}
+
+.sidebar-utility-row {display:flex;align-items:center;justify-content:space-between;gap:4px}
+.nav-collapsed .sidebar-utility-row {flex-direction:column}
+.sidebar-utility-row .sidebar-label-toggle {margin:0}
