@@ -215,7 +215,7 @@ def parse_event(title, description, topic, link, checked, names):
     # suppress all timers even if the body contains an old date.
     cancelled = re.search(r"(?:^\s*\[?\s*cancel(?:l)?ed\b|\bcancel(?:l)?ed\s*\]?\s*$)", title, re.I)
     postponed = re.search(r"\bpostponed\b", title, re.I)
-    if len(description) > MAX_DESCRIPTION and not cancelled:
+    if len(description) > MAX_DESCRIPTION and not (cancelled or postponed):
         return None
     if re.search(r"\b(?:PTS|public test server|test server)\b", title, re.I):
         return None
