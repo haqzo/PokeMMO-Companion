@@ -474,7 +474,9 @@ def main():
                 target = '.quick .qa-item' if external else '.dex-card[data-entry="25"]'
                 state = f"""!document.querySelector('.dex-summary-back,.dex-summary,.dex-card.selected') &&
                     document.querySelector('.dex-page:not([aria-hidden]) .dex-grid')?.offsetWidth > 0 &&
-                    document.activeElement.matches({json.dumps(target)}) && document.activeElement.checkVisibility()"""
+                    document.activeElement.matches({json.dumps(target)}) && document.activeElement.checkVisibility() &&
+                    getComputedStyle(document.activeElement).outlineStyle === 'solid' &&
+                    parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2"""
                 yield from ready(view, state)
                 yield from js(view, "window.gridPainted=false; requestAnimationFrame(()=>requestAnimationFrame(()=>window.gridPainted=true)); true")
                 yield from ready(view, "window.gridPainted && " + state)
