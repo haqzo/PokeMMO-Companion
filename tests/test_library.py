@@ -839,3 +839,17 @@ def test_guide_rejects_malformed_and_foreign_picture_references_atomically(clien
     step = {**guide["steps"][0], "text": "Updated"}
     assert client.call("PATCH", endpoint, {"steps": [step]})[0] == 200
     assert ctx.cguides.get(guide["id"])["steps"][0]["media_id"] == image["id"]
+
+
+def test_legacy_guide_draft_with_missing_picture_can_be_recovered(ctx):
+    guide = ctx.cguides.create({"title": "Original"})
+    did = "b" * 32
+    missing = "e" * 12
+    ctx.cguides.save_draft(guide["id"], did, {"revision": guide["revision"],
+        "title": "Recovered", "scope": "custom",
+        "steps": [{"kind": "text", "text": "Preserve my work", "media_id": missing}]})
+    copied = ctx.cguides.copy_draft(guide["id"], did)
+    assert copied["id"] != guide["id"]
+    assert copied["steps"][0]["media_id"] == missing
+    assert copied["steps"][0]["text"] == "Preserve my work"
+    assert ctx.cguides.drafts(guide["id"]) == []

@@ -785,14 +785,14 @@ class CustomGuideService:
         with self.db.tx() as c:
             return self.get(self._create(c, body))
 
-    def _create(self, c, body: dict) -> str:
+    def _create(self, c, body: dict, *, recovery_copy: bool = False) -> str:
         m = self._meta(body)
         gid = _id()
         now = utcnow()
         c.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at, revision) "
                   "VALUES(?,?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
                                                    m["description"], _text(body.get("source"), "source", 200) or None, now, now, uuid.uuid4().hex))
-        self._write_steps(c, gid, body.get("steps", []), now, set())
+        self._write_steps(c, gid, body.get("steps", []), now, set(), recovery_copy=recovery_copy)
         return gid
 
     def drafts(self, gid: str) -> list[dict]:
@@ -861,7 +861,9 @@ class CustomGuideService:
                 raise KeyError(did)
             draft = json.loads(row[0])
             draft["title"] = draft["title"].strip() or self.get(gid)["title"]
-            copy = self.get(self._create(c, draft))
+            # Persisted legacy drafts can contain missing images. Recover the
+            # guide text and existing references even if image bytes are absent.
+            copy = self.get(self._create(c, draft, recovery_copy=True))
             c.execute("DELETE FROM guide_drafts WHERE guide_id=? AND id=?", key)
             return copy
 
@@ -891,7 +893,7 @@ class CustomGuideService:
         return self.update(gid, {"steps": steps})
 
     @staticmethod
-    def _write_steps(c, gid: str, steps: list, now: str, existing: set[str]) -> None:
+    def _write_steps(c, gid: str, steps: list, now: str, existing: set[str], *, recovery_copy: bool = False) -> None:
         """Write steps inside the caller's transaction; do not commit a partial list."""
         if not isinstance(steps, list) or len(steps) > 2000:
             raise LibraryError("A guide can have at most 2000 steps")
@@ -915,7 +917,7 @@ class CustomGuideService:
                 # image. Allow unrelated edits to that step without making
                 # a new dangling reference in another step or guide.
                 prior = c.execute("SELECT media_id FROM custom_guide_steps WHERE id=?", (sid,)).fetchone() if sid in existing else None
-                if (prior is None or prior[0] != media) and not c.execute("SELECT 1 FROM media WHERE id=?", (media,)).fetchone():
+                if not recovery_copy and (prior is None or prior[0] != media) and not c.execute("SELECT 1 FROM media WHERE id=?", (media,)).fetchone():
                     raise LibraryError("Guide picture is not registered in this profile")
             else:
                 media = None
