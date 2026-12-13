@@ -25,6 +25,7 @@ from .. import __version__
 from ..config import BUNDLED_DATA_DIR
 from ..storage import Storage, utcnow
 from ..storage import StorageClosedError
+from . import event_feed
 
 FEED_URL = "https://forums.pokemmo.com/index.php?/forum/5-updates.xml/"
 MANUAL_MIN_INTERVAL = 60          # seconds between manual checks
@@ -84,6 +85,7 @@ class NewsService:
         self.db = storage
         self.snapshot = json.loads((BUNDLED_DATA_DIR / "news_snapshot.json").read_text(encoding="utf-8"))
         self._lock = threading.Lock()
+        self._event_names = None
 
     def _topic_ids(self) -> set[str]:
         ids = set()
@@ -143,13 +145,63 @@ class NewsService:
         schedule = self.event_schedule(event)
         return {**event, "schedule": schedule, "status": self._phase_at(schedule, now)}
 
-    def event_discoveries(self, records: list[dict]) -> list[dict]:
+    def _event_cache(self):
+        return self.db.get_setting("news.event_feed_cache", None) or {}
+
+    def _event_species_names(self):
+        if self._event_names is None:
+            index = json.loads((BUNDLED_DATA_DIR / "species_index.json").read_text(encoding="utf-8"))
+            names = {}
+            for row in index["species"]:
+                key = event_feed._key(row["name"])
+                names[key] = row["id"] if key not in names else None
+            self._event_names = names
+        return self._event_names
+
+    def event_catalog(self, cache=None):
+        """One shared catalog; cached source edits cannot silently leave old timers active."""
+        cache = self._event_cache() if cache is None else cache
+        bundled = {e["id"]: dict(e) for e in self.snapshot["events"]}
+        known = {topic_id(e.get("source_url", "")): e["id"] for e in bundled.values()}
+        timing = ("starts", "ends", "registration_starts", "catch_ends", "confirmed_status")
+        for row in cache.get("items", []):
+            parsed = row.get("event")
+            existing_id = known.get(row["topic_id"])
+            old = bundled.get(existing_id) if existing_id else None
+            if parsed:
+                current = dict(parsed)
+                if old:
+                    # Keep richer reviewed rewards/targets when the explicit
+                    # schedule agrees and the source has not changed.
+                    same = all(old.get(key) == current.get(key) for key in timing)
+                    if same and not row.get("edited"):
+                        current = {**current, **old, "timing_checked_on": current["timing_checked_on"]}
+                    current["id"] = existing_id
+                current.update(source_last_seen_at=row.get("last_seen_at"),
+                               source_edited=bool(row.get("edited")),
+                               source_in_feed=bool(row.get("feed_present")))
+                bundled[current["id"]] = current
+            elif old and row.get("edited"):
+                # The changed source no longer parses: preserve the stable
+                # detail route and original link, not an outdated countdown.
+                current = {**old, **dict.fromkeys(timing), "title": row["title"],
+                           "prizes": [], "targets": [], "details": [],
+                           "summary": "The official announcement changed. Open the source to confirm the new schedule and rewards.",
+                           "provenance": "official-events-rss",
+                           "source_edited": True, "source_last_seen_at": row.get("last_seen_at"),
+                           "source_in_feed": bool(row.get("feed_present"))}
+                bundled[existing_id] = current
+        return list(bundled.values())
+
+    def event_discoveries(self, records: list[dict], catalog=None, cache=None) -> list[dict]:
         """Official Updates-feed leads, not verified event schedules.
         No second poller, no inferred start/end/prizes, no PTS promotion.
         Structured source topics always take precedence.
         """
-        known={topic_id(e.get("source_url", "")) for e in self.snapshot["events"]}
-        return [
+        catalog = self.event_catalog() if catalog is None else catalog
+        cache = self._event_cache() if cache is None else cache
+        known={topic_id(e.get("source_url", "")) for e in catalog}
+        leads = [
             {"id":"event-discovery-"+r["topic_id"],"title":r["title"],
              "source_url":r["source_url"],"published":r.get("published"),
              "edited":bool(r.get("edited") or r.get("edited_upstream")),
@@ -159,6 +211,17 @@ class NewsService:
             if r.get("discovered") and r.get("kind")=="event" and r.get("channel")=="live"
             and r.get("topic_id") and r["topic_id"] not in known
         ]
+        seen = known | {r["id"].removeprefix("event-discovery-") for r in leads}
+        for row in cache.get("items", []):
+            tid = row["topic_id"]
+            if tid not in seen and not row.get("event"):
+                leads.append({"id": "event-discovery-" + tid, "title": row["title"],
+                              "source_url": row["link"], "published": row.get("published"),
+                              "edited": bool(row.get("edited")), "authority": "official",
+                              "provenance": "official-events-rss",
+                              "status": {"code": "unknown", "label": "Dates unconfirmed"}})
+                seen.add(tid)
+        return leads
 
     def reference_review(self, dump_date: str | None) -> dict:
         """Review queue, not automated changes to game facts or formulas."""
@@ -185,9 +248,9 @@ class NewsService:
         # Order by publication date only. An edit (updated) or a late discovery (first_seen_at) is shown as such
         # but never lifts an older post above more recently published ones (2026-11-24 audit).
         articles = sorted(self.snapshot["articles"], key=lambda a: a["published"], reverse=True)
-        events = []
-        for e in self.snapshot["events"]:
-            events.append(self.scheduled_event(e, now))
+        event_cache = self._event_cache()
+        catalog = self.event_catalog(event_cache)
+        events = [self.scheduled_event(e, now) for e in catalog]
         upcoming = [e for e in events if e["status"]["code"] in ("upcoming", "window_open")]
         upcoming.sort(key=lambda e: (e["status"]["code"] != "window_open", _parse_dt(e["starts"])))
         feed = self.db.get_setting("news.feed_cache", None)
@@ -210,7 +273,8 @@ class NewsService:
                 "articles": [self._brief(a) for a in articles], "latest": latest_rec,
                 "records": records,
                 "events": events, "upcoming": upcoming, "feed": feed_info,
-                "event_discoveries": self.event_discoveries(records),
+                "event_discoveries": self.event_discoveries(records, catalog, event_cache),
+                "event_feed": self.event_feed_status(event_cache, now),
                 "event_snapshot_checked_at": self.snapshot.get("event_snapshot_checked_at", self.snapshot["snapshot_checked_at"]),
                 "auto_check": bool(self.db.get_setting("updates.auto_check", True)),
                 "check_hours": self.db.get_setting("updates.check_hours", 3),
@@ -296,10 +360,78 @@ class NewsService:
         return None
 
     def event(self, eid: str) -> dict | None:
-        for e in self.snapshot["events"]:
+        for e in self.event_catalog():
             if e["id"] == eid:
                 return self.scheduled_event(e, datetime.now(timezone.utc))
         return None
+
+    def event_feed_status(self, cache=None, now=None):
+        cache = self._event_cache() if cache is None else cache
+        now = now or datetime.now(timezone.utc)
+        try:
+            age = (now - _parse_dt(cache.get("last_ok_at") or "")).total_seconds()
+        except (ValueError, TypeError):
+            age = None
+        hours = max(AUTO_MIN_HOURS, int(self.db.get_setting("updates.check_hours", 3) or 3))
+        return {"url": event_feed.EVENT_FEED_URL, "ok": cache.get("ok"),
+                "checked_at": cache.get("checked_at"), "last_ok_at": cache.get("last_ok_at"),
+                "count": cache.get("count", 0), "error": cache.get("error"),
+                "stale": age is None or age > 2 * hours * 3600,
+                "next_check_at": cache.get("_next_due_iso"),
+                "auto": bool(self.db.get_setting("updates.auto_check", True))}
+
+    def check_events_feed(self, timeout=10.0, manual=True):
+        """Use the existing news scheduler and separate conditional cache.
+        Never poll this public RSS channel more than once per hour, including
+        manual refresh and failures. No page scraping or alternate hosts.
+        """
+        with self._lock:
+            prev = self._event_cache()
+            now = time.time()
+            if prev and now - prev.get("_checked_epoch", 0) < 3600:
+                return {**prev, "throttled": True}
+            checked = utcnow()
+            result = {"checked_at": checked, "url": event_feed.EVENT_FEED_URL,
+                      "_checked_epoch": now, "trigger": "manual" if manual else "automatic"}
+            headers = {"User-Agent": f"PokeMMO-Companion/{__version__} (official event RSS; hourly minimum)",
+                       "Accept": "application/rss+xml, application/xml, text/xml"}
+            if prev.get("etag"):
+                headers["If-None-Match"] = prev["etag"]
+            if prev.get("last_modified"):
+                headers["If-Modified-Since"] = prev["last_modified"]
+            try:
+                request = urllib.request.Request(event_feed.EVENT_FEED_URL, headers=headers)
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    body = response.read(event_feed.MAX_BYTES + 1)
+                    etag, lm = response.headers.get("ETag"), response.headers.get("Last-Modified")
+                fresh = event_feed.parse_feed(body, checked, self._event_species_names())
+                items = event_feed.merge_items(prev.get("items", []), fresh, checked)
+                result.update(ok=True, items=items, count=len(fresh), etag=etag, last_modified=lm,
+                              last_ok_at=checked, unchanged=False)
+            except urllib.error.HTTPError as exc:
+                if exc.code == 304 and prev.get("items"):
+                    items = []
+                    for row in prev["items"]:
+                        current = dict(row)
+                        if current.get("feed_present"):
+                            current["last_seen_at"] = checked
+                            if current.get("event"):
+                                current["event"] = {**current["event"], "timing_checked_on": checked}
+                        items.append(current)
+                    result.update(ok=True, unchanged=True, items=items, count=prev.get("count", 0),
+                                  etag=prev.get("etag"), last_modified=prev.get("last_modified"), last_ok_at=checked)
+                else:
+                    result.update(self._failure(prev, f"HTTP {exc.code}"), count=prev.get("count", 0))
+            except Exception as exc:
+                result.update(self._failure(prev, f"{type(exc).__name__}: {str(exc)[:200]}"),
+                              count=prev.get("count", 0))
+            hours = max(AUTO_MIN_HOURS, int(self.db.get_setting("updates.check_hours", 3) or 3))
+            fails = 0 if result.get("ok") else int(prev.get("_fails", 0)) + 1
+            delay = hours * 3600 if not fails else max(3600, min(86400, 3600 * 2 ** min(fails - 1, 5)))
+            result.update(_fails=fails, _next_due=now + delay,
+                          _next_due_iso=datetime.fromtimestamp(now + delay, timezone.utc).isoformat(timespec="seconds"))
+            self.db.set_settings({"news.event_feed_cache": result})
+            return result
 
     # ---------------------------------------------------- refresh (auto + manual)
     def check_feed(self, timeout: float = 10.0, manual: bool = True) -> dict:
@@ -382,12 +514,17 @@ class NewsService:
                         hours = max(AUTO_MIN_HOURS, int(settings.get("updates.check_hours") or 3))
                         prev = self.db.get_setting("news.feed_cache", None) or {}
                         due = prev.get("_next_due") or (prev.get("_checked_epoch", 0) + hours * 3600)
+                        refreshed = False
                         if time.time() >= min(due, prev.get("_checked_epoch", 0) + hours * 3600):
-                            before = (self.records(prev)[:1] or [{}])[0].get("id")
                             res = self.check_feed(manual=False)
-                            after = (self.records(res)[:1] or [{}])[0].get("id")
-                            bus.publish("news", {"ok": res.get("ok"), "count": res.get("count"), "auto": True,
-                                                 "changed": before != after or not res.get("unchanged")})
+                            refreshed = True
+                        event_prev = self._event_cache()
+                        event_due = event_prev.get("_next_due") or (event_prev.get("_checked_epoch", 0) + hours * 3600)
+                        if not self._auto_stop.is_set() and time.time() >= event_due:
+                            self.check_events_feed(manual=False)
+                            refreshed = True
+                        if refreshed and not self._auto_stop.is_set():
+                            bus.publish("news", {"auto": True, "changed": True})
                 except StorageClosedError:
                     if self._auto_stop.is_set():      # Companion is closing: stop here, nothing left to save
                         return
