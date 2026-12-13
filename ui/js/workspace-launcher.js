@@ -237,6 +237,7 @@ export function startWorkspace(root){
     // under the mouse, discard keyboard focus or cancel an active label.
     const key=JSON.stringify([pinned,vertical(),setting('window.workspace.toolbar_labels'),setting('app.language'),setting('window.workspace.separate_tools'),...pinned.map(tool=>setting('window.'+tool+'.toolbar_action'))]);
     if(key!==toolbarRenderKey){
+      if(!pinned.includes('events')){events=null;eventRefresh++;}
       clearHover();toolbarRenderKey=key;
       mount(controls,pinned.map(tool=>{
       if(tool==='events' && !events){
