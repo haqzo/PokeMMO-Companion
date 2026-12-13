@@ -117,3 +117,50 @@ def test_home_and_compact_expire_together(app, page):
         document.dispatchEvent(new Event('visibilitychange'));}""")
     expect(page.locator(selector)).to_have_count(0)
     expect(page.locator('[data-event-clock="forum-event-202184"]')).to_have_count(2)
+
+
+def test_live_event_feed_refresh_preserves_search_and_updates_compact(app, page, monkeypatch):
+    from datetime import datetime, timezone
+    import time
+    from playwright.sync_api import expect
+    from companion.services import event_feed as ef
+    from tests.test_timers_news import event_rss, EVENT_PVP_HTML
+
+    checked = datetime.now(timezone.utc).isoformat()
+    cache = {"ok": True, "last_ok_at": checked, "items": []}
+    monkeypatch.setattr(app.ctx.news, "_event_cache", lambda: cache)
+    monkeypatch.setitem(app.ctx.news.snapshot, "events", [])
+    page.add_init_script("Date.now=()=>Date.parse('2026-12-13T18:00:00Z')")
+    go(page, app, "#/events")
+    query = page.locator(".eventhub-filters input[type=search]")
+    query.fill("QA live")
+    expect(page.locator(".eventhub-card")).to_have_count(0)
+    page.evaluate("""async () => {
+        const {renderCompact} = await import('./js/pages/events.js');
+        const host = document.createElement('section');
+        document.body.append(host);
+        await renderCompact(host);
+    }""")
+    deadline = time.monotonic() + 5
+    while app.ctx.bus.subscriber_count == 0 and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert app.ctx.bus.subscriber_count > 0
+    fresh = ef.parse_feed(event_rss(("990602", "[OU] QA live", EVENT_PVP_HTML)), checked, {"pikachu": 25})
+    cache["items"] = ef.merge_items([], fresh, checked)
+    query.focus()
+    app.ctx.bus.publish("news", {"auto": True, "changed": True})
+    expect(page.locator(".eventhub-card")).to_have_count(1)
+    expect(page.locator(".eventhub-card")).to_contain_text("QA live")
+    expect(page.locator(".eventhub-compact-row")).to_contain_text("QA live")
+    expect(query).to_have_value("QA live")
+    expect(query).to_be_focused()
+    postponed = ef.parse_feed(event_rss(("990602", "[Postponed] QA live", EVENT_PVP_HTML)), checked, {"pikachu": 25})
+    cache["items"] = ef.merge_items(cache["items"], postponed, checked)
+    app.ctx.bus.publish("news", {"auto": True, "changed": True})
+    expect(page.locator(".eventhub-card")).to_have_count(0)
+    expect(page.locator(".eventhub-compact-row")).to_have_count(0)
+    page.locator('[data-event-filter=archive]').click()
+    expect(page.locator(".eventhub-card")).to_contain_text("Dates unconfirmed")
+    page.locator('[data-event-open="forum-event-990602"]').click()
+    expect(page.locator(".eventhub")).to_contain_text("Schedule unconfirmed")
+
