@@ -833,6 +833,58 @@ def main():
             yield from ready(w.toolbar,"!document.querySelector('.ws-bar.ws-labels')")
             yield 400
             assert w.width()==independent.width()
+            # Owner's migrated desktop profile used a 430px independent
+            # launcher, not the wide follow-panel configuration above.
+            _settings_set(ctx,{"window.workspace.follow_panel_width":False,"window.workspace.launcher_width":430,
+                "window.workspace.launcher_height":490,"window.workspace.rail_width":48,
+                "window.workspace.rail_label_width":156,"window.workspace.live_glance":False,
+                "window.workspace.live_filter":"swarm"})
+            for language in ("en","es","zh"):
+                for orientation in ("horizontal","vertical"):
+                    for mode in ("icons","full","hover"):
+                        _settings_set(ctx,{"app.language":language,"window.workspace.orientation":orientation,
+                            "window.workspace.toolbar_labels":mode})
+                        vertical=orientation=="vertical"
+                        yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==="+json.dumps(orientation)+
+                            " && document.querySelector('.ws-bar').classList.contains('ws-labels')==="+str(mode=="full").lower())
+                        yield 450
+                        assert ctx.settings.get("window.workspace.toolbar_labels")==mode
+                        assert w.width()==(156 if mode=="full" else 48) if vertical else w.width()==430
+                        geometry=w.geometry()
+                        panel_geometry={t:p.geometry() for t,p in shell.popouts.items()}
+                        state=yield from js(w.toolbar,"""(()=> {
+                            const bar=document.querySelector('.ws-bar'), bounds=bar.getBoundingClientRect();
+                            const nodes=[...bar.querySelectorAll('.ws-tools [data-tool]')].filter(e=>e.getClientRects().length);
+                            const required=[...nodes,bar.querySelector('.ws-tools > :last-child'),bar.querySelector('.ws-clock'),...bar.querySelectorAll(':scope > .ws-btn:not([hidden])')];
+                            return {count:nodes.length, first:nodes[0]?.dataset.tool, compact:bar.classList.contains('ws-compact-labels'),
+                                label:!!nodes[0]?.querySelector('.ws-tool-label')?.getClientRects().length,
+                                fit:required.every(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1}),
+                                name:bar.querySelector('.ws-name').getBoundingClientRect().width};
+                        })()""")
+                        assert state["count"]>0 and state["first"]=="pokedex" and state["fit"],(language,orientation,mode,state)
+                        if mode=="full":
+                            assert state["label"] or (not vertical and state["compact"]),(language,orientation,mode,state)
+                        if not vertical:
+                            assert state["name"]>=35,(language,orientation,mode,state)
+                        if mode=="hover" or state["compact"] or (vertical and mode=="icons"):
+                            if shell.caps["position"]:
+                                before_targets=yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-tools [data-tool],.ws-callout,.ws-counts,.ws-clock')].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)}))")
+                                yield from js(w.toolbar,"[...document.querySelectorAll('.ws-tools [data-tool]')].find(e=>e.getClientRects().length).dispatchEvent(new PointerEvent('pointerenter'));true")
+                                yield 500
+                                assert w.hover_label.isVisible() and w.hover_label.text(),(language,orientation,mode)
+                                assert not w.hover_label.frameGeometry().intersects(w.frameGeometry()),(language,orientation,mode)
+                                after_targets=yield from js(w.toolbar,"JSON.stringify([...document.querySelectorAll('.ws-tools [data-tool],.ws-callout,.ws-counts,.ws-clock')].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round)}))")
+                                assert before_targets==after_targets,(language,orientation,mode,"hover shifted toolbar targets")
+                                if video:w.screen().grabWindow(0).save(str(out/("owner-width-"+language+"-"+orientation+"-"+mode+"-hover.png")))
+                                yield from js(w.toolbar,"document.querySelector('.ws-reveal-outside').dispatchEvent(new PointerEvent('pointerleave'));true")
+                                yield 250
+                                assert not w.hover_label.isVisible()
+                        assert w.geometry()==geometry and all(p.geometry()==panel_geometry[t] for t,p in shell.popouts.items())
+                        yield from capture("owner-width-"+language+"-"+orientation+"-"+mode)
+            _settings_set(ctx,{"app.language":"en","window.workspace.orientation":"horizontal","window.workspace.toolbar_labels":"icons",
+                "window.workspace.live_filter":"all","window.workspace.follow_panel_width":True})
+            yield 450
+            result["checks"].append("owner 430px width and 490px rail: all three label modes, both orientations, EN/ES/ZH, stable targets and passive hover")
             result["checks"].append("icons and labels in both orientations; independent panel geometry preserved")
             result["checks"].append("actual orientation settings switch; clock/counts/timer; independent geometry and page preservation; left/right reanchor and transient preview")
             independent.close()

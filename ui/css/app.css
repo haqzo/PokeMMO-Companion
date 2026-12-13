@@ -2318,11 +2318,12 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
 .sidebar-label-toggle svg {width:16px;height:16px;transition:transform 130ms ease}
 .sidebar-label-toggle.expanded svg {transform:rotate(180deg)}
 .reduced-motion .sidebar-label-toggle svg {transition:none}
-.ws-hover-labels .ws-tools [data-tool].ws-reveal-inline {display:flex!important;align-items:center;justify-content:flex-start;gap:4px;padding-inline:3px;width:var(--reveal-width);border-radius:7px;background:var(--bg-selected);overflow:hidden;transition:width 125ms ease,background-color .15s}
-.ws-reveal-inline svg {flex:none}
-.ws-reveal-inline .ws-tool-label {display:block;white-space:nowrap;font-size:.73rem;line-height:1.1}
-.ws-reveal-outside {background:var(--bg-selected);border-radius:7px}
-.reduced-motion .ws-hover-labels .ws-reveal-inline {transition:none}
+.ws-reveal-outside {background:var(--bg-selected);border-radius:5px}
+/* Compact fallback is local to the toolbar, not a stored preference. */
+.ws-labels.ws-compact-labels:not(.ws-vertical) .ws-tools [data-tool] {width:23px;min-width:23px;padding:2px;gap:0;place-items:center;justify-content:center;align-items:center;border-radius:5px}
+.ws-labels.ws-compact-labels .ws-tool-label {display:none}
+.ws-vertical.ws-labels .ws-tools [data-tool] {min-width:0;max-width:100%;overflow:hidden}
+.ws-vertical.ws-labels .ws-tool-label {flex:1;text-align:left}
 
 /* Optional market estimates: keep existing grid nodes and scroll state. */
 .it-info { display:flex; flex:1; min-width:0; flex-direction:column; text-align:left; gap:1px; }

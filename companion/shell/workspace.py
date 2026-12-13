@@ -641,18 +641,23 @@ class Workspace(QMainWindow):
 
     def show_hover_label(self,tool,rect,report_label=None):
         live=tool in ("reports", "events") and isinstance(report_label,str) and bool(report_label.strip())
-        reveal = self.pref("toolbar_labels")=="hover" or (self.vertical_toolbar() and self.pref("toolbar_labels")!="full")
+        # Full labels may need a passive reveal when the actual web layout
+        # falls back to compact icons or elides a translated rail label.
+        reveal = self.pref("toolbar_labels") in ("hover","full") or self.vertical_toolbar()
         if tool not in TOOL_TITLES or (not live and not reveal) or not self.isVisible():
             self.hide_hover_label()
             return
         if not isinstance(rect,list) or len(rect)!=4:
+            self.hide_hover_label()
             return
         try:
             zoom=self.toolbar.zoomFactor()
             bounds=QRect(*(round(float(n)*zoom) for n in rect))
         except (TypeError,ValueError,OverflowError):
+            self.hide_hover_label()
             return
         if bounds.isEmpty() or not self.toolbar.rect().contains(bounds):
+            self.hide_hover_label()
             return
         label="".join(c for c in report_label if c.isprintable())[:220] if live else self.shell.tr_ui(TOOL_TITLES[tool])
         if not self.shell.caps["position"] or self.screen() is None:

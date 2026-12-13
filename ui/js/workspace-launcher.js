@@ -17,48 +17,48 @@ export function startWorkspace(root){
   const controls=h('div',{class:'ws-tools'});
   const vertical=()=>setting("window.workspace.separate_tools")!==false&&setting("window.workspace.orientation")==="vertical";
   const labels=()=>setting("window.workspace.toolbar_labels")==="full";
-  const hoverLabels=()=>setting("window.workspace.toolbar_labels")==="hover"||(vertical()&&!labels());
-  let hoverDelay=0,hoverTarget=null,hoverSent=false,hoverQueue=Promise.resolve();
-  function sendHover(extra={}){hoverQueue=hoverQueue.then(()=>command('workspace_hover_label',extra));}
+  let compactLabels=false;
+  const hoverLabels=()=>setting("window.workspace.toolbar_labels")==="hover"||(vertical()&&!labels())||compactLabels;
+  function toolReveal(button){
+    const label=button.querySelector('.ws-tool-label');
+    return hoverLabels()||(labels()&&label&&label.clientWidth>0&&label.scrollWidth>label.clientWidth+1);
+  }
+  let hoverDelay=0,hoverTarget=null,hoverSent=false,hoverQueue=Promise.resolve(),hoverRevision=0,hoverBounds='';
+  const boundsKey=button=>{const r=button.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(Math.round).join(',');};
+  function sendHover(extra={}){
+    const revision=++hoverRevision;
+    // Do not send obsolete hover requests after a quick pointer or mode change.
+    hoverQueue=hoverQueue.then(()=>revision===hoverRevision?command('workspace_hover_label',extra):undefined);
+  }
   function clearHover(){
     clearTimeout(hoverDelay);
-    if(hoverTarget){hoverTarget.classList.remove('ws-reveal-inline','ws-reveal-outside');hoverTarget.style.removeProperty('--reveal-width');}
-    hoverTarget=null;
+    if(hoverTarget)hoverTarget.classList.remove('ws-reveal-outside');
+    hoverTarget=null;hoverBounds='';
     if(hoverSent){hoverSent=false;sendHover();}
   }
   function revealHover(button){
     const live=button.dataset.liveHover==='true';
-    if(!live&&!hoverLabels())return;
+    if(!live&&!toolReveal(button))return;
+    if(hoverTarget===button)return;
     clearHover();hoverTarget=button;
     hoverDelay=setTimeout(()=>{
-      if((!live&&!hoverLabels())||hoverTarget!==button||!button.isConnected||!button.getClientRects().length)return;
-      const r=button.getBoundingClientRect();
+      if((!live&&!toolReveal(button))||hoverTarget!==button||!button.isConnected||!button.getClientRects().length)return;
+      const r=button.getBoundingClientRect();hoverBounds=boundsKey(button);
       if(live){
         if(!button.dataset.hoverText)return;
         button.classList.add('ws-reveal-outside');hoverSent=true;
         sendHover({tool:button.dataset.tool==='events'?'events':'reports',report_label:button.dataset.hoverText,rect:[r.x,r.y,r.width,r.height]});return;
       }
-      if(!vertical()){
-        // Reveal inside the selected button if the existing toolbar has room.
-        // Later shortcuts may shift; never change the launcher geometry or
-        // hide the clock, active timer or overflow control to make room.
-        const style=getComputedStyle(bar),gap=parseFloat(style.columnGap)||3;
-        const used=[...bar.children].filter(e=>!e.hidden).reduce((n,e)=>n+e.getBoundingClientRect().width,0)+gap*(bar.children.length-1)+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
-        const spare=bar.clientWidth-used;
-        const label=button.querySelector('.ws-tool-label');
-        label.style.display='block';label.style.position='absolute';
-        const extra=Math.ceil(label.getBoundingClientRect().width)+9;
-        label.style.removeProperty('display');label.style.removeProperty('position');
-        if(spare>=extra+2){button.style.setProperty('--reveal-width',(r.width+extra)+'px');button.classList.add('ws-reveal-inline');return;}
-      }
-      // Outside the native window, CSS alone is clipped by the OS. Use a
-      // passive, nonactivating extension aligned with this exact button.
+      // A passive label is anchored to the button instead of expanding a flex
+      // item. That keeps neighbouring shortcuts and the live/clock targets
+      // stationary even when a report or layout refresh runs during hover.
       button.classList.add('ws-reveal-outside');hoverSent=true;
       sendHover({tool:button.dataset.tool,rect:[r.x,r.y,r.width,r.height]});
     },130);
   }
   function bindHover(button){
     button.addEventListener('pointerenter',()=>revealHover(button));
+    button.addEventListener('pointermove',()=>{if(hoverTarget!==button)revealHover(button);});
     button.addEventListener('pointerleave',()=>{if(hoverTarget===button)clearHover();});
     button.addEventListener('focus',()=>{if(button.matches(':focus-visible'))revealHover(button);});
     button.addEventListener('blur',()=>{if(hoverTarget===button)clearHover();});
@@ -187,7 +187,9 @@ export function startWorkspace(root){
     const idleHorizontal=!vertical()&&bar.classList.contains('ws-glance');
     if(idleHorizontal)bar.classList.remove('ws-glance');
     status.style.removeProperty('margin-top');
-    const width=root.clientWidth;
+    const width=bar.clientWidth;
+    const wasCompact=compactLabels;
+    compactLabels=false;bar.classList.remove('ws-compact-labels');
     let count=0;
     const shortcuts=[...controls.querySelectorAll('[data-tool]')];
     if(vertical()){
@@ -212,25 +214,45 @@ export function startWorkspace(root){
       },0)+gap*siblings.length+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
       const shortcutGap=parseFloat(getComputedStyle(controls).columnGap)||0;
       const overflow=controls.lastElementChild?.getBoundingClientRect().width||24;
-      let left=width-reserve-overflow;
-      shortcuts.forEach(b=>b.style.display=labels()?'flex':'grid');
-      for(const b of shortcuts){
-        left-=b.getBoundingClientRect().width+shortcutGap;
-        if(left<0)break;
-        count++;
+      function fitHorizontal(withLabels){
+        let left=width-reserve-overflow,n=0;
+        const display=withLabels?'flex':'grid';
+        shortcuts.forEach(b=>b.style.display=display);
+        for(const b of shortcuts){
+          left-=b.getBoundingClientRect().width+shortcutGap;
+          if(left<0)break;
+          n++;
+        }
+        // The preferred live-strip width is conservative. If it would leave
+        // no pinned shortcut, try one in the actual layout (including labels).
+        // Never clip the clock, timer, report name or overflow to force it.
+        if(n===0&&shortcuts.length&&width>=335){
+          shortcuts.forEach((b,i)=>{b.style.display=i===0?display:'none';});
+          const bounds=bar.getBoundingClientRect();
+          const required=[controls.lastElementChild,...siblings].filter(e=>e&&e.getClientRects().length);
+          const fits=bar.scrollWidth<=bar.clientWidth+1&&required.every(e=>{
+            const r=e.getBoundingClientRect();return r.width>0&&r.left>=bounds.left-1&&r.right<=bounds.right+1;
+          });
+          const readable=ticker.hidden||name.getBoundingClientRect().width>=35;
+          if(readable&&fits)n=1;
+        }
+        return n;
       }
-      // A narrow dock may have room for the first shortcut only when the
-      // flexible live strip shrinks below its preferred maximum. Test that
-      // actual rendered layout rather than reserving the full 170px or
-      // forcing a shortcut at the expense of the clock/report text.
-      if(count===0 && shortcuts.length && !labels() && width>=335 && pageButton.hidden){
-        shortcuts.forEach((b,i)=>{b.style.display=i===0?'grid':'none';});
-        const readable=ticker.hidden||name.getBoundingClientRect().width>=35;
-        const fits=bar.scrollWidth<=bar.clientWidth+1;
-        if(readable&&fits)count=1;
+      count=fitHorizontal(labels());
+      // Saved 380/430px launchers often cannot fit a translated full label.
+      // Keep the user's mode and width, but show usable icons with passive
+      // labels until there is room for at least one full labelled shortcut.
+      if(labels()&&count===0&&shortcuts.length){
+        compactLabels=true;bar.classList.add('ws-compact-labels');
+        count=fitHorizontal(false);
       }
     }
-    shortcuts.forEach((b,i)=>{b.style.display=i<count?(labels()?'flex':'grid'):'none';});
+    shortcuts.forEach((b,i)=>{b.style.display=i<count?(labels()&&!compactLabels?'flex':'grid'):'none';});
+    // Native labels and browser tooltips must not compete with one another.
+    for(const b of shortcuts){
+      if(toolReveal(b))b.removeAttribute('title');
+      else b.title=b.getAttribute('aria-label')||'';
+    }
     if(vertical()){
       const desired=Number(setting('window.workspace.live_divider'))||0;
       if(desired){
@@ -245,7 +267,8 @@ export function startWorkspace(root){
       status.style.setProperty('--ws-normal-live-width',status.getBoundingClientRect().width+'px');
       bar.classList.add('ws-glance');
     }
-    if(hoverTarget&&!hoverTarget.getClientRects().length)clearHover();
+    if(hoverTarget&&(wasCompact!==compactLabels||!hoverTarget.getClientRects().length||
+        (hoverBounds&&hoverBounds!==boundsKey(hoverTarget))))clearHover();
     syncDrag();
   }
   let toolbarRenderKey=null;
@@ -318,8 +341,9 @@ export function startWorkspace(root){
       const event=currentEvents(events,now)[0];
       const label=[t('nav.events'),event&&newsText(event.title),event&&countdown(event,now)].filter(Boolean).join(' · ');
       liveLabel(button,label);
-      button.dataset.liveHover=String(!!event&&hoverLabels());
-      if(!hoverLabels())button.title=label;
+      button.dataset.liveHover=String(!!event&&toolReveal(button));
+      if(toolReveal(button))button.removeAttribute('title');
+      else button.title=label;
     }
     const filter=setting('window.workspace.live_filter')||'all';
     const rows=filter==='all'?allRows:allRows.filter(r=>r.kind===filter);

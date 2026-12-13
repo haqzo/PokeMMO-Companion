@@ -111,7 +111,7 @@ export const UI_STRINGS = {
   "workspace.horizontal": ["Horizontal","Horizontal","水平"],
   "workspace.vertical": ["Vertical","Vertical","垂直"],
   "workspace.toolbar_labels": ["Toolbar labels","Etiquetas de la barra","工具栏标签"],
-  "workspace.toolbar_labels_help": ["Keep icons only, show labels always, or reveal only the hovered/focused tool. Hover labels never resize the toolbar.","Solo iconos, etiquetas siempre visibles o al pasar el cursor o enfocar. Las etiquetas emergentes no cambian el tamaño de la barra.","仅图标、始终显示文字，或悬停/聚焦时显示。悬停标签不会改变工具栏尺寸。"],
+  "workspace.toolbar_labels_help": ["Choose icons, icons with text, or hover labels. At narrow widths, icons with text can use hover labels instead. Hover labels never move shortcuts or resize the toolbar.","Elige iconos, iconos con texto o etiquetas al pasar el cursor. En barras estrechas, los iconos con texto pueden usar etiquetas emergentes. Estas no desplazan los accesos ni cambian el tamaño de la barra.","选择仅图标、图标和文字或悬停标签。工具栏较窄时，图标和文字模式可改用悬停标签。悬停标签不会移动快捷图标或改变工具栏尺寸。"],
   "workspace.labels_hover": ["Text on hover","Texto al pasar el cursor","悬停显示文字"],
   "sidebar.expand": ["Expand sidebar labels","Mostrar etiquetas de la barra lateral","展开侧栏文字"],
   "sidebar.collapse": ["Collapse sidebar labels","Ocultar etiquetas de la barra lateral","收起侧栏文字"],
