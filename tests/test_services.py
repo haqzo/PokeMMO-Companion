@@ -294,9 +294,11 @@ def test_ntfy_feed_off_by_default(ctx):
 def test_event_status_never_claims_live_from_dates_alone(ctx):
     ns = ctx.news
     now = datetime(2026, 11, 22, tzinfo=timezone.utc)
-    assert ns.event_status({"starts": "2026-12-01", "ends": "2026-12-05"}, now)["code"] == "upcoming"
-    assert ns.event_status({"starts": "2026-11-20", "ends": "2026-11-30"}, now)["code"] == "window_open"
-    assert ns.event_status({"starts": "2026-11-01", "ends": "2026-11-10"}, now)["code"] == "window_passed"
+    # Date-only announcements cannot establish a scheduled window.
+    assert ns.event_status({"starts": "2026-12-01", "ends": "2026-12-05"}, now)["code"] == "unknown"
+    assert ns.event_status({"starts": "2026-12-01T00:00:00Z", "ends": "2026-12-05T00:00:00Z"}, now)["code"] == "upcoming"
+    assert ns.event_status({"starts": "2026-11-20T00:00:00Z", "ends": "2026-11-30T00:00:00Z"}, now)["code"] == "window_open"
+    assert ns.event_status({"starts": "2026-11-01T00:00:00Z", "ends": "2026-11-10T00:00:00Z"}, now)["code"] == "window_passed"
     assert ns.event_status({"starts": "2026-11-01", "ends": "2026-11-13T23:59:00Z", "confirmed_status": "concluded"}, now)["code"] == "concluded"
 
 
@@ -578,3 +580,20 @@ def test_auto_detect_only_scans_known_folders(tmp_path):
     assert len(found) == 1 and "Elsewhere" not in found[0]["folder"]
     roots = [str(r) for r in importer.candidate_roots(tmp_path)]
     assert any("com.pokemmo.PokeMMO" in r for r in roots)
+
+
+def test_hub_bookmark_description_migration_preserves_user_edits(ctx):
+    from companion.services.bookmarks import HUB_DESCRIPTION, OLD_HUB_DESCRIPTION
+    hub = next(b for b in ctx.bookmarks.list()["bookmarks"] if b["seed_key"] == "hub")
+    assert hub["description"] == HUB_DESCRIPTION
+    ctx.storage.execute("UPDATE bookmarks SET description=?, favourite=1 WHERE id=?", (OLD_HUB_DESCRIPTION, hub["id"]))
+    ctx.bookmarks.seed()
+    migrated = ctx.bookmarks.get(hub["id"])
+    assert migrated["description"] == HUB_DESCRIPTION and migrated["favourite"]
+    assert migrated["position"] == hub["position"] and migrated["url"] == hub["url"]
+    ctx.storage.execute("UPDATE bookmarks SET description=? WHERE id=?", ("My personal description", hub["id"]))
+    ctx.bookmarks.seed()
+    assert ctx.bookmarks.get(hub["id"])["description"] == "My personal description"
+    ctx.bookmarks.delete(hub["id"])
+    ctx.bookmarks.seed()
+    assert ctx.bookmarks.get(hub["id"])["deleted_at"] is not None

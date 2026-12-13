@@ -690,3 +690,7 @@ assertion. Evidence under Audit-98c4363/*-dialog-fit and workspace-fit,
 with exact input patches. Original reports and interrupted runs retained.
 Keep upstream CI separate from these local revisions. Fresh Windows checks,
 remaining conditional actions and owner approval still gate promotion.
+
+### December 13 — recovery and release qualification
+
+Preserved local Codex commits c1ca237, f3dfff6 and 189d669 on a separate clean develop clone. The original Windows capture run 49149688282 returned exit 1, but its artifact report at 98c4363 has status passed, 109 surfaces, 452 recorded actions, 701 valid captures and no duplicate main-route images. Added termination diagnostics without relaxing any gate. Recovered and verified the date-only event assertion correction; date-only notices remain unconfirmed. Corrected the Performance null rendering and outdated Hub/privacy descriptions in English, Spanish and Chinese. Only unchanged legacy seeded Hub descriptions migrate; user-edited descriptions and bookmark state are retained. The About and welcome labels display the actual version without hardcoded Alpha text; no version change. Final native and packaged qualification, real profile migration, production update configuration and owner approval remain gates. No public release or owner-pin changes.

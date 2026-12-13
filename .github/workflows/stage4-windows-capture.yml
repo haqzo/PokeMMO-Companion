@@ -42,7 +42,7 @@ jobs:
       - name: All native pages and workspace captures after smoke passes
         env:
           PMC_FULL_SHOWCASE: '1'
-        run: python tools/native_surface_audit.py "$env:RUNNER_TEMP/stage4-surface"
+        run: python -X faulthandler -u tools/native_surface_audit.py "$env:RUNNER_TEMP/stage4-surface"
       - name: Upload actual native captures and report
         if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

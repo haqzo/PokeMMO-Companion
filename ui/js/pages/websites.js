@@ -23,7 +23,7 @@ const DEFAULT_DESCRIPTIONS = {
     "webui.synergy"
   ],
   "hub": [
-    "Community tools website (external link only — the Companion uses no Hub data or API).",
+    "Community tools website; Companion uses authorized read-only market price data from PokeMMO Hub.",
     "webui.hub"
   ],
   "haqzo-rom-patch-manager": [

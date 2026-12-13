@@ -897,8 +897,15 @@ def main():
                 if report["screenshot_quality"]["invalid"] or duplicates:
                     report["status"]="failed"
             (out/"report.json").write_text(json.dumps(report,indent=2))
+            print("Native report finalized:", report["status"], flush=True)
             shell.quit()
         QTimer.singleShot(0,advance)
-        app.exec();server.stop();ctx.shutdown()
+        qt_exit=app.exec()
+        print("Qt event loop returned:", qt_exit, flush=True)
+        server.stop()
+        print("HTTP server stopped", flush=True)
+        ctx.shutdown()
+        print("Application context stopped", flush=True)
+    print("Temporary profile closed; final audit status:", report["status"], flush=True)
     if report["status"]!="passed":raise SystemExit(1)
 if __name__=="__main__":main()

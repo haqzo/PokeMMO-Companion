@@ -14,6 +14,9 @@ from urllib.parse import urlsplit, urlunsplit
 from ..config import ALPHAPEDIA_DISCORD_URL, ALPHAPEDIA_URL
 from ..storage import Storage, utcnow
 
+OLD_HUB_DESCRIPTION = 'Community tools website (external link only — the Companion uses no Hub data or API).'
+HUB_DESCRIPTION = 'Community tools website; Companion uses authorized read-only market price data from PokeMMO Hub.'
+
 ORIGINAL_DEFAULTS = [
     {"seed_key": "forums", "title": "PokeMMO Forums", "url": "https://forums.pokemmo.com/", "category": "Official",
      "description": "Official forums: announcements, changelogs, guides and community threads."},
@@ -24,7 +27,7 @@ ORIGINAL_DEFAULTS = [
     {"seed_key": "synergy", "title": "Team Synergy", "url": "https://synergymmo.com/", "category": "Community",
      "description": "Community Pokédex and guides (external website)."},
     {"seed_key": "hub", "title": "PokeMMO Hub", "url": "https://pokemmohub.com/", "category": "Community",
-     "description": "Community tools website (external link only — the Companion uses no Hub data or API)."},
+     "description": HUB_DESCRIPTION},
 ]
 PROJECT_DEFAULTS = [
     {"seed_key": "haqzo-rom-patch-manager", "title": "ROM Patch Manager", "url": "https://haqzo.github.io/Rom-Patch-Manager/",
@@ -109,6 +112,8 @@ class BookmarkService:
         now = utcnow()
         added = 0
         with self.db.tx() as c:
+            c.execute("UPDATE bookmarks SET description=? WHERE seed_key=? AND description=?",
+                      (HUB_DESCRIPTION, "hub", OLD_HUB_DESCRIPTION))
             rows = c.execute("SELECT seed_key, url FROM bookmarks").fetchall()
             keys = {r[0] for r in rows}
             urls = {r[1].rstrip("/") for r in rows}
