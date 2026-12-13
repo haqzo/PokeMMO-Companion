@@ -24,8 +24,14 @@ jobs:
           python-version: '3.13.14'
       - name: Native test dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg dbus-x11 gnome-keyring xvfb xauth openbox picom wmctrl xdotool libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1 libpulse0 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libxcb-xfixes0 libxcb-sync1 libxcb-render0 libxcb-shm0 libxcb-xkb1 libxcb-util1 libx11-xcb1 libxcb-glx0 libxkbcommon0 libfontconfig1
+          # All native dependencies are Ubuntu packages. Avoid unrelated runner
+          # vendor feeds (a Microsoft mirror returned HTTP 403).
+          apt_sources=()
+          if [[ -f /etc/apt/sources.list.d/ubuntu.sources ]]; then
+            apt_sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          fi
+          sudo apt-get "${apt_sources[@]}" -o Acquire::Retries=3 update
+          sudo apt-get "${apt_sources[@]}" -o Acquire::Retries=3 install -y ffmpeg dbus-x11 gnome-keyring xvfb xauth openbox picom wmctrl xdotool libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1 libpulse0 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libxcb-xfixes0 libxcb-sync1 libxcb-render0 libxcb-shm0 libxcb-xkb1 libxcb-util1 libx11-xcb1 libxcb-glx0 libxkbcommon0 libfontconfig1
           python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography
       - name: Verify native Qt library resolution
         run: |

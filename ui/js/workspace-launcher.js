@@ -131,7 +131,11 @@ export function startWorkspace(root){
     return changed;
   }
   const phase=h('span',{class:'ws-phase'}),clock=h('strong',{class:'ws-time'}),season=h('span',{class:'ws-season'}),next=h('span',{class:'ws-next'});
-  const clockBox=h('div',{class:'ws-clock'},h('div',{class:'ws-clock-line'},phase,clock,season),next);
+  // Reserve the widest localized phase countdown, not the current second.
+  // Hidden measurement text occupies the same grid cell, never a second row.
+  const nextSizes=['morning','day','night'].map(key=>h('span',{class:'ws-next-size','aria-hidden':'true',dataset:{phase:key}}));
+  const nextLine=h('div',{class:'ws-next-line'},next,...nextSizes);
+  const clockBox=h('div',{class:'ws-clock'},h('div',{class:'ws-clock-line'},phase,clock,season),nextLine);
   const btn=(ico,label,action,extra={})=>h('button',{class:'ws-btn',type:'button',title:label,'aria-label':label,onclick:()=>command(action,extra)},icon(ico));
   let timers=[],timerSynced=performance.now(),timerPending=false;
   const timerName=h("span",{class:"ws-timer-name"}),timerTime=h("strong",{class:"ws-timer-time"});
@@ -305,6 +309,10 @@ export function startWorkspace(root){
     season.textContent=({winter:'❄',spring:'✿',summer:'☀',autumn:'🍂'})[g.season];
     season.title=t('workspace.season_estimate',{season:t('workspace.'+g.season)});
     next.textContent=t('workspace.next_phase',{phase:t('workspace.'+g.next),time:hms(g.left)});
+    for(const node of nextSizes){
+      const sizeText=t('workspace.next_phase',{phase:t('workspace.'+node.dataset.phase),time:'88:88:88'});
+      if(node.textContent!==sizeText)node.textContent=sizeText;
+    }
     clockBox.title=clock.textContent+' · '+t('workspace.'+g.season)+' · '+next.textContent+' · '+t('workspace.clock_basis')+' · '+t('workspace.drag_clock');
     if(!rows.some(r=>r.id===selected)){selected=rows[0]?.id||null;lastRotation=now;}
     const individual=(vertical()&&!labels())||(!vertical()&&setting('window.workspace.live_glance')&&root.clientWidth>=600);

@@ -742,6 +742,20 @@ def main():
             yield from ready(w.toolbar,"document.querySelector('.ws-glance') && !document.querySelector('.ws-callout').hidden")
             callout_bounds="JSON.stringify([...document.querySelectorAll('.ws-callout,.ws-counts,.ws-clock')].map(e=>{const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.right)]}))"
             narrow_before=yield from js(w.toolbar,callout_bounds)
+            # Exercise each localized clock phase in the real Qt view without
+            # changing the live-report fixture or waiting for the game clock.
+            stable_clock = yield from js(w.toolbar,"""(()=>{
+                const node=document.querySelector('.ws-next'),saved=node.textContent;
+                const bounds=()=>JSON.stringify([...document.querySelectorAll('.ws-callout,.ws-counts,.ws-clock')].map(e=>{
+                  const r=e.getBoundingClientRect();return [Math.round(r.left),Math.round(r.right)];
+                }));
+                const before=bounds(),samples=[...document.querySelectorAll('.ws-next-size')];
+                try {return samples.length===3&&samples.every(s=>{
+                  node.textContent=s.textContent.replace('88:88:88','00:59:59');
+                  return bounds()===before;
+                });} finally {node.textContent=saved;}
+            })()""")
+            assert stable_clock, "live report targets moved when clock phase text changed"
             yield from capture("27c-horizontal-narrow-glance")
             yield from js(w.toolbar,"document.querySelector('.ws-bar').dispatchEvent(new PointerEvent('pointerenter'));true")
             yield from ready(w.toolbar,"!document.querySelector('.ws-glance')")

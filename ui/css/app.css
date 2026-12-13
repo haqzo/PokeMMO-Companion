@@ -2488,3 +2488,14 @@ body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100
   max-width:var(--ws-normal-live-width,170px);
   justify-content:flex-start;
 }
+
+/* The horizontal clock anchors every live target to its left. Reserve all
+   localized phase labels across ticks; keep vertical countdowns unchanged. */
+.ws-next-size {display:none}
+.ws-bar:not(.ws-vertical) .ws-next-line {display:grid;grid-template-areas:"countdown";min-width:0}
+.ws-bar:not(.ws-vertical) .ws-next-line > * {grid-area:countdown;white-space:nowrap;font-size:.68rem;font-variant-numeric:tabular-nums}
+.ws-bar:not(.ws-vertical) .ws-next-size {display:block;visibility:hidden;pointer-events:none}
+.ws-bar:not(.ws-vertical) .ws-phase {flex:0 0 1.15em;text-align:center}
+.ws-bar:not(.ws-vertical) .ws-season {flex:0 0 1.3em;text-align:center}
+.ws-bar:not(.ws-vertical) .ws-time {font-variant-numeric:tabular-nums}
+.ws-vertical:not(.ws-labels) .ws-next-line {display:none}
