@@ -414,6 +414,41 @@ def main():
             assert not ctx.cguides.drafts(guide['id'])
             yield from capture(shell.main, "guide-recovered-copy")
 
+            _settings_set(ctx, {"nav.quick_access": [{"kind": "tool", "id": "typechart"}]})
+            yield from js(view, "location.hash='#/pokedex'; true")
+            yield from ready(view, "document.querySelector('.dex-card[data-entry=\"25\"]') && document.querySelector('.quick .qa-item')")
+            shell.main.raise_()
+            shell.main.activateWindow()
+            # Run before a separate floating pane can own native keyboard focus.
+            # An inactive WebEngine page still reports activeElement but will
+            # never paint :focus. Verify the native focus chain independently.
+            QApplication.setActiveWindow(shell.main)
+            view.setFocus(Qt.TabFocusReason)
+            yield from ready(view, "document.hasFocus()")
+            for external in (False, True):
+                yield from js(view, """(() => {
+                    const card = document.querySelector('.dex-card[data-entry="25"]');
+                    card.scrollIntoView({block:'center'});
+                    card.focus();
+                    card.click();
+                    return true;
+                })()""")
+                yield from ready(view, "document.querySelector('.dex-summary .detail-head h2') && document.activeElement.closest('.dex-summary')")
+                if external:
+                    yield from js(view, "document.querySelector('.quick .qa-item').focus(); true")
+                QTest.keyClick(view.focusProxy() or view, Qt.Key_Escape)
+                target = '.quick .qa-item' if external else '.dex-card[data-entry="25"]'
+                state = f"""!document.querySelector('.dex-summary-back,.dex-summary,.dex-card.selected') &&
+                    document.querySelector('.dex-page:not([aria-hidden]) .dex-grid')?.offsetWidth > 0 &&
+                    document.activeElement.matches({json.dumps(target)}) && document.activeElement.checkVisibility() &&
+                    getComputedStyle(document.activeElement).outlineStyle === 'solid' &&
+                    parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2"""
+                yield from ready(view, state)
+                yield from js(view, "window.gridPainted=false; requestAnimationFrame(()=>requestAnimationFrame(()=>window.gridPainted=true)); true")
+                yield from ready(view, "window.gridPainted && " + state)
+                yield from capture(shell.main, "pokedex-return-" + ("quick-access" if external else "card") + "-focus")
+                assert (yield from js(view, "Boolean(" + state + ")"))
+
             run = ctx.guides.create_run("Native walkthrough QA")["id"]
             ctx.settings.update({"guides.active_run": run})
             pane = None
@@ -452,36 +487,6 @@ def main():
                 assert ctx.guides.state(run, region)["finished"]
                 yield from visible_workspace_objective(pane.view)
                 yield from capture(pane, f"{region}-workspace-complete", region=region, step=steps[-1])
-
-            _settings_set(ctx, {"nav.quick_access": [{"kind": "tool", "id": "typechart"}]})
-            yield from js(view, "location.hash='#/pokedex'; true")
-            yield from ready(view, "document.querySelector('.dex-card[data-entry=\"25\"]') && document.querySelector('.quick .qa-item')")
-            shell.main.raise_()
-            shell.main.activateWindow()
-            view.setFocus()
-            for external in (False, True):
-                yield from js(view, """(() => {
-                    const card = document.querySelector('.dex-card[data-entry="25"]');
-                    card.scrollIntoView({block:'center'});
-                    card.focus();
-                    card.click();
-                    return true;
-                })()""")
-                yield from ready(view, "document.querySelector('.dex-summary .detail-head h2') && document.activeElement.closest('.dex-summary')")
-                if external:
-                    yield from js(view, "document.querySelector('.quick .qa-item').focus(); true")
-                QTest.keyClick(view.focusProxy() or view, Qt.Key_Escape)
-                target = '.quick .qa-item' if external else '.dex-card[data-entry="25"]'
-                state = f"""!document.querySelector('.dex-summary-back,.dex-summary,.dex-card.selected') &&
-                    document.querySelector('.dex-page:not([aria-hidden]) .dex-grid')?.offsetWidth > 0 &&
-                    document.activeElement.matches({json.dumps(target)}) && document.activeElement.checkVisibility() &&
-                    getComputedStyle(document.activeElement).outlineStyle === 'solid' &&
-                    parseFloat(getComputedStyle(document.activeElement).outlineWidth) >= 2"""
-                yield from ready(view, state)
-                yield from js(view, "window.gridPainted=false; requestAnimationFrame(()=>requestAnimationFrame(()=>window.gridPainted=true)); true")
-                yield from ready(view, "window.gridPainted && " + state)
-                yield from capture(shell.main, "pokedex-return-" + ("quick-access" if external else "card") + "-focus")
-                assert (yield from js(view, "Boolean(" + state + ")"))
 
             for locale, title in (("es", "¿Eres un Shuckle?"), ("zh", "你是壶壶吗？")):
                 _settings_set(ctx, {"app.language": locale})
