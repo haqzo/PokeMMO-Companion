@@ -14,12 +14,21 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler
 
 EVENT_FEED_URL = "https://forums.pokemmo.com/index.php?/forum/36-official-events.xml/"
 MAX_BYTES = 2_000_000
 MAX_DESCRIPTION = 64_000
 MAX_ITEMS = 50
 MAX_HISTORY = 100
+
+
+class NoRedirect(HTTPRedirectHandler):
+    """Do not follow an event-feed request to any different resource."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 MONTHS = {name.lower(): i for i, name in enumerate(
     ("January", "February", "March", "April", "May", "June", "July", "August",
      "September", "October", "November", "December"), 1)}
@@ -110,7 +119,8 @@ def _start(sections):
         return None
     date_text = " ".join(sections.get("date", []))
     weekday = re.search(r"\b(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\b", date_text, re.I)
-    if weekday and start.strftime("%A").lower() != weekday[1].lower():
+    weekdays = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+    if weekday and weekdays[start.weekday()] != weekday[1].lower():
         return None
     return start
 
@@ -138,7 +148,7 @@ def _prizes(placements, names):
         rewards = []
         # An alternative is not an additive reward. Leave the choice to the
         # original announcement rather than display both as guaranteed prizes.
-        if any(re.search(r"\b(?:either|choose one|one of the following)\b|^\s*or\s*$", line, re.I)
+        if any(re.search(r"\b(?:either|or|choose one|one of the following)\b", line, re.I)
                for line in lines):
             result.append({"placement": place, "rewards": [{"kind": "other", "text": "See official prize choices"}]})
             continue
@@ -146,11 +156,19 @@ def _prizes(placements, names):
         for line in lines:
             if re.fullmatch(r"(?:&|and|\+)", line, re.I):
                 continue
-            points = re.fullmatch(r"([\d,]+)\s+(?:Reward Points|RP)", line, re.I)
+            points = re.fullmatch(r"(\d+|\d{1,3}(?:,\d{3})+)\s+(?:Reward Points|RP)", line, re.I)
             if points:
                 amount = int(points[1].replace(",", ""))
                 if 0 < amount <= 1_000_000:
                     rewards.append({"kind": "rp", "amount": amount})
+                else:
+                    unknown = True
+                continue
+            money = re.fullmatch(r"(\d+|\d{1,3}(?:,\d{3})+)\s+Pok[ée]yen", line, re.I)
+            if money:
+                amount = int(money[1].replace(",", ""))
+                if 0 < amount <= 1_000_000_000:
+                    rewards.append({"kind": "money", "amount": amount})
                 else:
                     unknown = True
                 continue
@@ -209,7 +227,9 @@ def parse_event(title, description, topic, link, checked, names):
                       re.match(r"^\[(?:OU|UU|NU|Ubers|Doubles|LC)\]", title, re.I))
     catching = bool(re.search(r"\bcatching\b", duration, re.I))
     kind = "tournament" if tournament else "competition" if catching else "other"
-    if not cancelled and (start is None or postponed):
+    if postponed:
+        start = None
+    if not cancelled and not postponed and start is None:
         return None
     catch_end = end = signup = None
     if start and not cancelled:
@@ -233,6 +253,8 @@ def parse_event(title, description, topic, link, checked, names):
              "prizes": _prizes(placements, names), "targets": _targets(sections, names)}
     if cancelled:
         event["confirmed_status"] = "cancelled"
+    if postponed:
+        event["source_postponed"] = True
     if details:
         event["format"] = details[:160]
     if sections.get("location"):
@@ -294,6 +316,14 @@ def merge_items(previous, fresh, checked):
         item = {**row, "first_seen_at": prior.get("first_seen_at", checked)}
         changed = bool(prior and (prior.get("title") != row["title"] or prior.get("desc_hash") != row["desc_hash"]))
         item["edited"] = bool(changed or prior.get("edited"))
+        if not item.get("event") and prior.get("event"):
+            # Keep deep links stable when an edited post no longer has a safe schedule.
+            previous_event = prior["event"]
+            item["event"] = {**previous_event, "title": row["title"], "source_url": row["link"],
+                             "starts": None, "ends": None, "catch_ends": None,
+                             "registration_starts": None, "confirmed_status": None,
+                             "prizes": [], "targets": [], "details": [], "timing_checked_on": None,
+                             "checked_on": checked, "source_unconfirmed": True}
         if changed:
             item["edited_seen_at"] = checked
         elif prior.get("edited_seen_at"):
