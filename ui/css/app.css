@@ -1608,7 +1608,6 @@ body { font-weight: var(--weight); }
 .summary-move-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; padding:var(--sp-2) 0; border-bottom:var(--bw) solid var(--border-subtle); }
 .summary-move-row strong { overflow-wrap:anywhere; font-size:.9rem; }
 .summary-move-methods { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:4px; }
-.summary-expanded-moves:empty { display:none; }
 .summary-expanded-moves .moves-scroll { max-height: min(52vh,520px); }
 .summary-disclosure > summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
 .summary-disclosure[open] > summary { margin-bottom:var(--sp-3); }

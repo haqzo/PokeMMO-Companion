@@ -8,11 +8,11 @@ An unofficial desktop companion for PokeMMO — Pokémon reference data, regiona
 
 [Downloads](https://github.com/haqzo/PokeMMO-Companion/releases) · [Installation](#installation) · [Showcase](showcase/) · [PokeMMO Forums](https://forums.pokemmo.com/index.php?/topic/201960-tools-pokemmo-companion-your-all-in-one-pokemmo-companion-tool-080-alpha/) · [Discord](https://discord.gg/5Wbh28M3gu)
 
-## 0.9.0 Beta preview
+## 0.9.0 Beta
 
 Personal Library keeps notes, custom guides and pictures in your local profile. Use a Library ZIP to copy content between profiles. Make a full profile backup before switching installations. The Event Hub automatically checks the official Events RSS alongside official updates, with cached offline access. Explicit schedules are shown in local time and UTC; unsupported formats remain linked announcements. The original source is authoritative for changes and complete rewards. ShinyBoard linking is optional.
 
-> **Published v0.8.2 Alpha** · [Release notes and downloads](https://github.com/haqzo/PokeMMO-Companion/releases/tag/v0.8.2).
+> **Published v0.9.0 Beta** · [Release notes and downloads](https://github.com/haqzo/PokeMMO-Companion/releases/tag/v0.9.0).
 
 ![Companion home dashboard](showcase/after-home.png)
 
@@ -21,15 +21,17 @@ Personal Library keeps notes, custom guides and pictures in your local profile. 
 - **Pokédex & Location Explorer** — Normal and shiny sprites, Pokémon summaries, advanced filters, over 33,000 encounter records across five regions, and a searchable Item Library.
 - **Storyline & Guides** — Five regional walkthroughs, independent character runs, custom guides, progress and timers.
 - **Planning tools** — Team Builder, Breeding Planner, Type Matchups, Pokémon comparison, EV and horde planning, catch and stat calculators.
-- **Live information** — Optional Alpha and Swarm feeds from [Alphapedia by FlaProGmr and LordDuskk](https://alpha.pokemmotools.org/), with incoming notifications and report history. Use [Report via Alphapedia](https://alpha.pokemmotools.org/help#tab-publish) for manual publishing instructions and Discord sign-in. Also includes an offline Unova Phenomena reference, Legendary rotations, Altering Cave and official news.
-- **Personal workspace** — Notes, My Pokémon, Shiny Showcase and reusable timers.
+- **Live information** — Optional Alpha and Swarm feeds from [Alphapedia by FlaProGmr and LordDuskk](https://alpha.pokemmotools.org/), with incoming notifications and report history. Use [Report via Alphapedia](https://alpha.pokemmotools.org/help#tab-publish) for manual publishing instructions and Discord sign-in. Also includes an offline Unova Phenomena reference, Legendary rotations, Altering Cave and official news and events. Automatic live Phenomena reports and pictures are unavailable in this Beta; reference material and provider links remain available.
+- **Market Hub** — Item prices and history from [PokeMMO Hub](https://pokemmohub.com/), with source-dependent availability and integrated item summaries.
+- **Personal workspace** — Notes, custom guides, My Pokémon, Shiny Showcase and reusable timers. Optional [ShinyBoard](https://shinyboard.net/) integration.
+- **Dynamic Workspace** — Horizontal and vertical launchers, independent floating widgets and saved workspace pages.
 - **Floating windows & customization** — Resizable tools, pinning where supported, opacity, themes, scaling and performance profiles.
 
 The bundled references and most tools work offline. Signed seasonal catalogs are supported for future reference updates. The bundled seasonal catalog is empty. No ROMs, dumps or separate Python installation are required. Reference listings are not a guarantee of current in-game availability.
 
 ## Development status & roadmap to 1.0
 
-The published Alpha includes the core tools and is still receiving compatibility and usability feedback.
+The published Beta includes the core tools and is still receiving compatibility and usability feedback.
 
 Our current priorities on the road to 1.0 are:
 
@@ -58,28 +60,28 @@ The floating Type Chart adjusts the 17-type matrix as you resize, with scrolling
 
 ## Installation
 
-Choose your x86-64 package from [the v0.8.2 release](https://github.com/haqzo/PokeMMO-Companion/releases/tag/v0.8.2).
+Choose your x86-64 package from [the v0.9.0 release](https://github.com/haqzo/PokeMMO-Companion/releases/tag/v0.9.0).
 
 | Windows x86-64 | Linux x86-64 |
 | --- | --- |
-| Download the [Windows portable ZIP](https://github.com/haqzo/PokeMMO-Companion/releases/download/v0.8.2/PokeMMO-Companion-0.8.2-windows-x86_64.zip), choose **Extract All**, then open `pokemmo-companion.exe` from the extracted folder. Keep the extracted files together. | Download the [Linux AppImage](https://github.com/haqzo/PokeMMO-Companion/releases/download/v0.8.2/PokeMMO-Companion-0.8.2-x86_64.AppImage), allow it to execute in your file manager, then open it. |
+| Download the [Windows portable ZIP](https://github.com/haqzo/PokeMMO-Companion/releases/download/v0.9.0/PokeMMO-Companion-0.9.0-windows-x86_64.zip), choose **Extract All**, then open `pokemmo-companion.exe` from the extracted folder. Keep the extracted files together. | Download the [Linux AppImage](https://github.com/haqzo/PokeMMO-Companion/releases/download/v0.9.0/PokeMMO-Companion-0.9.0-x86_64.AppImage), allow it to execute in your file manager, then open it. |
 
 From a Linux terminal, run the following in the download folder.
 
 ```bash
-chmod +x PokeMMO-Companion-0.8.2-x86_64.AppImage
-./PokeMMO-Companion-0.8.2-x86_64.AppImage
+chmod +x PokeMMO-Companion-0.9.0-x86_64.AppImage
+./PokeMMO-Companion-0.9.0-x86_64.AppImage
 ```
 
 If FUSE is unavailable, launch with `--appimage-extract-and-run`.
 
-Verify downloaded packages against [SHA256SUMS](https://github.com/haqzo/PokeMMO-Companion/releases/download/v0.8.2/SHA256SUMS) and its [Ed25519 signature](https://github.com/haqzo/PokeMMO-Companion/releases/download/v0.8.2/SHA256SUMS.sig). See the [release notes](docs/releases/0.8.2.md) for tested systems and known limitations. Companion creates a SQLite safety copy before upgrading an older database. Portable ZIP backups and JSON exports exclude local report history. Keep the full profile or a SQLite safety copy to preserve it. Merge keeps your current settings. Replace restores archived settings and supported data. Both modes keep existing local report history.
+Verify downloaded packages against [SHA256SUMS](https://github.com/haqzo/PokeMMO-Companion/releases/download/v0.9.0/SHA256SUMS) and its [Ed25519 signature](https://github.com/haqzo/PokeMMO-Companion/releases/download/v0.9.0/SHA256SUMS.sig). See the [release notes](docs/releases/0.9.0.md) for tested systems and known limitations. Companion creates a SQLite safety copy before upgrading an older database. Portable ZIP backups and JSON exports exclude local report history. Keep the full profile or a SQLite safety copy to preserve it. Merge keeps your current settings. Replace restores archived settings and supported data. Both modes keep existing local report history.
 
 ## Getting started
 
 The optional Welcome panel helps you choose a language and configure PokeMMO integration. Open supported tools using their separate-window icon, then select Compact, Standard or Expanded mode. Themes and performance profiles are available in Settings.
 
-Updates are installed manually. Your personal data is stored separately from the application. Create backups under **Settings → Backup & recovery** before updating.
+Use the built-in update controls to check for releases. Manual installation from verified downloads remains available. Your personal data is stored separately from the application. Create backups under **Settings → Backup & recovery** before updating.
 
 [User guide, backups and troubleshooting](docs/closed-alpha.md)
 
@@ -87,7 +89,7 @@ Updates are installed manually. Your personal data is stored separately from the
 
 Join the discussion on the [official Companion forum thread](https://forums.pokemmo.com/index.php?/topic/201960-tools-pokemmo-companion-your-all-in-one-pokemmo-companion-tool-080-alpha/) for announcements, questions and community feedback.
 
-This is alpha software. Please report bugs, compatibility problems and translation feedback through [GitHub Issues](https://github.com/haqzo/PokeMMO-Companion/issues) or our [Discord](https://discord.gg/5Wbh28M3gu).
+This is beta software. Please report bugs, compatibility problems and translation feedback through [GitHub Issues](https://github.com/haqzo/PokeMMO-Companion/issues) or our [Discord](https://discord.gg/5Wbh28M3gu).
 
 Companion does not read game memory, inject code, automate gameplay, count encounters or collect telemetry. Optional external feeds and update checks require connectivity. The Unova Phenomena reference credits MaToRiuKo and yuisigamy for contributing multilingual field notes.
 

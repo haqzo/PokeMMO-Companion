@@ -474,19 +474,25 @@ def test_expanded_summary_learnset_is_in_visible_pane(app, page):
         page.set_viewport_size({"width": width, "height": height})
         go(page, app, "#/pokedex/25?tab=summary")
         button = page.locator(".summary-expand-moves")
-        button.click()
-        page.wait_for_function("""() => {
-          const e=document.querySelector('.summary-expanded-moves .moves-table');
-          const p=document.querySelector('.dex-summary');
-          const h=document.querySelector('.summary-compact-head');
-          if(!e||!p||!h)return false;
-          const r=e.getBoundingClientRect(), pane=p.getBoundingClientRect();
-          const top=getComputedStyle(h).position==='sticky'?Math.max(pane.top,h.getBoundingClientRect().bottom):pane.top;
-          return Math.min(r.bottom,pane.top+p.clientTop+p.clientHeight)-Math.max(r.top,top)>=Math.min(40,r.height);
-        }""")
-        button.click()
-        assert button.get_attribute("aria-expanded") == "false"
-        assert page.locator(".summary-expanded-moves table").count() == 0
+        for _ in range(2):
+            assert page.locator(".summary-expanded-moves").count() == 0
+            button.click()
+            assert button.get_attribute("aria-expanded") == "true"
+            page.wait_for_function("""() => {
+              const e=document.querySelector('.summary-expanded-moves .moves-table');
+              const s=document.querySelector('.summary-expanded-moves .moves-scroll');
+              const p=document.querySelector('.dex-summary');
+              const h=document.querySelector('.summary-compact-head');
+              if(!e||!s||!p||!h)return false;
+              const r=e.getBoundingClientRect(), scroll=s.getBoundingClientRect(), pane=p.getBoundingClientRect();
+              const top=getComputedStyle(h).position==='sticky'?Math.max(pane.top,h.getBoundingClientRect().bottom):pane.top;
+              const visible=Math.min(r.bottom,scroll.bottom,pane.top+p.clientTop+p.clientHeight)-Math.max(r.top,scroll.top,top);
+              return r.width>0 && r.height>0 && scroll.width>0 && scroll.height>0 && visible>=Math.min(40,r.height,scroll.height);
+            }""")
+            assert page.locator(".summary-expanded-moves").count() == 1
+            button.click()
+            assert button.get_attribute("aria-expanded") == "false"
+            assert page.locator(".summary-expanded-moves").count() == 0
     assert not page.errors
 
 

@@ -44,6 +44,7 @@ SUITES = {
         ("independent-widgets-vertical", "native_surface_audit.py", [],
          {"PMC_FULL_SHOWCASE": "0", "PMC_STAGE4_WIDGET_ACTIONS": "1", "PMC_AUDIT_WIDGET_ORIENTATION": "vertical"}),
     ],
+    "connected-only": [("connected", "native_connected_check.py", [], {})],
     "domains": [
         ("library-storyline", "native_library_storyline_check.py", [], {}),
         ("qol-items", "native_qol_check.py", ["items"], {}),

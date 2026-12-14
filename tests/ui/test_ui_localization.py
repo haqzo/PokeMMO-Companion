@@ -80,7 +80,7 @@ def test_live_switch_and_persistence(clean, pg):
     popout.get_by_text("现象", exact=True).first.wait_for()
     assert popout.locator(".popout-root").evaluate("(el) => el.classList.contains('mode-compact')")
     pg.reload()
-    pg.wait_for_function("document.documentElement.lang === 'zh-Hans'")
+    pg.locator('html[lang="zh-Hans"]').wait_for(state="attached")
     pg.get_by_text("自定义主页", exact=True).wait_for()
     select_language(pg, "English", "en")
     popout.get_by_text("Phenomena", exact=True).first.wait_for()
@@ -102,7 +102,7 @@ def test_chinese_pokedex_matches_chinese_english_and_number(clean, pg):
 def test_catalog_placeholders_and_game_names(clean, pg):
     clean.ctx.settings.update({"app.language": "es"})
     pg.goto(clean.url("#/home"))
-    pg.wait_for_function("document.documentElement.lang === 'es'")
+    pg.locator('html[lang="es"]').wait_for(state="attached")
     result = pg.evaluate(r"""async () => {
       const { catalogEntries, t, plural } = await import('/js/i18n.js');
       const { gameTerm, searchText, speciesLabel } = await import('/js/game-locale.js');

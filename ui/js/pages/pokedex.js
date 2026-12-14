@@ -880,6 +880,9 @@ function summaryOverview(d,focusKey) {
     mount(full,summaryCard('full-moves',translateUI('dex.detail_moves'),
       h('div',{class:'stack tight'},h('div',{class:'row'},h('span',{class:'grow'}),
         h('button',{class:'btn ghost small',onclick:collapse},translateUI('dex.collapse_learnset'))),moves(d))));
+    // Insert the populated section, rather than relying on :empty style
+    // invalidation when an initially hidden container gains children.
+    preview.closest('.summary-columns').after(full);
     // The full-width table is below the overview. Move it into view after
     // layout, not merely into the DOM behind the current viewport.
     requestAnimationFrame(()=>{
@@ -908,7 +911,7 @@ function summaryOverview(d,focusKey) {
       });
     });
   }
-  function collapse(){mount(full);showPreview();preview.querySelector('button.summary-expand-moves')?.focus();}
+  function collapse(){full.remove();mount(full);showPreview();preview.querySelector('button.summary-expand-moves')?.focus();}
   showPreview();
   const personal=!d.form&&d.boardContext?boardSummary(d.boardContext,d.name,go):null;
   return h('div',{class:'stack summary-overview'},
@@ -921,7 +924,6 @@ function summaryOverview(d,focusKey) {
       h('div',{class:'stack summary-column'},
         summaryCard('evolution',translateUI('dex.detail_evolution'),overviewEvolution(d)),
         summaryCard('moves-preview',translateUI('dex.detail_moves'),preview))),
-    full,
     summaryDisclosure('info',translateUI('dex.pokemon_information'),()=>h('div',{class:'stack'},summaryFacts(d),summaryInfo(d),availabilityBlock(d),
       h('div',{class:'tiny muted'},translateUI('dex.summary_data',{flag:d.obtainable_flag}),d.types_raw_duplicated?translateUI('dex.duplicate_type'):''))),
     h('div',{class:'summary-personal-actions'},SIDE_TABS.map(k=>summaryDisclosure(k,translateUI('dex.detail_'+k),

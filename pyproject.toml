@@ -1,7 +1,7 @@
 [project]
 name = "pokemmo-companion"
-version = "0.8.2"
-description = "Unofficial desktop companion for PokeMMO (alpha)"
+version = "0.9.0"
+description = "Unofficial desktop companion for PokeMMO (beta)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["truststore==0.10.5; sys_platform == 'win32'", "Pillow==12.3.0"]

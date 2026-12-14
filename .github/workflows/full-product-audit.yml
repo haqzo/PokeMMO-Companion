@@ -10,12 +10,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native:
-    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-product-audit]'))
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-product-audit]') || contains(github.event.head_commit.message, '[beta-final]'))
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
-        suite: [regression, surfaces, widgets-horizontal, widgets-vertical, domains]
+        suite: ${{ fromJSON(contains(github.event.head_commit.message || '', '[beta-final]') && '["connected-only"]' || '["regression","surfaces","widgets-horizontal","widgets-vertical","domains"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     env:
@@ -59,8 +59,11 @@ jobs:
           node --input-type=module --check < ui/js/ui-strings.js
         shell: bash
       - name: Install Chromium for supplementary regression
-        if: matrix.suite == 'regression'
+        if: matrix.suite == 'regression' || matrix.suite == 'connected-only'
         run: python -m playwright install chromium
+      - name: Focused learnset and update regression for final candidate
+        if: matrix.suite == 'connected-only'
+        run: python -m pytest -q -rs tests/ui/test_ui_foundations.py::test_expanded_summary_learnset_is_in_visible_pane tests/ui/test_ui_localization.py::test_live_switch_and_persistence tests/ui/test_ui_localization.py::test_catalog_placeholders_and_game_names tests/test_updates.py tests/test_update_coordinator.py tests/test_update_launch.py tests/test_update_stage.py tests/test_update_swap.py tests/test_update_transaction.py tests/test_discord_release.py --junitxml="${{ runner.temp }}/regression.xml"
       - name: Full existing backend and browser regression (isolated fixtures)
         if: matrix.suite == 'regression'
         run: python -m pytest -q -rs --junitxml="${{ runner.temp }}/regression.xml"
@@ -89,3 +92,83 @@ jobs:
             ${{ runner.temp }}/regression.xml
           if-no-files-found: warn
           retention-days: 7
+# DRAFT: append under jobs: of EXISTING full-product-audit.yml after owner review.
+# tools/beta_snapshot.py and docs/build/beta-transfer.pem (PUBLIC certificate only)
+# must be in the same reviewed develop commit; existing release policy excludes both.
+# No new repository, no new workflow file, no public plaintext candidate upload.
+  candidate-package:
+    if: github.ref == 'refs/heads/develop' && github.event_name == 'push' && contains(github.event.head_commit.message, '[beta-final]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            target: linux
+            suffix: x86_64.AppImage
+          - runner: windows-2025
+            target: windows
+            suffix: windows-x86_64.zip
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+          architecture: x64
+      - name: Prepare exact deterministic untagged snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == Windows ]]; then tmp="$(cygpath -u "$tmp")"; fi
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cp docs/build/beta-transfer.pem "$tmp/transfer-public.pem"
+          openssl x509 -in "$tmp/transfer-public.pem" -noout -fingerprint -sha256
+          openssl version
+          snapshot=$(python tools/beta_snapshot.py --source "$GITHUB_SHA" --inventory "$tmp/inventory.json")
+          test "$(git show "$snapshot:RELEASE-SOURCE")" = "$GITHUB_SHA"
+          git switch --detach "$snapshot"
+          echo "Snapshot: $snapshot"
+      - name: Install Linux dependencies and download pinned tools
+        if: matrix.target == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y binutils libegl1 libgl1 libnss3 libpulse0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xinput0 libxcb-xfixes0
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/runtime-x86_64" https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          { printf 'COMPANION_APPIMAGETOOL=%s\n' "$RUNNER_TEMP/appimagetool"; printf 'COMPANION_APPIMAGE_RUNTIME=%s\n' "$RUNNER_TEMP/runtime-x86_64"; } >> "$GITHUB_ENV"
+      - name: Build and verify exact candidate
+        shell: bash
+        run: python packaging/package_release.py build --candidate
+      - name: Encrypt package and provenance to owner-held public certificate
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          SUFFIX: ${{ matrix.suffix }}
+        run: |
+          set -euo pipefail
+          tmp="$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == Windows ]]; then tmp="$(cygpath -u "$tmp")"; fi
+          stage="$tmp/beta-transfer"
+          mkdir -p "$stage"
+          cp "dist/PokeMMO-Companion-0.9.0-$SUFFIX" "dist/$TARGET-build.json" dist/SHA256SUMS "$tmp/inventory.json" "$stage/"
+          tar -cf "$tmp/beta-$TARGET.tar" -C "$stage" "PokeMMO-Companion-0.9.0-$SUFFIX" "$TARGET-build.json" SHA256SUMS inventory.json
+          openssl cms -encrypt -binary -aes-256-gcm -in "$tmp/beta-$TARGET.tar" -outform DER -out "$tmp/beta-$TARGET.cms" -recip "$tmp/transfer-public.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+          test -s "$tmp/beta-$TARGET.cms"
+      - name: Retain encrypted transfer only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: beta-encrypted-${{ matrix.target }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/beta-${{ matrix.target }}.cms
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
