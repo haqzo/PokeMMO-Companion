@@ -8,7 +8,7 @@ class HoverArtTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.base = Path(self.tmp.name)
+        self.base = Path(self.tmp.name).resolve()  # Windows temp paths may use an 8.3 alias.
         self.roots = {name: self.base/name for name in ('library_root','private_root','item_root')}
         for root in self.roots.values(): root.mkdir()
         self.art = self.roots['library_root']/'static'/'25.png'

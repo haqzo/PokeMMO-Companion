@@ -1289,7 +1289,8 @@ def make_handler(ctx: AppContext, router: Router, gate: RequestGate | None = Non
             ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
             if ctype.startswith("text/") or ctype in ("application/javascript",):
                 ctype += "; charset=utf-8"
-            if target.suffix == ".js":
+            if target.suffix.lower() in (".js", ".mjs"):
+                # ES modules require a JavaScript MIME type on every OS, regardless of registry mappings.
                 ctype = "text/javascript; charset=utf-8"
             if target.suffix == ".svg":
                 ctype = "image/svg+xml"

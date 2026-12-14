@@ -27,3 +27,27 @@ def test_qa_rasters_are_distinct_bounded_pngs():
         with Image.open(BytesIO(data)) as img:
             img.load()
             assert img.format == 'PNG' and img.size == (480, 320)
+
+
+@pytest.mark.parametrize("mime", [None, "application/octet-stream", "text/plain"])
+def test_market_javascript_modules_have_portable_mime(ctx, monkeypatch, mime):
+    from urllib.request import urlopen
+    from companion import server
+
+    original = server.mimetypes.guess_type
+    def platform_guess(path, *args, **kwargs):
+        if str(path).lower().endswith((".js", ".mjs")):
+            return mime, None
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(server.mimetypes, "guess_type", platform_guess)
+    srv = server.CompanionServer(ctx, 0).start()
+    try:
+        for path in ("js/pages/market-hub.js", "js/pages/items.js", "js/market-workbench.mjs"):
+            with urlopen(srv.base_url + path, timeout=10) as response:
+                assert response.status == 200
+                assert response.headers.get_content_type() == "text/javascript"
+                assert response.headers.get_content_charset() == "utf-8"
+                assert response.read()
+    finally:
+        srv.stop()
