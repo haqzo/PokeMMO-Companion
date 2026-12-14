@@ -97,7 +97,7 @@ jobs:
 # must be in the same reviewed develop commit; existing release policy excludes both.
 # No new repository, no new workflow file, no public plaintext candidate upload.
   candidate-package:
-    if: github.ref == 'refs/heads/develop' && github.event_name == 'push' && contains(github.event.head_commit.message, '[beta-final]')
+    if: github.ref == 'refs/heads/develop' && github.event_name == 'push' && (contains(github.event.head_commit.message, '[beta-final]') || contains(github.event.head_commit.message, '[beta-package-fix]'))
     strategy:
       fail-fast: false
       matrix:
@@ -121,6 +121,8 @@ jobs:
         with:
           python-version: '3.13.14'
           architecture: x64
+      - name: Verify native package module selection before building
+        run: python -m unittest discover -s tests -p test_packaging_assets.py -v
       - name: Prepare exact deterministic untagged snapshot
         shell: bash
         run: |
