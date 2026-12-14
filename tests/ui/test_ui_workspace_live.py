@@ -179,3 +179,40 @@ def test_saved_narrow_bar_with_two_swarms(app, page, language, scale):
     assert not gear.get_attribute("title")
     page.locator(".ws-clock").hover()
     expect(gear).not_to_have_class(re.compile("ws-reveal-outside"))
+
+
+@pytest.mark.parametrize("orientation", ["horizontal", "vertical"])
+@pytest.mark.parametrize("mode", ["icons", "full", "hover"])
+def test_visible_shortcut_count_and_all_tools(app, page, orientation, mode):
+    pins = ["pokedex", "typechart", "storyline", "notes", "timers", "calculator", "events", "reports", "items", "market"]
+    app.ctx.settings.update({"app.language": "en", "window.workspace.separate_tools": True,
+        "window.workspace.orientation": orientation, "window.workspace.toolbar_labels": mode,
+        "window.workspace.toolbar": pins, "window.workspace.horizontal_shortcut_target": 10,
+        "window.workspace.live_glance": False, "window.workspace.live_show_reports": False,
+        "window.workspace.live_show_events": False, "window.workspace.live_show_market": False})
+    page.set_viewport_size({"width": 2200 if orientation == "horizontal" else 260,
+                            "height": 42 if orientation == "horizontal" else 1000})
+    commands = []
+    def command(route):
+        commands.append(route.request.post_data_json)
+        route.fulfill(json={})
+    page.route("**/api/shell/command?**", command)
+    page.goto(app.url("#/workspace-launcher"))
+    visible = page.locator(".ws-tools [data-tool]:visible")
+    menu = page.locator(".ws-all-tools")
+    expect(visible).to_have_count(10)
+    expect(menu).to_be_visible()
+    expect(menu).to_have_attribute("aria-label", "All Tools")
+    if mode == "full":
+        expect(menu.locator(".ws-tool-label")).to_be_visible()
+    else:
+        expect(menu.locator(".ws-tool-label")).to_be_hidden()
+    for count in (5, 0, 10):
+        patch = {"window.workspace.horizontal_shortcut_target": count}
+        app.ctx.settings.update(patch)
+        app.ctx.bus.publish("settings", patch)
+        expect(visible).to_have_count(count)
+        assert visible.evaluate_all("(nodes) => nodes.map(n => n.dataset.tool)") == pins[:count]
+        expect(menu).to_be_visible()
+    menu.click()
+    assert any(cmd.get("action") == "workspace_menu" for cmd in commands)

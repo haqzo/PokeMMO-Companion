@@ -9,7 +9,7 @@ export const LANGS = [
 ];
 
 const ES = {
-  'nav.home': 'Inicio', 'nav.pokedex': 'Pokédex', 'nav.tools': 'Herramientas', 'nav.live': 'En vivo', 'nav.guides': 'Guías', 'nav.market': 'Centro de mercado', 'nav.settings': 'Ajustes',
+  'nav.home': 'Inicio', 'nav.pokedex': 'Pokédex', 'nav.tools': 'Todas las herramientas', 'nav.live': 'Avisos en vivo', 'nav.guides': 'Guías', 'nav.market': 'Centro de mercado', 'nav.settings': 'Ajustes',
   'nav.quick': 'Acceso rápido', 'nav.quick_empty': 'Arrastra herramientas aquí desde Herramientas o usa «Fijar en la barra».',
   'lang.menu': 'Idioma', 'lang.beta': 'beta · traducción sin revisar', 'lang.game_names': 'Se muestran nombres localizados cuando están disponibles.',
   'common.search': 'Buscar', 'common.save': 'Guardar', 'common.saved': 'Guardado', 'common.saving': 'Guardando…', 'common.cancel': 'Cancelar', 'common.delete': 'Eliminar',
@@ -19,7 +19,7 @@ const ES = {
   'common.add': 'Añadir', 'common.remove': 'Quitar', 'common.empty': 'Nada por aquí todavía.', 'common.loading': 'Cargando…', 'common.favourite': 'Favorito',
   'common.reset': 'Restablecer', 'common.text_size': 'Tamaño del texto', 'common.background': 'Fondo', 'common.open_main': 'Abrir en la ventana principal',
   'common.reset_size': 'Restablecer tamaño',
-  'tools.title': 'Herramientas', 'tools.group.collection': 'Colección y notas', 'tools.group.collection_sub': 'Objetos, notas, tu caja, vitrina, guías propias y lugares',
+  'tools.title': 'Todas las herramientas', 'tools.group.collection': 'Colección y notas', 'tools.group.collection_sub': 'Objetos, notas, tu caja, vitrina, guías propias y lugares',
   'items.title': 'Biblioteca de objetos', 'items.desc': 'Todos los objetos de tus datos locales de PokeMMO, con iconos',
   'items.category': 'Categoría', 'items.held_by': 'Lo llevan Pokémon salvajes', 'items.evolution': 'Se usa para evolucionar', 'items.owned_qty': 'Cantidad que tengo (manual)',
   'items.not_installed': 'Instala (o reinstala) tus datos de PokeMMO para crear la biblioteca de objetos.',
@@ -38,7 +38,7 @@ const ES = {
 };
 
 const ZH = {
-  'nav.home': '主页', 'nav.pokedex': '图鉴', 'nav.tools': '工具', 'nav.live': '实时', 'nav.guides': '攻略', 'nav.market': '市场中心', 'nav.settings': '设置',
+  'nav.home': '主页', 'nav.pokedex': '图鉴', 'nav.tools': '全部工具', 'nav.live': '实时报告', 'nav.guides': '攻略', 'nav.market': '市场中心', 'nav.settings': '设置',
   'nav.quick': '快速访问', 'nav.quick_empty': '从“工具”页拖动工具到这里，或使用“固定到侧栏”。',
   'lang.menu': '语言', 'lang.beta': '测试版 · 译文未经审校', 'lang.game_names': '有已核实的本地化名称时，将显示该名称。',
   'common.search': '搜索', 'common.save': '保存', 'common.saved': '已保存', 'common.saving': '正在保存…', 'common.cancel': '取消', 'common.delete': '删除',
@@ -48,7 +48,7 @@ const ZH = {
   'common.add': '添加', 'common.remove': '移除', 'common.empty': '这里还没有内容。', 'common.loading': '加载中…', 'common.favourite': '收藏',
   'common.reset': '重置', 'common.text_size': '文字大小', 'common.background': '背景', 'common.open_main': '在主窗口中打开',
   'common.reset_size': '重置尺寸',
-  'tools.title': '工具', 'tools.group.collection': '收藏与笔记', 'tools.group.collection_sub': '道具、笔记、你的盒子、展示柜、自定义攻略和地点',
+  'tools.title': '全部工具', 'tools.group.collection': '收藏与笔记', 'tools.group.collection_sub': '道具、笔记、你的盒子、展示柜、自定义攻略和地点',
   'items.title': '道具库', 'items.desc': '来自你本地 PokeMMO 数据的全部道具及图标',
   'items.category': '分类', 'items.held_by': '野生宝可梦携带', 'items.evolution': '用于进化', 'items.owned_qty': '我拥有的数量（手动）',
   'items.not_installed': '请安装（或重新安装）你的 PokeMMO 数据以建立道具库。',
@@ -67,7 +67,7 @@ const ZH = {
 };
 
 const EN = {
-  'nav.home': 'Home', 'nav.pokedex': 'Pokédex', 'nav.tools': 'Tools', 'nav.live': 'Live', 'nav.guides': 'Guides', 'nav.market': 'Market Hub', 'nav.settings': 'Settings',
+  'nav.home': 'Home', 'nav.pokedex': 'Pokédex', 'nav.tools': 'All Tools', 'nav.live': 'Live Reports', 'nav.guides': 'Guides', 'nav.market': 'Market Hub', 'nav.settings': 'Settings',
   'nav.quick': 'Quick access', 'nav.quick_empty': 'Drag tools here from the Tools page, or use “Pin to sidebar”.',
   'lang.menu': 'Language', 'lang.beta': 'beta · translation not reviewed', 'lang.game_names': 'Verified localized game names are shown where available.',
   'common.search': 'Search', 'common.save': 'Save', 'common.saved': 'Saved', 'common.saving': 'Saving…', 'common.cancel': 'Cancel', 'common.delete': 'Delete',
@@ -77,7 +77,7 @@ const EN = {
   'common.add': 'Add', 'common.remove': 'Remove', 'common.empty': 'Nothing here yet.', 'common.loading': 'Loading…', 'common.favourite': 'Favourite',
   'common.reset': 'Reset', 'common.text_size': 'Text size', 'common.background': 'Background', 'common.open_main': 'Open in main',
   'common.reset_size': 'Reset size',
-  'tools.title': 'Tools', 'tools.group.collection': 'Collection & notes', 'tools.group.collection_sub': 'Items, notes, your Box, Showcase, your own guides and locations',
+  'tools.title': 'All Tools', 'tools.group.collection': 'Collection & notes', 'tools.group.collection_sub': 'Items, notes, your Box, Showcase, your own guides and locations',
   'items.title': 'Item Library', 'items.desc': 'Every item in the PokeMMO data',
   'items.category': 'Category', 'items.held_by': 'Held by wild Pokémon', 'items.evolution': 'Used for evolution', 'items.owned_qty': 'How many I have (manual)',
   'items.not_installed': 'Install (or re-install) your PokeMMO data to build the Item Library.',

@@ -58,7 +58,7 @@ export function startWorkspace(root){
       // item. That keeps neighbouring shortcuts and the live/clock targets
       // stationary even when a report or layout refresh runs during hover.
       button.classList.add('ws-reveal-outside');hoverSent=true;
-      sendHover({tool:button===settingsButton?'settings':button.dataset.tool,rect:[r.x,r.y,r.width,r.height]});
+      sendHover({tool:button===settingsButton?'settings':button.classList.contains('ws-all-tools')?'all_tools':button.dataset.tool,rect:[r.x,r.y,r.width,r.height]});
     },130);
   }
   function bindHover(button){
@@ -216,7 +216,7 @@ export function startWorkspace(root){
     compactLabels=false;bar.classList.remove('ws-compact-labels');
     let count=0;
     const shortcuts=[...controls.querySelectorAll('[data-tool]')];
-    const preferredPins=independent()?Math.min(shortcuts.length,Number(setting('window.workspace.horizontal_shortcut_target')||6)):shortcuts.length;
+    const preferredPins=Math.min(shortcuts.length,Math.max(0,Math.min(10,Number(setting('window.workspace.horizontal_shortcut_target')??6))));
     // Measure unconstrained localized text rather than the clipped current label.
     const measure=(node)=>{
       if(!node)return 0;
@@ -234,11 +234,11 @@ export function startWorkspace(root){
     let recommended;
     if(vertical()){
       recommended=Math.max(44,buttonSize+inset+14);
-      if(labels())recommended=Math.max(120,recommended,...shortcuts.map(buttonWidth),...others.filter(e=>e.querySelector('.ws-tool-label')).map(buttonWidth),measure(next)+inset+16);
+      if(labels())recommended=Math.max(120,recommended,...shortcuts.map(buttonWidth),buttonWidth(controls.lastElementChild),...others.filter(e=>e.querySelector('.ws-tool-label')).map(buttonWidth),measure(next)+inset+16);
     }else{
       const live=Number(setting('window.workspace.horizontal_live_width')||260)+(!railReports.hidden&&independent()?railReports.getBoundingClientRect().width+4:0);
-      recommended=Math.max(380,inset+pins.reduce((n,node)=>n+buttonWidth(node)+gap,0)+buttonSize+
-        others.reduce((n,node)=>n+(node.querySelector('.ws-tool-label')?buttonWidth(node):Math.max(buttonSize,node.getBoundingClientRect().width))+gap,0)+live+gap*3);
+      recommended=Math.max(380,inset+pins.reduce((n,node)=>n+buttonWidth(node)+gap,0)+buttonWidth(controls.lastElementChild)+
+        others.reduce((n,node)=>n+(node.querySelector('.ws-tool-label')?buttonWidth(node):Math.max(buttonSize,node.getBoundingClientRect().width,node.scrollWidth))+gap,0)+live+gap*4);
     }
     bar.dataset.recommendedWidth=String(Math.ceil(recommended));
     bar.dataset.recommendedMode=(vertical()?'vertical':'horizontal')+':'+mode;
@@ -283,17 +283,18 @@ export function startWorkspace(root){
         }
         // The narrowest scaled display may not fit every persistent control.
         // Leave the overflow reachable, rather than forcing clipped buttons.
-        return fallback??0;
+        return fallback??-1;
       }
       count=fitHorizontal(labels());
-      if(labels()&&count===0&&target>0){
+      if(labels()&&(count<0||(count===0&&target>0))){
         compactLabels=true;bar.classList.add('ws-compact-labels');
         count=fitHorizontal(false);
       }
+      count=Math.max(0,count);
     }
     shortcuts.forEach((b,i)=>{b.style.display=i<count?(labels()&&!compactLabels?'flex':'grid'):'none';});
     // Native labels and browser tooltips must not compete with one another.
-    for(const b of [...shortcuts,settingsButton]){
+    for(const b of [...shortcuts,controls.lastElementChild,settingsButton]){
       if(toolReveal(b))b.removeAttribute('title');
       else b.title=b.getAttribute('aria-label')||'';
     }
@@ -364,6 +365,10 @@ export function startWorkspace(root){
     if(key!==toolbarRenderKey){
       if(!pinned.includes('events')&&!eventsEnabled()){events=null;eventRefresh++;}
       clearHover();toolbarRenderKey=key;
+      const allTools=btn('dots',t('workspace.all_tools'),'workspace_menu');
+      allTools.classList.add('ws-all-tools');
+      allTools.append(h('span',{class:'ws-tool-label'},t('workspace.all_tools')));
+      bindHover(allTools);
       mount(controls,pinned.map(tool=>{
       if(tool==='events' && !events){
         events=[];
@@ -379,7 +384,7 @@ export function startWorkspace(root){
       b.dataset.tool=tool;b.dataset.presentation=preview?'preview':'widget';b.classList.toggle('on',activeTools.includes(tool));
       if(hoverLabels())b.removeAttribute('title');
       bindHover(b);return b;
-      }),btn('dots',t('workspace.all_tools'),'workspace_menu'));
+      }),allTools);
     }
     controls.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',activeTools.includes(b.dataset.tool)));
     collapse.setAttribute('aria-label',t(collapsed?'workspace.expand':'workspace.collapse'));

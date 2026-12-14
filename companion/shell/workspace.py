@@ -596,8 +596,13 @@ class Workspace(QMainWindow):
     def recommended_mode(self):
         return ("vertical" if self.vertical_toolbar() else "horizontal") + ":" + str(self.pref("toolbar_labels"))
 
+    def full_label_fit(self):
+        return (self.separate and not self.vertical_toolbar() and
+                self.pref("toolbar_labels") == "full" and self.pref("full_labels_auto_fit"))
+
     def auto_toolbar_width(self):
-        return self.separate and (self.pref("vertical_auto_width") if self.vertical_toolbar() else self.pref("horizontal_auto_width") and not self.pref("follow_panel_width"))
+        return self.separate and (self.pref("vertical_auto_width") if self.vertical_toolbar() else
+                                  self.full_label_fit() or (self.pref("horizontal_auto_width") and not self.pref("follow_panel_width")))
 
     def vertical_dimensions(self):
         scale = max(1, (self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
@@ -698,7 +703,7 @@ class Workspace(QMainWindow):
         # falls back to compact icons or elides a translated rail label.
         reveal = self.pref("toolbar_labels") in ("hover","full") or self.vertical_toolbar()
         # Settings has a hover label but is not a launchable tool.
-        title = "Settings" if tool == "settings" else TOOL_TITLES.get(tool)
+        title = {"settings": "Settings", "all_tools": "All Tools"}.get(tool) or TOOL_TITLES.get(tool)
         if not title or (not live and not reveal) or not self.isVisible():
             self.hide_hover_label()
             return
@@ -963,17 +968,19 @@ class Workspace(QMainWindow):
                           min(max(self.y(),a.top()),max(a.top(),a.bottom()-self.height()+1)))
             return
         target=int(self.pref("launcher_width") or 640)
-        if self.auto_toolbar_width():
+        if self.auto_toolbar_width() and not self.full_label_fit():
             target=self._recommended_widths.get(self.recommended_mode(),target)
         if self.pref("follow_panel_width") and not self.collapsed and pane is not None:
             target=width if width is not None else pane.width()
-        if self.pref("toolbar_labels") == "full" and self.pref("follow_panel_width"):
-            # Keep the existing panel-width relationship in icon mode. Labels may
-            # extend the bar, but never resize the independent widget itself.
+        if self.full_label_fit() or (self.pref("toolbar_labels") == "full" and self.pref("follow_panel_width")):
+            # Full labels may grow the launcher without changing the saved icon
+            # width, panel geometry, or the explicit manual sizing preference.
             zoom = _ui_zoom(self.shell.ctx.settings)
             scale = max(1,(self.shell.ctx.settings.get("appearance.text_scale") or 100)/100)
-            target=max(target,round(850*zoom*scale))
-            if self.screen():target=min(target,self.screen().availableGeometry().width())
+            minimum = round(850*zoom*scale)
+            if self.full_label_fit():
+                minimum = self._recommended_widths.get(self.recommended_mode(), minimum)
+            target=max(target,minimum)
         if self.screen():target=min(target,self.screen().availableGeometry().width())
         if self.width()!=target:
             self.resize(target,self.height())

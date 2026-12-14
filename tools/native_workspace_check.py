@@ -836,7 +836,7 @@ def main():
             # Owner's migrated desktop profile used a 430px independent
             # launcher, not the wide follow-panel configuration above.
             _settings_set(ctx,{"window.workspace.follow_panel_width":False,"window.workspace.launcher_width":430,
-                "window.workspace.launcher_height":490,"window.workspace.rail_width":48,
+                "window.workspace.full_labels_auto_fit":False,"window.workspace.launcher_height":490,"window.workspace.rail_width":48,
                 "window.workspace.rail_label_width":156,"window.workspace.live_glance":False,
                 "window.workspace.live_filter":"swarm"})
             for language in ("en","es","zh"):
@@ -901,6 +901,20 @@ def main():
             assert w.width()==960 and w.height()>=40,(w.width(),w.height())
             yield from ready(w.toolbar,"[...document.querySelectorAll('.ws-tool-label')].some(e=>e.getBoundingClientRect().width>0)")
             yield from capture("owner-960-full-labels")
+            # Reproduce owner review: 620px saved icon width, recommended sizing off.
+            _settings_set(ctx,{"window.workspace.launcher_width":620,"window.workspace.follow_panel_width":False,
+                "window.workspace.full_labels_auto_fit":True,"window.workspace.toolbar_labels":"full",
+                "window.workspace.horizontal_shortcut_target":6})
+            yield from ready(w.toolbar,"[...document.querySelectorAll(\'.ws-tools [data-tool]\')].filter(e=>e.getClientRects().length).length===6 && document.querySelector(\'.ws-all-tools .ws-tool-label\').getBoundingClientRect().width>0")
+            assert w.width()>620 and ctx.settings.get("window.workspace.launcher_width")==620
+            yield from capture("owner-620-expanded-full-labels")
+            _settings_set(ctx,{"window.workspace.horizontal_shortcut_target":0})
+            yield from ready(w.toolbar,"[...document.querySelectorAll(\'.ws-tools [data-tool]\')].every(e=>!e.getClientRects().length) && document.querySelector(\'.ws-all-tools\').getBoundingClientRect().width>0")
+            yield from capture("owner-zero-pins-all-tools")
+            _settings_set(ctx,{"window.workspace.horizontal_shortcut_target":6,"window.workspace.toolbar_labels":"icons"})
+            yield 500
+            assert w.width()==620
+            result["checks"].append("saved 620px width restored after expanded full labels, zero pins and persistent All Tools")
             _settings_set(ctx,{"window.workspace.launcher_width":640,"window.workspace.toolbar_scale":100,"window.workspace.toolbar_labels":"icons"})
             # Explicitly disable the sources: truthful idle label, no reports or counts.
             _settings_set(ctx,{"window.workspace.live_show_reports":False,"window.workspace.live_show_events":False,"window.workspace.live_show_market":False})

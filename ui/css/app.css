@@ -2650,3 +2650,9 @@ html.workspace-glass body.workspace-fixed-panel .ws-live-overview>section {borde
 .sidebar-utility-row {display:flex;align-items:center;justify-content:space-between;gap:4px}
 .nav-collapsed .sidebar-utility-row {flex-direction:column}
 .sidebar-utility-row .sidebar-label-toggle {margin:0}
+
+/* All Tools is a persistent menu control, never a counted pinned shortcut. */
+.ws-labels:not(.ws-compact-labels) .ws-tools > .ws-all-tools {display:flex;align-items:center;justify-content:flex-start;gap:4px;padding:2px 6px;width:auto;min-width:var(--ws-button,24px);max-width:100%;flex-shrink:0;border-radius:6px}
+.ws-labels:not(.ws-compact-labels) .ws-all-tools svg {flex:none}
+.ws-vertical.ws-labels:not(.ws-compact-labels) .ws-tools > .ws-all-tools {width:100%;align-self:stretch;padding-inline:7px;gap:7px}
+.ws-vertical.ws-labels:not(.ws-compact-labels) .ws-all-tools .ws-tool-label {text-align:start}

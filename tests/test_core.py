@@ -181,3 +181,16 @@ def test_shell_command_in_browser_mode_is_reported_unsupported(client):
     assert code == 200 and b["queued"] is False and b["supported"] is False
     code, b = client.call("POST", "/api/shell/command", {"action": "rm -rf"})
     assert code == 400
+
+
+def test_workspace_visible_shortcut_bounds_and_saved_dimensions(ctx):
+    key = "window.workspace.horizontal_shortcut_target"
+    assert validate(key, 0) == 0
+    assert validate(key, 10) == 10
+    assert validate(key, -1) == 0
+    assert validate(key, 12) == 10
+    ctx.settings.update({"window.workspace.launcher_width": 620, key: 0})
+    assert ctx.settings.get("window.workspace.full_labels_auto_fit") is True
+    assert ctx.settings.get(key) == 0
+    assert ctx.settings.get("window.workspace.launcher_width") == 620
+    assert ctx.settings.get("window.workspace.horizontal_auto_width") is False

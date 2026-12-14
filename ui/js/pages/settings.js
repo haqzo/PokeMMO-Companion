@@ -188,15 +188,18 @@ async function windows(b) {
     b.append(h('div',{class:'workspace-settings-head row wrap'},
       h('div',{class:'grow'},h('h2',{style:{margin:0}},t('workspace.title')),h('p',{class:'small muted'},t('workspace.settings_summary'))),
       h('button',{class:'btn primary',onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),t('workspace.title'))),
-      section('toolbar',t('workspace.settings_toolbar'),'layout',
+      section('shortcuts',t('workspace.shortcuts'),'tools',
+        row(t('workspace.horizontal_shortcut_target'),t('workspace.horizontal_shortcut_target_help'),rangeCell('window.workspace.horizontal_shortcut_target',0,10,false,t('workspace.horizontal_shortcut_target'),'',1)),
+        h('details',{class:'workspace-toolbar-customization'},h('summary',null,t('workspace.edit_shortcuts')),toolbarPrefs)),
+      section('toolbar',t('workspace.settings_layout'),'layout',
         row(t('workspace.orientation'),t('workspace.orientation_help'),h('div',{dataset:{toolbarOrientation:'true'}},seg([['horizontal',t('workspace.horizontal')],['vertical',t('workspace.vertical')]],s['window.workspace.orientation']||'horizontal',set('window.workspace.orientation')))),
         row(t('workspace.toolbar_labels'),t('workspace.toolbar_labels_help'),h('div',{dataset:{toolbarLabels:'true'}},seg([['icons',t('workspace.icons_only')],['full',t('workspace.icons_text')],['hover',t('workspace.labels_hover')]],s['window.workspace.toolbar_labels']||'icons',set('window.workspace.toolbar_labels'),t('workspace.toolbar_labels')))),
         row(t('workspace.toolbar_scale'),t('workspace.toolbar_scale_help'),rangeCell('window.workspace.toolbar_scale',85,150,false,t('workspace.toolbar_scale'))),
         h('h4',{class:'small muted'},t('workspace.horizontal')),
         row(t('workspace.horizontal_auto_width'),t('workspace.auto_width_help'),workspaceSwitch('window.workspace.horizontal_auto_width',t('workspace.horizontal_auto_width'))),
+        row(t('workspace.full_labels_auto_fit'),t('workspace.full_labels_auto_fit_help'),workspaceSwitch('window.workspace.full_labels_auto_fit',t('workspace.full_labels_auto_fit'))),
         row(t('workspace.launcher_width'),t('workspace.idle_width_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:380,max:1400,step:10,value:s['window.workspace.launcher_width'],dataset:{settingKey:'window.workspace.launcher_width'},style:{width:'90px'},'aria-label':t('workspace.launcher_width'),onchange:e=>saveSettings({'window.workspace.launcher_width':Number(e.target.value),'window.workspace.follow_panel_width':false}).then(()=>{const follow=b.querySelector('[data-setting-key="window.workspace.follow_panel_width"]');if(follow)follow.checked=false;toast(t('ui.saved'));}).catch(e=>toast(e.message,{kind:'warn'}))}),'px')),
         row(t('workspace.follow_panel_width'),t('workspace.follow_panel_width_help'),workspaceSwitch('window.workspace.follow_panel_width',t('workspace.follow_panel_width'))),
-        row(t('workspace.horizontal_shortcut_target'),t('workspace.horizontal_shortcut_target_help'),rangeCell('window.workspace.horizontal_shortcut_target',1,12,false,t('workspace.horizontal_shortcut_target'),'',1)),
         row(t('workspace.horizontal_live_width'),t('workspace.horizontal_live_width_help'),rangeCell('window.workspace.horizontal_live_width',100,500,false,t('workspace.horizontal_live_width'),'px',5)),
         h('h4',{class:'small muted'},t('workspace.vertical')),
         row(t('workspace.vertical_auto_width'),t('workspace.auto_width_help'),workspaceSwitch('window.workspace.vertical_auto_width',t('workspace.vertical_auto_width'))),
@@ -204,16 +207,15 @@ async function windows(b) {
         row(t('workspace.launcher_height'),t('workspace.launcher_height_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:280,max:760,step:10,value:s['window.workspace.launcher_height'],dataset:{settingKey:'window.workspace.launcher_height'},style:{width:'90px'},'aria-label':t('workspace.launcher_height'),onchange:e=>set('window.workspace.launcher_height')(Number(e.target.value))}),'px')),
         row(t('workspace.rail_width'),null,rangeCell('window.workspace.rail_width',44,96,false,t('workspace.rail_width'),'px',2)),
         row(t('workspace.rail_label_width'),null,rangeCell('window.workspace.rail_label_width',120,260,false,t('workspace.rail_label_width'),'px',2)),
-        row(t('workspace.live_divider'),t('workspace.live_divider_help'),rangeCell('window.workspace.live_divider',0,85,false,t('workspace.live_divider'))),
-        h('h4',{class:'small muted'},t('workspace.live_sources')),
+        row(t('workspace.live_divider'),t('workspace.live_divider_help'),rangeCell('window.workspace.live_divider',0,85,false,t('workspace.live_divider')))),
+      section('live',t('workspace.live_sources'),'live',
         row(t('workspace.live_show_reports'),null,workspaceSwitch('window.workspace.live_show_reports',t('workspace.live_show_reports'))),
         row(t('workspace.live_show_events'),null,workspaceSwitch('window.workspace.live_show_events',t('workspace.live_show_events'))),
         row(t('workspace.live_show_market'),t('workspace.live_show_market_help'),workspaceSwitch('window.workspace.live_show_market',t('workspace.live_show_market'))),
         row(t('workspace.live_scroll_text'),t('workspace.live_scroll_text_help'),workspaceSwitch('window.workspace.live_scroll_text',t('workspace.live_scroll_text'))),
         row(t('workspace.live_glance'),t('workspace.live_glance_help'),workspaceSwitch('window.workspace.live_glance',t('workspace.live_glance'))),
         row(t('workspace.live_filter'),null,h('div',{dataset:{toolbarFilter:'true'}},seg([['all',t('common.all')],['alpha',t('ui.live_alpha')],['swarm',t('ui.live_swarm')]],s['window.workspace.live_filter']||'all',set('window.workspace.live_filter')))),
-        row(t('workspace.timer_activity'),t('workspace.timer_activity_help'),workspaceSwitch('window.workspace.timer_activity',t('workspace.timer_activity'))),
-        h('details',{class:'workspace-toolbar-customization'},h('summary',null,t('workspace.shortcuts')),toolbarPrefs)),
+        row(t('workspace.timer_activity'),t('workspace.timer_activity_help'),workspaceSwitch('window.workspace.timer_activity',t('workspace.timer_activity')))),
       section('panels',t('workspace.settings_panels'),'popout',
         row(t('workspace.panel_size'),t('workspace.panel_size_help'),seg(panelSizes,s['window.workspace.panel_size'],set('window.workspace.panel_size'))),
         row(t('workspace.separate_tools'),t('workspace.separate_tools_help'),switchEl(!!s['window.workspace.separate_tools'],set('window.workspace.separate_tools'))),
@@ -239,6 +241,7 @@ async function windows(b) {
       if(!b.isConnected)return;
       const keys=Object.keys(e.detail||{});
       if(!keys.length)return;
+      if(keys.includes('window.workspace.toolbar')&&!toolbarBusy)drawToolbarPrefs();
       for(const input of b.querySelectorAll('[data-setting-key]')){
         const key=input.dataset.settingKey;if(!keys.includes(key))continue;
         if(input.type==='checkbox')input.checked=!!setting(key);

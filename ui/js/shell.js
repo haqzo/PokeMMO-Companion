@@ -26,8 +26,8 @@ export const NAV = [
   { id: 'typechart', label: 'Type matchups', icon: 'shield', route: '#/tools/typechart' },
   { id: 'notes', label: 'Notes', icon: 'note', route: '#/tools/notes' },
   { id: 'collection', label: 'Collection', icon: 'box', page: PAGES.collection },
-  { id: 'tools', label: 'Tools', icon: 'tools', page: PAGES.tools },
-  { id: 'live', label: 'Live', icon: 'live', page: PAGES.live },
+  { id: 'tools', label: 'All Tools', icon: 'tools', page: PAGES.tools },
+  { id: 'live', label: 'Live Reports', icon: 'live', page: PAGES.live },
   { id: 'market', label: 'Market Hub', icon: 'market', route: '#/tools/market' },
   { id: 'events', label: 'Event Hub', icon: 'calendar', page: PAGES.events },
 ];

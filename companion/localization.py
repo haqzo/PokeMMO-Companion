@@ -6,6 +6,7 @@ MESSAGES = {
     "Alpha": ("Alfa", "头目"),
     "Swarm": ("Aparición masiva", "大量出现"),
     "Settings": ("Ajustes", "设置"),
+    "All Tools": ("Todas las herramientas", "全部工具"),
     "Always on top": ("Siempre visible", "始终置顶"),
     "Lock workspace": ("Bloquear espacio de trabajo", "锁定工作区"),
     "Close workspace": ("Cerrar espacio de trabajo", "关闭工作区"),
