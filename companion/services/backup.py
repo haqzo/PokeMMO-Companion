@@ -31,7 +31,7 @@ FORMAT = "pokemmo-companion-backup"
 FORMAT_VERSION = 2
 log = logging.getLogger("companion.backup")
 # documents whose id is a natural key (one per region / guide): merge keeps the newer one instead of copying
-SINGLETON_KINDS = {"map_layout", "map_draft", "guide_extras"}
+SINGLETON_KINDS = {"map_layout", "map_draft", "guide_extras", "market_watch", "market_holding"}
 MAX_ARCHIVE_ENTRIES = 20000
 MAX_ARCHIVE_UNCOMPRESSED = 1_000_000_000      # 1 GB
 MAX_JSON_BYTES = 200_000_000

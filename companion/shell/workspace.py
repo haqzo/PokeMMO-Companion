@@ -15,6 +15,9 @@ from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWin
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
 from .geometry import fit_window, anchored_tool, hover_label_rect
+from .hover_art import resolve_hover_art_list
+from ..config import BUNDLED_DATA_DIR
+from PySide6.QtGui import QImageReader
 from ..data.window_presets import workspace_size, fixed_panel_size
 from ..services.themes import catalog as theme_catalog
 
@@ -117,10 +120,29 @@ class HoverLabel(QLabel):
     def __init__(self, *args):
         super().__init__(*args)
         self.scroll_enabled = False
+        self.art = []
+        self.art_size = 30
+        self.phenomenon = False
         self.scroll_start = 0.0
         self.scroll_timer = QTimer(self)
         self.scroll_timer.setInterval(33)
         self.scroll_timer.timeout.connect(self.update)
+
+    def set_art(self, images, size=30):
+        self.art_size=max(18,min(48,int(size)))
+        self.art=[]
+        for path in images:
+            reader=QImageReader(str(path))
+            dimensions=reader.size()
+            if not dimensions.isValid() or max(dimensions.width(),dimensions.height())>1024:
+                continue
+            image=reader.read()
+            if not image.isNull():
+                self.art.append(QPixmap.fromImage(image).scaled(QSize(self.art_size,self.art_size),Qt.KeepAspectRatio,Qt.FastTransformation))
+        self.update()
+
+    def art_width(self):
+        return sum(max(self.art_size,pix.width())+4 for pix in self.art)
 
     def configure_scroll(self, enabled):
         self.scroll_enabled = bool(enabled)
@@ -159,11 +181,20 @@ class HoverLabel(QLabel):
         painter.setBrush(self.fill)
         painter.setPen(QPen(self.outline, 1))
         painter.drawRoundedRect(r, radius, radius)
-        text_rect = r.adjusted(8, 0, -8, 0)
+        art_x=r.x()+8
+        for pix in self.art:
+            slot=max(self.art_size,pix.width())
+            if art_x+slot>r.right()-8:break
+            painter.drawPixmap(round(art_x+(slot-pix.width())/2),round(r.center().y()-pix.height()/2),pix)
+            art_x+=slot+4
+        text_rect = r.adjusted(8+self.art_width(), 0, -8, 0)
         if text_rect.width() > 0:
             painter.setFont(self.font())
             painter.setPen(self.ink)
             metrics = self.fontMetrics()
+            if self.phenomenon:
+                painter.drawText(text_rect, Qt.AlignLeft | Qt.AlignVCenter | Qt.TextWordWrap, self.text())
+                return
             distance = max(0, metrics.horizontalAdvance(self.text()) - text_rect.width())
             if self.scroll_enabled and distance > 1:
                 travel = distance / 38.0
@@ -695,10 +726,11 @@ class Workspace(QMainWindow):
     def hide_hover_label(self):
         self.hover_animation.stop()
         self.hover_label.hide()
+        self.hover_label.set_art([])
         if not self.shell.caps["position"]:QToolTip.hideText()
 
-    def show_hover_label(self,tool,rect,report_label=None):
-        live=tool in ("reports", "events", "market") and isinstance(report_label,str) and bool(report_label.strip())
+    def show_hover_label(self,tool,rect,report_label=None,report_art=None,photo_id=None):
+        live=tool in ("reports", "events", "market", "phenomena") and isinstance(report_label,str) and bool(report_label.strip())
         # Full labels may need a passive reveal when the actual web layout
         # falls back to compact icons or elides a translated rail label.
         reveal = self.pref("toolbar_labels") in ("hover","full") or self.vertical_toolbar()
@@ -720,9 +752,34 @@ class Workspace(QMainWindow):
             self.hide_hover_label()
             return
         label="".join(c for c in report_label if c.isprintable())[:220] if live else self.shell.tr_ui(title)
+        images=resolve_hover_art_list(report_art,library_root=self.shell.ctx.sprite_library.root,
+                    private_root=self.shell.ctx.paths.assets_dir,item_root=BUNDLED_DATA_DIR/"item-icons") if live else []
+        screen=self.screen()
+        size=max(18,min(48,round(30*zoom)))
+        if screen is not None:
+            width=min(screen.availableGeometry().width(),round(420*zoom))
+            images=images[:max(0,(width-max(90,round(100*zoom)))//(size+4))]
+        self.hover_label.phenomenon=live and tool=="phenomena"
+        if self.hover_label.phenomenon:
+            images=images[:2]
+        self.hover_label.set_art(images,size)
+        if live and tool=="phenomena" and isinstance(photo_id,str) and photo_id.isdigit() and len(photo_id)<=20:
+            picture=self.shell.ctx.live.phenomena.picture(photo_id,cached_only=True)
+            if picture:
+                thumb=QPixmap()
+                if thumb.loadFromData(picture[2],"PNG"):
+                    self.hover_label.art.insert(0,thumb.scaled(size*4,size*3,Qt.KeepAspectRatio,Qt.SmoothTransformation))
         if not self.shell.caps["position"] or self.screen() is None:
             from html import escape
-            QToolTip.showText(QCursor.pos(),"<span>"+escape(label)+"</span>",self.toolbar,bounds,2500)
+            # Use only already-decoded, bounded local image data, never a remote URL.
+            art_html=""
+            from PySide6.QtCore import QBuffer, QIODevice
+            for pix in self.hover_label.art:
+                buffer=QBuffer();buffer.open(QIODevice.WriteOnly)
+                if pix.save(buffer,"PNG"):
+                    encoded=base64.b64encode(bytes(buffer.data())).decode("ascii")
+                    art_html+=f'<img src="data:image/png;base64,{encoded}" width="{pix.width()}" height="{pix.height()}"> '
+            QToolTip.showText(QCursor.pos(),art_html+"<span>"+escape(label)+"</span>",self.toolbar,bounds,2500)
             return
         self.hover_animation.stop()
         self.hover_label.setTextFormat(Qt.PlainText)
@@ -734,11 +791,18 @@ class Workspace(QMainWindow):
         g=self.toolbar.geometry()
         pt=self.toolbar.mapToGlobal(QPoint(0,0))
         b=self.toolbar.mapToGlobal(bounds.topLeft())
-        full_width=self.hover_label.fontMetrics().horizontalAdvance(label)+24
+        full_width=self.hover_label.fontMetrics().horizontalAdvance(label)+24+self.hover_label.art_width()
         scroll=bool(self.pref("live_scroll_text")) and not self.shell.ctx.settings.get("appearance.reduced_motion")
         width=min(a.width(),full_width,round(420*zoom) if scroll else full_width)
         self.hover_label.configure_scroll(scroll and full_width>width)
-        height=max(bounds.height(),self.hover_label.fontMetrics().height()+12)
+        height=max(bounds.height(),self.hover_label.fontMetrics().height()+12,self.hover_label.art_size+8 if self.hover_label.art else 0)
+        if self.hover_label.phenomenon:
+            width=min(a.width(),round(500*zoom))
+            inner=max(1,width-self.hover_label.art_width()-24)
+            wrapped=self.hover_label.fontMetrics().boundingRect(QRect(0,0,inner,a.height()),
+                Qt.TextWordWrap,label)
+            height=min(a.height(),max(size*3+12,wrapped.height()+22))
+            self.hover_label.configure_scroll(False)
         x,y,w,h=hover_label_rect((b.x(),b.y(),bounds.width(),bounds.height()),(pt.x(),pt.y(),g.width(),g.height()),(width,height),(a.x(),a.y(),a.width(),a.height()),self.vertical_toolbar())
         end=QRect(x,y,w,h)
         if self.shell.ctx.settings.get("appearance.reduced_motion"):
@@ -884,7 +948,7 @@ class Workspace(QMainWindow):
         self._alert_payload = dict(payload)
         kind = payload.get("report_kind") or payload.get("kind")
         tr = self.shell.tr_ui
-        label = tr("ALPHA" if kind == "alpha" else "SWARM")
+        label = tr("Phenomena" if kind == "phenomena" else "ALPHA" if kind == "alpha" else "SWARM")
         if payload.get("is_test"):
             label = tr("TEST · NOT A REAL REPORT") + " · " + label
         self.alert_kind.set_activity_text(label)
@@ -898,11 +962,11 @@ class Workspace(QMainWindow):
         self.alert_art.clear()
         self.alert_art.hide()
         url = payload.get("species_icon") or ""
-        if payload.get("art", True) and url.startswith("/assets/private/"):
-            root = self.shell.ctx.paths.assets_dir.resolve()
-            path = (root / url[len("/assets/private/"):].split("?", 1)[0]).resolve()
-            if path.is_relative_to(root) and path.is_file():
-                pix = QPixmap(str(path))
+        if payload.get("art", True):
+            paths=resolve_hover_art_list([url],library_root=self.shell.ctx.sprite_library.root,
+                        private_root=self.shell.ctx.paths.assets_dir,item_root=BUNDLED_DATA_DIR/"item-icons")
+            if paths:
+                pix = QPixmap(str(paths[0]))
                 if not pix.isNull():
                     self.alert_art.setPixmap(pix.scaled(QSize(38,38), Qt.KeepAspectRatio, Qt.FastTransformation))
                     self.alert_art.show()
@@ -926,7 +990,9 @@ class Workspace(QMainWindow):
         payload = self._alert_payload or {}
         rid = payload.get("id")
         self.dismiss_live_alert()
-        if rid:
+        if payload.get("kind")=="phenomena" and re.fullmatch(r"phenomena-\d{17,20}",str(rid)):
+            self.open_tool("phenomena","standard","#/report/"+rid.split("-",1)[1])
+        elif rid:
             self.open_tool("reports", "standard", "#/report/"+str(rid))
 
     def apply_floating_pin(self,pane):

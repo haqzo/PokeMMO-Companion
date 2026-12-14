@@ -1,5 +1,6 @@
 // Single slim native toolbar. No separate provider or game process access.
-import {h,mount,icon,get,post,on,setting} from './core.js';
+import {phenomenonType} from './pages/community.js';
+import {h,mount,icon,get,post,on,setting,relTime} from './core.js';
 import {t,uiLabel} from './i18n.js';
 import {POPOUT_TOOLS} from './shell.js';
 import {gameClock,pad,hms,activeReports,timeLeft,shouldRotateReports} from './workspace-time.js';
@@ -52,7 +53,15 @@ export function startWorkspace(root){
       if(live){
         if(!button.dataset.hoverText)return;
         button.classList.add('ws-reveal-outside');hoverSent=true;
-        sendHover({tool:['events','market'].includes(button.dataset.tool)?button.dataset.tool:'reports',report_label:button.dataset.hoverText,rect:[r.x,r.y,r.width,r.height]});return;
+        const payload={tool:['events','market','phenomena'].includes(button.dataset.tool)?button.dataset.tool:'reports',report_label:button.dataset.hoverText,report_art:JSON.parse(button.dataset.hoverArt||'[]'),rect:[r.x,r.y,r.width,r.height]};
+        sendHover(payload);
+        const mid=button.dataset.message;
+        if(mid&&button.dataset.photo==='true'){
+          get('/api/live/phenomena/picture?thumb=1&id='+mid).then(()=>{
+            if(hoverTarget===button&&hoverSent&&button.dataset.message===mid&&hoverBounds===boundsKey(button))sendHover({...payload,photo_id:mid});
+          }).catch(()=>{});
+        }
+        return;
       }
       // A passive label is anchored to the button instead of expanding a flex
       // item. That keeps neighbouring shortcuts and the live/clock targets
@@ -69,10 +78,19 @@ export function startWorkspace(root){
     button.addEventListener('blur',()=>{if(hoverTarget===button)clearHover();});
     button.addEventListener('click',clearHover);
   }
-  function liveLabel(button,label){button.dataset.hoverText=label;button.setAttribute('aria-label',label);}
+  function liveLabel(button,label,images=[]){
+    const artKey=JSON.stringify(images.filter(Boolean).slice(0,6));
+    const changed=button.dataset.hoverArt!==artKey||button.dataset.hoverMessage!==button.dataset.message;
+    if(button.dataset.message!=null)button.dataset.hoverMessage=button.dataset.message;
+    button.dataset.hoverArt=artKey;
+    button.dataset.hoverText=label;button.setAttribute('aria-label',label);
+    if(changed&&hoverTarget===button&&hoverSent){clearHover();revealHover(button);}
+  }
+  const hoverStill=r=>r.species_icon||r.species_front||r.species_still?.url||null;
   let feedTool='reports',feedKey=null,feedRotated=0,feedDwell=5000,cycleFeed=0;
   const ticker=h('button',{class:'ws-callout',type:'button',dataset:{liveHover:'true'},onclick:()=>{
-    if(independent())openOverview();
+    if(feedTool==='phenomena')command('open_popout',{tool:'phenomena',mode:'standard',hash:'#/report/'+ticker.dataset.message});
+    else if(independent())openOverview();
     else if(feedTool!=='reports')command('open_popout',{tool:feedTool});
     else if(selected)command('open_popout',{tool:'reports',mode:'standard',hash:'#/report/'+selected});
     else command('workspace_active');
@@ -150,7 +168,7 @@ export function startWorkspace(root){
       b.dataset.kind=r.kind;
       b.style.setProperty('--remaining',String(left.fraction*360)+'deg');
       b.dataset.remaining=left.seconds>=60?Math.ceil(left.seconds/60)+'m':'<1m';
-      liveLabel(b,reportTitle(r,left,healthy,info));
+      liveLabel(b,reportTitle(r,left,healthy,info),[hoverStill(r)]);
     }
     return changed;
   }
@@ -337,13 +355,34 @@ export function startWorkspace(root){
     const request=++catalogRequest;
     try{const data=await get('/api/items?lang='+lang());if(request===catalogRequest&&marketEnabled()){marketCatalog=(data.items||[]).filter(i=>i.fav&&i.category!=='placeholder');tick();}}catch(_){}
   }
+  let phenomena=[],phRequest=0,phDeadline=0;
+  async function refreshPhenomena(){
+    const n=++phRequest;
+    if(setting('window.workspace.live_show_phenomena')===false){phenomena=[];return;}
+    try{
+      const data=await get('/api/live/phenomena?view=home');
+      if(n!==phRequest)return;
+      phenomena=data.recent;
+      phDeadline=Date.parse(data.source.last_success_at)+180000;
+    }catch{if(n===phRequest)phenomena=[];}
+    tick();
+  }
   function syncSources(){
+    refreshPhenomena();
     if(eventsEnabled()&&events===null){events=[];refreshEvents();}
     if(marketEnabled()&&!marketOff){marketOff=watchMarket(status,data=>{marketData=data;},{fetch:false});refreshMarketCatalog();}
     else if(!marketEnabled()&&marketOff){marketOff();marketOff=null;marketData=null;marketCatalog=[];catalogRequest++;}
   }
   function secondaryEntries(now){
     const entries=[];
+    if(now<phDeadline)for(const r of phenomena){
+      if(now-Date.parse(r.reported_at)>=3600000)continue;
+      entries.push({key:'ph:'+r.message_id,tool:'phenomena',icon:'live',message:r.message_id,photo:!!r.image_url,
+        name:[phenomenonType(r.phenomenon_type)||r.type,r.location].filter(Boolean).join(' · '),
+        detail:relTime(r.reported_at)+' · Alphapedia',
+        description:[r.notes,r.required_hms&&t('phenomena.source_hms')+': '+r.required_hms,r.description,r.publisher&&t('phenomena.published_by',{name:r.publisher}),t('community.no_phenomenon_timer')].filter(Boolean).join(' · '),
+        sprites:r.possible_species?.map(p=>p.icon)||[]});
+    }
     if(eventsEnabled())for(const e of currentEvents(events||[],now))entries.push({key:'event:'+e.id,tool:'events',icon:'calendar',name:newsText(e.title),detail:countdown(e,now)});
     if(marketEnabled()&&marketData?.status?.enabled)for(const i of marketCatalog){
       const p=marketData.items?.[String(i.id)],price=marketPriceText(p);
@@ -470,9 +509,9 @@ export function startWorkspace(root){
     const countsChanged=counts.hidden===showCounts||countModeChanged;
     counts.hidden=!showCounts;
     counts.dataset.alpha=String(alpha);counts.dataset.swarm=String(swarm);
-    liveLabel(counts,t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info));
+    liveLabel(counts,t('workspace.counts',{alpha,swarm})+' · '+t('workspace.reported_only')+(healthy?'':' · '+info),allRows.map(hoverStill));
     status.classList.toggle('stale',!healthy);
-    const showExtraInRail=rail&&rows.length>0&&extras.length>0;
+    const showExtraInRail=rows.length>0&&extras.length>0&&(rail||extras.some(e=>e.tool==='phenomena'));
     const railChanged=updateRail(rows,now+offset,healthy,info,showExtraInRail);
     // Preserve simultaneous individual sprites and show a secondary feed icon in
     // the vertical rail. The wide optional horizontal glance keeps report priority.
@@ -484,6 +523,8 @@ export function startWorkspace(root){
     }
     cycleFeed=0;
     const extra=choices.find(e=>e.key===feedKey&&e.tool);
+    ticker.dataset.message=extra?.message||'';
+    ticker.dataset.photo=String(!!extra?.photo);
     feedTool=extra?.tool||'reports';ticker.dataset.tool=feedTool;
     if(independent()||!r||extra){
       const key=extra?.key||null;
@@ -493,8 +534,8 @@ export function startWorkspace(root){
       const detail=extra?.detail||(!reportsEnabled&&!eventsEnabled()&&!marketEnabled()?t('workspace.live_choose_sources'):info);
       const nameDwell=rollingText(name,title);name.removeAttribute('data-kind');location.hidden=false;
       feedDwell=Math.max(nameDwell,rollingText(location,detail));
-      const activeSummary=independent()&&rows.length?rows.map(r=>(r.kind==='alpha'?'α ':'S ')+(r.species_name||r.title)+' ~'+hms(timeLeft(r,now+offset).seconds)).join(' · '):null;
-      liveLabel(ticker,[title,detail,extra?.description,activeSummary,independent()?t('workspace.live_overview_hint'):null,choices.length>1?t('workspace.live_cycle_keys'):null].filter(Boolean).join(' · '));
+      const activeSummary=independent()&&feedTool!=='phenomena'&&rows.length?rows.map(r=>(r.kind==='alpha'?'α ':'S ')+(r.species_name||r.title)+' ~'+hms(timeLeft(r,now+offset).seconds)).join(' · '):null;
+      liveLabel(ticker,[title,detail,extra?.description,activeSummary,feedTool==='phenomena'?t('community.view_report'):independent()?t('workspace.live_overview_hint'):null,choices.length>1?t('workspace.live_cycle_keys'):null].filter(Boolean).join(' · '),extra?.sprites||(extra?.art?[extra.art]:activeSummary?rows.map(hoverStill):[]));
       if(hadRing||railChanged||countsChanged)fitTools();return;
     }
     shown=r.id;
@@ -510,10 +551,11 @@ export function startWorkspace(root){
     ring.dataset.urgency=left.urgency;
     ring.firstElementChild.textContent=left.seconds>=60?Math.ceil(left.seconds/60)+'m':'<1m';
     ring.title='~'+hms(left.seconds);
-    liveLabel(ticker,reportTitle(r,left,healthy,info)+(choices.length>1?' · '+t('workspace.live_cycle_keys'):''));
+    liveLabel(ticker,reportTitle(r,left,healthy,info)+(choices.length>1?' · '+t('workspace.live_cycle_keys'):''),[hoverStill(r)]);
     if(showRing||railChanged||countsChanged)fitTools();
   }
   for(const event of ['live.report','live.source','live.community'])on(event,refresh);
+  on('live.phenomena',refreshPhenomena);
   on('news',refreshEvents);
   on('items',refreshMarketCatalog);on('reference',refreshMarketCatalog);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){refresh();refreshEvents();}});

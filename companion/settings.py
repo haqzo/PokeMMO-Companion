@@ -99,7 +99,10 @@ DEFAULTS: dict[str, Any] = {
     "live.community.share": False,           # permission to explicitly share to the test feed
     "live.phenomena.enabled": None,  # Legacy profiles used a non-empty override as opt-in.
     "live.phenomena.endpoint": "",
+    "live.phenomena.resume": False,  # Only after explicit connection in this UI.
     "notify.phenomena": "off",
+    "window.workspace.live_show_phenomena": True,
+    **{f"notify.phenomena.{kind}": True for kind in ("grass","water","dust","shadow","unknown")},
     "live.ntfy.enabled": False,              # opt-in only
     "live.swarm_estimate_minutes": 20,       # provisional swarm duration estimate (community reports disagree: ~15/20/30)
     "live.current_include_catchup": True,    # reports caught up after (re)connecting count in "Current" by their own time
@@ -494,6 +497,8 @@ class Settings:
             clean["window.workspace.horizontal_auto_width"] = False
         elif clean.get("window.workspace.horizontal_auto_width"):
             clean["window.workspace.follow_panel_width"] = False
+        if "live.phenomena.endpoint" in clean or clean.get("live.phenomena.enabled",True) is not True:
+            clean["live.phenomena.resume"] = False
         self.storage.set_settings(clean)
         return clean
 

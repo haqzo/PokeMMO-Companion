@@ -265,7 +265,7 @@ async function renderBody() {
   const keep = bodyEl.scrollTop;
   bodyEl.dataset.renderStatus='loading';
   try {
-    const fn = { storyline, pokedex, reports, phenomena: (el) => import('./pages/phenomena.js').then(m => m.renderPhenomena(el, { variant: mode, open: openInMain })), typechart, breeding, legendaries, cave, natures,
+    const fn = { storyline, pokedex, reports, phenomena: (el) => import('./pages/phenomena.js').then(m => m.renderPhenomena(el, { variant: mode, selectedId:location.hash.match(/^#\/report\/(\d{17,20})$/)?.[1], open: openInMain })), typechart, breeding, legendaries, cave, natures,
       events: (el) => import('./pages/events.js').then(m => m.renderCompact(el)), notes: (el) => import('./pages/notes.js').then(m => m.renderNotesPopout(el, mode)), items: (el) => import('./pages/items.js').then(m => m.renderItemsPopout(el, mode)), market: (el) => import('./pages/market-hub.js').then(m => m.renderMarketPopout(el, mode)), showcase: (el) => import('./pages/box.js').then(m => m.renderShowcasePopout(el, mode)),
       customguide: (el) => import('./pages/cguides.js').then(m => m.renderCustomGuidePopout(el, mode)), locations: (el) => import('./pages/locations.js').then(m => m.renderLocationsPopout(el, mode)), box: (el) => import('./pages/box.js').then(m => m.renderBoxPopout(el, mode)),
       calculator: (el) => import('./pages/calculator.js').then((m) => m.renderCalculator(el, { compact: mode === 'compact' })),
@@ -515,9 +515,15 @@ async function liveOverview(el){
     section('ui.alpha_swarm',h('div',{class:'stack tight'},source,reportsHost)),section('ui.roaming_legendaries',roamers),section('ui.official_events',events));
   mount(el,overview);
   const encounters=currentEncounters(reportsHost,{compact:true,open:(_route,r)=>{reportReturn='#/overview';location.hash='#/report/'+r.id;}});
-  let disposed=false,timer,marketOff;
+  let disposed=false,timer,marketOff,ph;
+  if(setting('window.workspace.live_show_phenomena')!==false){
+    const {homePhenomena}=await import('./pages/phenomena.js');
+    if(!overview.isConnected)return;
+    ph=homePhenomena(openInMain);overview.append(ph.section);
+  }
   releaseOverview=()=>{disposed=true;clearTimeout(timer);encounters.dispose();marketOff?.();};
   async function refreshActive(){
+    ph?.refresh();
     try{const data=await get('/api/live/current');if(disposed||!overview.isConnected)return;
       const now=Date.parse(data.now),rows=activeReports(data,now);
       mount(source,sourceBar(data.source,{compact:true}));

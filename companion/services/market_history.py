@@ -1,9 +1,4 @@
-"""Explicit Hub graph history; no inferred prices or synthetic fallback.
-
-Pinned provider frontend uses separate /min and /quantity series, Unix
-seconds and client-side filtering. Conflicting same-time values remain
-distinct; only identical pairs are deduplicated.
-"""
+"""Shared v2 observations with backwards-compatible offline series."""
 from __future__ import annotations
 import json
 import os
@@ -14,7 +9,7 @@ from .market_mapping import approved_ids, ID_SHA256, SOURCE_REVISION
 
 TTL=86400
 COOLDOWN=300
-MAX_ENTRIES=4
+MAX_ENTRIES=16
 MAX_POINTS=20000
 MIN_TIME=1325376000
 
@@ -57,8 +52,8 @@ class HubHistory:
                 fetched=entry["fetched_at"]
                 if type(fetched) is not int or not MIN_TIME<=fetched<=now+300:raise ValueError("date")
                 out={"fetched_at":fetched}
-                for metric in ("price","quantity"):
-                    rows=entry[metric]
+                for metric in ("price","quantity","listings"):
+                    rows=entry.get(metric, []) if metric=="listings" else entry[metric]
                     if not isinstance(rows,list) or len(rows)>MAX_POINTS:raise ValueError("series")
                     out[metric]=normalize_history([{"x":x,"y":y} for x,y in rows],now)
                 restored[pid]=out
@@ -127,24 +122,31 @@ class HubHistory:
                 and not (p._thread and p._thread.is_alive()) and now>=blocked,
                 "retry_at":max(blocked,entry["fetched_at"]+TTL if fresh else 0),
                 "now":now,"fetched_at":entry["fetched_at"] if entry else None,
+                "listings":entry.get("listings",[]) if entry else [],
                 "price":entry["price"] if entry else [],"quantity":entry["quantity"] if entry else []}
 
     def read(self,catalog,local_id):
         pid=self.parent.mapping.resolve(catalog).get(local_id)
         with self.parent._lock:return self._read(pid)
 
-    def request(self,catalog,local_id):
+    def request(self,catalog,local_id,visible=()):
         p=self.parent
-        pid=p.mapping.resolve(catalog).get(local_id)
+        mapping=p.mapping.resolve(catalog)
+        pid=mapping.get(local_id)
         with p._lock:
             status=self._read(pid)
             if not status["can_load"]:return status
+            batch=[pid]
+            for local in visible:
+                other=mapping.get(local)
+                if other not in batch and len(batch)<4 and self._read(other)["can_load"]:
+                    batch.append(other)
             self._generation+=1
             gen=self._generation
             self.pending=pid
             self.next_allowed=int(p._clock())+COOLDOWN
             self._persist()
-            self._thread=threading.Thread(target=self._work,args=(pid,gen),name="hub-history",daemon=True)
+            self._thread=threading.Thread(target=self._work,args=(pid,gen,batch),name="hub-history",daemon=True)
             self._timer=threading.Timer(2*(REQUEST_DEADLINE+1),self._timeout,args=(pid,gen))
             self._timer.daemon=True
             self._thread.start();self._timer.start()
@@ -163,22 +165,28 @@ class HubHistory:
             self._failure(pid,MarketError("timeout"))
             self._publish()
 
-    def _work(self,pid,gen):
-        from .market import fetch_history
+    def _work(self,pid,gen,batch):
+        from .market import _fetch_json
+        from .market_v2_transport import fetch_history_v2
         p=self.parent
-        fetch=self._fetcher or fetch_history
         try:
-            price=normalize_history(fetch(pid,"min"),p._clock())
-            with p._lock:
-                if gen!=self._generation or not p._enabled or p._closed:
-                    self._thread=None;self._publish();return
-            quantity=normalize_history(fetch(pid,"quantity"),p._clock())
-            entry={"fetched_at":int(p._clock()),"price":price,"quantity":quantity}
+            if self._fetcher is None:
+                series=fetch_history_v2(_fetch_json,batch,"all",approved_ids(),p._clock())
+                if pid not in series:
+                    raise MarketError("invalid_history")
+            else:
+                # Legacy injected per-metric fixture transport.
+                price=normalize_history(self._fetcher(pid,"min"),p._clock())
+                with p._lock:
+                    if gen!=self._generation or not p._enabled or p._closed:
+                        self._thread=None;self._publish();return
+                quantity=normalize_history(self._fetcher(pid,"quantity"),p._clock())
+                series={pid:{"price":price,"quantity":quantity}}
             error=None
         except MarketError as exc:
-            entry=None;error=exc
+            error=exc
         except Exception:
-            entry=None;error=MarketError("unavailable")
+            error=MarketError("unavailable")
         with p._lock:
             self._thread=None
             if gen!=self._generation or not p._enabled or p._closed:
@@ -187,7 +195,10 @@ class HubHistory:
             if error:self._failure(pid,error)
             else:
                 self.failed=None
-                self.entries[pid]=entry
+                # Insert selection last so ties evict neighbouring rows first.
+                for key in sorted(series, key=lambda k:k==pid):
+                    self.entries.pop(key,None)
+                    self.entries[key]={"fetched_at":int(p._clock()), **series[key]}
                 while len(self.entries)>MAX_ENTRIES:
                     del self.entries[min(self.entries,key=lambda key:self.entries[key]["fetched_at"])]
                 self._persist()

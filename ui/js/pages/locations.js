@@ -1,3 +1,4 @@
+import { areaPhenomena } from './phenomena.js';
 import { number, plural, t as translateUI, uiLabel } from '../i18n.js';
 import { compareLabels, findSpecies, gameTerm, matchesTerm, speciesLabel, speciesMatches } from '../game-locale.js';
 // Location explorer: a searchable directory of every PokeMMO location, grouped by region, sub-region (Sevii Islands)
@@ -26,6 +27,7 @@ function contextSpecies(q) {
   return Number.isInteger(id)&&id>=1&&id<=649?id:null;
 }
 const cache = { locs: null, species: null, enc: {}, builtin: null };
+on('live.phenomena',()=>document.querySelectorAll('.ph-area').forEach(host=>host.refresh?.()));
 on('reference', d=>{if(d?.reloaded)Object.assign(cache,{locs:null,species:null,enc:{},builtin:null});});
 let unsub = [];
 export function dispose() { unsub.forEach((u) => u()); unsub = []; }
@@ -349,6 +351,7 @@ export async function renderLocation(pane, id, { back, popout, nav, onMap, embed
   const go_ = nav || (popout ? openRoute : go);
   const [species, board] = await Promise.all([loadSpecies().catch(() => ({})),popout?Promise.resolve({species:{}}):loadBoardContext()]);
   let all = false;
+  const context=areaPhenomena(id,go_);
   const body = h('div', { class: 'detail-body stack' });
   const draw = () => {
     const flt = { ...f };
@@ -363,7 +366,7 @@ export async function renderLocation(pane, id, { back, popout, nav, onMap, embed
       if (prev) { if (r.season && !prev.seasons.includes(r.season)) prev.seasons.push(r.season); } else m.set(key, { ...r, seasons: r.season ? [r.season] : [] });
     }
     const seasonText = (ss) => (!ss.length || ss.includes('Any') || ss.length === 4 ? translateUI('ui.loc_all_year') : ss.map(uiLabel).join(', '));
-    mount(body,
+    mount(body,context,
       Object.keys(board.species||{}).length ? h('div',{class:'tiny muted'},t('profile.location_context')) : null,
       filtersActive() ? h('div', { class: 'row tight small' }, h('span', { class: 'muted' }, translateUI('ui.loc_matching_rows', { matches: number(rows.length), total: number(d.rows.length) })),
         h('button', { class: 'btn small ghost', onclick: () => { all = !all; draw(); } }, all ? translateUI('ui.loc_only_matching') : translateUI('ui.loc_show_all'))) : null,

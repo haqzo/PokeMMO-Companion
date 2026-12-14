@@ -113,12 +113,16 @@ def build_router(ctx: AppContext) -> Router:
     def settings_patch(req: Request) -> dict:
         if not isinstance(req.body, dict):
             raise ApiError(400, "Expected an object of settings")
+        if "live.phenomena.resume" in req.body:
+            raise ApiError(400, "Use the Phenomena connection control")
         if not internal_reporting and any(key.startswith("live.community.") for key in req.body):
             raise ApiError(403, "Independent reporting is unavailable")
         clean = S.update(req.body)
         if "market.hub.enabled" in clean:
             ctx.market.configure(S.get("market.hub.enabled"))
         ctx.bus.publish("settings", clean, origin=req.q("origin"))
+        if any(k.startswith("live.phenomena.") for k in clean):
+            ctx.live.phenomena.resume()
         if any(k.startswith("live.ntfy.") for k in clean):
             ctx.live.apply_settings()
         if any(k.startswith("live.community.") for k in clean):
@@ -159,12 +163,39 @@ def build_router(ctx: AppContext) -> Router:
         local_id=int_param(req.params["item_id"],"item id")
         ctx.market.configure(S.get("market.hub.enabled"))
         if req.method=="POST":
-            if req.body not in (None,{}):raise ApiError(400,"Invalid history request")
-            return ctx.market.history.request(ctx.items.catalog,local_id)
+            body = {} if req.body is None else req.body
+            if not isinstance(body, dict) or set(body) - {"visible"}:
+                raise ApiError(400,"Invalid history request")
+            visible = body.get("visible", [])
+            if not isinstance(visible, list) or len(visible)>4 or any(type(i) is not int for i in visible):
+                raise ApiError(400,"Invalid history request")
+            return ctx.market.history.request(ctx.items.catalog,local_id,visible)
         return ctx.market.history.read(ctx.items.catalog,local_id)
 
     r.add("GET", "/api/market/hub/history/<item_id>", market_history)
     r.add("POST", "/api/market/hub/history/<item_id>", market_history)
+    from .services.market_cached_overview import cached_overview
+    from .services.market_personal import read_records, mutate, PersonalMarketError
+
+    def market_overview(req):
+        days=req.q("days", "7")
+        if days not in ("1", "7", "30"):
+            raise ApiError(400, "Invalid market interval")
+        ctx.market.configure(S.get("market.hub.enabled"))
+        return cached_overview(ctx.market, ctx.items.catalog, int(days))
+
+    def market_personal(req):
+        if req.method == "POST":
+            try:
+                mutate(ctx.storage, ctx.items.catalog, req.body)
+            except PersonalMarketError as exc:
+                raise ApiError(400, str(exc)) from exc
+            ctx.bus.publish("documents", {"kind": "market_personal"}, origin=req.q("origin"))
+        return read_records(ctx.storage, ctx.items.catalog)
+
+    r.add("GET", "/api/market/hub/overview", market_overview)
+    r.add("GET", "/api/market/personal", market_personal)
+    r.add("POST", "/api/market/personal", market_personal)
     r.add("GET", "/api/market/hub", market_snapshot)
     r.add("POST", "/api/market/hub/refresh", market_refresh)
     r.add("POST", "/api/market/hub/clear", lambda req: ctx.market.clear_cache())
@@ -559,6 +590,8 @@ def build_router(ctx: AppContext) -> Router:
         return doc
 
     def docs_delete(req: Request) -> dict:
+        if req.params["kind"] in ("market_watch", "market_holding"):
+            raise ApiError(404, "Unknown document kind")
         ok = ctx.storage.delete_document(req.params["kind"], req.params["doc"])
         ctx.bus.publish("documents", {"kind": req.params["kind"], "deleted": req.params["doc"]})
         return {"deleted": ok}
@@ -574,6 +607,26 @@ def build_router(ctx: AppContext) -> Router:
     r.add("GET", "/api/live/reports", live_reports)
     r.add("GET", "/api/live/seasonal", lambda req: ctx.seasons.view())
     r.add("GET", "/api/live/current", lambda req: ctx.live.current())
+    def phenomenon_picture(req):
+        import base64
+        photo = ctx.live.phenomena.picture(req.q("id"))
+        if not photo:
+            raise ApiError(404, "Picture unavailable")
+        mime, data, thumb = photo
+        if req.q("thumb") == "1":
+            mime, data = "image/png", thumb
+        return {"src":"data:"+mime+";base64,"+base64.b64encode(data).decode("ascii")}
+
+    def phenomenon_connection(req):
+        service = ctx.live.phenomena
+        if not service.source_status()["configured"]:
+            raise ApiError(409, "Relay unavailable")
+        S.update({"live.phenomena.resume": S.get("live.phenomena.enabled") is True})
+        service.resume()
+        return service.source_status()
+
+    r.add("POST", "/api/live/phenomena/connect", phenomenon_connection)
+    r.add("GET", "/api/live/phenomena/picture", phenomenon_picture)
     r.add("GET", "/api/live/phenomena/reference", lambda req: ctx.live.phenomena.reference())
     r.add("GET", "/api/live/phenomena/source", lambda req: ctx.live.phenomena.source_status())
     r.add("GET", "/api/live/phenomena", lambda req: ctx.live.phenomena.history(req.q("id"), home=req.q("view") == "home"))

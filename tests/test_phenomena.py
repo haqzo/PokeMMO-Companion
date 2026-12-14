@@ -364,3 +364,87 @@ def test_batch04_reference_and_conservative_relay_matching(ctx, client):
     assert community.act(corrected["id"], "withdraw")["updated"]
     with pytest.raises(ValueError, match="choose_phenomenon_spot"):
         community.submit(observation(ctx, **payload, spot_id="route-1-west-middle"))
+
+
+def test_recent_alert_filters_and_withdrawal(ctx):
+    service = ctx.live.phenomena
+    now = datetime.now(timezone.utc)
+    alerts = []
+    ctx.live.toast_backend = lambda payload: alerts.append(payload) or True
+    ctx.settings.update({"live.phenomena.enabled":True, "live.phenomena.endpoint":LOCAL,
+                         "notify.phenomena":"toast", "notify.phenomena.grass":False})
+    service.poll(LOCAL, 0, fetch=read(snapshot(now-timedelta(minutes=2))))
+    report = fixture_at(0, now-timedelta(minutes=1))
+    service.poll(LOCAL, 0, fetch=read(snapshot(now, report)))
+    assert not alerts and len(service.history(home=True)["recent"])==1
+    assert not service.history(home=True, now=now+timedelta(minutes=4))["recent"]
+    assert not service.history(now=now+timedelta(minutes=61))["recent"]
+    service.poll(LOCAL, 0, fetch=read(snapshot(now, {**report,"withdrawn":True})))
+    service.poll(LOCAL, 0, fetch=read(snapshot(now, report)))
+    assert not service.history()["recent"] and service.history()["history"][0]["withdrawn"]
+    assert not alerts
+
+
+def test_picture_read_is_scoped_bounded_and_cached(ctx, client, monkeypatch):
+    from PIL import Image
+    service = ctx.live.phenomena
+    now = datetime.now(timezone.utc)
+    report = fixture_at(0, now-timedelta(minutes=1))
+    service.poll(LOCAL,0,fetch=read(snapshot(now,report)))
+    path = "/api/live/phenomena/picture?id="+report["message_id"]
+    assert client.call("GET",path)[0]==404
+    ctx.settings.update({"live.phenomena.enabled":True,"live.phenomena.endpoint":LOCAL})
+    buf=io.BytesIO()
+    Image.new("RGB",(640,360)).save(buf,format="PNG")
+    fetch=Mock(return_value=("image/png",buf.getvalue()))
+    monkeypatch.setattr(phenomena,"fetch_image",fetch)
+    assert client.call("GET",path,token=False)[0]==401
+    assert client.call("GET",path+"&thumb=1")[1]["src"].startswith("data:image/png;base64,")
+    assert client.call("GET",path)[0]==200
+    assert fetch.call_count==1
+    for mime, blob in [("image/jpeg",buf.getvalue()),("image/png",b"bad")]:
+        service._pictures.clear()
+        fetch.return_value=(mime,blob)
+        assert client.call("GET",path)[0]==404
+    buf=io.BytesIO()
+    Image.new("L",(6001,1)).save(buf,format="PNG")
+    fetch.return_value=("image/png",buf.getvalue())
+    service._pictures.clear()
+    assert client.call("GET",path)[0]==404
+
+
+def test_relay_withdraws_only_within_a_covered_page():
+    mid = int(MESSAGES[0]["id"])
+    page = [{**MESSAGES[0],"id":str(mid+n)} for n in (1,0,-1,-2)]
+    relay = Relay("fixture",fetch=read(page))
+    relay.refresh()
+    relay.fetch = read([page[0],page[2]])
+    relay.refresh()
+    assert [r["message_id"] for r in relay.snapshot()["reports"] if r.get("withdrawn")] == [str(mid)]
+    relay.fetch = read(page)
+    relay.refresh()
+    assert relay.snapshot()["reports"][1]["withdrawn"]
+
+
+def test_explicit_relay_consent_and_endpoint_change(ctx, client, monkeypatch):
+    service = ctx.live.phenomena
+    polled = threading.Event()
+    monkeypatch.setattr(service, "poll", lambda *args: polled.set())
+    assert client.call("POST", "/api/live/phenomena/connect", {})[0]==409
+    client.call("PATCH","/api/settings",{"live.phenomena.endpoint":LOCAL,"live.phenomena.enabled":True})
+    service.resume()
+    assert service._thread is None
+    assert client.call("POST","/api/live/phenomena/connect",{})[0]==200
+    assert polled.wait(2) and ctx.settings.get("live.phenomena.resume")
+    client.call("PATCH","/api/settings",{"live.phenomena.endpoint":LOCAL.replace("8767","8768")})
+    assert not ctx.settings.get("live.phenomena.resume")
+    assert service.source_status()["status"]=="disabled"
+
+
+def test_inner_forest_is_an_area_not_a_verified_spot(ctx):
+    from companion.phenomenon_reference import relay_location
+    report = {"type":"Grass","location":"Pinwheel Forest (Inner)","region":None,"notes":"(Bottom Center)"}
+    match = relay_location(ctx.dex, report)
+    assert match["location_match"]["id"]=="unova:155" and match["spot_id"] is None
+    for where in ("Pinwheel Forest","Victory Road"):
+        assert not relay_location(ctx.dex,{**report,"location":where})["location_match"].get("id")

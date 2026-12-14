@@ -1,7 +1,7 @@
 """Optional read-only PokeMMO Hub market references, shared by every window.
 
-Bulk snapshots and explicit per-item graph requests share the same fixed HTTPS origin.
-No credentials, personal item records or automatic history polling.
+Snapshots and bounded visible-item history use the same fixed HTTPS origin.
+No credentials or personal item records are transmitted.
 """
 from __future__ import annotations
 import datetime as dt
@@ -20,7 +20,7 @@ from .. import __version__
 from ..tls import live_https_context
 from .market_mapping import HubIdentityMap
 
-BASE_URL="https://apis.fiereu.de/pokemmoprices/v1/items"
+BASE_URL="https://apis.fiereu.de/pokemmoprices/v2/items"
 SOURCE_URL="https://pokemmohub.com/"
 USER_AGENT=f"PokeMMO-Companion/{__version__} (read-only market data)"
 MAX_BYTES=4*1024*1024
@@ -130,13 +130,8 @@ def _fetch_json(url):
         raise MarketError("network_error") from None
 
 def fetch_snapshot():
-    return _fetch_json(BASE_URL)
-
-def fetch_history(pid,metric):
-    from .market_mapping import approved_ids
-    if type(pid) is not int or pid not in approved_ids() or metric not in ("min","quantity"):
-        raise MarketError("invalid_history")
-    return _fetch_json(BASE_URL.removesuffix("/items")+f"/graph/items/{pid}/{metric}")
+    from .market_v2_transport import fetch_snapshot_v2
+    return fetch_snapshot_v2(_fetch_json, time.time())
 
 def _integer(value):
     return value if type(value) is int and 0<=value<=MAX_NUMBER else None

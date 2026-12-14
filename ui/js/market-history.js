@@ -3,6 +3,7 @@
 import { h, mount, get, post, on } from './core.js';
 import { t, number, locale } from './i18n.js';
 import { watchMarket, marketSourceLink, marketDate } from './market.js';
+import { intervalChange } from './market-workbench.mjs';
 
 const DAY=86400, ranges=['7d','1m','3m','6m','ytd','1y','all'];
 const fmtDay=x=>new Intl.DateTimeFormat(locale(),{dateStyle:'medium',timeZone:'UTC'}).format(new Date(x*1000));
@@ -33,8 +34,8 @@ function cutoff(key,end){
   d.setUTCDate(Math.min(date,last));return Math.floor(d.getTime()/1000);
 }
 export function historyGraph(data){
-  const price=groups(data.price||[],true),quantity=groups(data.quantity||[]);
-  const all=[...price,...quantity];
+  const price=groups(data.price||[],true),quantity=groups(data.quantity||[]),listings=groups(data.listings||[]);
+  const all=[...price,...quantity,...listings];
   if(!all.length)return {node:h('div',{class:'small muted hub-history-empty'},t('market.history_empty')),dispose:()=>{}};
   const first=all.reduce((a,p)=>Math.min(a,p.x),Infinity),last=all.reduce((a,p)=>Math.max(a,p.x),0);
   const end=Math.max(first+1,last,data.now||last),start=Math.min(first,end-1);
@@ -43,7 +44,9 @@ export function historyGraph(data){
   const buttons=h('div',{class:'row wrap hub-history-ranges',role:'group','aria-label':t('market.history_period')});
   const dates=h('div',{class:'small muted hub-history-dates'});
   const readout=h('div',{class:'hub-history-readout small'});
+  const deltas=h('div',{class:'row wrap small hub-history-deltas'});
   const canvases=[h('canvas',{class:'hub-history-price-plot','aria-label':t('market.history_price'),role:'img'}),h('canvas',{class:'hub-history-quantity-plot','aria-label':t('market.history_supply'),role:'img'})];
+  if(listings.length)canvases.push(h('canvas',{class:'hub-history-quantity-plot','aria-label':t('market.history_listings'),role:'img'}));
   const overview=h('canvas',{class:'hub-history-overview',role:'img','aria-label':t('market.history_navigator')});
   const control=(name,lo,hi,value,step)=>h('input',{type:'range',min:lo,max:hi,value,step,'aria-label':name});
   const left=control(t('market.history_start'),start,end,from,1),right=control(t('market.history_end'),start,end,to,1);
@@ -51,10 +54,11 @@ export function historyGraph(data){
   const node=h('div',{class:'stack tight hub-history-graph'},h('div',{class:'row wrap hub-history-controls'},buttons,h('span',{class:'grow'}),dates),
     h('div',{class:'hub-history-panel'},h('div',{class:'small hub-history-price-label'},t('market.history_price')),canvases[0]),
     h('div',{class:'hub-history-panel'},h('div',{class:'small hub-history-quantity-label'},t('market.history_supply')),canvases[1]),
+    listings.length?h('div',{class:'hub-history-panel'},h('div',{class:'small'},t('market.history_listings')),canvases[2]):null,
     h('div',{class:'hub-history-panel'},h('div',{class:'tiny muted'},t('market.history_navigator')),overview,
       h('div',{class:'hub-history-bounds'},h('label',{class:'row tiny muted'},h('span',null,t('market.history_start')),left),
       h('label',{class:'row tiny muted'},h('span',null,t('market.history_end')),right))),
-    readout,h('label',{class:'row tiny muted hub-history-seek'},h('span',null,t('market.history_cursor')),seek),
+    deltas,readout,h('label',{class:'row tiny muted hub-history-seek'},h('span',null,t('market.history_cursor')),seek),
     h('p',{class:'tiny muted',style:{margin:0}},t('market.history_note')));
   const labels={'7d':'market.history_7d','1m':'market.history_1m','3m':'market.history_3m','6m':'market.history_6m','ytd':'market.history_ytd','1y':'market.history_1y','all':'common.all'};
   for(const key of ranges)buttons.append(h('button',{class:'btn ghost small',dataset:{historyRange:key},'aria-pressed':String(key===selected),onclick:()=>{
@@ -97,10 +101,17 @@ export function historyGraph(data){
   let frame=0,disposed=false;
   function draw(){
     if(disposed||!node.isConnected)return;
-    const a=visible(price),b=visible(quantity);
+    const a=visible(price),b=visible(quantity),c=visible(listings);
+    if(listings.length)plot(canvases[2],c,from,to,'listings');
     plot(canvases[0],a,from,to,'price');plot(canvases[1],b,from,to,'quantity');plot(overview,price,start,end,'price',true);
     const detail=(rows,label,prefix)=>{const p=nearest(rows,cursor);if(!p)return h('span',{class:'muted'},label+' —');const shown=p.ys.slice(0,6).map(v=>prefix+number(v)).join(' / ');return h('div',null,h('strong',null,label+' '+shown+(p.ys.length>6?' …':'')),h('div',{class:'tiny muted'},fmtTime(p.x)+(p.ys.length>1?' · '+t('market.history_multiple',{n:number(p.ys.length)}):'')));};
-    mount(readout,detail(a,t('market.history_price'),'¥'),detail(b,t('market.history_supply'),''));
+    mount(readout,detail(a,t('market.history_price'),'¥'),detail(b,t('market.history_supply'),''),listings.length?detail(c,t('market.history_listings'),''):null);
+    const delta=(rows,label,positive)=>{
+      const d=intervalChange(rows,from,to,{positive});
+      const value=d?(d.change>0?'+':'')+number(d.change)+(d.percent===null?'':' ('+(d.percent>0?'+':'')+number(d.percent,{maximumFractionDigits:2})+'%)'):'—';
+      return h('span',{class:d?.direction==='up'?'hub-trend-up':d?.direction==='down'?'hub-trend-down':'muted',title:d?fmtTime(d.from)+' → '+fmtTime(d.to):''},label+': '+value);
+    };
+    mount(deltas,h('span',{class:'muted'},t('market.workbench_observed_change')),delta(data.price||[],t('market.history_price'),true),delta(data.quantity||[],t('market.history_supply'),false),listings.length?delta(data.listings,t('market.history_listings'),false):null);
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
   function sync(){
@@ -121,7 +132,7 @@ export function historyGraph(data){
   return {node,dispose:()=>{disposed=true;observer.disconnect();cancelAnimationFrame(frame);}};
 }
 
-export function itemHistoryCard(id,{onAvailability=()=>{},autoLoad=()=>false}={}){
+export function itemHistoryCard(id,{onAvailability=()=>{},visible=()=>[],autoLoad=()=>false}={}){
   const status=h('div',{class:'small muted hub-history-status','aria-live':'polite'});
   const content=h('div',{class:'stack tight hub-history-content'});
   const path='/api/market/hub/history/'+id;
@@ -129,7 +140,7 @@ export function itemHistoryCard(id,{onAvailability=()=>{},autoLoad=()=>false}={}
   async function requestHistory(){
     if(!active||!enabled||pending||!node.isConnected)return;
     pending=true;load.disabled=true;
-    try{await post(path,{});await read();}
+    try{await post(path,{visible:visible()});await read();}
     catch{if(active){status.textContent=t('market.state_unavailable');await read();}}
     finally{pending=false;if(active)read();}
   }

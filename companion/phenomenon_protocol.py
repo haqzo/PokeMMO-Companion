@@ -41,6 +41,14 @@ def plain(value, limit=1000):
     return value.strip()[:limit] or None
 
 
+def encounter_state(description, possible):
+    """Explicit source semantics, not an assertion about all local encounters."""
+    first = (description or "").splitlines()
+    if first and first[0].strip().casefold() == "no pheno exclusives here":
+        return "none_reported" if not possible else "unknown"
+    return "possible" if possible else "unknown"
+
+
 def image_url(value):
     return value if isinstance(value, str) and IMAGE_URL.fullmatch(value) else None
 
@@ -105,6 +113,8 @@ def validate_report(raw):
         "notes": plain(raw.get("notes"), 500), "required_hms": plain(raw.get("required_hms"), 200),
         "image_url": url, "image_width": dimension(raw.get("image_width")) if url else None,
         "image_height": dimension(raw.get("image_height")) if url else None,
+        "withdrawn": raw.get("withdrawn") is True,
+        "publisher": plain(raw.get("publisher"), 80),
         "source": "Alphapedia", "guild_id": guild,
         "source_url": f"https://discord.com/channels/{guild}/{CHANNEL_ID}/{mid}" if guild else None,
     }
@@ -115,6 +125,10 @@ def merge_report(previous, incoming):
     """Keep the newest edit even if Discord returns repeated or out-of-order rows."""
     if previous is None:
         return incoming
+    if incoming.get("withdrawn"):
+        return {**previous, "withdrawn": True}
+    if previous.get("withdrawn"):
+        return previous
     if (incoming["edited_at"] or "") < (previous["edited_at"] or ""):
         return previous
     return {**incoming, "reported_at": previous["reported_at"]}

@@ -405,3 +405,56 @@ def test_market_rows_fit_actual_content_column(hub, page):
     row.locator(".hub-dashboard-price").evaluate("e => e.textContent='≈ ¥123,456,789,012,345'")
     assert contained(), "long labels"
     assert len(calls)==1
+
+
+def test_widget_filters_and_profile_records(hub, page, browser):
+    app, calls = hub
+    app.ctx.settings.update({"market.hub.enabled": True})
+    app.ctx.market.configure(True)
+    go(page, app, "#/tools/market")
+    pop = browser.new_page(viewport={"width": 390, "height": 520})
+    try:
+        pop.goto(app.srv.url("#/", popout="market", mode="compact"))
+        widget = pop.locator('.hub-dashboard-item[data-id="1138"]')
+        pw.expect(widget).to_be_visible()
+        pw.expect(pop.locator(".hub-workbench-advanced")).to_be_hidden()
+        page.locator(".hub-workbench-advanced summary").click()
+        page.locator(".hub-workbench-filtergrid input").first.fill("900000")
+        pw.expect(page.locator(".hub-dashboard-item")).to_have_count(0)
+        pw.expect(page.locator(".hub-dashboard-preview")).to_be_hidden()
+        pw.expect(widget).to_be_visible()
+        page.locator(".hub-workbench-advanced button").click()
+        page.locator(".hub-dashboard-search").fill("Leppa")
+        pw.expect(page.locator('[data-market-summary="1138"]')).to_be_visible()
+        page.locator(".hub-preview-head button").first.click()
+        pw.expect(widget).to_contain_text("◇")
+        page.locator('[data-view="invest"]').click()
+        form = page.locator(".hub-holding-form")
+        form.locator("input").first.fill("2")
+        form.locator("input").last.fill("900")
+        form.locator("button[type=submit]").click()
+        pw.expect(page.locator(".hub-holding-row")).to_contain_text("+¥700")
+        page.reload()
+        page.locator('[data-view="invest"]').click()
+        pw.expect(page.locator(".hub-holding-row")).to_contain_text("+¥700")
+        assert len(calls) == 1
+        assert not page.errors
+    finally:
+        pop.close()
+
+
+def test_workbench_theme_and_language_widths(hub, page):
+    from companion.services.themes import catalog
+    app,calls=hub
+    themes=catalog()
+    for i, key in enumerate(themes["order"]):
+        locale=("en","es","zh")[i%3]
+        app.ctx.settings.update({"market.hub.enabled":True,"app.language":locale,
+                                 "appearance.theme":{"base":key},"appearance.text_scale":115})
+        page.set_viewport_size({"width":(760,1140,1440)[i%3],"height":900})
+        page.goto(app.url("#/tools/market"))
+        pw.expect(page.locator(".hub-dashboard-item").first).to_be_visible()
+        page.locator(".hub-workbench-advanced summary").click()
+        assert page.locator(".hub-market-workbench").evaluate(
+            "el=>[el,...el.children].every(e=>e.scrollWidth<=e.clientWidth+2)"), (locale,key)
+    assert len(calls)==1 and not page.errors

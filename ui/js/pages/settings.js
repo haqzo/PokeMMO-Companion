@@ -1,3 +1,4 @@
+import { phenomenonType } from './community.js';
 import { formLabel, gameTerm, speciesLabel } from '../game-locale.js';
 import { uiLabel, shortcutLabel } from '../i18n.js';
 import { t as translateUI } from '../i18n.js';
@@ -211,6 +212,7 @@ async function windows(b) {
       section('live',t('workspace.live_sources'),'live',
         row(t('workspace.live_show_reports'),null,workspaceSwitch('window.workspace.live_show_reports',t('workspace.live_show_reports'))),
         row(t('workspace.live_show_events'),null,workspaceSwitch('window.workspace.live_show_events',t('workspace.live_show_events'))),
+        row(t('ui.phenomena'),t('community.no_phenomenon_timer'),workspaceSwitch('window.workspace.live_show_phenomena',t('ui.phenomena'))),
         row(t('workspace.live_show_market'),t('workspace.live_show_market_help'),workspaceSwitch('window.workspace.live_show_market',t('workspace.live_show_market'))),
         row(t('workspace.live_scroll_text'),t('workspace.live_scroll_text_help'),workspaceSwitch('window.workspace.live_scroll_text',t('workspace.live_scroll_text'))),
         row(t('workspace.live_glance'),t('workspace.live_glance_help'),workspaceSwitch('window.workspace.live_glance',t('workspace.live_glance'))),
@@ -335,6 +337,11 @@ async function notifications(b) {
   b.append(h('h2', { style: { marginTop: 0 } }, translateUI('ui.notifications')),
     notice('info', translateUI('settings.notification_help')),
     row(translateUI('ui.b272_settings_047'), null, channels('notify.alpha')),
+    row(t('ui.phenomena'), t('phenomena.notification_help'), channels('notify.phenomena')),
+    ...['grass','water','dust','shadow','unknown'].map(kind=>{
+      const key='notify.phenomena.'+kind;
+      return row(kind==='unknown'?t('phenomena.other_type'):phenomenonType(kind),null,switchEl(s[key],set(key)));
+    }),
     row(translateUI('ui.b272_settings_048'), null, channels('notify.swarm')),
     row(translateUI('ui.b272_settings_049'), translateUI('ui.b272_settings_050'), channels('notify.other')),
     row(translateUI('ui.b272_settings_051'), translateUI('ui.b272_settings_052'), channels('notify.test')),
@@ -371,10 +378,16 @@ async function internalReportingSettings() {
 }
 
 async function sources(b) {
-  const [src, n, internal] = await Promise.all([
-    get('/api/live/source'), get('/api/news'), internalReporting() ? internalReportingSettings() : null,
+  const [src, n, internal, ph] = await Promise.all([
+    get('/api/live/source'), get('/api/news'), internalReporting() ? internalReportingSettings() : null, get('/api/live/phenomena/source'),
   ]);
   b.append(h('h2', { style: { marginTop: 0 } }, translateUI('ui.live_news')), ...(internal ? [internal] : []),
+    row(t('ui.phenomena')+' · Alphapedia',t('phenomena.status.'+(ph.configured?ph.status:'unconfigured')),
+      ph.configured?switchEl(ph.enabled&&ph.status!=='disabled',async value=>{
+        await saveSettings({'live.phenomena.enabled':value});
+        await post('/api/live/phenomena/connect');
+        render(document.getElementById('main'),{parts:['sources']});
+      }):h('button',{class:'btn small',onclick:()=>go('#/live/phenomena')},t('ui.reference_encounter'))),
     row(translateUI('ui.b272_settings_065'), translateUI('ui.b272_settings_066'),
       h('div', { class: 'stack tight' }, h('div', { class: 'row' }, h('span', { class: 'dot ' + (src.enabled ? src.status : '') }), src.enabled ? uiLabel(cap(src.status)) : translateUI('settings.off'),
         src.last_success_at ? h('span', { class: 'small muted' }, translateUI('settings.last_data'), relTime(src.last_success_at)) : null),

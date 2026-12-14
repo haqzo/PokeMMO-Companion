@@ -199,6 +199,7 @@ class AppContext:
         for t in self._oneoff:
             t.start()
         self.live.apply_settings()
+        self.live.phenomena.resume()
         if self.live.community.available:
             self.live.community.sync.apply_settings()
         self.news.start_auto(self.settings, self.bus)

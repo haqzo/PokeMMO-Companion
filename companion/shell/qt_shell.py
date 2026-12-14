@@ -31,7 +31,8 @@ from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, Q
                                QWidget, QWidgetAction)
 
 from .. import APP_NAME, __version__
-from ..config import UI_DIR
+from ..config import UI_DIR, BUNDLED_DATA_DIR
+from .hover_art import resolve_hover_art
 from ..localization import native_text
 from ..data.window_presets import clamp, target_size
 from ..services.external_links import open_external_url
@@ -156,15 +157,13 @@ class Toast(QWidget):
         outer.addWidget(frame)
         row = QHBoxLayout(frame)
         row.setContentsMargins(10, 7, 8, 7) if compact else row.setContentsMargins(12, 10, 10, 10)
-        icon = QLabel()
+        icon = self.report_icon = QLabel()
         icon.setFixedSize(40, 40)
         pix = self._icon(payload.get("species_icon"))
         if pix is not None:
             icon.setPixmap(pix)
-        if pix is not None and payload.get("art", True):
-            row.addWidget(icon, 0, Qt.AlignTop)
-        else:
-            icon.hide()
+        row.addWidget(icon, 0, Qt.AlignTop)
+        icon.setVisible(pix is not None and payload.get("art", True))
         col = QVBoxLayout()
         col.setSpacing(2)
         kind = QLabel(shell.tr_ui("TEST · NOT A REAL REPORT") if payload.get("is_test") else shell.tr_ui(str(payload.get("kind", "report")).upper()))
@@ -202,11 +201,9 @@ class Toast(QWidget):
         QTimer.singleShot(int(max(3, min(60, payload.get("duration") or 8)) * 1000), self.close)
 
     def _icon(self, url: str | None):
-        if not url or not url.startswith("/assets/private/"):
-            return None
-        rel = url[len("/assets/private/"):].split("?", 1)[0]  # sprite URLs carry a ?v= cache version
-        path = self.shell.ctx.paths.assets_dir / rel
-        if not path.is_file():
+        path = resolve_hover_art(url,library_root=self.shell.ctx.sprite_library.root,
+                                 private_root=self.shell.ctx.paths.assets_dir,item_root=BUNDLED_DATA_DIR/"item-icons")
+        if not path:
             return None
         pix = QPixmap(str(path))
         return pix.scaled(QSize(40, 40), Qt.KeepAspectRatio, Qt.FastTransformation) if not pix.isNull() else None
@@ -483,6 +480,8 @@ class QtShell:
             events.append(ev)
             if ev.get("topic") == "app_update" and (ev.get("data") or {}).get("version"):
                 self.offer_app_update()
+            if ev.get("topic") == "live.phenomena.thumbnail":
+                self._thumbnail(ev["data"]["mid"])
             if ev.get("topic") == "settings":
                 data = ev.get("data") or {}
                 keys = set(data)
@@ -553,7 +552,7 @@ class QtShell:
         elif a == "workspace_content_size" and self.workspace is not None:
             self.workspace.content_size_hint(tool, cmd.get("fit_id"))
         elif a == "workspace_hover_label" and self.workspace is not None:
-            self.workspace.show_hover_label(tool,cmd.get("rect"),cmd.get("report_label"))
+            self.workspace.show_hover_label(tool,cmd.get("rect"),cmd.get("report_label"),cmd.get("report_art"),cmd.get("photo_id"))
         elif a == "workspace_toolbar_layout" and self.workspace is not None:
             self.workspace._drag_timer.start(50)
         elif a == "open_workspace":
@@ -637,7 +636,7 @@ class QtShell:
     # -------------------------------------------------------------- toasts
     def show_toast(self, payload: dict) -> None:
         kind = payload.get("report_kind") or payload.get("kind")
-        if (kind in ("alpha", "swarm") and
+        if (kind in ("alpha", "swarm", "phenomena") and
                 self.ctx.settings.get("notify.live_presentation") == "workspace" and
                 self.workspace is not None and self.workspace.show_live_alert(payload)):
             return
@@ -648,6 +647,23 @@ class QtShell:
         t.adjustSize()
         self.layout_toasts()
         t.show()
+
+    def _thumbnail(self, mid):
+        rid = "phenomena-" + mid
+        icons = [t.report_icon for t in self.toasts if t.payload.get("id")==rid and t.payload.get("art")]
+        if self.workspace:
+            alert = self.workspace._alert_payload or {}
+            if alert.get("id")==rid and alert.get("art"):
+                icons.append(self.workspace.alert_art)
+        if not icons:
+            return
+        photo = self.ctx.live.phenomena.picture(mid, cached_only=True)
+        pix = QPixmap()
+        if photo and pix.loadFromData(photo[2],"PNG"):
+            for icon in icons:
+                icon.setPixmap(pix.scaled(icon.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
+                icon.show()
+            self.layout_toasts()
 
     def layout_toasts(self) -> None:
         if not self.toasts:

@@ -41,6 +41,10 @@ def normalize(message, guild_id=None):
         possible = POSSIBLE.search(description.splitlines()[0]) if description else None
         image = embed.get("image")
         image = image if isinstance(image, dict) else {}
+        # Observed in the owner's screenshot. Other footer shapes are not guessed.
+        footer = embed.get("footer")
+        credit = plain(footer.get("text"), 180) if isinstance(footer, dict) else None
+        publisher = re.fullmatch(r"Published by (.+?)\s*\|\s*Data provided by Alphapedia", credit or "", re.I)
         kind, location = match.groups()
         region = plain(fields.get("region"), 20)
         if region:
@@ -53,6 +57,7 @@ def normalize(message, guild_id=None):
             "region": region if region in REGIONS else None, "description": description,
             "possible_pokemon": (re.split(r"\s*[,/]\s*", possible[1]) if possible else None),
             "notes": fields.get("notes"), "required_hms": fields.get("hms required"),
+            "publisher": publisher[1] if publisher else None,
             "image_url": image.get("url"), "image_width": image.get("width"),
             "image_height": image.get("height"), "guild_id": guild_id,
         })
@@ -121,6 +126,14 @@ class Relay:
         except (OSError, AttributeError, ValueError, http.client.HTTPException):
             return self._failed("offline")
         with self._lock:
+            # A bounded latest-message page cannot prove deletion outside its
+            # covered interval. Ignore incomplete, mixed-channel and empty pages.
+            ids = {snowflake(m.get("id")) for m in payload if m.get("channel_id") == CHANNEL_ID}
+            if ids and None not in ids and len(ids)==len(payload):
+                low, high = min(map(int, ids)), max(map(int, ids))
+                for mid, prior in self._reports.items():
+                    if low < int(mid) < high and mid not in ids:
+                        self._reports[mid] = {**prior, "withdrawn": True}
             for message in payload:
                 report = normalize(message, self.guild_id)
                 if report:

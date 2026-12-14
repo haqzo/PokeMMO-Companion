@@ -468,6 +468,11 @@ export function reportToast(p, openFn) {
   const stack = document.getElementById('toasts');
   if (!stack) return;
   const img = p.species_icon && p.art !== false ? h('img', { class: 'pixel', src: p.species_icon, width: 36, height: 36, alt: '' }) : icon(p.kind === 'test' ? 'bell' : p.kind === 'timer' ? 'clock' : 'live');
+  if(p.kind==='phenomena'&&p.art!==false&&/^phenomena-\d{17,20}$/.test(p.id)){
+    get('/api/live/phenomena/picture?thumb=1&id='+p.id.slice(10)).then(({src})=>{
+      if(img.isConnected)img.replaceWith(h('img',{src,width:36,height:36,alt:'',style:{objectFit:'contain'}}));
+    }).catch(()=>{});
+  }
   const el = h('div', { class: 'toast' + (p.is_test ? ' test' : ''), role: 'alert' },
     h('div', { class: 't-icon' }, img),
     h('div', null,

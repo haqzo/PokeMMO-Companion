@@ -164,3 +164,24 @@ def test_local_reports_keep_species_and_spot_precision_after_restart(tmp_path, p
             page.screenshot(path=Path(folder) / "qa02-phenomena-restart.png", animations="disabled")
     finally:
         restarted.stop()
+
+
+def test_report_filter_detail_and_attribution(app, page):
+    now = datetime.now(timezone.utc)
+    grass = {**fixture_at(0, now - timedelta(minutes=3)), "publisher":"Jamie",
+             "description":"No Pheno exclusives here", "possible_pokemon":None, "image_url":None}
+    dust = {**fixture_at(1, now - timedelta(minutes=4)), "type":"Dust", "location":"Victory Road",
+            "publisher":"marianne","notes":"6F","required_hms":"Strength","image_url":None,
+            "description":"Possibly found here: Excadrill","possible_pokemon":["Excadrill"]}
+    app.ctx.live.phenomena.poll(LOCAL,0,fetch=read(snapshot(now,grass,dust)))
+    go(page,app,"#/live/phenomena")
+    search=page.get_by_role("searchbox",name="Search callouts")
+    search.fill("marianne")
+    card=page.locator(".phenomenon-report-card")
+    pw.expect(card).to_have_count(1)
+    pw.expect(card).to_contain_text("Strength")
+    pw.expect(card.locator(".phenomenon-species img")).to_have_count(1)
+    card.locator("button").first.click()
+    pw.expect(page.locator(".phenomenon-report-card").first).to_have_attribute("data-relay",dust["message_id"])
+    pw.expect(page.locator('[data-kind=grass] .phenomenon-species')).to_have_count(0)
+    assert not page.errors

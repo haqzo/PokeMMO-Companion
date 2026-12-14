@@ -2672,3 +2672,47 @@ html.workspace-glass body.workspace-fixed-panel .ws-live-overview>section {borde
 .ws-vertical.ws-labels:not(.ws-compact-labels) .ws-tools > .ws-all-tools {width:100%;align-self:stretch;padding-inline:7px;gap:7px}
 .ws-vertical.ws-labels:not(.ws-compact-labels) .ws-all-tools .ws-tool-label {text-align:start}
 .story-pop-nav [aria-pressed="true"], .catch-presets .btn[aria-pressed="true"] {border-color:var(--accent);color:var(--accent)}
+
+/* One existing Market Hub route; wide history, bounded item browser. */
+.market-hub-page:not(.market-hub-widget) .hub-market-workbench{grid-template-columns:minmax(0,1fr);align-items:start}
+@container page (min-width:790px){
+ .market-hub-page:not(.market-hub-widget) .hub-market-workbench:not(:has(.hub-dashboard-preview[hidden])){grid-template-columns:minmax(320px, .75fr) minmax(0,1.35fr)}
+ .market-hub-page:not(.market-hub-widget) .hub-dashboard-preview .hub-history-price-plot{height:235px}
+ .market-hub-page:not(.market-hub-widget) .hub-dashboard-preview .hub-history-quantity-plot{height:140px}
+}
+.hub-trend-up{color:var(--good);font-variant-numeric:tabular-nums}
+.hub-trend-down{color:var(--bad);font-variant-numeric:tabular-nums}
+.hub-workbench-trend{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;font-size:.82em;min-width:0}
+.hub-workbench-trend svg{max-width:100%;height:22px}
+.hub-workbench-advanced{min-width:0}
+.hub-workbench-advanced summary{cursor:pointer;font-size:.9em;padding:4px 0}
+.hub-workbench-filtergrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:7px;margin:6px 0}
+.hub-workbench-filtergrid .input,.hub-holding-form .input{min-width:0;width:100%}
+.hub-holding-form label{flex:1 1 125px;max-width:230px;min-width:0}
+.hub-holding-row{min-width:0;overflow-wrap:anywhere}
+.hub-history-deltas{gap:7px 12px}
+
+/* Phenomena: type is conveyed by a label and glyph as well as color. */
+.phenomenon-report-card{min-width:0;overflow-wrap:anywhere;border-inline-start:3px solid var(--border-strong)}
+.phenomenon-report-card[data-kind=grass]{border-inline-start-color:#78af75}
+.phenomenon-report-card[data-kind=water]{border-inline-start-color:#639aca}
+.phenomenon-report-card[data-kind=dust]{border-inline-start-color:#c49c64}
+.phenomenon-report-card[data-kind=shadow]{border-inline-start-color:#a28bc5}
+.phenomenon-type-symbol{display:grid;place-items:center;flex:0 0 24px;height:24px;border:1px solid var(--border-strong);border-radius:6px}
+.phenomenon-species img{object-fit:contain;image-rendering:pixelated}
+
+.ph-photo{max-width:100%;align-self:start;white-space:normal}
+.ph-photo img{display:block;width:min(100%,560px);max-height:38vh;object-fit:contain}
+.ph-viewer{width:min(94vw,1250px);max-height:94vh;background:var(--surface);color:inherit;border:1px solid var(--border-strong);border-radius:12px}
+.ph-viewer::backdrop{background:#000a}
+.ph-pan{overflow:auto;max-height:75vh;margin-top:10px}
+.ph-pan img{display:block;margin:auto;max-width:100%;max-height:74vh;object-fit:contain}
+.ph-pan img.zoom{width:200%;max-width:none;max-height:none}
+.ph-filters>*{max-width:100%;min-width:0}
+.ph-area:not([hidden]){border-left:3px solid var(--accent);padding-left:12px}
+.market-hub-page [hidden],.ph-area[hidden]{display:none!important}
+.market-hub-page .hub-dashboard-list{max-height:clamp(290px,65vh,740px);overflow-y:auto;scrollbar-gutter:stable}
+.market-hub-widget .hub-dashboard-list{max-height:none;overflow:visible}
+.market-hub-page [data-view][aria-pressed=true]{color:var(--accent);border-color:currentColor}
+.ph-filters .input{width:auto;flex:1 1 140px}
+.ph-filters input.input{flex:2 1 190px}

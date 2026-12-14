@@ -124,7 +124,7 @@ def test_transport_uses_fixed_https_origin_and_version(monkeypatch):
         def __exit__(self,*args):pass
         def read1(self,n):
             if seen.get("read"):return b""
-            seen["read"]=True;return json.dumps([row()]).encode()
+            seen["read"]=True;return json.dumps([{"itemId":5154,"tradable":True}]).encode()
     class Opener:
         def open(self,req,timeout):
             seen["request"]=req;seen["timeout"]=timeout;return Response()
@@ -329,3 +329,43 @@ def test_evolution_item_links_require_unique_raw_name_and_exact_edge():
     first["category"] = "placeholder"
     assert service.evolution_item_references(chain) == {}
     assert service.evolution_item_references([{"depth": 2}]) == {}
+
+
+def test_v2_visible_batch_uses_one_request_and_keeps_listings(tmp_path, monkeypatch):
+    catalog=load_bundled_items()
+    calls=[]
+    def fetch(url):
+        calls.append(url)
+        return [{"itemId":4683,"points":[{"at":"2023-11-03T00:00:00Z","minPrice":70000,
+                 "avgPrice":162106,"maxPrice":700000,"listings":85,"quantity":85}]},
+                {"itemId":4723}]
+    monkeypatch.setattr(m,"_fetch_json",fetch)
+    market=m.HubMarket(tmp_path,EventBus(),True,clock=lambda:NOW)
+    history=market.history
+    history.request(catalog,4683,[4683,4723,4723,1138])
+    end=time.monotonic()+3
+    while history.busy():
+        assert time.monotonic()<end
+        time.sleep(.01)
+    assert len(calls)==1 and "itemIds=4683%2C4723%2C5154&range=all" in calls[0]
+    assert history.read(catalog,4723)["price"]==[]
+    assert history.read(catalog,1138)["state"]=="idle"
+    market.stop()
+    market=m.HubMarket(tmp_path,EventBus(),True,clock=lambda:NOW)
+    assert market.history.read(catalog,4683)["listings"]==[[1698969600,85]]
+    assert not market.history.request(catalog,4723)["can_load"] and len(calls)==1
+    market.stop()
+
+
+def test_v2_http_problem_and_retry_after(monkeypatch):
+    from urllib.error import HTTPError
+    from io import BytesIO
+    def fail(*args, **kwargs):
+        raise HTTPError(m.BASE_URL,429,"Busy",{"Retry-After":"900","Content-Type":"application/problem+json"},
+                        BytesIO(b'{"detail":"sensitive diagnostic"}'))
+    monkeypatch.setattr(m.urllib.request,"build_opener",lambda *a: type("Opener",(),{"open":fail})())
+    monkeypatch.setattr(m,"live_https_context",lambda:None)
+    with pytest.raises(m.MarketError) as exc:
+        m.fetch_snapshot()
+    assert exc.value.code=="rate_limited" and exc.value.retry_after==900
+    assert "sensitive" not in str(exc.value)
