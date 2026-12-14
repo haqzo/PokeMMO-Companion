@@ -62,8 +62,68 @@ def check_live_https(report):
         raise SystemExit(failure)
 
 
+def update_error(message: str):
+    """Visible failure for windowed packaged executables; no profile access."""
+    try:
+        from PySide6.QtCore import QLocale, Qt
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from companion.localization import native_text
+        app = QApplication.instance() or QApplication([sys.argv[0]])
+        lang = QLocale.system().name().split("_")[0]
+        dialog = QMessageBox()
+        dialog.setWindowTitle("PokeMMO Companion")
+        dialog.setIcon(QMessageBox.Icon.Warning)
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(native_text("Companion update could not be completed", lang))
+        dialog.setInformativeText(native_text("Keep all update backups. Close other Companion processes and review the recovery information before trying again.", lang))
+        dialog.setDetailedText(str(message)[:2000])
+        dialog.exec()
+    except Exception:
+        print(str(message), file=sys.stderr)
+
+
+def check_library_codecs():
+    """Exercise the shipped plugins and portable transfer in disposable storage."""
+    import base64
+    import tempfile
+    from io import BytesIO
+    from PIL import Image, __version__
+    from companion.config import make_paths
+    from companion.storage import Storage
+    from companion.services.library import MediaService, NotesService
+    from companion.services.notes_zip import export_zip, import_zip
+
+    if __version__ != "12.3.0":
+        raise RuntimeError("Unexpected Pillow build")
+    with tempfile.TemporaryDirectory(prefix="Companion codec check ") as tmp:
+        paths = make_paths(Path(tmp))
+        db = Storage(paths.db, paths.backups)
+        try:
+            notes, media = NotesService(db), MediaService(db, paths)
+            originals = {}
+            for fmt in ("PNG", "JPEG", "GIF", "WEBP"):
+                buf = BytesIO()
+                Image.new("RGB", (4, 3), "blue").save(buf, format=fmt)
+                raw = buf.getvalue()
+                mid = media.add("probe." + fmt.lower(), base64.b64encode(raw).decode("ascii"))["id"]
+                originals[mid] = raw
+                notes.create({"title": fmt, "body": f"![test](/media/{mid})"})
+            archive = export_zip(notes, media, library=True)
+            copies, _ = import_zip(notes, media, archive, include_guides=True)
+            files = {r["id"]: media.path(r["id"])[0].read_bytes()
+                     for r in db.query("SELECT id FROM media") if r["id"] not in originals}
+            if (len(copies) != 4 or sorted(files.values()) != sorted(originals.values())
+                    or any(not any(f"/media/{mid}" in note["body"] for note in copies) for mid in files)):
+                raise RuntimeError("Frozen Library picture round trip failed")
+        finally:
+            db.close()
+
+
 def packaged_main():
     configure_linux_ca_store()
+    if sys.argv[1:] == ["--check-library-codecs"]:
+        check_library_codecs()
+        return
     if sys.argv[1:] == ["--check-tls-trust"]:
         import ssl
 
@@ -86,9 +146,33 @@ def packaged_main():
                 check_live_https(lambda message: print(message, file=stream))
         print("Packaged HTTPS trust store: OK")
         return 0
+    if len(sys.argv) == 3 and sys.argv[1] == "--internal-update-health":
+        from companion.services.update_health import probe
+        return probe(Path(sys.argv[2]))
+    if len(sys.argv) > 1 and sys.argv[1] == "--internal-update-helper":
+        from companion.services.update_coordinator import helper_main
+        try:
+            return helper_main(sys.argv[2:])
+        except Exception as exc:
+            update_error(str(exc))
+            return 2
     from companion.__main__ import main
+    from companion.services.install_guard import packaged_location, installation_guard
 
-    return main()
+    install = packaged_location()
+    if install is None:
+        return main()
+    # All normal packaged processes, including --check and watcher, hold
+    # a shared installation guard. No real profile is opened when an
+    # exclusive helper or unresolved pending transaction exists.
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(installation_guard(install, exclusive=False))
+        except (OSError, ValueError) as exc:
+            update_error(str(exc))
+            return 2
+        return main()
 
 
 if __name__ == "__main__":

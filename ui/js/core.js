@@ -149,6 +149,7 @@ const API_ERROR_KEYS = {
   "Quantity must be between 0 and 999999": "errorui.item_quantity",
   "Invalid timer owner": "errorui.timer_owner",
   "Timer not found": "errorui.timer_missing",
+  "This preset changed in another window. Close this dialog and check the preset list.": "timerui.preset_changed",
   "Duration must be a whole number of seconds": "errorui.timer_seconds",
   "Duration must be between 1 second and 99:59:59": "errorui.timer_range",
   "Unknown action": "errorui.timer_action",
@@ -164,6 +165,16 @@ const API_ERROR_KEYS = {
   "Another bookmark already uses this address": "errorui.web_used",
   "order must be a list of bookmark ids": "errorui.web_order",
   "Expected an object of settings": "errorui.settings",
+  "Backup archive contains duplicate file names": "errorui.backup_duplicate_files",
+  "The restore archive is missing": "errorui.backup_restore_missing",
+  "A previous backup restore is unfinished. Open Backup & recovery to finish it before importing again.": "errorui.backup_pending",
+  "Finish the pending backup restore before creating a complete backup": "errorui.backup_pending_export",
+  "Finish the pending backup restore before adding or deleting pictures.": "errorui.backup_pending_media",
+  "There is no pending archive restore": "errorui.backup_no_pending",
+  "A verified pending archive restore is required to choose another file": "errorui.backup_pending_unverified",
+  "Backup archive is missing a listed image file": "errorui.backup_image_missing",
+  "The restore archive's image files have changed": "errorui.backup_images_changed",
+  "The database restore could not be verified": "errorui.backup_database_unverified",
   "folder is required": "errorui.folder_required",
   "Choose a folder first": "errorui.choose_folder",
   "Run not found": "errorui.run_missing",
@@ -238,6 +249,8 @@ export function apiErrorText(message) {
     { combo: conflict[1], action: shortcutLabel(conflict[2]) });
   const reserved = /^([^\n]+) is reserved by the system or the Companion$/.exec(message);
   if (reserved) return translateUI('errorui.shortcut_reserved', { combo: reserved[1] });
+  const mediaConflict = /^Backup media conflicts with existing local media: (.+)$/.exec(message);
+  if (mediaConflict) return translateUI('errorui.backup_media_conflict', { file: mediaConflict[1] });
   const checksum = /^Backup archive is damaged \(checksum mismatch in (.+)\)$/.exec(message);
   if (checksum) return translateUI('errorui.backup_checksum', { file: checksum[1] });
   const status = /^Request failed \((\d+)\)$/.exec(message);
@@ -249,9 +262,10 @@ export function apiErrorText(message) {
   return message;
 }
 export class ApiError extends Error {
-  constructor(message) {
+  constructor(message, status) {
     super(apiErrorText(message));
     this.rawMessage = message;
+    this.status = status;
   }
 }
 
@@ -262,7 +276,7 @@ export async function api(method, path, body) {
   const res = await fetch(path + (method !== 'GET' ? `${sep}origin=${WINDOW_ID}` : ''), opts);
   let data = null;
   try { data = await res.json(); } catch (_) { /* non-JSON */ }
-  if (!res.ok) throw new ApiError((data && data.error) || `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError((data && data.error) || `Request failed (${res.status})`, res.status);
   return data;
 }
 export const get = (p) => api('GET', p);
@@ -309,6 +323,7 @@ export const mount = (el, ...children) => { clear(el); append(el, children); ret
 
 // ---------------------------------------------------------------- icons
 const P = {
+  profile: 'M12 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8M4 21v-2a8 8 0 0 1 16 0v2',
   home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   dex: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   tools: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z',
@@ -336,6 +351,7 @@ const P = {
   map: 'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15', filter: 'M3 5h18l-7 8v6l-4 2v-8z', clock: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 7v5l3 2',
   expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', fit: 'M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5M9 9h6v6H9z',
   globe: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18', note: 'M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h6',
+  market: 'M4 4v16h16M7 15l4-5 4 3 5-7M17 6h3v3',
   bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2', box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10', sparkle: 'M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z',
   textsize: 'M4 18L9 6l5 12M6 14h6M15 18l3-7 3 7M16 16h4', archive: 'M3 4h18v4H3zM5 8v12h14V8M10 12h4', list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', minus: 'M5 12h14', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
 };
@@ -368,13 +384,26 @@ export function logo(size = 28) {
 const handlers = {};
 export function on(topic, fn) { (handlers[topic] ||= new Set()).add(fn); return () => handlers[topic].delete(fn); }
 let es = null;
+function dispatchEventPayload(ev) {
+  if (!ev || typeof ev.topic !== 'string') return;
+  for (const fn of handlers[ev.topic] || []) { try { fn(ev.data, ev); } catch (e) { console.error(e); } }
+  for (const fn of handlers['*'] || []) { try { fn(ev.data, ev); } catch (e) { console.error(e); } }
+}
 export function connectEvents() {
+  // Only the real Qt page sets this marker at document creation. All native
+  // views share the shell's existing bus subscriber, avoiding HTTP/1.1's
+  // finite long-lived connection pool. Ordinary browser clients keep SSE.
+  if (window.__companionNativeEventBridge === true) {
+    window.__companionReceiveEvents = events => {
+      if (Array.isArray(events)) for (const ev of events) dispatchEventPayload(ev);
+    };
+    return;
+  }
   if (es) return;
   es = new EventSource(`/api/events/stream?token=${encodeURIComponent(TOKEN || '')}`);
   es.onmessage = (m) => {
     let ev; try { ev = JSON.parse(m.data); } catch (_) { return; }
-    for (const fn of handlers[ev.topic] || []) { try { fn(ev.data, ev); } catch (e) { console.error(e); } }
-    for (const fn of handlers['*'] || []) { try { fn(ev.data, ev); } catch (e) { console.error(e); } }
+    dispatchEventPayload(ev);
   };
   es.onerror = () => { /* EventSource auto-reconnects */ };
 }
@@ -388,19 +417,25 @@ export async function loadBoot() {
   return state.boot;
 }
 export function setting(key) { return state.settings[key]; }
-export async function saveSettings(patch) {
-  Object.assign(state.settings, patch);
-  applyAppearance();
-  const res = await api('PATCH', '/api/settings', patch);
-  Object.assign(state.settings, res.applied);
-  return res;
+let settingsWrite = Promise.resolve();
+export function saveSettings(patch) {
+  const write = settingsWrite.then(async () => {
+    const res = await api('PATCH', '/api/settings', patch);
+    Object.assign(state.settings, res.applied);
+    applyAppearance();
+    return res;
+  });
+  settingsWrite = write.catch(() => {});
+  return write;
 }
-export function applyAppearance() {
-  const s = state.settings, root = document.documentElement;
+export function applyAppearance(s = state.settings) {
+  const root = document.documentElement;
   let scale = (s['appearance.text_scale'] || 100) / 100;
   if (POPOUT) scale *= (s[`window.${POPOUT}.text_scale`] || 100) / 100;
   root.style.setProperty('--scale', String(scale));
   root.classList.toggle('high-contrast', !!s['appearance.high_contrast']);
+  root.classList.toggle('workspace-glass', s['window.workspace.glass'] !== false && !s['appearance.high_contrast']);
+  root.classList.toggle('workspace-square', s['window.workspace.rounded'] === false);
   applyTheme(s['appearance.theme'], root, { highContrast: !!s['appearance.high_contrast'] });
   // Interface scale: the native shell zooms the whole page (Qt zoom factor, applied once on top of the desktop's
   // scaling). Browser mode uses CSS zoom on the main window. Popouts keep their own per-window scale.
@@ -432,17 +467,24 @@ export function reportToast(p, openFn) {
   // In-window custom toast (browser mode). Native shell shows its own frameless toast window.
   const stack = document.getElementById('toasts');
   if (!stack) return;
-  const img = p.species_icon ? h('img', { class: 'pixel', src: p.species_icon, width: 36, height: 36, alt: '' }) : icon(p.kind === 'test' ? 'bell' : p.kind === 'timer' ? 'clock' : 'live');
+  const img = p.species_icon && p.art !== false ? h('img', { class: 'pixel', src: p.species_icon, width: 36, height: 36, alt: '' }) : icon(p.kind === 'test' ? 'bell' : p.kind === 'timer' ? 'clock' : 'live');
+  if(p.kind==='phenomena'&&p.art!==false&&/^phenomena-\d{17,20}$/.test(p.id)){
+    get('/api/live/phenomena/picture?thumb=1&id='+p.id.slice(10)).then(({src})=>{
+      if(img.isConnected)img.replaceWith(h('img',{src,width:36,height:36,alt:'',style:{objectFit:'contain'}}));
+    }).catch(()=>{});
+  }
   const el = h('div', { class: 'toast' + (p.is_test ? ' test' : ''), role: 'alert' },
     h('div', { class: 't-icon' }, img),
     h('div', null,
       h('div', { class: `kind-label kind-${p.kind}` }, p.is_test ? translateUI('shared.test') : ({ alpha: translateUI('ui.live_alpha'), swarm: translateUI('ui.live_swarm'), timer: translateUI('ui.guide_extra_timer'), other: translateUI('ui.live_other') }[p.kind] || p.kind)),
-      h('div', { class: 't-title' }, p.title),
-      p.line ? h('div', { class: 't-line' }, p.line) : null,
+      h('div', { class: 't-title' }, p.style==='compact' && p.compact_title ? p.compact_title : p.title),
+      p.line ? h('div', { class: 't-line' }, p.style==='compact' && p.compact_line ? p.compact_line : p.line) : null,
       h('div', { class: 't-meta' }, p.meta || [translateUI('shared.reported'), relTime(p.reported)]),
       h('div', { class: 'row', style: { marginTop: '6px' } },
         h('button', { class: 'btn small', onclick: () => { openFn && openFn(p.id, p); el.remove(); } }, p.open_label && p.open_label !== 'Open in Live' ? p.open_label : translateUI('shared.open_live')))),
     h('button', { class: 'icon-btn', 'aria-label': translateUI('shared.dismiss'), onclick: () => el.remove() }, icon('close')));
+  el.style.opacity=String(Math.max(.6,Math.min(1,(p.opacity||94)/100)));
+  el.classList.toggle('compact-report',p.style==='compact');
   stack.append(el);
   while (stack.children.length > 4) stack.firstChild.remove();
   setTimeout(() => el.remove(), (p.duration || 8) * 1000);
@@ -465,7 +507,8 @@ export function modal({ title, body, actions = [], onClose, wide }) {
     document.body.append(back);
     document.addEventListener('keydown', esc);
     const first = m.querySelector('input, select, textarea, .m-foot .btn.primary, .m-foot .btn');
-    (first || m).focus && setTimeout(() => (first || m).focus(), 10);
+    // The modal is already attached. Do not steal focus after the user starts editing.
+    (first || m).focus();
   });
 }
 export const confirmDialog = (title, text, okLabel = translateUI('shared.confirm'), danger = false) =>

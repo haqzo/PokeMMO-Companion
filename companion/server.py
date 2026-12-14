@@ -25,7 +25,7 @@ from .app import AppContext
 from .services.dex import FILTER_TAGS
 from .config import BUNDLED_DATA_DIR, UI_DIR, alphapedia_links, community_links
 from .data import reference as ref
-from .data.window_presets import PRESETS
+from .data.window_presets import PANEL_SIZES, PRESETS
 from .services import backup, breeding, calcs, importer
 from .services.guides import GuideError
 from .services.sprite_library import SpriteLibraryError
@@ -103,7 +103,7 @@ def build_router(ctx: AppContext) -> Router:
                 "internal_reporting": internal_reporting,
                 "data_dir": str(ctx.paths.root), "now": utcnow(),
                 "storage": {"migrated_from": ctx.storage.migrated_from, "backup": ctx.storage.backup_created},
-                "window_presets": PRESETS, "themes": _theme_catalog(), "community": community_links(),
+                "window_presets": PRESETS, "fixed_panel_presets": PANEL_SIZES, "themes": _theme_catalog(), "community": community_links(),
                 "alphapedia": alphapedia_links()}
     r.add("GET", "/api/bootstrap", bootstrap)
 
@@ -113,20 +113,118 @@ def build_router(ctx: AppContext) -> Router:
     def settings_patch(req: Request) -> dict:
         if not isinstance(req.body, dict):
             raise ApiError(400, "Expected an object of settings")
+        if "live.phenomena.resume" in req.body:
+            raise ApiError(400, "Use the Phenomena connection control")
         if not internal_reporting and any(key.startswith("live.community.") for key in req.body):
             raise ApiError(403, "Independent reporting is unavailable")
         clean = S.update(req.body)
+        if "market.hub.enabled" in clean:
+            ctx.market.configure(S.get("market.hub.enabled"))
         ctx.bus.publish("settings", clean, origin=req.q("origin"))
+        if any(k.startswith("live.phenomena.") for k in clean):
+            ctx.live.phenomena.resume()
         if any(k.startswith("live.ntfy.") for k in clean):
             ctx.live.apply_settings()
         if any(k.startswith("live.community.") for k in clean):
             ctx.live.community.sync.apply_settings()
         return {"ok": True, "applied": clean}
+    from .services.shinyboard import BoardError
+    def board_action(action):
+        try:
+            result = action()
+        except BoardError as exc:
+            ctx.bus.publish("shinyboard", {"changed": True, "failed": True})
+            raise ApiError(400, str(exc)) from None
+        ctx.bus.publish("shinyboard", {"changed": True})
+        return result
+
+    r.add("GET", "/api/shinyboard", lambda req: ctx.shinyboard.snapshot())
+    r.add("GET", "/api/shinyboard/context", lambda req: ctx.shinyboard.context())
+    r.add("POST", "/api/shinyboard/character-link", lambda req: board_action(
+        lambda: ctx.shinyboard.link_character(req.json("account_id"), req.json("character_id"),
+            req.json("run_id"), {x["id"] for x in ctx.guides.list_runs()})))
+    r.add("POST", "/api/shinyboard/connect", lambda req: board_action(lambda: ctx.shinyboard.connect(req.json("key"), req.json("remember", False))))
+    r.add("POST", "/api/shinyboard/refresh", lambda req: board_action(ctx.shinyboard.refresh))
+    r.add("POST", "/api/shinyboard/disconnect", lambda req: board_action(ctx.shinyboard.disconnect))
+    # The normal authenticated local API serves only cached observations
+    # mapped to the current catalog. GET never contacts the provider.
+    def market_snapshot(req):
+        ctx.market.configure(S.get("market.hub.enabled"))
+        return ctx.market.snapshot(ctx.items.catalog)
+
+    def market_refresh(req):
+        body=req.body or {}
+        if not isinstance(body,dict) or set(body)-{"manual"} or type(body.get("manual",False)) is not bool:
+            raise ApiError(400,"Invalid market refresh request")
+        ctx.market.configure(S.get("market.hub.enabled"))
+        return ctx.market.refresh(body.get("manual",False))
+
+    def market_history(req):
+        local_id=int_param(req.params["item_id"],"item id")
+        ctx.market.configure(S.get("market.hub.enabled"))
+        if req.method=="POST":
+            body = {} if req.body is None else req.body
+            if not isinstance(body, dict) or set(body) - {"visible"}:
+                raise ApiError(400,"Invalid history request")
+            visible = body.get("visible", [])
+            if not isinstance(visible, list) or len(visible)>4 or any(type(i) is not int for i in visible):
+                raise ApiError(400,"Invalid history request")
+            return ctx.market.history.request(ctx.items.catalog,local_id,visible)
+        return ctx.market.history.read(ctx.items.catalog,local_id)
+
+    r.add("GET", "/api/market/hub/history/<item_id>", market_history)
+    r.add("POST", "/api/market/hub/history/<item_id>", market_history)
+    from .services.market_cached_overview import cached_overview
+    from .services.market_personal import read_records, mutate, PersonalMarketError
+
+    def market_overview(req):
+        days=req.q("days", "7")
+        if days not in ("1", "7", "30"):
+            raise ApiError(400, "Invalid market interval")
+        ctx.market.configure(S.get("market.hub.enabled"))
+        return cached_overview(ctx.market, ctx.items.catalog, int(days))
+
+    def market_personal(req):
+        if req.method == "POST":
+            try:
+                mutate(ctx.storage, ctx.items.catalog, req.body)
+            except PersonalMarketError as exc:
+                raise ApiError(400, str(exc)) from exc
+            ctx.bus.publish("documents", {"kind": "market_personal"}, origin=req.q("origin"))
+        return read_records(ctx.storage, ctx.items.catalog)
+
+    r.add("GET", "/api/market/hub/overview", market_overview)
+    r.add("GET", "/api/market/personal", market_personal)
+    r.add("POST", "/api/market/personal", market_personal)
+    r.add("GET", "/api/market/hub", market_snapshot)
+    r.add("POST", "/api/market/hub/refresh", market_refresh)
+    r.add("POST", "/api/market/hub/clear", lambda req: ctx.market.clear_cache())
     r.add("GET", "/api/settings", settings_get)
     r.add("PATCH", "/api/settings", settings_patch)
 
+    # Named collection of explicitly saved arithmetic results. The lock prevents
+    # a save/delete from one view overwriting a simultaneous action in another.
+    calc_lock = threading.Lock()
+    def saved_calculation(req: Request) -> dict:
+        with calc_lock:
+            rows = list(S.get("calculator.saved"))
+            if req.method == "POST":
+                if len(rows) >= 100:
+                    raise ApiError(400, "Saved calculation limit reached")
+                rows.insert(0, {"id": uuid.uuid4().hex[:12],
+                    "expression": req.json("expression", ""), "result": req.json("result")})
+            else:
+                rows = [row for row in rows if row["id"] != req.params["id"]]
+            clean = S.update({"calculator.saved": rows})
+            ctx.bus.publish("settings", clean, origin=req.q("origin"))
+            return {"saved": clean["calculator.saved"]}
+    r.add("GET", "/api/calculator/saved", lambda req: {"saved": S.get("calculator.saved")})
+    r.add("POST", "/api/calculator/saved", saved_calculation)
+    r.add("DELETE", "/api/calculator/saved/<id>", saved_calculation)
+
     def settings_reset(req: Request) -> dict:
         n = S.reset(req.json("prefix", ""))
+        ctx.market.configure(S.get("market.hub.enabled"))
         ctx.bus.publish("settings", {"reset": req.json("prefix")})
         return {"reset": n}
     r.add("POST", "/api/settings/reset", settings_reset)
@@ -274,6 +372,8 @@ def build_router(ctx: AppContext) -> Router:
             d["progress"] = (ctx.dex_progress(run) or {}).get(sid) or {"status": "unregistered"}
             d["progress_run"] = run
         d["catalog_forms"] = ctx.dex.species_forms(sid)
+        sp = ctx.dex.species.get(sid) or {}
+        d["held_item_refs"] = ctx.items.held_item_references(sid, sp.get("held_item_ids"), d.get("held_items"))
         fk = req.q("form")
         if fk:
             f = ctx.dex.form_entry(f"{sid}:{fk}", bounds=True)
@@ -281,6 +381,9 @@ def build_router(ctx: AppContext) -> Router:
                 raise ApiError(404, "Unknown form")
             d["form"] = f
             d["form_matchups"] = ctx.dex.type_matchups(f["types"])
+        elif d.get("evolution_chain"):
+            for index, item_id in ctx.items.evolution_item_references(d["evolution_chain"]).items():
+                d["evolution_chain"][index]["via"]["item_ref"] = item_id
         d["library_notes"] = ctx.notes.list(state="active", kind="species", ref_=str(sid))["notes"]
         d["box_entries"] = [e for e in ctx.box.list() if e["species_id"] == sid]
         return d
@@ -373,8 +476,10 @@ def build_router(ctx: AppContext) -> Router:
     r.add("GET", "/api/events/<eid>", news_event)
     def news_check(req: Request) -> dict:
         res = ctx.news.check_feed(manual=True)
+        events = ctx.news.check_events_feed(manual=True)
         ctx.bus.publish("news", {"ok": res.get("ok"), "manual": True})
-        return {k: v for k, v in res.items() if not k.startswith("_") and k not in ("etag", "last_modified")}
+        return {**{k: v for k, v in res.items() if not k.startswith("_") and k not in ("etag", "last_modified")},
+                "event_feed": ctx.news.event_feed_status(events)}
     r.add("POST", "/api/news/check", news_check)
 
     # ------------------------------------------------------------- tools
@@ -485,6 +590,8 @@ def build_router(ctx: AppContext) -> Router:
         return doc
 
     def docs_delete(req: Request) -> dict:
+        if req.params["kind"] in ("market_watch", "market_holding"):
+            raise ApiError(404, "Unknown document kind")
         ok = ctx.storage.delete_document(req.params["kind"], req.params["doc"])
         ctx.bus.publish("documents", {"kind": req.params["kind"], "deleted": req.params["doc"]})
         return {"deleted": ok}
@@ -500,6 +607,26 @@ def build_router(ctx: AppContext) -> Router:
     r.add("GET", "/api/live/reports", live_reports)
     r.add("GET", "/api/live/seasonal", lambda req: ctx.seasons.view())
     r.add("GET", "/api/live/current", lambda req: ctx.live.current())
+    def phenomenon_picture(req):
+        import base64
+        photo = ctx.live.phenomena.picture(req.q("id"))
+        if not photo:
+            raise ApiError(404, "Picture unavailable")
+        mime, data, thumb = photo
+        if req.q("thumb") == "1":
+            mime, data = "image/png", thumb
+        return {"src":"data:"+mime+";base64,"+base64.b64encode(data).decode("ascii")}
+
+    def phenomenon_connection(req):
+        service = ctx.live.phenomena
+        if not service.source_status()["configured"]:
+            raise ApiError(409, "Relay unavailable")
+        S.update({"live.phenomena.resume": S.get("live.phenomena.enabled") is True})
+        service.resume()
+        return service.source_status()
+
+    r.add("POST", "/api/live/phenomena/connect", phenomenon_connection)
+    r.add("GET", "/api/live/phenomena/picture", phenomenon_picture)
     r.add("GET", "/api/live/phenomena/reference", lambda req: ctx.live.phenomena.reference())
     r.add("GET", "/api/live/phenomena/source", lambda req: ctx.live.phenomena.source_status())
     r.add("GET", "/api/live/phenomena", lambda req: ctx.live.phenomena.history(req.q("id"), home=req.q("view") == "home"))
@@ -682,6 +809,15 @@ def build_router(ctx: AppContext) -> Router:
     r.add("POST", "/api/guides/runs/<rid>/undo", run_undo)
     r.add("POST", "/api/guides/runs/<rid>/acknowledge", run_ack)
     r.add("GET", "/api/guides/runs/<rid>/overview", lambda req: G.overview(req.params["rid"]))
+
+    def mark_character_milestone(req: Request) -> dict:
+        rid = req.params["rid"]
+        result = G.mark_character_milestone(rid, req.json("region"), req.json("milestone"), req.json("marked"))
+        ctx.bus.publish("guides", {"run": rid, "character_milestones": True}, origin=req.q("origin"))
+        return result
+
+    r.add("GET", "/api/guides/runs/<rid>/milestones", lambda req: G.character_milestones(req.params["rid"]))
+    r.add("POST", "/api/guides/runs/<rid>/milestones", mark_character_milestone)
     r.add("GET", "/api/guides/sources/<region>", lambda req: {"sources": G.sources(req.params["region"])})
 
     def guide_catalog(req: Request) -> dict:
@@ -703,9 +839,7 @@ def build_router(ctx: AppContext) -> Router:
             res = backup.import_all(ctx.storage, req.json("payload"), req.json("mode", "merge"))
         except ValueError as exc:
             raise ApiError(400, str(exc))
-        ctx.bus.publish("guides", {"imported": True})
-        ctx.bus.publish("settings", {})
-        ctx.bus.publish("favourites", {})
+        _after_restore()  # JSON and ZIP restores share runtime refresh semantics.
         return res
     r.add("POST", "/api/backup/import", backup_import)
     r.add("POST", "/api/backup/snapshot", lambda req: {"path": str(ctx.storage.backup("manual"))})
@@ -713,6 +847,7 @@ def build_router(ctx: AppContext) -> Router:
     # complete backups (.zip with images), preview and restore
     def _after_restore():
         ctx.timers.load()                      # imported timers are live immediately (same TimerService)
+        ctx.market.configure(S.get("market.hub.enabled"))
         for topic in ("guides", "cguides", "documents", "timers", "favourites"):
             ctx.bus.publish(topic, {"imported": True})
         ctx.bus.publish("settings", {})
@@ -728,7 +863,9 @@ def build_router(ctx: AppContext) -> Router:
                 data = _b64.b64decode(b64, validate=True)
             except ValueError:
                 raise ApiError(400, "Backup file could not be read")
-            p = ctx.paths.backups / f"uploaded-{time.strftime('%Y%m%d-%H%M%S')}.zip"
+            # An upload can be the source of a pending restore. Never reuse its
+            # filename, even if another preview is uploaded in the same second.
+            p = ctx.paths.backups / f"uploaded-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:12]}.zip"
             ctx.paths.backups.mkdir(parents=True, exist_ok=True)
             p.write_bytes(data)
             return p
@@ -740,12 +877,17 @@ def build_router(ctx: AppContext) -> Router:
         return p
 
     r.add("GET", "/api/backup/list", lambda req: {"folder": str(ctx.paths.backups), "backups": backup.list_backups(ctx.paths.backups),
+                                                "auto_failed_at": ctx.auto_backup.failure,
                                                 "auto_hours": ctx.settings.get("backup.auto_hours"),
-                                                "recovered": ctx.restore_recovered})
+                                                "recovered": ctx.restore_recovered,
+                                                "pending_restore": backup.has_pending_restore(ctx.storage)})
 
     def backup_archive(req: Request) -> dict:
-        p = backup.write_archive(ctx.storage, ctx.paths.media, ctx.paths.backups, "manual")
-        backup.prune(ctx.paths.backups)
+        try:
+            p = backup.write_archive(ctx.storage, ctx.paths.media, ctx.paths.backups, "manual")
+        except ValueError as exc:
+            raise ApiError(400, str(exc))
+        backup.prune(ctx.paths.backups, ctx.storage)
         return {"name": p.name, "path": str(p), "bytes": p.stat().st_size}
     r.add("POST", "/api/backup/archive", backup_archive)
 
@@ -772,13 +914,24 @@ def build_router(ctx: AppContext) -> Router:
         return res
     r.add("POST", "/api/backup/restore", backup_restore)
 
+    def backup_retry(req: Request) -> dict:
+        if not backup.has_pending_restore(ctx.storage):
+            raise ApiError(400, "There is no pending archive restore")
+        source = _archive_path(req) if req.json("name") or req.json("data_b64") else None
+        result = backup.finish_interrupted(ctx.storage, ctx.paths.media, ctx.restore_marker, archive_path=source)
+        if result is None:
+            raise ApiError(400, "There is no pending archive restore")
+        ctx.restore_recovered = result
+        if result["recovered"]:
+            _after_restore()
+        return result
+    r.add("POST", "/api/backup/retry", backup_retry)
+
     # ------------------------------------------------------------ reference data + application updates
     from .services.refdata import RefDataError
 
     def _ref_reload():
-        ctx.dex.reload()
-        ctx.items.reload()
-        ctx.bus.publish("reference", {"reloaded": True})
+        ctx.reload_reference()
 
     def ref_call(fn):
         def run(req):
@@ -790,6 +943,7 @@ def build_router(ctx: AppContext) -> Router:
     r.add("GET", "/api/reference/status", lambda req: {**ctx.refdata.status(), "in_use": (ctx.dex.manifest or {}).get("source_kind"),
                                                      "dump_date": (ctx.dex.manifest or {}).get("dump_date"),
                                                      "private_superseded": getattr(ctx.dex, "private_superseded", None)})
+    r.add("GET", "/api/reference/review", lambda req: ctx.news.reference_review((ctx.dex.manifest or {}).get("dump_date")))
     r.add("POST", "/api/reference/check", ref_call(lambda req: ctx.refdata.check()))
 
     def ref_install(req):
@@ -883,6 +1037,8 @@ def build_router(ctx: AppContext) -> Router:
             return ctx.app_updates.download(str(req.json("asset", "")), ctx.paths.root / "updates")
         except ValueError as exc:
             raise ApiError(400, str(exc))
+        except OSError:
+            raise ApiError(503, "Update download failed; check your connection and free space")
     r.add("POST", "/api/app-update/download", app_update_download)
 
     # ------------------------------------------------------------- shell
@@ -890,7 +1046,7 @@ def build_router(ctx: AppContext) -> Router:
         cmd = req.body or {}
         allowed = {"open_popout", "close_popout", "pin", "window_opacity", "mode", "lock", "focus_main",
                    "navigate_main", "minimize", "quit", "pick_folder", "pick_file", "toast_preview", "raise_popout", "toggle_popout",
-                   "minimize_main", "pick_launcher"}
+                   "minimize_main", "pick_launcher", "open_update_folder", "prepare_app_install", "open_workspace", "workspace_menu", "workspace_controls", "workspace_active", "workspace_collapse", "workspace_pages", "workspace_page_add", "workspace_content_size", "workspace_preview", "workspace_toolbar_layout", "workspace_hover_label"}
         if cmd.get("action") not in allowed:
             raise ApiError(400, "Unknown shell action")
         return ctx.shell.submit(cmd)
@@ -1039,7 +1195,11 @@ def make_handler(ctx: AppContext, router: Router, gate: RequestGate | None = Non
             if not self._host_ok():
                 return self._send(403, b"Forbidden host", "text/plain")
             url = urlparse(self.path)
-            query = parse_qs(url.query)
+            # Preserve explicitly supplied empty optimistic-concurrency tokens from
+            # pre-revision records, without changing blank handling for other queries.
+            query = {key: values if key == "expected" else [v for v in values if v]
+                     for key, values in parse_qs(url.query, keep_blank_values=True).items()
+                     if key == "expected" or any(values)}
             path = url.path
             if path.startswith("/api/"):
                 if not self._authed(query):
@@ -1129,7 +1289,8 @@ def make_handler(ctx: AppContext, router: Router, gate: RequestGate | None = Non
             ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
             if ctype.startswith("text/") or ctype in ("application/javascript",):
                 ctype += "; charset=utf-8"
-            if target.suffix == ".js":
+            if target.suffix.lower() in (".js", ".mjs"):
+                # ES modules require a JavaScript MIME type on every OS, regardless of registry mappings.
                 ctype = "text/javascript; charset=utf-8"
             if target.suffix == ".svg":
                 ctype = "image/svg+xml"

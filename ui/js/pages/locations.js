@@ -1,14 +1,16 @@
+import { areaPhenomena } from './phenomena.js';
 import { number, plural, t as translateUI, uiLabel } from '../i18n.js';
 import { compareLabels, findSpecies, gameTerm, matchesTerm, speciesLabel, speciesMatches } from '../game-locale.js';
 // Location explorer: a searchable directory of every PokeMMO location, grouped by region, sub-region (Sevii Islands)
 // and kind of place, with the full encounter tables. Data: the built-in PokeMMO reference (or your own client
 // data when you imported it). The interactive map work (artwork, geometry, personal marks) is kept in the
 // repository and database but is no longer part of this page (owner decision, 2026-11-24).
-import { h, mount, icon, get, debounce, cap, pad3, typeChips, notice, sizedSprite, TYPE_LIST, setting, saveSettings } from '../core.js';
+import { h, mount, icon, get, debounce, cap, pad3, typeChips, notice, sizedSprite, TYPE_LIST, setting, saveSettings, on } from '../core.js';
 import { animatedIn, scaled } from '../sprites.js';
 import { go, popoutButton, pinButton } from '../shell.js';
 import { t } from '../i18n.js';
 import { linkedNotes, openRoute } from '../links.js';
+import { loadBoardContext, boardMark } from '../board-context.js';
 
 export const REGIONS = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
 const TIMES = [['morning', 'ui.morning', 1], ['day', 'ui.day', 2], ['night', 'ui.night', 4]];
@@ -16,7 +18,17 @@ export const CATEGORIES = [['all', 'ui.loc_all_locations'], ['routes', 'ui.loc_r
   ['islands', 'ui.loc_islands'], ['special', 'ui.loc_special_areas']];
 const f = { q: '', species: null, type: '', method: '', horde: false, time: '', season: '' };
 const ui = { cat: 'all', sub: 'all' };
+function resetContextFilters(species=null) {
+  Object.assign(f,{q:'',species,type:'',method:'',horde:false,time:'',season:''});
+  ui.cat='all';ui.sub='all';
+}
+function contextSpecies(q) {
+  const id=Number(q.get('species'));
+  return Number.isInteger(id)&&id>=1&&id<=649?id:null;
+}
 const cache = { locs: null, species: null, enc: {}, builtin: null };
+on('live.phenomena',()=>document.querySelectorAll('.ph-area').forEach(host=>host.refresh?.()));
+on('reference', d=>{if(d?.reloaded)Object.assign(cache,{locs:null,species:null,enc:{},builtin:null});});
 let unsub = [];
 export function dispose() { unsub.forEach((u) => u()); unsub = []; }
 
@@ -98,13 +110,15 @@ export async function render(el, route) {
   if (region !== 'all' && !REGIONS.includes(region)) region = 'kanto';
   let sel = route.parts[1] ? decodeURIComponent(route.parts[1]) : null;
   if (sel && REGIONS.includes(sel.split(':')[0])) region = sel.split(':')[0];
-  if (q.get('species')) f.species = Number(q.get('species')) || null;
+  if (q.has('species') || sel) resetContextFilters(contextSpecies(q));
   const page = h('div', { class: 'page flush loc-page' });
   mount(el, page);
   page.append(h('div', { class: 'page-head', style: { padding: '14px 18px 4px' } },
     h('button', { class: 'btn ghost', onclick: () => go('#/tools') }, icon('back'), t('tools.title')),
     h('div', null, h('h1', null, t('loc.title')), h('div', { class: 'sub' }, translateUI('ui.loc_intro'))),
-    h('div', { class: 'actions' }, pinButton({ kind: 'tool', id: 'locations' }), popoutButton('locations'))));
+    h('div', { class: 'actions' }, pinButton({ kind: 'tool', id: 'locations' }),
+      popoutButton('locations', sel && !sel.startsWith('place:') ? '#/loc/'+encodeURIComponent(sel) :
+        q.has('species') ? '#/search?'+new URLSearchParams({region,species:String(contextSpecies(q)||'')}) : ''))));
   const host = h('div', { class: 'loc-host' });
   page.append(host);
   await explorer(host, { region, sel, variant: 'page', nav: go });
@@ -168,6 +182,11 @@ export async function explorer(host, { region, sel, variant = 'page', nav = go }
   const searchIn = h('input', { class: 'input', type: 'search', value: f.q, placeholder: translateUI('ui.loc_search'), 'aria-label': translateUI('ui.search_location'), oninput: debounce((e) => { f.q = e.target.value; draw(); }, 120) });
   const hordeChip = h('button', { class: 'chip btnlike' + (f.horde ? ' active' : ''), 'aria-pressed': String(f.horde), onclick: (e) => { f.horde = !f.horde; e.currentTarget.classList.toggle('active', f.horde); e.currentTarget.setAttribute('aria-pressed', String(f.horde)); draw(); } }, translateUI('ui.loc_hordes_only'));
   const searchBox = h('div', { class: 'search loc-search', role: 'search' }, icon('search'), searchIn);
+  const clearFilters = () => {
+    resetContextFilters();
+    searchIn.value = '';
+    explorer(host, { region, sel: null, variant, nav });
+  };
   const filters = h('div', { class: 'loc-filters' },
     h('div', { class: 'field' }, pokeIn, dl), pokeCard,
     h('div', { class: 'loc-filter-grid' },
@@ -175,7 +194,7 @@ export async function explorer(host, { region, sel, variant = 'page', nav = go }
       sel_(translateUI('ui.loc_method'), 'method', [['', translateUI('ui.loc_any_method')], ...methods.map((m) => [m, gameTerm('encounter', m)])]),
       sel_(translateUI('ui.loc_time'), 'time', [['', translateUI('ui.loc_any_time')], ...TIMES.map(([value, key]) => [value, translateUI(key)])]),
       sel_(translateUI('ui.season'), 'season', [['', translateUI('ui.loc_any_season')], ...['Spring', 'Summer', 'Autumn', 'Winter'].map((season) => [season, uiLabel(season)])]), hordeChip),
-    h('button', { class: 'btn small ghost', onclick: () => { Object.assign(f, { q: '', species: null, type: '', method: '', horde: false, time: '', season: '' }); ui.cat = 'all'; explorer(host, { region, sel: null, variant, nav }); } }, icon('close'), translateUI('ui.loc_clear_filters')));
+    h('button', { class: 'btn small ghost', onclick: clearFilters }, icon('close'), translateUI('ui.loc_clear_filters')));
   const filterToggle = h('button', { class: 'btn small loc-filter-toggle', 'aria-expanded': 'false', onclick: (e) => { const open = wrap.classList.toggle('filters-open'); e.currentTarget.setAttribute('aria-expanded', String(open)); } }, icon('filter'), h('span', null, translateUI('ui.filters')));
 
   // ---- list
@@ -230,7 +249,7 @@ export async function explorer(host, { region, sel, variant = 'page', nav = go }
       wild: number(regTotal), region: region === 'all' ? translateUI('ui.loc_all_regions_lower') : gameTerm('region', cap(region)),
     });
     const sorted = [...list].sort((a, b) => (region === 'all' ? REGIONS.indexOf(a.region) - REGIONS.indexOf(b.region) : 0) || compareLabels(gameTerm('location', a.name), gameTerm('location', b.name)));
-    if (!sorted.length) { mount(listEl, h('div', { class: 'empty' }, translateUI('ui.loc_empty'), h('button', { class: 'btn small ghost', onclick: () => { Object.assign(f, { q: '', species: null, type: '', method: '', horde: false, time: '', season: '' }); ui.cat = 'all'; explorer(host, { region, sel: null, variant, nav }); } }, translateUI('ui.loc_clear_filters')))); return; }
+    if (!sorted.length) { mount(listEl, h('div', { class: 'empty' }, translateUI('ui.loc_empty'), h('button', { class: 'btn small ghost', onclick: clearFilters }, translateUI('ui.loc_clear_filters')))); return; }
     if (region === 'all') {
       mount(listEl, REGIONS.filter((r) => sorted.some((e) => e.region === r)).map((r) => h('section', { class: 'loc-group' },
         h('h3', { class: 'loc-group-head' }, gameTerm('region', cap(r)), h('span', { class: 'tiny muted' }, ` · ${sorted.filter((e) => e.region === r).length}`)),
@@ -330,8 +349,9 @@ export async function renderLocation(pane, id, { back, popout, nav, onMap, embed
   let d;
   try { d = await get('/api/locations/' + encodeURIComponent(id)); } catch (e) { mount(pane, h('div', { class: 'detail-body' }, notice('bad', translateUI('ui.loc_not_found')))); return; }
   const go_ = nav || (popout ? openRoute : go);
-  const species = await loadSpecies().catch(() => ({}));
+  const [species, board] = await Promise.all([loadSpecies().catch(() => ({})),popout?Promise.resolve({species:{}}):loadBoardContext()]);
   let all = false;
+  const context=areaPhenomena(id,go_);
   const body = h('div', { class: 'detail-body stack' });
   const draw = () => {
     const flt = { ...f };
@@ -346,7 +366,8 @@ export async function renderLocation(pane, id, { back, popout, nav, onMap, embed
       if (prev) { if (r.season && !prev.seasons.includes(r.season)) prev.seasons.push(r.season); } else m.set(key, { ...r, seasons: r.season ? [r.season] : [] });
     }
     const seasonText = (ss) => (!ss.length || ss.includes('Any') || ss.length === 4 ? translateUI('ui.loc_all_year') : ss.map(uiLabel).join(', '));
-    mount(body,
+    mount(body,context,
+      Object.keys(board.species||{}).length ? h('div',{class:'tiny muted'},t('profile.location_context')) : null,
       filtersActive() ? h('div', { class: 'row tight small' }, h('span', { class: 'muted' }, translateUI('ui.loc_matching_rows', { matches: number(rows.length), total: number(d.rows.length) })),
         h('button', { class: 'btn small ghost', onclick: () => { all = !all; draw(); } }, all ? translateUI('ui.loc_only_matching') : translateUI('ui.loc_show_all'))) : null,
       [...byMethod.entries()].map(([method, m]) => h('section', { class: 'loc-method', dataset: { method } },
@@ -357,7 +378,7 @@ export async function renderLocation(pane, id, { back, popout, nav, onMap, embed
             return h('tr', { dataset: { sid: r.species_id } },
               h('td', { class: 'loc-sprite' }, sizedSprite(sp, scaled('locations', 36), { still: sp.still, url: sp.icon || r.icon, tier: sp.size || 'm', ani: animatedIn('locations') ? sp.ani : null })),
               h('td', null, h('a', { href: '#/pokedex/' + r.species_id, onclick: (e) => { e.preventDefault(); go_('#/pokedex/' + r.species_id + '?tab=locations'); } }, speciesLabel(r.species_id, r.name)),
-                h('span', { class: 'tiny muted' }, ' #' + pad3(r.species_id)), r.horde5 || r.horde3 ? h('span', { class: 'chip tiny' }, translateUI('ui.loc_horde_count', { count: r.horde5 ? 5 : 3 })) : null,
+                h('span', { class: 'tiny muted' }, ' #' + pad3(r.species_id)), boardMark(board,sp.name), r.horde5 || r.horde3 ? h('span', { class: 'chip tiny' }, translateUI('ui.loc_horde_count', { count: r.horde5 ? 5 : 3 })) : null,
                 h('div', null, typeChips(r.types || sp.types || [], true))),
               h('td', { class: 'nowrap' }, r.min === r.max ? r.min : `${r.min}–${r.max}`),
               h('td', { class: 'small' }, seasonText(r.seasons)), rate(r.morning), rate(r.day), rate(r.night));
@@ -386,14 +407,21 @@ export async function renderLocation(pane, id, { back, popout, nav, onMap, embed
 
 // ===================================================================== popout
 export async function renderLocationsPopout(el, mode) {
-  const data = await loadLocs();
   const m = location.hash.match(/^#\/loc\/(.+)$/);
   if (m) {
+    resetContextFilters();
     const pane = h('div');
     mount(el, h('button', { class: 'btn ghost small', onclick: () => { location.hash = '#/'; } }, icon('back'), t('common.back')), pane);
     await renderLocation(pane, decodeURIComponent(m[1]), { popout: true });
     return;
   }
-  const region = setting('locations.region') && REGIONS.includes(setting('locations.region')) ? setting('locations.region') : 'kanto';
+  const contextual=location.hash.startsWith('#/search?');
+  const q=new URLSearchParams(contextual?location.hash.split('?')[1]:'');
+  let region=setting('locations.region') && REGIONS.includes(setting('locations.region')) ? setting('locations.region') : 'kanto';
+  if(contextual){
+    resetContextFilters(contextSpecies(q));
+    const requested=q.get('region');
+    if(requested==='all'||REGIONS.includes(requested))region=requested;
+  }
   await explorer(el, { region, sel: null, variant: mode || 'standard', nav: openRoute });
 }

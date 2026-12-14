@@ -10,23 +10,39 @@ export async function speciesIndex() {
 }
 
 /** Text input with suggestions; resolves to a species id. */
-export function speciesPicker({ value, onChange, label = t('ui.species'), placeholder = t('ui.species_search'), id }) {
+export function speciesPicker({ value, onChange, label = t('ui.species'), placeholder = t('ui.species_search'), id, index = null }) {
   const listId = 'species-dl-' + (++dlCounter);
   const input = h('input', { class: 'input', list: listId, placeholder, id: id || null, autocomplete: 'off', 'aria-label': label });
   const dl = h('datalist', { id: listId });
   const preview = h('div', { class: 'row', style: { minHeight: '36px' } });
-  speciesIndex().then((idx) => {
+  let loaded = index;
+  let edited = false;
+  let changeRevision = 0;
+  const populate = (idx) => {
+    loaded = idx;
     const sorted = [...idx].sort((a, b) => compareLabels(speciesLabel(a.id, a.name), speciesLabel(b.id, b.name)));
     dl.append(...sorted.map((s) => h('option', { value: speciesLabel(s.id, s.name) }, '#' + pad3(s.id))));
-    if (value) { const s = idx.find((x) => x.id === Number(value)); if (s) { input.value = speciesLabel(s.id, s.name); show(s); } }
-  });
+    if (value && !edited) { const s = idx.find((x) => x.id === Number(value)); if (s) { input.value = speciesLabel(s.id, s.name); show(s); } }
+  };
+  if (loaded) populate(loaded);
+  else speciesIndex().then(populate).catch(() => {});
   function show(s) {
     preview.replaceChildren(...(s ? [h('div', { style: { width: '36px', height: '36px', display: 'grid', placeItems: 'center' } }, spriteOrFallback(s.icon, s, 36)),
       h('span', { class: 'small muted' }, '#' + pad3(s.id)), typeChips(s.types, true)] : []));
   }
+  input.addEventListener('input', () => { edited = true; changeRevision++; });
   input.addEventListener('change', async () => {
-    const idx = await speciesIndex();
-    const s = findSpecies(idx, input.value);
+    edited = true;
+    const revision = ++changeRevision;
+    const query = input.value;
+    // Team editors already load the index. Commit those selections synchronously,
+    // before Save can serialize a still-empty slot.
+    let idx = loaded;
+    if (!idx) {
+      try { idx = await speciesIndex(); } catch (_) { return; }
+    }
+    if (revision !== changeRevision || input.value !== query || !input.isConnected) return;
+    const s = findSpecies(idx, query);
     show(s);
     if (s) input.value = speciesLabel(s.id, s.name);
     onChange(s ? s.id : null, s);

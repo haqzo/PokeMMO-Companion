@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.0.0
+
+- Edit notes offline with formatting, tables, local pictures and species artwork. Recover drafts and preview portable Library copies.
+- Validate new PNG, JPEG, GIF and WebP pictures before saving. Existing attachments remain available for recovery.
+- Automatically discover official events via the public RSS feed, with conditional caching, offline fallback, edited-announcement handling and shared registration, catching and submission countdowns across Event Hub, Home and workspace. Unsupported source formats remain linked, not guessed.
+- Include the offline editor and its license notices in desktop packages.
+- Add the Dynamic Workspace with horizontal and vertical launchers, independent widgets and saved pages.
+- Integrate market information from PokeMMO Hub and optional ShinyBoard collection access.
+- Improve item summaries, timers, Storyline and planning workflows.
+- Keep Unova Phenomena reference and provider links available offline; automatic live Phenomena reports and pictures are unavailable in this release.
+
+[Installation and platform notes](docs/releases/1.0.0.md)
+
 ## v0.8.2 Alpha
 
 ### Fixed

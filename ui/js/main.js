@@ -16,13 +16,17 @@ async function boot() {
     const keys = Object.keys(data || {});
     // Saved route/last selection and geometry are metadata, not visual preferences.
     // Apply those exact values without querying settings or redrawing every open window.
-    if (keys.length && keys.every(k => k.endsWith('.geometry') || k === 'app.last_route' || k === 'pokedex.last_species')) {
+    if (keys.length && keys.every(k => k.endsWith('.geometry') || k === 'window.workspace.layout' || k === 'app.last_route' || k === 'pokedex.last_species')) {
       Object.assign(state.settings, data); return;
     }
     state.settings = await get('/api/settings');
     applyAppearance();
     document.dispatchEvent(new CustomEvent('settings-changed', { detail: data || {} }));
   });
+  if (location.hash === '#/workspace-launcher' && !POPOUT) {
+    const { startWorkspace } = await import('./workspace-launcher.js');
+    startWorkspace(root); return;
+  }
   installShortcuts();
   wrapTables(root);
   if (POPOUT) { const { startPopout } = await import('./popouts.js'); startPopout(root); }

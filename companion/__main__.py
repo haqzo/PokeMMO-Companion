@@ -71,7 +71,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.watch_game:
         return _watch_game(root, args)
     lock = InstanceLock(root)
-    if not args.check and not lock.acquire():
+    if not lock.acquire():
+        if args.check:
+            print("Close Companion before running the self-check for this profile.", file=sys.stderr)
+            return 2
         # Companion is already running for this data folder: bring it forward instead of starting a second copy
         if args.launch_game:
             _launch_game_quietly(root)
@@ -105,7 +108,10 @@ def main(argv: list[str] | None = None) -> int:
     server = CompanionServer(ctx, args.port).start()
 
     if args.check:
-        return _self_check(ctx, server)
+        try:
+            return _self_check(ctx, server)
+        finally:
+            lock.release()
     lock.publish(server.base_url, ctx.token)
     if args.launch_game:
         _launch_game_quietly(root, ctx)

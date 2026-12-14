@@ -10,6 +10,8 @@ import { h, mount, icon, get, post, api, state, badge, notice, typeChip, typeChi
 import { go, popoutButton, pinButton, makePinDraggable, openPopout, isPinned, pinToSidebar } from '../shell.js';
 import { speciesPicker, speciesIndex, natureSelect } from '../components.js';
 import * as breeding from './breeding.js';
+import { gameplayMarketPanel } from '../market-gameplay.js';
+import { openItemSummary } from '../links.js';
 
 const STATS = [['hp', 'HP'], ['attack', 'Atk'], ['defense', 'Def'], ['sp_attack', 'SpA'], ['sp_defense', 'SpD'], ['speed', 'Spe']];
 // Only translate application-authored calculator messages; leave calculations and API values intact.
@@ -73,6 +75,8 @@ const TOOLS = {
   timers: { title: 'Timers', icon: 'clock', group: 'planning', status: '', own: () => import('./timers.js'), desc: 'Several named countdowns with presets, repeat, sound and notifications', descKey: 'ui.b272_tool_desc_timers', popout: 'timers' },
   // Connected tools render their own full page (header, pin, popout).
   items: { title: 'Item Library', i18n: 'items.title', icon: 'bag', group: 'collection', status: '', own: () => import('./items.js'), descKey: 'items.desc', popout: 'items' },
+  guides: { title: 'Guides', i18n: 'nav.guides', icon: 'guides', group: 'planning', status: '', desc: 'Storyline and custom guides', descKey: 'workspace.guides_tool_desc' },
+  market: { title: 'Market Hub', i18n: 'market.hub_title', icon: 'market', group: 'collection', status: '', own: () => import('./market-hub.js'), descKey: 'market.hub_desc', popout: 'market' },
   notes: { title: 'Notes', i18n: 'notes.title', icon: 'note', group: 'collection', status: '', own: () => import('./notes.js'), descKey: 'notes.desc', popout: 'notes' },
   box: { title: 'My Pokémon', i18n: 'collection.mine', icon: 'box', group: 'collection', status: '', own: () => import('./box.js'), descKey: 'box.desc', popout: 'box' },
   showcase: { title: 'Showcase', i18n: 'showcase.title', icon: 'sparkle', group: 'collection', status: '', own: () => import('./box.js').then((m) => ({ render: m.renderShowcasePage, dispose: m.dispose })), descKey: 'showcase.desc', popout: 'showcase' },
@@ -87,11 +91,14 @@ const statusBadge = (t) => (STATUS_BADGE[t.status] ? badge(...STATUS_BADGE[t.sta
 const ttl = (t) => (t.i18n ? tr(t.i18n) : uiLabel(t.title));
 const tdesc = (t) => (t.descKey ? tr(t.descKey) : uiLabel(t.desc));
 
+// One draft per tool in this window. Never written to settings or saved documents.
+const drafts = {};
 export async function render(el, route) {
   dispose();
   if (ownMod && ownMod.dispose) ownMod.dispose();
   ownMod = null;
   const tool = route.parts[0];
+  if (tool === 'guides') { go('#/guides'); return; }
   if (tool === 'box' || tool === 'showcase') {  // My Box and Showcase now live in Collection
     location.replace(legacyRoute(tool, route.parts.slice(1), route.query)); return;
   }
@@ -108,6 +115,8 @@ export async function render(el, route) {
     page.append(h('div', { class: 'page-head' }, h('button', { class: 'btn ghost', onclick: () => go('#/tools') }, icon('back'), translateUI('tools.title')),
       h('div', null, h('h1', null, ttl(t)), h('div', { class: 'sub' }, tdesc(t))),
       h('div', { class: 'actions' }, statusBadge(t),
+        ['stats', 'catch', 'ev'].includes(tool) ? h('button', { class: 'btn small ghost tool-reset',
+          onclick: () => { delete drafts[tool]; render(el, route); } }, icon('undo'), translateUI('ui.reset')) : null,
         pinButton({ kind: 'tool', id: tool }),
         ['typechart', 'natures', 'breeding', 'calculator'].includes(tool) ? popoutButton(tool) : null)));
     const body = h('div');
@@ -141,7 +150,7 @@ async function renderHub(el) {
     return card;
   };
   const group = (id, title, sub) => h('section', { class: 'tool-group' }, h('div', { class: 'tg-head' }, h('h2', null, title), h('div', { class: 'small muted' }, sub)),
-    h('div', { class: 'tool-cards' }, Object.entries(TOOLS).filter(([, t]) => t.group === id).map(([k, t]) => toolCard(k, t))));
+    h('div', { class: 'tool-cards' }, Object.entries(TOOLS).filter(([key, t]) => key !== 'links' && t.group === id).map(([k, t]) => toolCard(k, t))));
   page.append(h('div', { class: 'tools-layout' },
     h('div', { class: 'stack' },
       group('battle', translateUI('ui.b272_tools_battle'), translateUI('ui.b272_tools_battle_sub')),
@@ -176,6 +185,8 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
   let orientation = setting(orientationKey) === 'horizontal' ? 'horizontal' : 'vertical';
   let orientationPending = false;
   let lock = null;          // {r, c} locked cell
+  const widget = !!popoutView && document.body.classList.contains('workspace-panel');
+  let selectedRow = null, selectedCol = null, checkersOpen = false;
   if (popoutView) popoutView.focus ??= compact;
   let focusView = popoutView?.focus ?? compact;
   let focusAxis = 'attacker', focusType = 'flying';
@@ -195,12 +206,13 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
     if (r == null) { mount(readout, readoutText(translateUI('ui.b272_chart_hover'))); return; }
     const { m, text } = typeChartReadout(T[r], T[c]);
     mount(readout, h('span', { class: 'mult ' + ({ 2: 'm2', 0.5: 'm05', 0: 'm0', 1: 'm1' }[m]) }, multLabel(m)), ' ', readoutText(text),
-      locked ? h('button', { class: 'btn ghost small', style: { marginLeft: '8px' }, onclick: () => { lock = null; paint(null, null); setReadout(null); } }, translateUI('ui.b272_chart_unlock')) : null);
+      locked ? h('button', { class: 'btn ghost small', style: { marginLeft: '8px' }, onclick: () => { lock = null; selectedRow = selectedCol = null; paint(null, null); setReadout(null); } }, translateUI('ui.b272_chart_unlock')) : null);
   };
   let table;
   const paint = (r, c) => {
     table.querySelectorAll('.hl-row, .hl-col, .hl-x').forEach((x) => x.classList.remove('hl-row', 'hl-col', 'hl-x'));
-    if (r == null) return;
+    table.querySelectorAll('.tc-axis').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.axis==='row'?selectedRow===Number(b.dataset.index):selectedCol===Number(b.dataset.index))));
+    if (r == null && c == null) return;
     table.querySelectorAll(`[data-r="${r}"]`).forEach((x) => x.classList.add('hl-row'));
     table.querySelectorAll(`[data-c="${c}"]`).forEach((x) => x.classList.add('hl-col'));
     const cell = table.querySelector(`td[data-r="${r}"][data-c="${c}"]`);
@@ -222,35 +234,49 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
     }
     return chip;
   };
+  const axisChip = (type, axis, index) => {
+    const chip = headerChip(type);
+    if (!widget) return chip;
+    const label = (axis==='row'?translateUI('ui.b272_chart_attacker'):translateUI('ui.b272_chart_defender'))+': '+gameTerm('type',cap(type));
+    return h('button',{class:'tc-axis',type:'button',dataset:{axis,index},'aria-label':label,'aria-pressed':'false',title:label,
+      onclick:()=>{
+        if(axis==='row') selectedRow=selectedRow===index?null:index;
+        else selectedCol=selectedCol===index?null:index;
+        lock=selectedRow!=null&&selectedCol!=null?{r:selectedRow,c:selectedCol}:null;
+        paint(selectedRow,selectedCol);
+        setReadout(lock?.r,lock?.c,!!lock);
+      }},chip);
+  };
   const buildMatrix = () => {
     table = h('table', { class: 'typechart', dataset: { headerOrientation: orientation }, role: 'grid', 'aria-label': translateUI('ui.b272_chart_aria') },
       h('thead', null, h('tr', null, h('th', { class: 'corner', scope: 'col' }, h('div', null, translateUI('ui.b272_chart_defender')), h('div', null, translateUI('ui.b272_chart_attacker'))),
-        T.map((t, j) => h('th', { scope: 'col', dataset: { c: j }, class: 'colhead' }, h('span', { class: 'tc' }, headerChip(t)))))),
-      h('tbody', null, T.map((a, i) => h('tr', null, h('th', { scope: 'row', dataset: { r: i }, class: 'rowhead' }, headerChip(a)), T.map((d, j) => {
+        T.map((t, j) => h('th', { scope: 'col', dataset: { c: j }, class: 'colhead' }, h('span', { class: 'tc' }, axisChip(t,'col',j)))))),
+      h('tbody', null, T.map((a, i) => h('tr', null, h('th', { scope: 'row', dataset: { r: i }, class: 'rowhead' }, axisChip(a,'row',i)), T.map((d, j) => {
         const m = tc.matrix[i][j];
         return h('td', { class: m === 2 ? 'x2' : m === 0.5 ? 'x05' : m === 0 ? 'x0' : '', dataset: { r: i, c: j }, tabindex: i === 0 && j === 0 ? '0' : '-1', role: 'gridcell',
           'aria-label': typeChartReadout(a, d).text }, m === 1 ? '' : m === 0.5 ? '½' : String(m));
       })))));
     table.addEventListener('mouseover', (e) => {
-      if (lock) return;
+      if (lock || selectedRow!=null || selectedCol!=null) return;
       const td = e.target.closest('td[data-r]');
       const rh = e.target.closest('th[data-r]'), ch = e.target.closest('th[data-c]');
       if (td) { paint(+td.dataset.r, +td.dataset.c); setReadout(+td.dataset.r, +td.dataset.c); }
       else if (rh) { paint(+rh.dataset.r, -1); }
       else if (ch) { paint(-1, +ch.dataset.c); }
     });
-    table.addEventListener('mouseleave', () => { if (!lock) { paint(null, null); setReadout(null); } });
+    table.addEventListener('mouseleave', () => { if (!lock && selectedRow==null && selectedCol==null) { paint(null, null); setReadout(null); } });
     table.addEventListener('click', (e) => {
       const td = e.target.closest('td[data-r]');
       if (!td) return;
       const r = +td.dataset.r, c = +td.dataset.c;
       lock = lock && lock.r === r && lock.c === c ? null : { r, c };
+      selectedRow=lock?r:null;selectedCol=lock?c:null;
       paint(lock ? r : null, lock ? c : null); setReadout(lock ? r : null, lock ? c : null, !!lock);
       td.focus();
     });
     table.addEventListener('focusin', (e) => {
       const td = e.target.closest('td[data-r]');
-      if (td && !lock) { paint(+td.dataset.r, +td.dataset.c); setReadout(+td.dataset.r, +td.dataset.c); }
+      if (td && !lock && selectedRow==null && selectedCol==null) { paint(+td.dataset.r, +td.dataset.c); setReadout(+td.dataset.r, +td.dataset.c); }
     });
     table.addEventListener('keydown', (e) => {
       const td = e.target.closest('td[data-r]');
@@ -262,11 +288,11 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
         r = Math.max(0, Math.min(16, r + mv[0])); c = Math.max(0, Math.min(16, c + mv[1]));
         const next = table.querySelector(`td[data-r="${r}"][data-c="${c}"]`);
         td.tabIndex = -1; next.tabIndex = 0; next.focus();
-        if (lock) { lock = { r, c }; paint(r, c); setReadout(r, c, true); }
+        if (lock) { lock = { r, c }; selectedRow=r;selectedCol=c;paint(r, c); setReadout(r, c, true); }
       } else if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault(); lock = lock ? null : { r, c }; paint(r, c); setReadout(r, c, !!lock);
+        e.preventDefault(); lock = lock ? null : { r, c }; selectedRow=lock?r:null;selectedCol=lock?c:null;paint(selectedRow,selectedCol); setReadout(selectedRow,selectedCol, !!lock);
       } else if (e.key === 'Escape') {
-        lock = null; paint(null, null); setReadout(null);
+        lock = null; selectedRow=selectedCol=null;paint(null, null); setReadout(null);
       }
     });
     return table;
@@ -278,7 +304,7 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
     const idx = T.indexOf(focusType);
     const vals = T.map((o, k) => ({ t: o, m: focusAxis === 'attacker' ? tc.matrix[idx][k] : tc.matrix[k][idx] }));
     const group = (m) => vals.filter((v) => v.m === m).map((v) => typeChip(v.t, true));
-    return h('div', { class: 'card stack tight' },
+    return h('div', { class: widget?'stack tight tc-focus-widget':'card stack tight' },
       h('div', { class: 'row wrap' }, seg([['attacker', translateUI('ui.b272_chart_as_attacker')], ['defender', translateUI('ui.b272_chart_as_defender')]], focusAxis, (v) => { focusAxis = v; draw(); }, translateUI('ui.b272_chart_axis')),
         h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': translateUI('ui.type'), onchange: (e) => { focusType = e.target.value; draw(); } },
           T.map((t) => h('option', { value: t, selected: t === focusType ? 'selected' : null }, gameTerm('type', cap(t)))))),
@@ -339,13 +365,17 @@ export async function renderTypeChart(el, route, { compact = false, compare = fa
       draw();
     }, translateUI('ui.b272_chart_view'));
     orientationSwitch = seg(orientations, orientation, changeOrientation, translateUI('typechart.header_orientation'));
-    lock = null;
+    lock = null;selectedRow=selectedCol=null;
+    const checkers=h('div', { class: popoutView ? 'stack tc-checkers' : compact ? 'stack' : 'grid-2' }, defensive(), offensive());
+    const extras=widget?h('details',{class:'tc-extra',open:checkersOpen,ontoggle:e=>{checkersOpen=e.currentTarget.open;}},
+      h('summary',null,translateUI('typechart.workspace_checkers')),checkers,
+      h('p',{class:'small muted'},calcMessage(tc.note))):checkers;
     mount(out, h('div', { class: popoutView ? 'row wrap tc-controls' : 'row wrap' }, viewSwitch, orientationSwitch,
       popoutView ? null : [h('span', { class: 'grow' }), legend]),
       focusView ? focusPanel() : h('div', { class: 'stack tight' }, readout, h('div', { class: 'tc-scroll' }, buildMatrix())),
       popoutView ? legend : null,
-      h('div', { class: popoutView ? 'stack tc-checkers' : compact ? 'stack' : 'grid-2' }, defensive(), offensive()),
-      h('p', { class: 'small muted', style: { margin: 0 } }, calcMessage(tc.note)));
+      extras,
+      widget?null:h('p', { class: 'small muted', style: { margin: 0 } }, calcMessage(tc.note)));
     setReadout(null);
   };
   draw();
@@ -363,36 +393,54 @@ export async function renderNatures(el, route, { compact = false } = {}) {
         h('td', { style: { color: x.up ? 'var(--good)' : 'var(--text-muted)' } }, x.up ? uiLabel(n.labels[x.up]) : translateUI('ui.b272_nature_neutral')),
         h('td', { style: { color: x.down ? '#e07b77' : 'var(--text-muted)' } }, x.down ? uiLabel(n.labels[x.down]) : '—'))))));
   };
-  el.append(h('div', { class: 'stack', style: { maxWidth: '640px' } },
+  el.append(h('div', { class: 'stack natures-main' },
     h('div', { class: 'row wrap' }, h('span', { class: 'label' }, translateUI('ui.b272_nature_stat')), seg([['', translateUI('ui.all')], ...Object.entries(n.labels).filter(([k]) => k !== 'hp').map(([k, v]) => [k, uiLabel(v)])], filter, (v) => { filter = v; draw(); })),
     holder, compact ? null : h('p', { class: 'small muted' }, translateUI('ui.b272_nature_note'))));
   draw();
 }
 
 // ------------------------------------------------------------ stat calc
+function calculatorSpecies(s, run) {
+  const picker = speciesPicker({ value: s.species, onChange: id => { s.species = id; run(); } });
+  // Clearing invalidates an in-flight response immediately, even before blur.
+  picker.querySelector('input').addEventListener('input', e => {
+    if (!e.target.value && s.species) { s.species = null; run(); }
+  });
+  return picker;
+}
+
 async function renderStats(el) {
   if (!state.boot.dex.imported) { el.append(needsImport()); return; }
-  const s = { species: null, level: 50, nature: null, ivs: Object.fromEntries(STATS.map(([k]) => [k, 31])), evs: Object.fromEntries(STATS.map(([k]) => [k, 0])) };
+  const s = drafts.stats ??= { species: null, level: 50, nature: null, ivs: Object.fromEntries(STATS.map(([k]) => [k, 31])), evs: Object.fromEntries(STATS.map(([k]) => [k, 0])) };
   const out = h('div');
+  let seq = 0;
   const run = async () => {
+    const current = ++seq;
     if (!s.species) { mount(out, h('div', { class: 'muted' }, translateUI('ui.choose_species'))); return; }
     try {
       const r = await post('/api/tools/stats', s);
+      if (current !== seq || !el.isConnected) return;
       const rowOf = (label, vals, strong) => h('tr', null, h('th', { class: 'small' }, label), STATS.map(([k]) => h('td', { style: strong ? { fontWeight: 700, fontSize: '1.15rem' } : null }, vals[k])));
       mount(out, h('div', { class: 'stack tight' }, h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th'), STATS.map(([, l]) => h('th', null, statShort(l))))),
         h('tbody', null, rowOf(translateUI('ui.b272_stats_level', { level: number(r.level) }), r.stats, true), r.level !== 50 ? rowOf(translateUI('ui.b272_stats_level', { level: 50 }), r.at_50) : null, r.level !== 100 ? rowOf(translateUI('ui.b272_stats_level', { level: 100 }), r.at_100) : null, rowOf(translateUI('ui.b272_stats_base'), r.base))),
       h('div', { class: 'small muted' }, translateUI('ui.b272_stats_ev_total', { count: number(r.ev_total) })), h('div', { class: 'tiny muted' }, calcMessage(r.note))));
-    } catch (e) { mount(out, notice('bad', calcMessage(e.message))); }
+    } catch (e) {
+      if (current === seq && el.isConnected) mount(out, notice('bad', calcMessage(e.message)));
+    }
   };
   const evSum = h('span', { class: 'tiny muted' });
+  const updateTotal = () => {
+    evSum.textContent = translateUI('ui.b272_stats_ev_total', { count: number(STATS.reduce((a, [x]) => a + (s.evs[x] || 0), 0)) });
+  };
+  updateTotal();
   const numRow = (key, max) => h('div', { class: 'iv-grid', style: { gridTemplateColumns: '60px repeat(6, minmax(0,1fr))' } }, h('span', { class: 'label' }, translateUI(key === 'ivs' ? 'ui.team_ivs' : 'ui.team_evs')),
     STATS.map(([k, l]) => h('input', { class: 'input iv-input', type: 'number', min: 0, max, value: s[key][k], 'aria-label': translateUI('toolui.stat_input', { stat: statShort(l), kind: translateUI(key === 'ivs' ? 'ui.team_ivs' : 'ui.team_evs') }),
-      oninput: (e) => { s[key][k] = Math.max(0, Math.min(max, Number(e.target.value || 0))); evSum.textContent = translateUI('ui.b272_stats_ev_total', { count: number(STATS.reduce((a, [x]) => a + (s.evs[x] || 0), 0)) }); run(); } })));
+      oninput: (e) => { s[key][k] = Math.max(0, Math.min(max, Number(e.target.value || 0))); updateTotal(); run(); } })));
   el.append(h('div', { class: 'grid-2', style: { alignItems: 'start' } },
-    h('div', { class: 'card stack' }, speciesPicker({ onChange: (id) => { s.species = id; run(); } }),
+    h('div', { class: 'card stack' }, calculatorSpecies(s, run),
       h('div', { class: 'row' }, h('div', { class: 'field', style: { width: '110px' } }, h('label', null, translateUI('ui.level')),
-        h('input', { class: 'input', type: 'number', min: 1, max: 100, value: 50, oninput: (e) => { s.level = Math.max(1, Math.min(100, Number(e.target.value || 1))); run(); } })),
-      h('div', { class: 'field grow' }, h('label', null, translateUI('ui.nature')), natureSelect(null, (v) => { s.nature = v; run(); }))),
+        h('input', { class: 'input', type: 'number', min: 1, max: 100, value: s.level, oninput: (e) => { s.level = Math.max(1, Math.min(100, Number(e.target.value || 1))); run(); } })),
+      h('div', { class: 'field grow' }, h('label', null, translateUI('ui.nature')), natureSelect(s.nature, (v) => { s.nature = v; run(); }))),
       h('div', { class: 'iv-grid', style: { gridTemplateColumns: '60px repeat(6, minmax(0,1fr))' } }, h('span'), STATS.map(([, l]) => h('span', { class: 'label', style: { textAlign: 'center' } }, statShort(l)))),
       numRow('ivs', 31), numRow('evs', 252), evSum, h('div', { class: 'tiny muted' }, translateUI('ui.b272_stats_limits'))),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, translateUI('ui.b272_stats_result'))), out)));
@@ -402,48 +450,71 @@ async function renderStats(el) {
 // ------------------------------------------------------------- catch
 async function renderCatch(el) {
   if (!state.boot.dex.imported) { el.append(needsImport()); return; }
-  const s = { species: null, hp_percent: 100, max_hp: 100, status: 'none', turn: 1, time: 'day', cave: false, water: false, level: 30, caught_before: false };
+  const s = drafts.catch ??= { species: null, hp_percent: 100, max_hp: 100, status: 'none', turn: 1, time: 'day', cave: false, water: false, level: 30, caught_before: false };
   const out = h('div');
+  const compare=gameplayMarketPanel({kind:'capture',openItem:openItemSummary});
+  let seq=0;
   const run = async () => {
-    if (!s.species) { mount(out, h('div', { class: 'muted' }, translateUI('ui.choose_species'))); return; }
+    const current=++seq,inputs={...s};
+    compare.setRows([]);
+    if (!inputs.species) { mount(out, h('div', { class: 'muted' }, translateUI('ui.choose_species'))); return; }
     try {
-      const r = await post('/api/tools/catch', s);
+      const r = await post('/api/tools/catch', inputs);
+      if(current!==seq||!el.isConnected)return;
       mount(out, h('div', { class: 'stack tight' },
-        h('div', { class: 'small' }, translateUI('ui.catch_result', { species: speciesLabel(s.species, r.name), rate: number(r.catch_rate),
-          source: calcMessage(r.rate_source), current: number(r.cur_hp), maximum: number(r.max_hp),
+        h('div', { class: 'small' }, translateUI('ui.catch_result', { species: speciesLabel(inputs.species, r.name), rate: number(r.catch_rate),
+          source: calcMessage(r.rate_source), percent: number(inputs.hp_percent),
           status: ['sleep', 'freeze', 'paralysis', 'poison', 'burn', 'none'].includes(r.status) ? translateUI('ui.catch_' + r.status) : r.status })),
         h('table', { class: 'table compact' }, h('thead', null, h('tr', null, [translateUI('ui.catch_ball'), translateUI('ui.catch_condition'), translateUI('ui.catch_per_ball'), translateUI('ui.catch_90'), translateUI('ui.catch_99')].map((c) => h('th', null, c)))),
           h('tbody', null, r.rows.map((x) => h('tr', null, h('td', null, gameTerm('item', x.label)), h('td', { class: 'small' }, calcMessage(x.condition), x.confirmed ? null : h('span', { class: 'tiny', style: { color: 'var(--warn)' }, title: translateUI('ui.b272_catch_confirm') }, translateUI('ui.catch_unconfirmed'))),
             h('td', { style: { fontWeight: 700 } }, x.guaranteed ? translateUI('ui.catch_guaranteed') : (x.percent >= 99.995 ? '>99.99%' : x.percent + '%')),
             h('td', null, x.balls_for_90 ? plural('ui.catch_count', x.balls_for_90) : '—'), h('td', null, x.balls_for_99 ? plural('ui.catch_count', x.balls_for_99) : '—'))))),
         h('ul', { class: 'tiny muted', style: { margin: 0 } }, r.notes.map((w) => h('li', null, calcMessage(w))))));
-    } catch (e) { mount(out, notice('bad', calcMessage(e.message))); }
+      const standard=['poke','great','ultra'];
+      const ordered=[...standard.map(key=>r.rows.find(x=>x.ball===key)).filter(Boolean),...r.rows.filter(x=>!standard.includes(x.ball))];
+      compare.setRows(ordered.map(x=>({key:x.ball,label:gameTerm('item',x.label),confirmed:x.confirmed,n90:x.balls_for_90,n99:x.balls_for_99})));
+    } catch (e) { if(current===seq&&el.isConnected)mount(out, notice('bad', calcMessage(e.message))); }
   };
-  const hpLabel = h('span', { class: 'small' }, '100%');
+  const hpLabel = h('span', { class: 'small' }, s.hp_percent + '%');
+  const hp = h('input', { type: 'range', min: 1, max: 100, value: s.hp_percent,
+    'aria-label': translateUI('ui.catch_hp_label'), oninput: () => setHp(Number(hp.value)) });
+  const presets = [1, 10, 25, 50, 100].map(value => h('button', { class: 'btn small ghost', value,
+    'aria-pressed': String(value === s.hp_percent), onclick: () => setHp(value) }, value + '%'));
+  function setHp(value) {
+    hp.value = s.hp_percent = value;
+    hpLabel.textContent = value + '%';
+    for (const button of presets) button.setAttribute('aria-pressed', String(Number(button.value) === value));
+    run();
+  }
   const sel = (label, key, opts, conv = (v) => v) => h('div', { class: 'field grow' }, h('label', null, label), h('select', { class: 'input', onchange: (e) => { s[key] = conv(e.target.value); run(); } },
     opts.map(([v, l]) => h('option', { value: v, selected: String(s[key]) === String(v) ? 'selected' : null }, l))));
-  const chk = (label, key) => h('label', { class: 'row small' }, h('input', { type: 'checkbox', class: 'check', onchange: (e) => { s[key] = e.target.checked; run(); } }), label);
+  const chk = (label, key) => h('label', { class: 'row small' }, h('input', { type: 'checkbox', class: 'check', checked: s[key], onchange: (e) => { s[key] = e.target.checked; run(); } }), label);
   el.append(h('div', { class: 'grid-2', style: { alignItems: 'start' } },
     h('div', { class: 'card stack' },
-      speciesPicker({ onChange: (id) => { s.species = id; run(); } }),
-      h('div', { class: 'field' }, h('label', null, translateUI('ui.catch_hp')), h('div', { class: 'row' }, h('input', { type: 'range', min: 1, max: 100, value: 100, 'aria-label': translateUI('ui.catch_hp_label'),
-        oninput: (e) => { s.hp_percent = Number(e.target.value); hpLabel.textContent = e.target.value + '%'; run(); } }), hpLabel)),
+      calculatorSpecies(s, run),
+      h('div', { class: 'field' }, h('label', null, translateUI('ui.catch_hp')), h('div', { class: 'row' }, hp, hpLabel),
+        h('div', { class: 'row tight wrap catch-presets', role: 'group', 'aria-label': translateUI('ui.catch_hp') }, presets)),
       h('div', { class: 'row' }, sel(translateUI('ui.catch_status'), 'status', [['none', translateUI('ui.none')], ['sleep', (translateUI('ui.catch_sleep') + ' ×' + number(2))], ['freeze', (translateUI('ui.catch_freeze') + ' ×' + number(2))], ['paralysis', (translateUI('ui.catch_paralysis') + ' ×' + number(1.5))], ['poison', (translateUI('ui.catch_poison') + ' ×' + number(1.5))], ['burn', (translateUI('ui.catch_burn') + ' ×' + number(1.5))]]),
         sel(translateUI('ui.time'), 'time', [['day', translateUI('ui.catch_morning')], ['night', translateUI('ui.night')]])),
-      h('div', { class: 'row' }, h('div', { class: 'field', style: { width: '110px' } }, h('label', null, translateUI('ui.catch_turn')), h('input', { class: 'input', type: 'number', min: 1, max: 99, value: 1, oninput: (e) => { s.turn = Number(e.target.value || 1); run(); } })),
-        h('div', { class: 'field', style: { width: '120px' } }, h('label', null, translateUI('ui.catch_wild_level')), h('input', { class: 'input', type: 'number', min: 1, max: 100, value: 30, oninput: (e) => { s.level = Number(e.target.value || 1); run(); } }))),
+      h('div', { class: 'row' }, h('div', { class: 'field', style: { width: '110px' } }, h('label', null, translateUI('ui.catch_turn')), h('input', { class: 'input', type: 'number', min: 1, max: 99, value: s.turn, oninput: (e) => { s.turn = Number(e.target.value || 1); run(); } })),
+        h('div', { class: 'field', style: { width: '120px' } }, h('label', null, translateUI('ui.catch_wild_level')), h('input', { class: 'input', type: 'number', min: 1, max: 100, value: s.level, oninput: (e) => { s.level = Number(e.target.value || 1); run(); } }))),
       h('div', { class: 'row wrap' }, chk(translateUI('ui.catch_cave'), 'cave'), chk(translateUI('ui.catch_water'), 'water'), chk(translateUI('ui.catch_caught'), 'caught_before')),
       h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('ui.catch_warning'))),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, translateUI('ui.catch_ball_heading'))), out)));
+  el.append(compare.node);
+  unsub.push(compare.bind());
   run();
 }
 
 async function renderEv(el) {
   if (!state.boot.dex.imported) { el.append(needsImport()); return; }
   const idx = await speciesIndex();
-  let stat = 'speed', target = 252, horde = 5, region = '', current = 0, macho = false;
+  const draft = drafts.ev ??= { stat: 'speed', target: 252, horde: 5, region: '', current: 0, macho: false };
+  let { stat, target, horde, region, current, macho } = draft;
   const out = h('div');
+  const compare=gameplayMarketPanel({kind:'training',openItem:openItemSummary});
   const draw = () => {
+    Object.assign(draft, { stat, target, horde, region, current, macho });
     const cands = idx.filter((s) => s.ev && s.ev[stat] && (horde === 1 || (horde === 5 ? s.horde5 : s.horde)) && (!region || (s.regions || []).includes(region)))
       .sort((a, b) => (b.ev[stat] - a.ev[stat]) || a.id - b.id).slice(0, 40);
     mount(out, h('div', { class: 'stack' }, h('div', { class: 'small muted' }, translateUI(cands.length ? 'ui.planner_top' : 'ui.planner_no_results', {
@@ -464,9 +535,11 @@ async function renderEv(el) {
     h('div', { class: 'field', style: { width: '110px' } }, h('label', null, translateUI('ui.planner_current_evs')), h('input', { class: 'input', type: 'number', min: 0, max: 252, value: current, oninput: (e) => { current = Math.max(0, Math.min(252, Number(e.target.value || 0))); draw(); } })),
     h('div', { class: 'field', style: { width: '110px' } }, h('label', null, translateUI('ui.planner_target_evs')), h('input', { class: 'input', type: 'number', min: 1, max: 252, value: target, oninput: (e) => { target = Math.max(1, Math.min(252, Number(e.target.value || 1))); draw(); } })),
     h('div', { class: 'field' }, h('label', null, translateUI('ui.planner_encounter')), seg([5, 3, 1].map(count => [count, count === 1 ? translateUI('ui.live_method_single') : translateUI('ui.loc_horde_count', { count })]), horde, (v) => { horde = v; draw(); })),
-    h('label', { class: 'row small', style: { alignSelf: 'end' } }, h('input', { type: 'checkbox', class: 'check', onchange: (e) => { macho = e.target.checked; draw(); } }), translateUI('ui.planner_macho')),
+    h('label', { class: 'row small', style: { alignSelf: 'end' } }, h('input', { type: 'checkbox', class: 'check', checked: macho, onchange: (e) => { macho = e.target.checked; draw(); } }), translateUI('ui.planner_macho')),
     h('div', { class: 'field' }, h('label', null, translateUI('ui.region')), h('select', { class: 'input', onchange: (e) => { region = e.target.value; draw(); } }, h('option', { value: '' }, translateUI('ui.planner_any')),
-      ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'].map((r) => h('option', { value: r }, gameTerm('region', cap(r))))))), out));
+      ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'].map((r) => h('option', { value: r, selected: region === r }, gameTerm('region', cap(r))))))), out,compare.node));
+  unsub.push(compare.bind());
+  compare.setRows([{key:'macho_brace',label:gameTerm('item','Macho Brace')}]);
   draw();
 }
 

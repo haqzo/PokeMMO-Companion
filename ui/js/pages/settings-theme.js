@@ -242,9 +242,24 @@ export function layoutSec(b) {
   };
   const pct = (label, desc, key, min, max, live) => {
     const lbl = h('span', { class: 'small', style: { width: '52px' } }, (s[key] || 100) + '%');
-    return row(label, desc, h('div', { class: 'row' }, h('input', { type: 'range', min, max, step: 5, value: s[key] || 100, 'aria-label': label,
-      oninput: (e) => { lbl.textContent = e.target.value + '%'; if (live) { state.settings[key] = Number(e.target.value); applyAppearance(); } },
-      onchange: (e) => saveSettings({ [key]: Number(e.target.value) }).catch((er) => toast(er.message, { kind: 'warn' })) }), lbl,
+    let edit = 0;
+    const input = h('input', { type: 'range', min, max, step: 5, value: s[key] || 100, 'aria-label': label,
+      oninput: (e) => {
+        edit++;
+        lbl.textContent = e.target.value + '%';
+        if (live) applyAppearance({ ...state.settings, [key]: Number(e.target.value) });
+      },
+      onchange: async (e) => {
+        const version = edit;
+        try { await saveSettings({ [key]: Number(e.target.value) }); }
+        catch (error) { toast(error.message, { kind: 'warn' }); }
+        if (version === edit) {
+          input.value = state.settings[key] || 100;
+          lbl.textContent = input.value + '%';
+          applyAppearance();
+        }
+      } });
+    return row(label, desc, h('div', { class: 'row' }, input, lbl,
       (s[key] || 100) !== 100 ? h('button', { class: 'btn ghost small', onclick: async () => { await saveSettings({ [key]: 100 }); redraw(); } }, translateUI('ui.reset')) : null));
   };
   mount(b, h('h2', { style: { marginTop: 0 } }, translateUI('ui.layout_scaling')),
@@ -266,7 +281,7 @@ export function layoutSec(b) {
     slider(translateUI('ui.b272_settings_131'), translateUI('ui.b272_settings_132'), 'shape', 'radius', 0, 20, 1),
     h('h3', null, translateUI('theme.navigation_scroll')),
     row(translateUI('ui.b272_settings_133'), translateUI('ui.b272_settings_134'), seg([['vertical', translateUI('ui.b272_settings_135')], ['horizontal', translateUI('ui.b272_settings_136')]], s['appearance.nav'], (v) => saveSettings({ 'appearance.nav': v }).then(changed), translateUI('ui.b272_settings_133'))),
-    row(translateUI('ui.b272_settings_137'), translateUI('ui.b272_settings_138'), seg([['auto', translateUI('theme.automatic')], ['icons', translateUI('ui.b272_settings_139')], ['full', translateUI('ui.b272_settings_140')]], s['appearance.sidebar'] || 'auto', (v) => saveSettings({ 'appearance.sidebar': v }).then(changed), translateUI('ui.b272_settings_137'))),
+    row(translateUI('ui.b272_settings_137'), translateUI('ui.b272_settings_138'), h('div',{dataset:{sidebarLabels:'true'}},seg([['auto', translateUI('theme.automatic')], ['icons', translateUI('ui.b272_settings_139')], ['full', translateUI('ui.b272_settings_140')]], s['appearance.sidebar'] || 'auto', (v) => saveSettings({ 'appearance.sidebar': v }).then(changed), translateUI('ui.b272_settings_137')))),
     slider(translateUI('ui.b272_settings_141'), null, 'layout', 'sidebar_width', 150, 300, 2),
     row(translateUI('ui.b272_settings_142'), null, seg([['hidden', translateUI('ui.b272_settings_143')], ['thin', translateUI('ui.b272_settings_144')], ['standard', translateUI('ui.standard')], ['wide', translateUI('ui.b272_settings_145')]], r.layout.scrollbar, (v) => setPart('layout', { scrollbar: v }), translateUI('ui.b272_settings_142'))),
     h('p', { class: 'tiny muted' }, translateUI('theme.layout_help')),
@@ -284,7 +299,17 @@ export function homeSec(b) {
   const all = [...enabled, ...HOME_SECTIONS.map(([k]) => k).filter((k) => !enabled.includes(k))];
   const label = Object.fromEntries(HOME_SECTIONS);
   const redraw = () => { mount(b); homeSec(b); };
-  const save = async (list) => { await saveSettings({ 'home.sections': list }); redraw(); };
+  let saving=false;
+  const save = async (list) => {
+    if(saving)return;
+    saving=true;
+    const order=b.querySelector('.home-order');
+    order?.setAttribute('aria-busy','true');
+    b.querySelectorAll('.home-order input,.home-order button').forEach(e=>e.disabled=true);
+    try { await saveSettings({ 'home.sections': list, 'home.sections_schema': 3 }); }
+    catch(e){ toast(e.message,{kind:'warn'}); await get('/api/settings').then(s=>Object.assign(state.settings,s.settings||s)).catch(()=>{}); }
+    finally { if(b.isConnected)redraw(); }
+  };
   mount(b, h('h2', { style: { marginTop: 0 } }, translateUI('ui.home')),
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('theme.home_help')),
     h('ol', { class: 'home-order' }, all.map((k) => {

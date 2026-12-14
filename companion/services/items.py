@@ -167,6 +167,79 @@ class ItemService:
                 if kind and g.get("move_name"):
                     self.machine_items.setdefault(g["move_name"].lower(), []).append({"kind": kind, "item_id": g["id"], "name": g["name"]})
 
+    def held_item_references(self, sid: int, raw_ids, names) -> list[dict]:
+        """Resolve only a raw ID, exact local name and matching species relation.
+        Catalog aliases may collide; never use the last-wins by_id map here.
+        This is a local reference link, not an external identity or price claim.
+        """
+        from collections import Counter
+        raw = {value for value in (raw_ids or []) if type(value) is int}
+        labels = {name for name in (names or []) if isinstance(name, str) and name}
+        if not raw or not labels:
+            return []
+        with self._lock:
+            groups = (self.catalog or {}).get("groups", [])
+            rows = [(g, {r["id"] for r in g.get("records", []) if type(r.get("id")) is int}) for g in groups]
+            counts = Counter(i for _, ids in rows for i in ids)
+            canonical = Counter(g.get("id") for g, _ in rows)
+            matches = {}
+            for g, ids in rows:
+                gid = g.get("id")
+                if (type(gid) is not int or gid < 1 or canonical[gid] != 1
+                        or gid not in ids or counts[gid] != 1
+                        or g.get("category") == "placeholder" or sid not in g.get("held_by", [])
+                        or not any(counts[i] == 1 for i in raw & ids)):
+                    continue
+                for label in labels:
+                    if _norm(label) == _norm(g.get("name")):
+                        matches.setdefault(label, set()).add(gid)
+            return [{"name": label, "id": next(iter(matches[label]))}
+                    for label in dict.fromkeys(name for name in names if isinstance(name, str))
+                    if len(matches.get(label, ())) == 1]
+
+    @staticmethod
+    def _link_identity_rows(groups):
+        """Canonical identities must not collide with another group's raw IDs."""
+        from collections import Counter
+        rows = [(g, {r["id"] for r in g.get("records", []) if type(r.get("id")) is int})
+                for g in groups]
+        raw_counts = Counter(i for _, ids in rows for i in ids)
+        canonical_counts = Counter(g.get("id") for g, _ in rows)
+        return [(g, ids, raw_counts) for g, ids in rows
+                if type(g.get("id")) is int and g["id"] > 0
+                and canonical_counts[g["id"]] == 1 and g["id"] in ids
+                and raw_counts[g["id"]] == 1 and g.get("category") != "placeholder"]
+
+    def evolution_item_references(self, chain: list[dict]) -> dict[int, int]:
+        """Resolve base-species edges only, via exact raw ID, name and catalog use."""
+        candidates = []
+        parents = []
+        for index, node in enumerate(chain):
+            depth = node.get("depth")
+            if type(depth) is not int or depth < 0 or depth > len(parents):
+                return {}
+            parents = parents[:depth]
+            via = node.get("via") or {}
+            method, raw, name = via.get("method"), via.get("value"), via.get("item")
+            if (depth and isinstance(method, str) and "ITEM" in method
+                    and type(raw) is int and raw > 0 and isinstance(name, str) and name.strip()):
+                candidates.append((index, parents[-1], node.get("id"), method, raw, name))
+            parents.append(node.get("id"))
+        if not candidates:
+            return {}
+        with self._lock:
+            rows = self._link_identity_rows((self.catalog or {}).get("groups", []))
+            result = {}
+            for index, parent, target, method, raw, name in candidates:
+                matches = [g["id"] for g, ids, counts in rows
+                           if raw in ids and counts[raw] == 1
+                           and _norm(name) == _norm(g.get("name"))
+                           and any(u.get("from") == parent and u.get("to") == target
+                                   and u.get("method") == method for u in g.get("evolution_uses", []))]
+                if len(matches) == 1:
+                    result[index] = matches[0]
+            return result
+
     def machines(self, move_name: str) -> list[dict]:
         return self.machine_items.get((move_name or "").lower(), []) if self.catalog else []
 
@@ -209,10 +282,13 @@ class ItemService:
                     "reason": "Install (or re-install) your PokeMMO data to build the Item Library from your own dump."}
         user = self._user()
         out = []
-        for g in self.catalog["groups"]:
+        groups = self.catalog["groups"]
+        linkable = {g["id"] for g, _, _ in self._link_identity_rows(groups)}
+        for g in groups:
             u = user.get(g["id"]) or {}
             out.append({"id": g["id"], "name": g["name"], "label": self.label(g, lang), "category": g["category"],
                         "icon": self.icon_url(g), "records": len(g["records"]), "fav": bool(u.get("favourite")),
+                        "canonical_linkable": g["id"] in linkable,
                         "qty": u.get("owned_qty"), "held": len(g.get("held_by", [])), "evo": len(g.get("evolution_uses", [])),
                         "translated": lang in g.get("names", {}),
                         "search": " ".join([g["name"], *g.get("names", {}).values(), g.get("move_name") or ""]).lower()})
@@ -245,14 +321,18 @@ class ItemService:
         g = self.by_id.get(item_id)
         if not g:
             raise KeyError(item_id)
-        cur = self._user().get(g["id"]) or {"favourite": 0, "owned_qty": None}
-        fav = cur["favourite"] if favourite is None else int(bool(favourite))
-        q = cur["owned_qty"] if qty == "keep" else qty
-        if q is not None:
-            q = int(q)
-            if q < 0 or q > 999_999:
-                raise ValueError("Quantity must be between 0 and 999999")
-        self.storage.execute("INSERT INTO item_user(item_id, favourite, owned_qty, updated_at) VALUES(?,?,?,?) "
-                             "ON CONFLICT(item_id) DO UPDATE SET favourite=excluded.favourite, owned_qty=excluded.owned_qty, "
-                             "updated_at=excluded.updated_at", (g["id"], fav, q, utcnow()))
+        # A star click and a quantity edit can arrive from different windows at
+        # the same time. Read and merge under the same storage transaction so
+        # a partial update never restores the other field's previous value.
+        with self.storage.tx() as c:
+            cur = c.execute("SELECT favourite, owned_qty FROM item_user WHERE item_id=?", (g["id"],)).fetchone()
+            fav = (cur["favourite"] if cur else 0) if favourite is None else int(bool(favourite))
+            q = (cur["owned_qty"] if cur else None) if qty == "keep" else qty
+            if q is not None:
+                q = int(q)
+                if q < 0 or q > 999_999:
+                    raise ValueError("Quantity must be between 0 and 999999")
+            c.execute("INSERT INTO item_user(item_id, favourite, owned_qty, updated_at) VALUES(?,?,?,?) "
+                      "ON CONFLICT(item_id) DO UPDATE SET favourite=excluded.favourite, owned_qty=excluded.owned_qty, "
+                      "updated_at=excluded.updated_at", (g["id"], fav, q, utcnow()))
         return {"id": g["id"], "fav": bool(fav), "qty": q}

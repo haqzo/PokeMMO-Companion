@@ -74,7 +74,7 @@ def load_reference(paths) -> dict | None:
     than the built-in one, otherwise the built-in dataset."""
     from .refdata import ReferenceUpdater
     try:
-        dl = ReferenceUpdater(paths.root / "reference").load_current()
+        dl = ReferenceUpdater(paths.root / "reference", recover=False).load_current()
     except Exception as exc:  # never fatal: the built-in data is always there
         log.warning("Downloaded reference data not used: %s", exc)
         dl = None
@@ -92,7 +92,7 @@ def reference_manifest(paths) -> dict:
     from .refdata import ReferenceUpdater, dataset_key
     b = json.loads((BUNDLED_DATA_DIR / "reference" / "manifest.json").read_text(encoding="utf-8"))
     try:
-        inst = ReferenceUpdater(paths.root / "reference").installed_manifest()
+        inst = ReferenceUpdater(paths.root / "reference", recover=False).installed_manifest()
     except Exception:
         inst = None
     return inst if inst and dataset_key(inst) > dataset_key(b) else b
@@ -661,7 +661,7 @@ class DexService:
             n = self.species.get(node)
             if not n or depth > 4:
                 return
-            out.append({"id": node, "name": n["name"], "depth": depth, "via": via, "icon": self.sprite_url(node)})
+            out.append({"id": node, "name": n["name"], "depth": depth, "via": via, "icon": self.sprite_url(node), "icon_shiny": self.sprite_url(node, "icon_shiny")})
             for e in n.get("evolutions", []):
                 if 1 <= e["to"] <= 649:
                     walk(e["to"], depth + 1, {"method": e["method"], "value": e["value"], "item": e["item"]})

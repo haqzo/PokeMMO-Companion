@@ -65,6 +65,7 @@ class AppContext:
         self.restore_marker = self.paths.root / "restore-in-progress.json"
         self.restore_recovered = _backup.finish_interrupted(self.storage, self.paths.media, self.restore_marker)
         self.settings = Settings(self.storage)
+        self.auto_backup = _backup.AutoBackup(self.storage, self.paths.media, self.paths.backups, self.settings)
         self.bus = EventBus()
         # Interrupted earlier swap? Put the last complete private install back before anything reads it.
         try:
@@ -74,21 +75,28 @@ class AppContext:
         except OSError:
             log.exception("Could not check for an interrupted data update")
         self.data_sync: dict = {"state": "pending"}
+        from .services.refdata import ReferenceUpdater
+        # Recover once before constructing any readers.
+        self.refdata = ReferenceUpdater(self.paths.root / "reference", self.settings, self.bus)
         self.dex = DexService(self.paths)
         self.sprite_library = SpriteLibrary(self.paths, self.bus)
         self.sprite_library.recover()
         self.sprite_library.reload()
         self.dex.library = self.sprite_library
         self.guides = GuideService(self.storage, self.paths)
-        from .services.refdata import ReferenceUpdater
+        from .services.shinyboard import ShinyBoard
+        self.shinyboard = ShinyBoard(self.paths.root)
         from .services.appupdate import AppUpdateChecker
-        self.refdata = ReferenceUpdater(self.paths.root / "reference", self.settings, self.bus)
         self.app_updates = AppUpdateChecker(self.storage, self.settings, self.bus)
         self.items = ItemService(self.paths, self.storage)
+        from .services.market import HubMarket
+        self.market = HubMarket(self.paths.root, self.bus, self.settings.get("market.hub.enabled"))
         self.dex.machines = self.items.machines
+        self._reference_reload_lock = threading.Lock()
+        self.refdata.on_activate = self.reload_reference
         self.notes = NotesService(self.storage)
         self.box = BoxService(self.storage, self.dex)
-        self.showcases = ShowcaseService(self.storage, self.box)
+        self.showcases = ShowcaseService(self.storage, self.box, self.shinyboard)
         self.cguides = CustomGuideService(self.storage)
         self.media = MediaService(self.storage, self.paths)
         self.bookmarks = BookmarkService(self.storage)
@@ -118,6 +126,12 @@ class AppContext:
             self.live.prune()
         except Exception:  # pragma: no cover
             log.exception("prune failed")
+
+    def reload_reference(self) -> None:
+        with self._reference_reload_lock:
+            self.dex.reload()
+            self.items.reload()
+            self.bus.publish("reference", {"reloaded": True})
 
     def load_roster_checks(self) -> None:
         self.dex.user_checks = {r["species_id"]: r for r in self.storage.query("SELECT * FROM roster_checks")}
@@ -166,13 +180,26 @@ class AppContext:
         except Exception:  # cosmetic only: the grid simply shows untrimmed stills
             log.warning("Could not measure sprite bounds", exc_info=True)
 
+    def _restore_shinyboard(self) -> None:
+        from .services.shinyboard import BoardError
+        if not self.shinyboard.snapshot().get("remembered"):
+            return
+        try:
+            self.shinyboard.restore()
+        except BoardError:
+            # Expected offline/locked/expired states are represented in snapshot.
+            pass
+        self.bus.publish("shinyboard", {"restored": True})
+
     def start_background(self) -> None:
         # one-off start-up jobs are tracked too, so shutdown can wait for them before closing the database
         self._oneoff = [threading.Thread(target=self._backfill_sprite_bounds, name="sprite-bounds", daemon=True),
-                        threading.Thread(target=self.sync_local_data, name="data-sync", daemon=True)]
+                        threading.Thread(target=self.sync_local_data, name="data-sync", daemon=True),
+                        threading.Thread(target=self._restore_shinyboard, name="shinyboard-restore", daemon=True)]
         for t in self._oneoff:
             t.start()
         self.live.apply_settings()
+        self.live.phenomena.resume()
         if self.live.community.available:
             self.live.community.sync.apply_settings()
         self.news.start_auto(self.settings, self.bus)
@@ -182,8 +209,6 @@ class AppContext:
         from .services.gamelaunch import GamePresence
         self.game = GamePresence(self.settings, self.bus, shell_queue=self.shell.submit)
         self.game.start()
-        from .services.backup import AutoBackup
-        self.auto_backup = AutoBackup(self.storage, self.paths.media, self.paths.backups, self.settings)
         self.auto_backup.start()
 
     def shutdown(self, join_timeout: float = 4.0) -> None:
@@ -194,7 +219,7 @@ class AppContext:
         if getattr(self, "_shut", False):
             return
         self._shut = True
-        services = [self.live, self.timers, getattr(self, "auto_backup", None), self.refdata, getattr(self, "game", None), self.app_updates]
+        services = [self.live, self.timers, getattr(self, "auto_backup", None), self.refdata, getattr(self, "game", None), self.app_updates, self.market]
         self.news.stop_auto()
         for svc in services:
             if svc is not None:

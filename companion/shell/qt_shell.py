@@ -19,18 +19,20 @@ import os
 import queue
 import sys
 import time
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QPoint, QRect, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QCursor, QDesktopServices, QGuiApplication, QIcon, QPixmap
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineScript
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu,
-                               QPushButton, QSizeGrip, QSlider, QSystemTrayIcon, QToolButton, QVBoxLayout,
+from PySide6.QtWidgets import (QApplication, QFileDialog, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QMessageBox,
+                               QPushButton, QProgressDialog, QSizeGrip, QSlider, QSystemTrayIcon, QToolButton, QVBoxLayout,
                                QWidget, QWidgetAction)
 
 from .. import APP_NAME, __version__
-from ..config import UI_DIR
+from ..config import UI_DIR, BUNDLED_DATA_DIR
+from .hover_art import resolve_hover_art
 from ..localization import native_text
 from ..data.window_presets import clamp, target_size
 from ..services.external_links import open_external_url
@@ -41,7 +43,7 @@ TOOL_TITLES = {"storyline": "Storyline", "pokedex": "Pokédex", "reports": "Alph
                "typechart": "Type matchups", "breeding": "Breeding", "legendaries": "Legendaries",
                "phenomena": "Phenomena", "cave": "Altering Cave", "natures": "Natures", "notes": "Notes", "items": "Item Library",
                "showcase": "Showcase", "customguide": "My guide", "locations": "Locations", "timers": "Timers", "box": "My Box",
-               "calculator": "Calculator"}
+               "calculator": "Calculator", "events": "Event Hub", "market": "Market Hub"}
 
 QSS = """
 QWidget#bar { background: rgba(30, 36, 55, 242); border-top-left-radius: 10px; border-top-right-radius: 10px;
@@ -58,6 +60,8 @@ QMenu::item:selected { background: #30344a; }
 QFrame#toast { background: rgba(22, 25, 36, 250); border: 1px solid #4f525d; border-radius: 10px; }
 QFrame#toast[test="true"] { border-color: #4fb3b8; }
 QLabel#tkind { color: #e8b04b; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+QFrame#toast[kind="alpha"] QLabel#tkind { color: #e7a3a8; }
+QFrame#toast[kind="swarm"] QLabel#tkind { color: #92d2c5; }
 QLabel#tkind[test="true"] { color: #4fb3b8; }
 QLabel#ttitle { color: #ebecf1; font-weight: 600; }
 QLabel#tline { color: #b6b9c4; }
@@ -117,326 +121,19 @@ def _make_view(shell, url: str, transparent: bool) -> QWebEngineView:
     page = CompanionPage(shell.profile, view, shell.server.base_url, shell.open_external)
     if transparent:
         page.setBackgroundColor(Qt.transparent)
+    # A genuine native view uses the shell's single existing event subscription.
+    # Browser pages retain EventSource; never infer native support from a URL flag.
+    bridge = QWebEngineScript()
+    bridge.setName("companion-native-event-bridge")
+    bridge.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+    bridge.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+    bridge.setRunsOnSubFrames(False)
+    bridge.setSourceCode("window.__companionNativeEventBridge = true;")
+    page.scripts().insert(bridge)
     view.setPage(page)
     view.setContextMenuPolicy(Qt.NoContextMenu)
     view.load(QUrl(url))
     return view
-
-
-# ------------------------------------------------------------------- popouts
-class TitleBar(QWidget):
-    def __init__(self, popout: "Popout"):
-        super().__init__(popout)
-        self.p = popout
-        self.setObjectName("bar")
-        self.setAttribute(Qt.WA_StyledBackground, True)
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(6, 3, 4, 3)
-        lay.setSpacing(2)
-        self.title = QLabel(popout.shell.tr_ui(TOOL_TITLES.get(popout.tool, popout.tool)))
-        self.title.setObjectName("title")
-        lay.addWidget(self.title, 1)
-
-        self._button_labels = []
-        self._action_labels = []
-        self._text_labels = []
-        caps = popout.shell.caps
-        self.pin = self._btn("📌", "Pin: keep above other windows" if caps["pin"] else
-                             "Pin is not supported on native Wayland — relaunch with --xwayland", checkable=True)
-        self.pin.setEnabled(caps["pin"])
-        self.pin.toggled.connect(lambda on: popout.set_pinned(on, save=True))
-        self.mode = self._btn("S", "Display mode")
-        self.mode.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        menu = QMenu(self)
-        for m, label in (("compact", "Compact"), ("standard", "Standard"), ("expanded", "Expanded")):
-            act = self._menu_action(label, menu)
-            act.triggered.connect(lambda _=False, mm=m: popout.set_mode(mm, save=True))
-            menu.addAction(act)
-        menu.addSeparator()
-        reset = self._menu_action("Reset this mode to its preset size", menu)
-        reset.triggered.connect(popout.reset_mode_size)
-        keep = self._menu_action("Keep my size when switching modes", menu)
-        keep.setCheckable(True)
-        keep.setChecked(bool(popout.pref("keep_size")))
-        keep.toggled.connect(lambda on: _settings_set(popout.shell.ctx, {f"window.{popout.tool}.keep_size": on}))
-        menu.addAction(reset)
-        menu.addAction(keep)
-        self.keep_action = keep
-        self.mode.setMenu(menu)
-        self.opacity = self._btn("◐", "Window opacity" if caps["window_opacity"] else "Window opacity not supported here")
-        self.opacity.setEnabled(caps["window_opacity"])
-        self.opacity.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        omenu = QMenu(self)
-        slider = QSlider(Qt.Horizontal)
-        slider.setRange(40, 100)
-        slider.setSingleStep(5)
-        slider.setFixedWidth(160)
-        slider.setValue(int(popout.pref("window_opacity") or 100))
-        slider.valueChanged.connect(lambda v: popout.setWindowOpacity(v / 100))
-        slider.sliderReleased.connect(lambda: _settings_set(popout.shell.ctx, {f"window.{popout.tool}.window_opacity": slider.value()}))
-        wa = QWidgetAction(omenu)
-        holder = QWidget()
-        hl = QHBoxLayout(holder)
-        hl.setContentsMargins(10, 6, 10, 6)
-        window_label = QLabel(popout.shell.tr_ui("Window"))
-        self._text_labels.append((window_label, "Window"))
-        hl.addWidget(window_label)
-        hl.addWidget(slider)
-        wa.setDefaultWidget(holder)
-        omenu.addAction(wa)
-        self.opacity.setMenu(omenu)
-        self.slider = slider
-        self.lock = self._btn("🔒", "Lock position (prevents accidental dragging)", checkable=True)
-        self.lock.toggled.connect(lambda on: popout.set_locked(on, save=True))
-        mini = self._btn("–", "Minimise")
-        mini.clicked.connect(popout.showMinimized)
-        close = self._btn("✕", "Close popout (data is kept)")
-        close.clicked.connect(popout.close)
-        for b in (self.pin, self.mode, self.opacity, self.lock, mini, close):
-            lay.addWidget(b)
-
-    def _btn(self, text: str, tip: str, checkable: bool = False) -> QToolButton:
-        b = QToolButton(self)
-        b.setText(text)
-        self._button_labels.append((b, tip))
-        tip = self.p.shell.tr_ui(tip)
-        b.setToolTip(tip)
-        b.setAccessibleName(tip)
-        b.setCheckable(checkable)
-        b.setFocusPolicy(Qt.NoFocus)
-        return b
-
-    def _menu_action(self, label: str, menu: QMenu) -> QAction:
-        action = QAction(self.p.shell.tr_ui(label), menu)
-        self._action_labels.append((action, label))
-        return action
-
-    def retranslate(self) -> None:
-        tr = self.p.shell.tr_ui
-        for button, label in self._button_labels:
-            button.setToolTip(tr(label))
-            button.setAccessibleName(tr(label))
-        for widget, label in self._action_labels + self._text_labels:
-            widget.setText(tr(label))
-
-    def mousePressEvent(self, e):  # noqa: N802
-        if e.button() == Qt.LeftButton and not self.p.locked:
-            handle = self.window().windowHandle()
-            if handle is not None and handle.startSystemMove():
-                return
-            self._drag = e.globalPosition().toPoint() - self.window().frameGeometry().topLeft()
-        super().mousePressEvent(e)
-
-    def mouseMoveEvent(self, e):  # noqa: N802 - fallback manual drag
-        drag = getattr(self, "_drag", None)
-        if drag is not None and e.buttons() & Qt.LeftButton and not self.p.locked:
-            self.window().move(e.globalPosition().toPoint() - drag)
-        super().mouseMoveEvent(e)
-
-    def mouseReleaseEvent(self, e):  # noqa: N802
-        self._drag = None
-        super().mouseReleaseEvent(e)
-
-
-class Popout(QWidget):
-    EDGE = 6
-
-    def __init__(self, shell: "QtShell", tool: str, mode: str, hash_: str = ""):
-        super().__init__(None, Qt.Window | Qt.FramelessWindowHint)
-        self.shell, self.tool = shell, tool
-        self.mode = mode if mode in ("compact", "standard", "expanded") else "standard"
-        self._programmatic_resize = False
-        self.locked = bool(self.pref("locked"))
-        self.setAttribute(Qt.WA_TranslucentBackground, True)
-        self.setAttribute(Qt.WA_DeleteOnClose, True)
-        self.setWindowTitle(f"{shell.tr_ui(TOOL_TITLES.get(tool, tool))} — {APP_NAME}")
-        self.setMinimumSize(260, 180)
-        self.setMouseTracking(True)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(self.EDGE, self.EDGE, self.EDGE, self.EDGE)
-        lay.setSpacing(0)
-        self.bar = TitleBar(self)
-        url = shell.server.url(hash_ or "#/", popout=tool, mode=mode)
-        self.view = _make_view(shell, url, transparent=True)
-        self.view.titleChanged.connect(self._localized_title)
-        lay.addWidget(self.bar)
-        lay.addWidget(self.view, 1)
-        self.grip = QSizeGrip(self)
-        self.grip.resize(16, 16)
-        self._save_timer = QTimer(self)
-        self._save_timer.setSingleShot(True)
-        self._save_timer.timeout.connect(self._save_geometry)
-        self.restore_geometry()
-        self.apply_prefs(initial=True)
-
-    # -------------------------------------------------------------- prefs
-    def _localized_title(self, title: str) -> None:
-        suffix = f" — {APP_NAME}"
-        if title.endswith(suffix):
-            self.setWindowTitle(title)
-            self.bar.title.setText(title.removesuffix(suffix))
-
-    def pref(self, key: str):
-        return self.shell.ctx.settings.get(f"window.{self.tool}.{key}")
-
-    def apply_prefs(self, initial: bool = False) -> None:
-        caps = self.shell.caps
-        mode = self.pref("mode") or "standard"
-        if not initial and mode != self.mode:
-            self.set_mode(mode, save=False)  # changed from a web control (footer buttons / Settings)
-        self.bar.mode.setText({"compact": "C", "standard": "S", "expanded": "E"}.get(self.mode, "S"))
-        if caps["window_opacity"]:
-            self.setWindowOpacity((self.pref("window_opacity") or 100) / 100)
-            self.bar.slider.blockSignals(True)
-            self.bar.slider.setValue(int(self.pref("window_opacity") or 100))
-            self.bar.slider.blockSignals(False)
-        pinned = bool(self.pref("pinned")) and caps["pin"]
-        if pinned != bool(self.windowFlags() & Qt.WindowStaysOnTopHint) or initial:
-            self.bar.pin.blockSignals(True)
-            self.bar.pin.setChecked(pinned)
-            self.bar.pin.blockSignals(False)
-            self.set_pinned(pinned, save=False)
-        self.bar.keep_action.blockSignals(True)
-        self.bar.keep_action.setChecked(bool(self.pref("keep_size")))
-        self.bar.keep_action.blockSignals(False)
-        self.locked = bool(self.pref("locked"))
-        self.bar.lock.blockSignals(True)
-        self.bar.lock.setChecked(self.locked)
-        self.bar.lock.blockSignals(False)
-        self.grip.setVisible(not self.locked)
-
-    def set_pinned(self, on: bool, save: bool) -> None:
-        geo = self.geometry()
-        visible = self.isVisible()
-        self.setWindowFlag(Qt.WindowStaysOnTopHint, on)
-        if visible:
-            self.setGeometry(geo)
-            self.show()
-        if save:
-            _settings_set(self.shell.ctx, {f"window.{self.tool}.pinned": on})
-
-    def set_mode(self, mode: str, save: bool) -> None:
-        """Switch display mode. Resizes ONCE to the mode's size (your remembered size for that mode,
-        else the tool preset) unless 'keep my size' is on; free resizing continues afterwards."""
-        changed = mode != self.mode
-        self.mode = mode
-        self.bar.mode.setText(mode[0].upper())
-        if changed and not self.pref("keep_size"):
-            self.apply_mode_size()
-        if save:
-            _settings_set(self.shell.ctx, {f"window.{self.tool}.mode": mode})  # page re-renders via SSE
-
-    def apply_mode_size(self) -> None:
-        w, h = target_size(self.tool, self.mode, self.pref("sizes"))
-        screen = (self.windowHandle().screen() if self.windowHandle() else None) or QGuiApplication.primaryScreen()
-        if screen is not None:
-            avail = screen.availableGeometry()
-            w, h = clamp(w, h, avail.width(), avail.height())
-        self._programmatic_resize = True
-        self.resize(w, h)
-        QTimer.singleShot(1000, self._end_programmatic)  # longer than the 600 ms save debounce
-        if self.shell.caps["position"] and screen is not None:  # keep the whole window on its screen
-            avail = screen.availableGeometry()
-            x = min(max(self.x(), avail.left()), avail.right() - w)
-            y = min(max(self.y(), avail.top()), avail.bottom() - h)
-            if (x, y) != (self.x(), self.y()):
-                self.move(x, y)
-
-    def reset_mode_size(self) -> None:
-        sizes = dict(self.pref("sizes") or {})
-        sizes.pop(self.mode, None)
-        _settings_set(self.shell.ctx, {f"window.{self.tool}.sizes": sizes})
-        self.apply_mode_size()
-
-    def _end_programmatic(self) -> None:
-        self._programmatic_resize = False
-
-    def set_locked(self, on: bool, save: bool) -> None:
-        self.locked = on
-        self.grip.setVisible(not on)
-        if save:
-            _settings_set(self.shell.ctx, {f"window.{self.tool}.locked": on})
-
-    # ----------------------------------------------------------- geometry
-    def restore_geometry(self) -> None:
-        g = self.pref("geometry") or {}
-        w, h = target_size(self.tool, self.mode, self.pref("sizes"))
-        screen = QGuiApplication.primaryScreen()
-        if self.shell.caps["position"] and "x" in g and "y" in g:
-            from .geometry import fit_window
-            screens = [(s.availableGeometry().x(), s.availableGeometry().y(), s.availableGeometry().width(), s.availableGeometry().height())
-                       for s in QGuiApplication.screens()]
-            x, y, _w, _h = fit_window((int(g["x"]), int(g["y"]), w, h), screens)   # title bar always reachable
-            found = QGuiApplication.screenAt(QPoint(x + 40, y + 10))
-            if found is not None:
-                screen = found
-            self.move(QPoint(x, y))
-        if screen is not None:
-            avail = screen.availableGeometry()
-            w, h = clamp(w, h, avail.width(), avail.height())
-        self.resize(w, h)
-
-    def _save_geometry(self) -> None:
-        g = {"w": self.width(), "h": self.height()}
-        if self.shell.caps["position"]:
-            g.update(x=self.x(), y=self.y())
-        values = {f"window.{self.tool}.geometry": g}
-        if not self._programmatic_resize:  # remember a size you chose by hand, per mode
-            sizes = dict(self.pref("sizes") or {})
-            if sizes.get(self.mode) != {"w": self.width(), "h": self.height()}:
-                sizes[self.mode] = {"w": self.width(), "h": self.height()}
-                values[f"window.{self.tool}.sizes"] = sizes
-        _settings_set(self.shell.ctx, values)
-
-    def moveEvent(self, e):  # noqa: N802
-        self._save_timer.start(600)
-        super().moveEvent(e)
-
-    def resizeEvent(self, e):  # noqa: N802
-        self.grip.move(self.width() - self.grip.width() - 2, self.height() - self.grip.height() - 2)
-        self._save_timer.start(600)
-        super().resizeEvent(e)
-
-    # ------------------------------------------------- frameless edge resize
-    def _edges(self, pos: QPoint):
-        r = self.rect()
-        e = Qt.Edge(0)
-        if pos.x() <= self.EDGE:
-            e |= Qt.LeftEdge
-        if pos.x() >= r.width() - self.EDGE:
-            e |= Qt.RightEdge
-        if pos.y() <= self.EDGE:
-            e |= Qt.TopEdge
-        if pos.y() >= r.height() - self.EDGE:
-            e |= Qt.BottomEdge
-        return e
-
-    def mouseMoveEvent(self, e):  # noqa: N802
-        edges = self._edges(e.position().toPoint())
-        shape = Qt.ArrowCursor
-        if not self.locked and edges:
-            if edges in (Qt.LeftEdge | Qt.TopEdge, Qt.RightEdge | Qt.BottomEdge):
-                shape = Qt.SizeFDiagCursor
-            elif edges in (Qt.RightEdge | Qt.TopEdge, Qt.LeftEdge | Qt.BottomEdge):
-                shape = Qt.SizeBDiagCursor
-            elif edges & (Qt.LeftEdge | Qt.RightEdge):
-                shape = Qt.SizeHorCursor
-            else:
-                shape = Qt.SizeVerCursor
-        self.setCursor(QCursor(shape))
-        super().mouseMoveEvent(e)
-
-    def mousePressEvent(self, e):  # noqa: N802
-        edges = self._edges(e.position().toPoint())
-        if e.button() == Qt.LeftButton and edges and not self.locked and self.windowHandle() is not None:
-            self.windowHandle().startSystemResize(edges)
-            return
-        super().mousePressEvent(e)
-
-    def closeEvent(self, e):  # noqa: N802
-        self._save_geometry()
-        self.shell.popouts.pop(self.tool, None)
-        super().closeEvent(e)
 
 
 # --------------------------------------------------------------------- toast
@@ -453,27 +150,30 @@ class Toast(QWidget):
         frame.setObjectName("toast")
         test = "true" if payload.get("is_test") else "false"
         frame.setProperty("test", test)
+        frame.setProperty("kind", payload.get("kind", "other"))
+        compact = payload.get("style") == "compact"
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(frame)
         row = QHBoxLayout(frame)
-        row.setContentsMargins(12, 10, 10, 10)
-        icon = QLabel()
+        row.setContentsMargins(10, 7, 8, 7) if compact else row.setContentsMargins(12, 10, 10, 10)
+        icon = self.report_icon = QLabel()
         icon.setFixedSize(40, 40)
         pix = self._icon(payload.get("species_icon"))
         if pix is not None:
             icon.setPixmap(pix)
         row.addWidget(icon, 0, Qt.AlignTop)
+        icon.setVisible(pix is not None and payload.get("art", True))
         col = QVBoxLayout()
         col.setSpacing(2)
         kind = QLabel(shell.tr_ui("TEST · NOT A REAL REPORT") if payload.get("is_test") else shell.tr_ui(str(payload.get("kind", "report")).upper()))
         kind.setObjectName("tkind")
         kind.setProperty("test", test)
-        title = QLabel(payload.get("title", ""))
+        title = QLabel(payload.get("compact_title") or payload.get("title", "") if compact else payload.get("title", ""))
         title.setObjectName("ttitle")
         title.setWordWrap(True)
         title.setTextFormat(Qt.PlainText)
-        line = QLabel(payload.get("line", ""))
+        line = QLabel(payload.get("compact_line") or payload.get("line", "") if compact else payload.get("line", ""))
         line.setObjectName("tline")
         line.setWordWrap(True)
         line.setTextFormat(Qt.PlainText)
@@ -496,16 +196,14 @@ class Toast(QWidget):
         close.setFocusPolicy(Qt.NoFocus)
         close.clicked.connect(self.close)
         row.addWidget(close, 0, Qt.AlignTop)
-        self.setFixedWidth(360)
+        self.setFixedWidth(320 if compact else 380)
         self.setWindowOpacity(max(0.6, min(1.0, (payload.get("opacity") or 94) / 100)))
         QTimer.singleShot(int(max(3, min(60, payload.get("duration") or 8)) * 1000), self.close)
 
     def _icon(self, url: str | None):
-        if not url or not url.startswith("/assets/private/"):
-            return None
-        rel = url[len("/assets/private/"):].split("?", 1)[0]  # sprite URLs carry a ?v= cache version
-        path = self.shell.ctx.paths.assets_dir / rel
-        if not path.is_file():
+        path = resolve_hover_art(url,library_root=self.shell.ctx.sprite_library.root,
+                                 private_root=self.shell.ctx.paths.assets_dir,item_root=BUNDLED_DATA_DIR/"item-icons")
+        if not path:
             return None
         pix = QPixmap(str(path))
         return pix.scaled(QSize(40, 40), Qt.KeepAspectRatio, Qt.FastTransformation) if not pix.isNull() else None
@@ -592,6 +290,10 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, e):  # noqa: N802
         self.save_geometry()
+        if self.shell.workspace is not None and self.shell.workspace.isVisible() and not self.shell.quitting:
+            e.ignore()
+            self.hide()
+            return
         if self.shell.ctx.settings.get("app.close_behavior") == "tray" and self.shell.tray is not None and not self.shell.quitting:
             e.ignore()
             self.hide()
@@ -608,9 +310,13 @@ class MainWindow(QMainWindow):
 class QtShell:
     def __init__(self, ctx, server, app: QApplication):
         self.ctx, self.server, self.app = ctx, server, app
-        self.popouts: dict[str, Popout] = {}
+        self.popouts: dict[str, object] = {}  # docked tool views, not top-level windows
+        self.workspace = None
         self.toasts: list[Toast] = []
         self.quitting = False
+        self.update_dialog = None
+        self.install_progress = None
+        self.install_cancel = None
         platform = QGuiApplication.platformName()
         wayland = platform.startswith("wayland")
         tray_ok = QSystemTrayIcon.isSystemTrayAvailable()
@@ -639,6 +345,112 @@ class QtShell:
         self.timer = QTimer()
         self.timer.timeout.connect(self._pump)
         self.timer.start(50)
+        QTimer.singleShot(1400, self.offer_app_update)
+
+    def offer_app_update(self):
+        # Never restore a hidden main window just to interrupt gameplay. A visible
+        # workspace can own the same one-per-session native notification.
+        if self.quitting or self.update_dialog is not None:
+            return
+        parent = self.main if self.main.isVisible() and not self.main.isMinimized() else self.workspace
+        if parent is None or not parent.isVisible() or parent.isMinimized():
+            return
+        status = self.ctx.app_updates.claim_prompt()
+        if status is None:
+            return
+        dialog = QMessageBox(parent)
+        dialog.setObjectName("app-update-prompt")
+        dialog.setWindowTitle(APP_NAME)
+        dialog.setIcon(QMessageBox.Icon.Information)
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(self.tr_ui("A new Companion update is available"))
+        dialog.setInformativeText(self.tr_ui("Installed version") + ": " + status["current"] + "\n" +
+                                  self.tr_ui("Available version") + ": " + status["latest"]["version"])
+        view = dialog.addButton(self.tr_ui("Review update"), QMessageBox.ButtonRole.AcceptRole)
+        later = dialog.addButton(self.tr_ui("Later"), QMessageBox.ButtonRole.RejectRole)
+        dialog.setDefaultButton(view)
+        dialog.setEscapeButton(later)
+        self.update_dialog = dialog
+        def closed(_result):
+            self.update_dialog = None
+            if dialog.clickedButton() is view and not self.quitting:
+                self.navigate_main("#/settings/updates")
+            dialog.deleteLater()
+        dialog.finished.connect(closed)
+        dialog.setWindowModality(Qt.WindowModality.NonModal)
+        dialog.show()
+
+    def begin_update_install(self):
+        from ..services.update_launch import install_supported, prepare_launch, discard_unstarted_launch
+        from ..services.install_guard import packaged_location
+        if self.quitting or self.install_cancel is not None or not install_supported():
+            return
+        answer = QMessageBox.question(self.main, APP_NAME,
+            self.tr_ui("Prepare the signed update? Companion may download the current release for recovery. Nothing is installed until you confirm restart."),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        cancel = threading.Event()
+        self.install_cancel = cancel
+        dialog = QProgressDialog(self.tr_ui("Preparing verified update…"), self.tr_ui("Cancel"), 0, 0, self.main)
+        dialog.setWindowTitle(APP_NAME)
+        dialog.setWindowModality(Qt.WindowModality.NonModal)
+        dialog.setMinimumDuration(0)
+        dialog.setAutoClose(False)
+        dialog.canceled.connect(cancel.set)
+        self.install_progress = dialog
+        dialog.show()
+        def worker():
+            try:
+                plan = prepare_launch(self.ctx.app_updates, self.ctx.paths.root, packaged_location(),
+                    "windows" if sys.platform == "win32" else "linux", cancel,
+                    lambda got, total: self.ctx.shell.queue.put({"action": "_update_install_progress", "bytes": got, "total": total}))
+                if cancel.is_set():
+                    discard_unstarted_launch(self.ctx.paths.root, plan)
+                    plan = None
+                self.ctx.shell.queue.put({"action": "_update_install_ready", "plan": plan})
+            except Exception:
+                self.ctx.shell.queue.put({"action": "_update_install_ready", "plan": None})
+        threading.Thread(target=worker, name="update-helper-prepare", daemon=True).start()
+
+    def finish_update_install(self, plan):
+        from ..services.update_launch import discard_unstarted_launch
+
+        def discard():
+            if plan and not discard_unstarted_launch(self.ctx.paths.root, plan):
+                log.warning("Unused update helper could not be removed; retained for review")
+
+        cancel, dialog = self.install_cancel, self.install_progress
+        self.install_cancel = self.install_progress = None
+        if dialog is not None:
+            dialog.hide()
+            dialog.deleteLater()
+        if self.quitting or cancel is None or cancel.is_set():
+            discard()
+            return
+        if not plan:
+            QMessageBox.warning(self.main, APP_NAME,
+                self.tr_ui("Update preparation failed. Your installation is unchanged. You can use the verified package and manual release instructions."))
+            return
+        status = self.ctx.app_updates.status()
+        if status["channel"] != plan["channel"] or (status.get("latest") or {}).get("version") != plan["target"]:
+            discard()
+            return
+        answer = QMessageBox.question(self.main, APP_NAME,
+            self.tr_ui("Install and restart Companion now? Your current package and database will be backed up. PokeMMO will not be closed."),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes or self.quitting:
+            discard()
+            return
+        from ..services.update_coordinator import start_detached
+        try:
+            start_detached(plan["argv"], Path(plan["argv"][0]).parent)
+        except OSError:
+            discard()
+            QMessageBox.warning(self.main, APP_NAME,
+                self.tr_ui("Could not start the update helper. Your installation is unchanged."))
+            return
+        self.quit()
 
     # ---------------------------------------------------------- threading
     def _queue_toast(self, payload: dict) -> bool:
@@ -659,11 +471,17 @@ class QtShell:
                 self.handle(cmd)
             except Exception:  # pragma: no cover
                 log.exception("shell command failed: %s", cmd)
+        events = []
         for _ in range(50):
             try:
                 ev = self.events.get_nowait()
             except queue.Empty:
                 break
+            events.append(ev)
+            if ev.get("topic") == "app_update" and (ev.get("data") or {}).get("version"):
+                self.offer_app_update()
+            if ev.get("topic") == "live.phenomena.thumbnail":
+                self._thumbnail(ev["data"]["mid"])
             if ev.get("topic") == "settings":
                 data = ev.get("data") or {}
                 keys = set(data)
@@ -674,14 +492,31 @@ class QtShell:
                 if self.tray is not None and language_changed:
                     for action, label in self._tray_labels:
                         action.setText(self.tr_ui(label))
-                for p in list(self.popouts.values()):
+                if self.workspace is not None:
+                    if full_refresh or any(k.startswith("window.workspace.") and k not in ("window.workspace.geometry","window.workspace.layout","window.workspace.pages") for k in keys) or any(k.startswith("window.") and k.endswith(".panel_size") for k in keys) or keys.intersection({"appearance.ui_scale","appearance.text_scale","appearance.theme","appearance.high_contrast","appearance.reduced_motion"}):
+                        self.workspace.apply_prefs()
+                    elif self.workspace.separate:
+                        for tool, pane in self.popouts.items():
+                            if f"window.{tool}.window_opacity" in keys:
+                                self.workspace.apply_floating_pin(pane)
                     if language_changed:
-                        p.bar.retranslate()
-                    if full_refresh or any(f"window.{p.tool}.{key}" in keys for key in
-                                           ("mode", "window_opacity", "pinned", "keep_size", "locked")):
-                        p.apply_prefs()
+                        self.workspace.refresh_language()
                 if full_refresh or "appearance.ui_scale" in keys:
                     self.main.apply_ui_scale()
+        if events and not self.quitting:
+            # Deliver the same bus payloads, in order, to each actual native
+            # view. One JS call per view per pump, no HTTP SSE connection per
+            # widget. Closed pages are removed from popouts by the workspace.
+            script = "window.__companionReceiveEvents?.(" + json.dumps(events) + ");"
+            views = [self.main.view]
+            if self.workspace is not None:
+                views.append(self.workspace.toolbar)
+            views.extend(p.view for p in list(self.popouts.values()))
+            for view in views:
+                try:
+                    view.page().runJavaScript(script)
+                except RuntimeError:
+                    log.debug("Native event recipient was closed")
 
     def open_external(self, url: QUrl) -> None:
         def failed():
@@ -705,14 +540,33 @@ class QtShell:
             self.popouts[tool].close()
         elif a == "raise_popout" and tool in self.popouts:
             p = self.popouts[tool]
-            p.showNormal()
-            p.raise_()
+            self.open_popout(tool,p.mode,"")
         elif a == "toggle_popout" and tool in TOOL_TITLES:
             p = self.popouts.get(tool)
-            if p is not None and p.isVisible() and not p.isMinimized():
+            if p is not None and p.isVisible() and self.workspace is not None and not self.workspace.collapsed:
                 p.close()
             else:
                 self.open_popout(tool, self.ctx.settings.get(f"window.{tool}.mode"), cmd.get("hash") or "")
+        elif a == "workspace_preview" and tool in ("timers","events","legendaries","cave","reports"):
+            self.ensure_workspace().show_preview(tool)
+        elif a == "workspace_content_size" and self.workspace is not None:
+            self.workspace.content_size_hint(tool, cmd.get("fit_id"))
+        elif a == "workspace_hover_label" and self.workspace is not None:
+            self.workspace.show_hover_label(tool,cmd.get("rect"),cmd.get("report_label"),cmd.get("report_art"),cmd.get("photo_id"))
+        elif a == "workspace_toolbar_layout" and self.workspace is not None:
+            self.workspace._drag_timer.start(50)
+        elif a == "open_workspace":
+            self.ensure_workspace().show()
+            self.workspace.raise_()
+            self.workspace.publish()
+        elif a in ("workspace_menu","workspace_controls","workspace_active","workspace_collapse","workspace_pages","workspace_page_add"):
+            w=self.ensure_workspace()
+            if a=="workspace_menu": w.menu()
+            elif a=="workspace_controls": w.menu(controls=True)
+            elif a=="workspace_active": w.active_menu()
+            elif a=="workspace_pages": w.pages_menu()
+            elif a=="workspace_page_add": w.add_page()
+            else: w.toggle()
         elif a == "open_url":
             from ..services.bookmarks import BookmarkError, normalize_url
             try:
@@ -721,7 +575,8 @@ class QtShell:
                 return
             self.open_external(QUrl(url))
         elif a == "minimize" and tool in self.popouts:
-            self.popouts[tool].showMinimized()
+            if self.workspace is not None:
+                self.workspace.collapse()
         elif a in ("focus_main", "navigate_main"):
             self.navigate_main(cmd.get("route"))
         elif a == "pick_folder":
@@ -731,6 +586,18 @@ class QtShell:
             path, _ = QFileDialog.getOpenFileName(self.main, self.tr_ui("Choose your ROM file (opened read-only)"), str(Path.home()),
                                                   self.tr_ui("Game Boy Advance / Nintendo DS ROMs") + " (*.gba *.nds);;" + self.tr_ui("All files") + " (*)")
             self.ctx.bus.publish("shell.file", {"purpose": cmd.get("purpose"), "path": path or None})
+        elif a == "prepare_app_install":
+            self.begin_update_install()
+        elif a == "_update_install_progress":
+            if self.install_progress is not None:
+                self.install_progress.setLabelText(self.tr_ui("Preparing verified update…") + f" {cmd.get('bytes', 0) / 1048576:.1f} MB")
+        elif a == "_update_install_ready":
+            self.finish_update_install(cmd.get("plan"))
+        elif a == "open_update_folder":
+            # User-initiated local directory only; never execute downloaded code.
+            folder = self.ctx.paths.root / "updates"
+            if folder.is_dir():
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder.resolve())))
         elif a == "minimize_main":
             if self.tray is not None and self.ctx.settings.get("app.close_behavior") == "tray":
                 self.main.hide()
@@ -747,29 +614,32 @@ class QtShell:
         elif a == "_os_notify" and self.tray is not None:
             self.tray.showMessage(cmd["title"], cmd["body"], QSystemTrayIcon.MessageIcon.Information, 8000)
 
-    def open_popout(self, tool: str, mode: str, hash_: str) -> Popout:
-        p = self.popouts.get(tool)
-        if p is None:
-            p = Popout(self, tool, mode, hash_)
-            self.popouts[tool] = p
-            p.show()
-        else:
-            if hash_:
-                p.view.page().runJavaScript(f"location.hash = {json.dumps(hash_)};")
-            p.showNormal()
-            p.raise_()
-            p.activateWindow()
-        return p
+    def ensure_workspace(self):
+        if self.workspace is None:
+            from .workspace import Workspace
+            self.workspace=Workspace(self)
+        return self.workspace
+
+    def open_popout(self, tool: str, mode: str, hash_: str):
+        if tool not in TOOL_TITLES:
+            raise ValueError("Unknown workspace tool")
+        return self.ensure_workspace().open_tool(tool,mode,hash_)
 
     def navigate_main(self, route: str | None) -> None:
         self.main.showNormal()
         self.main.raise_()
         self.main.activateWindow()
+        QTimer.singleShot(300, self.offer_app_update)
         if route and route.startswith("#/"):
             self.main.view.page().runJavaScript(f"location.hash = {json.dumps(route)};")
 
     # -------------------------------------------------------------- toasts
     def show_toast(self, payload: dict) -> None:
+        kind = payload.get("report_kind") or payload.get("kind")
+        if (kind in ("alpha", "swarm", "phenomena") and
+                self.ctx.settings.get("notify.live_presentation") == "workspace" and
+                self.workspace is not None and self.workspace.show_live_alert(payload)):
+            return
         t = Toast(self, payload)
         self.toasts.append(t)
         while len(self.toasts) > 4:  # stack limit; remove first so the loop never depends on closeEvent timing
@@ -778,14 +648,32 @@ class QtShell:
         self.layout_toasts()
         t.show()
 
+    def _thumbnail(self, mid):
+        rid = "phenomena-" + mid
+        icons = [t.report_icon for t in self.toasts if t.payload.get("id")==rid and t.payload.get("art")]
+        if self.workspace:
+            alert = self.workspace._alert_payload or {}
+            if alert.get("id")==rid and alert.get("art"):
+                icons.append(self.workspace.alert_art)
+        if not icons:
+            return
+        photo = self.ctx.live.phenomena.picture(mid, cached_only=True)
+        pix = QPixmap()
+        if photo and pix.loadFromData(photo[2],"PNG"):
+            for icon in icons:
+                icon.setPixmap(pix.scaled(icon.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
+                icon.show()
+            self.layout_toasts()
+
     def layout_toasts(self) -> None:
         if not self.toasts:
             return
         p = self.toasts[-1].payload
         corner = p.get("corner") or "top-right"
         screen = QGuiApplication.primaryScreen()
-        if p.get("screen") == "main-window" and self.main.windowHandle() is not None:
-            screen = self.main.windowHandle().screen() or screen
+        target = self.workspace if p.get("screen") == "workspace" and self.workspace is not None and self.workspace.isVisible() else self.main if p.get("screen") in ("workspace", "main-window") and self.main.isVisible() else None
+        if target is not None and target.windowHandle() is not None:
+            screen = target.windowHandle().screen() or screen
         area: QRect = screen.availableGeometry()
         margin, gap = 16, 8
         y_cursor = area.top() + margin if corner.startswith("top") else area.bottom() - margin
@@ -809,8 +697,8 @@ class QtShell:
         menu = QMenu()
         show = QAction(self.tr_ui("Show Companion"), menu)
         show.triggered.connect(lambda: self.navigate_main(None))
-        story = QAction(self.tr_ui("Open Storyline popout"), menu)
-        story.triggered.connect(lambda: self.open_popout("storyline", self.ctx.settings.get("window.storyline.mode"), ""))
+        story = QAction(self.tr_ui("Open workspace"), menu)
+        story.triggered.connect(lambda: self.handle({"action":"open_workspace"}))
         quit_a = QAction(self.tr_ui("Quit (stops alerts)"), menu)
         quit_a.triggered.connect(self.quit)
         for a in (show, story):
@@ -821,7 +709,7 @@ class QtShell:
         tray.activated.connect(lambda reason: self.navigate_main(None) if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         tray.show()
         self._tray_menu = menu
-        self._tray_labels = [(show, "Show Companion"), (story, "Open Storyline popout"), (quit_a, "Quit (stops alerts)")]
+        self._tray_labels = [(show, "Show Companion"), (story, "Open workspace"), (quit_a, "Quit (stops alerts)")]
         return tray
 
     @staticmethod
@@ -854,7 +742,7 @@ class QtShell:
                    for s in QGuiApplication.screens()]
         if not screens or not self.caps["position"]:
             return
-        for w in [self.main, *self.popouts.values()]:
+        for w in [self.main, self.workspace, *(p for p in self.popouts.values() if p.isFloating())]:
             if w is None or not w.isVisible():
                 continue
             g = w.geometry()
@@ -866,14 +754,23 @@ class QtShell:
         if self.quitting:
             return
         self.quitting = True
+        if self.install_cancel is not None:
+            self.install_cancel.set()
+        if self.install_progress is not None:
+            self.install_progress.hide()
+        if self.update_dialog is not None:
+            self.update_dialog.close()
         try:
             self.main.save_geometry()
-            # remember which floating tools were open (reopened at the next start when the player wants that)
-            _settings_set(self.ctx, {"window.open_popouts": [t for t, p in self.popouts.items() if p.isVisible()]})
+            if self.workspace is not None:
+                self.workspace.save_layout()
+            _settings_set(self.ctx, {"window.open_popouts": list(self.popouts)})
         except Exception:  # pragma: no cover
             pass
         for p in list(self.popouts.values()):
             p.close()
+        if self.workspace is not None:
+            self.workspace.hide()
         for t in list(self.toasts):
             t.close()
         if self.tray is not None:
@@ -895,16 +792,25 @@ def run_qt(ctx, server, spike: bool = False, qpa: str | None = None, minimized: 
     shell = QtShell(ctx, server, app)
     log.info("Native shell: Qt platform=%s caps=%s", shell.caps["platform"], shell.caps)
     start_hidden = (minimized or ctx.settings.get("app.start_minimized")) and shell.tray is not None
+    # Both surfaces belong to one Companion; legacy startup modes no longer
+    # select which surface exists. An explicit minimized launch still wins.
     if start_hidden:
         log.info("Started minimised to the tray")
     elif minimized or ctx.settings.get("app.start_minimized"):
-        shell.main.showMinimized()          # no tray on this desktop: minimise instead of hiding
+        shell.main.showMinimized()
     else:
         shell.main.show()
-    if ctx.settings.get("app.restore_popouts"):
-        for tool in ctx.settings.get("window.open_popouts") or []:
-            if tool in TOOL_TITLES:
-                QTimer.singleShot(400, lambda t=tool: shell.open_popout(t, ctx.settings.get(f"window.{t}.mode"), ""))
+        shell.ensure_workspace().show()
+    if ctx.settings.get("app.restore_popouts") and not (minimized or ctx.settings.get("app.start_minimized")):
+        def restore_workspace():
+            if ctx.settings.get("window.workspace.pages") or ctx.settings.get("window.workspace.layout"):
+                shell.ensure_workspace().restore_tools()
+                shell.workspace.show()
+            else:
+                for tool in ctx.settings.get("window.open_popouts") or []:
+                    if tool in TOOL_TITLES:
+                        shell.open_popout(tool,ctx.settings.get(f"window.{tool}.mode"),"")
+        QTimer.singleShot(400,restore_workspace)
     # monitors added/removed or resolution changes: bring every window back onto a screen
     app.screenRemoved.connect(lambda _s: QTimer.singleShot(300, shell.recover_windows))
     app.screenAdded.connect(lambda _s: QTimer.singleShot(300, shell.recover_windows))
@@ -928,9 +834,11 @@ def _spike(shell: QtShell) -> None:
                     "screens": [{"name": s.name(), "geometry": [s.geometry().x(), s.geometry().y(), s.geometry().width(),
                                                                 s.geometry().height()], "dpr": s.devicePixelRatio()}
                                 for s in QGuiApplication.screens()], "checks": {}}
-    pop = shell.open_popout("storyline", "standard", "")
+    shell.open_popout("storyline", "standard", "")
+    pop = shell.workspace
     if shell.caps["pin"]:
-        pop.set_pinned(True, save=False)
+        pop.setWindowFlag(Qt.WindowStaysOnTopHint,True)
+        pop.show()
     target = QPoint(80, 80)
     pop.move(target)
 

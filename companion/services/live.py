@@ -490,7 +490,12 @@ class LiveService:
         when = report.get("source_time") or report["received_at"]
         return {"id": report["id"], "kind": "test" if report["is_test"] else report["kind"], "title": title[:120],
                 "line": line[:200], "reported": when, "is_test": bool(report["is_test"]),
+                "report_kind": report["kind"],
                 "species_icon": report.get("species_icon"),
+                "compact_title": native_text("Alpha report" if report["kind"] == "alpha" else "Swarm report", language) if report["is_test"] else (report.get("species_name") if report["kind"] in ("alpha", "swarm") and where else None),
+                "compact_line": native_text("Local notification test", language) if report["is_test"] else (where if report["kind"] in ("alpha", "swarm") and report.get("species_name") and where else None),
+                "style": self.settings.get("notify.toast_style"),
+                "art": self.settings.get("notify.toast_art"),
                 "corner": self.settings.get("notify.toast_corner"),
                 "duration": self.settings.get("notify.toast_duration"),
                 "opacity": self.settings.get("notify.toast_opacity"),

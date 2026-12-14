@@ -31,35 +31,49 @@ FORMAT = "pokemmo-companion-backup"
 FORMAT_VERSION = 2
 log = logging.getLogger("companion.backup")
 # documents whose id is a natural key (one per region / guide): merge keeps the newer one instead of copying
-SINGLETON_KINDS = {"map_layout", "map_draft", "guide_extras"}
+SINGLETON_KINDS = {"map_layout", "map_draft", "guide_extras", "market_watch", "market_holding"}
 MAX_ARCHIVE_ENTRIES = 20000
 MAX_ARCHIVE_UNCOMPRESSED = 1_000_000_000      # 1 GB
 MAX_JSON_BYTES = 200_000_000
+# All registered media file mutations, portable archives and full profile
+# restores use the same lock before taking the Storage transaction lock.
+# Restore calls import_all while already holding this lock.
+MEDIA_IO_LOCK = threading.RLock()
+_RESTORE_LOCK = MEDIA_IO_LOCK
+_RESTORE_META = "pending_archive_restore"
 MEDIA_NAME = re.compile(r"^media/([0-9a-f]{12})\.(png|jpg|gif|webp)$")
 KEEP_AUTO = 7
 KEEP_OTHER = 10
 KEEP_SQLITE = 15
 TABLES = ["runs", "run_regions", "step_status", "favourites", "notes", "documents", "legendary_progress",
-          "cave_observations", "dex_progress", "roster_checks",
+          "cave_observations", "dex_progress", "roster_checks", "character_milestones",
           # v3 connected tools
-          "lib_notes", "note_links", "item_user", "owned_pokemon", "showcases", "custom_guides", "custom_guide_steps",
+          "note_drafts", "lib_notes", "note_links", "item_user", "owned_pokemon", "showcases", "guide_drafts", "custom_guides", "custom_guide_steps",
           "guide_cycles", "guide_cycle_marks", "media", "dex_observations", "bookmarks"]
 # Tables copied verbatim on import (stable string ids; merge keeps existing rows with the same key).
-GENERIC = {"lib_notes": ("id",), "note_links": ("note_id", "kind", "ref"), "item_user": ("item_id",),
-           "owned_pokemon": ("id",), "showcases": ("id",), "custom_guides": ("id",), "custom_guide_steps": ("id",),
+GENERIC = {"lib_notes": ("id",), "note_drafts": ("note_id", "id"), "note_links": ("note_id", "kind", "ref"), "item_user": ("item_id",),
+           "owned_pokemon": ("id",), "showcases": ("id",), "custom_guides": ("id",), "guide_drafts": ("guide_id", "id"), "custom_guide_steps": ("id",),
            "guide_cycles": ("id",), "guide_cycle_marks": ("cycle_id", "step_id"), "media": ("id",), "dex_observations": ("id",),
            "bookmarks": ("id",)}
 
 
 def export_all(db: Storage) -> dict:
-    data = {t: db.query(f"SELECT * FROM {t}") for t in TABLES}
-    settings = {k: v for k, v in db.all_settings().items() if not k.startswith("news.")}
+    # Take one coherent database snapshot, not independent table reads while
+    # another window can edit the profile. File I/O is outside this transaction.
+    with db.tx():
+        data = {t: db.query(f"SELECT * FROM {t}") for t in TABLES}
+        settings = {k: v for k, v in db.all_settings().items() if not k.startswith("news.")}
     return {"format": FORMAT, "format_version": FORMAT_VERSION,
             "media_note": "A .json export holds no image files; a complete backup (.zip) contains them.",
             "app_version": __version__, "schema": SCHEMA_VERSION, "exported_at": utcnow(), "tables": data, "settings": settings}
 
 
-def import_all(db: Storage, payload: dict, mode: str = "merge") -> dict:
+def import_all(db: Storage, payload: dict, mode: str = "merge", *, pending_restore: dict | None = None) -> dict:
+    with MEDIA_IO_LOCK:
+        return _import_all(db, payload, mode, pending_restore=pending_restore)
+
+
+def _import_all(db: Storage, payload: dict, mode: str, *, pending_restore: dict | None = None) -> dict:
     if not isinstance(payload, dict) or payload.get("format") != FORMAT:
         raise ValueError("Not a PokeMMO Companion backup file")
     if int(payload.get("format_version", 0)) > FORMAT_VERSION:
@@ -70,6 +84,15 @@ def import_all(db: Storage, payload: dict, mode: str = "merge") -> dict:
     safety = str(db.backup(f"before-import-{mode}"))
     stats: dict = {"mode": mode, "safety_backup": safety, "runs_added": 0, "runs_renamed": 0}
     with db.tx() as c:
+        # Never discard the recovery record from a database commit whose media
+        # stage has not finished. This also protects it against JSON imports.
+        if c.execute("SELECT 1 FROM meta WHERE key=?", (_RESTORE_META,)).fetchone():
+            raise ValueError("A previous backup restore is unfinished. Open Backup & recovery to finish it before importing again.")
+        if pending_restore is not None and mode == "merge":
+            for media in tables.get("media", []):
+                local = c.execute("SELECT mime, bytes, sha256 FROM media WHERE id=?", (media["id"],)).fetchone()
+                if local is not None and tuple(local) != (media["mime"], media["bytes"], media["sha256"]):
+                    raise ValueError(f"Backup media conflicts with existing local media: {media['id']}")
         if mode == "replace":
             for t in TABLES:
                 c.execute(f"DELETE FROM {t}")
@@ -101,6 +124,9 @@ def import_all(db: Storage, payload: dict, mode: str = "merge") -> dict:
         for r in tables.get("legendary_progress", []):
             c.execute("INSERT OR REPLACE INTO legendary_progress(run_id, species_id, caught, updated_at) VALUES(?,?,?,?)",
                       (rid(r["run_id"]), r["species_id"], r["caught"], r["updated_at"]))
+        for r in tables.get("character_milestones", []):
+            c.execute("INSERT OR REPLACE INTO character_milestones(run_id,region,milestone,updated_at) VALUES(?,?,?,?)",
+                      (rid(r["run_id"]), r["region"], r["milestone"], r["updated_at"]))
         for r in tables.get("favourites", []):
             c.execute("INSERT OR IGNORE INTO favourites(species_id, added_at) VALUES(?,?)", (r["species_id"], r["added_at"]))
         for r in tables.get("notes", []):
@@ -160,6 +186,9 @@ def import_all(db: Storage, payload: dict, mode: str = "merge") -> dict:
                 row = {k: v for k, v in r.items() if k in cols}
                 if "run_id" in row and row["run_id"]:
                     row["run_id"] = rid(row["run_id"])
+                if t in ("lib_notes", "custom_guides"):
+                    # An editor open across restore must compare against a new revision.
+                    row["revision"] = uuid.uuid4().hex
                 verb = "INSERT OR REPLACE" if mode == "replace" else "INSERT OR IGNORE"
                 c.execute(f"{verb} INTO {t}({', '.join(row)}) VALUES({', '.join('?' * len(row))})", tuple(row.values()))
                 stats[t] = stats.get(t, 0) + 1
@@ -169,6 +198,10 @@ def import_all(db: Storage, payload: dict, mode: str = "merge") -> dict:
                     v = id_map.get(v, v)
                 c.execute("INSERT OR REPLACE INTO settings(key, value, updated_at) VALUES(?,?,?)",
                           (k, json.dumps(v), utcnow()))
+        if pending_restore is not None:
+            record = {**pending_restore, "safety_backup": safety}
+            c.execute("INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)",
+                      (_RESTORE_META, json.dumps(record)))
     return stats
 
 
@@ -207,31 +240,94 @@ def preview(db: Storage, payload: dict) -> dict:
             "format_version": payload.get("format_version"), "newer": int(payload.get("format_version", 0)) > FORMAT_VERSION,
             "counts": counts, "document_kinds": kinds, "runs_conflicting": sum(1 for r in tables.get("runs", []) if r["id"] in runs_existing),
             "documents_conflicting": doc_conflicts, "settings": len(payload.get("settings", {})),
-            "media_files": len(payload.get("_media", []))}
+            "media_files": len(payload.get("_media", [])),
+            "media_missing": len(payload.get("_missing_media", []))}
 
 
 # ------------------------------------------------------------------ complete archives (.zip with images)
+def has_pending_restore(db: Storage) -> bool:
+    """A committed database restore still needs its image files."""
+    return db.query_one("SELECT value FROM meta WHERE key=?", (_RESTORE_META,)) is not None
+
+
 def write_archive(db: Storage, media_dir: Path, dest_dir: Path, label: str = "manual") -> Path:
-    """Write a complete backup archive atomically (tmp file → rename). Returns its path."""
+    """Write a complete backup archive atomically, never during an incomplete restore."""
+    with _RESTORE_LOCK:
+        if has_pending_restore(db):
+            raise ValueError("Finish the pending backup restore before creating a complete backup")
+        return _write_archive(db, media_dir, dest_dir, label)
+
+
+def _media_records(payload: dict) -> dict[str, dict]:
+    """Canonical filenames and integrity metadata; legacy archives can lack media rows."""
+    tables = payload.get("tables")
+    if not isinstance(tables, dict) or not isinstance(tables.get("media", []), list):
+        raise ValueError("Invalid backup media metadata")
+    records = {}
+    ids = set()
+    extensions = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+    for row in tables.get("media", []):
+        if not isinstance(row, dict):
+            raise ValueError("Invalid backup media metadata")
+        mid, mime = row.get("id"), row.get("mime")
+        if (not isinstance(mid, str) or not re.fullmatch(r"[a-f0-9]{12}", mid)
+                or not isinstance(mime, str) or mime not in extensions
+                or type(row.get("bytes")) is not int or row["bytes"] <= 0
+                or not isinstance(row.get("sha256"), str) or not re.fullmatch(r"[a-f0-9]{64}", row["sha256"])):
+            raise ValueError("Invalid backup media metadata")
+        name = f"{mid}.{extensions[mime]}"
+        if mid in ids:
+            raise ValueError("Duplicate backup media identifier")
+        ids.add(mid)
+        records[name] = row
+    return records
+
+
+def _check_media_record(name: str, data: bytes, row: dict) -> None:
+    if len(data) != row["bytes"] or hashlib.sha256(data).hexdigest() != row["sha256"]:
+        raise ValueError(f"Backup image does not match registered media metadata: {name}")
+
+
+def _write_archive(db: Storage, media_dir: Path, dest_dir: Path, label: str) -> Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     payload = export_all(db)
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    target = dest_dir / f"companion-backup-{stamp}-{label}.zip"
+    # Separate simultaneous/manual backups, including their temporary files.
+    # Keep the label suffix stable for retention and the backup list.
+    target = dest_dir / f"companion-backup-{stamp}-{uuid.uuid4().hex[:12]}-{label}.zip"
     tmp = target.with_suffix(".zip.part")
-    manifest = {"format": FORMAT, "format_version": FORMAT_VERSION, "created_at": utcnow(), "label": label, "files": {}}
-    with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        z.writestr("backup.json", body)
-        manifest["files"]["backup.json"] = hashlib.sha256(body).hexdigest()
-        for m in payload["tables"].get("media", []):
-            ext = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}.get(m["mime"])
-            src = Path(media_dir) / f"{m['id']}.{ext}"
-            if ext and src.is_file():
-                data = src.read_bytes()
-                z.writestr(f"media/{src.name}", data, compress_type=zipfile.ZIP_STORED)
-                manifest["files"][f"media/{src.name}"] = hashlib.sha256(data).hexdigest()
-        z.writestr("manifest.json", json.dumps(manifest, indent=1))
-    tmp.replace(target)
+    manifest = {"format": FORMAT, "format_version": FORMAT_VERSION, "created_at": utcnow(),
+                "label": label, "files": {}, "media_complete": True}
+    records = _media_records(payload)
+    # A backup written here must fit the same limits as the restore reader.
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    manifest["files"]["backup.json"] = hashlib.sha256(body).hexdigest()
+    manifest["files"].update({f"media/{name}": row["sha256"] for name, row in records.items()})
+    manifest_body = json.dumps(manifest, indent=1).encode("utf-8")
+    if len(body) > MAX_JSON_BYTES or len(manifest_body) > MAX_JSON_BYTES:
+        raise ValueError("Backup data is too large")
+    if (len(records) + 2 > MAX_ARCHIVE_ENTRIES
+            or len(body) + len(manifest_body) + sum(row["bytes"] for row in records.values())
+            > MAX_ARCHIVE_UNCOMPRESSED):
+        raise ValueError("Backup archive is too large")
+    try:
+        with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
+            z.writestr("backup.json", body)
+            for name, row in records.items():
+                src = Path(media_dir) / name
+                if not src.is_file():
+                    raise ValueError(f"Cannot create complete backup: missing registered image {name}")
+                if src.stat().st_size != row["bytes"]:
+                    raise ValueError(f"Backup image does not match registered media metadata: {name}")
+                # Bound the read even if another process replaces or grows the file.
+                with src.open("rb") as image_file:
+                    data = image_file.read(row["bytes"] + 1)
+                _check_media_record(name, data, row)
+                z.writestr(f"media/{name}", data, compress_type=zipfile.ZIP_STORED)
+            z.writestr("manifest.json", manifest_body)
+        tmp.replace(target)
+    finally:
+        tmp.unlink(missing_ok=True)
     return target
 
 
@@ -243,15 +339,23 @@ def read_archive(path: Path) -> tuple[dict, dict[str, bytes]]:
         if len(infos) > MAX_ARCHIVE_ENTRIES or sum(i.file_size for i in infos) > MAX_ARCHIVE_UNCOMPRESSED:
             raise ValueError("Backup archive is too large")
         names = {i.filename for i in infos}
+        if len(names) != len(infos):
+            raise ValueError("Backup archive contains duplicate file names")
         if "backup.json" not in names or "manifest.json" not in names:
             raise ValueError("Not a PokeMMO Companion backup archive")
+        if any(z.getinfo(name).file_size > MAX_JSON_BYTES for name in ("backup.json", "manifest.json")):
+            raise ValueError("Backup data is too large")
         manifest = json.loads(z.read("manifest.json"))
-        if manifest.get("format") != FORMAT:
+        if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
             raise ValueError("Not a PokeMMO Companion backup archive")
         body = z.read("backup.json")
         if len(body) > MAX_JSON_BYTES:
             raise ValueError("Backup data is too large")
         sums = manifest.get("files", {})
+        if not isinstance(sums, dict):
+            raise ValueError("Not a PokeMMO Companion backup archive")
+        if any(name.startswith("media/") and name not in names for name in sums):
+            raise ValueError("Backup archive is missing a listed image file")
         if sums.get("backup.json") != hashlib.sha256(body).hexdigest():
             raise ValueError("Backup archive is damaged (checksum mismatch in backup.json)")
         media: dict[str, bytes] = {}
@@ -264,31 +368,64 @@ def read_archive(path: Path) -> tuple[dict, dict[str, bytes]]:
                     raise ValueError(f"Backup archive is damaged (checksum mismatch in {i.filename})")
                 media[i.filename[len("media/"):]] = data
     payload = json.loads(body)
+    if not isinstance(payload, dict) or payload.get("format") != FORMAT:
+        raise ValueError("Not a PokeMMO Companion backup archive")
+    records = _media_records(payload)
+    for name, data in media.items():
+        if name not in records:
+            raise ValueError(f"Backup archive contains an unregistered image: {name}")
+        _check_media_record(name, data, records[name])
+    # Old format-v2 writers sometimes omitted missing images. Retain recovery of
+    # their remaining personal data, but new complete archives must be complete.
+    missing = sorted(set(records) - set(media))
+    if manifest.get("media_complete") is True and missing:
+        raise ValueError("Complete backup archive is missing a registered image file")
     payload["_media"] = sorted(media)
+    payload["_missing_media"] = missing
     return payload, media
 
 
 def restore_archive(db: Storage, media_dir: Path, path: Path, mode: str = "merge", marker: Path | None = None) -> dict:
-    """Restore a complete archive. The database part is one transaction; image files are written afterwards with
-    a restore marker, so an interruption is finished on the next start (finish_interrupted)."""
-    payload, media = read_archive(path)
-    if marker:
-        marker.write_text(json.dumps({"archive": str(path), "stage": "database", "started_at": utcnow()}), encoding="utf-8")
-    stats = import_all(db, payload, mode)
-    if marker:
-        marker.write_text(json.dumps({"archive": str(path), "stage": "media", "safety_backup": stats["safety_backup"]}), encoding="utf-8")
-    stats["media_files"] = _write_media(Path(media_dir), media)
-    if marker:
-        marker.unlink(missing_ok=True)
-    return stats
+    """Record pending media in the same transaction as the restored database."""
+    with _RESTORE_LOCK:
+        payload, media = read_archive(path)
+        if mode not in ("merge", "replace"):
+            raise ValueError("mode must be merge or replace")
+        if mode == "merge":
+            _check_merge_media(Path(media_dir), media)
+        record = {"archive": str(path.resolve()), "stage": "media", "mode": mode,
+                  "media_checksums": _media_checksums(media)}
+        stats = import_all(db, payload, mode, pending_restore=record)
+        stats["media_files"] = _write_media(Path(media_dir), media, mode=mode)
+        if marker:
+            marker.unlink(missing_ok=True)
+        db.execute("DELETE FROM meta WHERE key=?", (_RESTORE_META,))
+        return stats
 
 
-def _write_media(media_dir: Path, media: dict[str, bytes]) -> int:
+def _media_checksums(media: dict[str, bytes]) -> dict[str, str]:
+    return {name: hashlib.sha256(data).hexdigest() for name, data in media.items()}
+
+
+def _same_media(dst: Path, data: bytes) -> bool:
+    return dst.is_file() and dst.stat().st_size == len(data) and dst.read_bytes() == data
+
+
+def _check_merge_media(media_dir: Path, media: dict[str, bytes]) -> None:
+    for name, data in media.items():
+        dst = media_dir / name
+        if dst.exists() and not _same_media(dst, data):
+            raise ValueError(f"Backup media conflicts with existing local media: {name}")
+
+
+def _write_media(media_dir: Path, media: dict[str, bytes], *, mode: str) -> int:
+    if mode == "merge":
+        _check_merge_media(media_dir, media)
     media_dir.mkdir(parents=True, exist_ok=True)
     n = 0
     for name, data in media.items():
         dst = media_dir / name
-        if dst.is_file() and dst.stat().st_size == len(data):
+        if _same_media(dst, data):
             continue
         tmp = dst.with_suffix(dst.suffix + ".part")
         tmp.write_bytes(data)
@@ -297,25 +434,54 @@ def _write_media(media_dir: Path, media: dict[str, bytes]) -> int:
     return n
 
 
-def finish_interrupted(db: Storage, media_dir: Path, marker: Path) -> dict | None:
-    """Called at start-up. Database stage interrupted → the transaction never committed, nothing to do.
-    Media stage interrupted → write the remaining image files from the same archive."""
-    if not marker.is_file():
+def finish_interrupted(db: Storage, media_dir: Path, marker: Path, *,
+                       archive_path: Path | None = None) -> dict | None:
+    """Retry only the image stage, optionally using a verified copy of the original archive."""
+    with _RESTORE_LOCK:
+        return _finish_interrupted(db, media_dir, marker, archive_path)
+
+
+def _finish_interrupted(db: Storage, media_dir: Path, marker: Path,
+                        archive_path: Path | None) -> dict | None:
+    pending = db.query_one("SELECT value FROM meta WHERE key=?", (_RESTORE_META,))
+    if not pending and not marker.is_file():
         return None
+    if archive_path is not None and not pending:
+        return {"recovered": False, "reason": "A verified pending archive restore is required to choose another file"}
     try:
-        info = json.loads(marker.read_text(encoding="utf-8"))
+        info = json.loads(pending["value"] if pending else marker.read_text(encoding="utf-8"))
+        if not isinstance(info, dict) or info.get("stage") not in ("database", "media"):
+            raise ValueError("invalid restore record")
     except (OSError, ValueError):
-        marker.unlink(missing_ok=True)
         return {"recovered": False, "reason": "unreadable marker"}
     result = {"stage": info.get("stage"), "recovered": True}
-    if info.get("stage") == "media" and Path(info.get("archive", "")).is_file():
+    if info.get("stage") == "media":
         try:
-            _, media = read_archive(Path(info["archive"]))
-            result["media_files"] = _write_media(media_dir, media)
-        except Exception as exc:  # pragma: no cover - reported, never fatal
+            archive_name = str(archive_path.resolve()) if archive_path is not None else info.get("archive")
+            if not isinstance(archive_name, str) or not Path(archive_name).is_file():
+                raise ValueError("The restore archive is missing")
+            _, media = read_archive(Path(archive_name))
+            if pending and _media_checksums(media) != info.get("media_checksums"):
+                raise ValueError("The restore archive's image files have changed")
+            if pending and archive_path is not None:
+                # The replacement source is only accepted after comparing the
+                # committed checksums. Retain its path if another write fails.
+                info["archive"] = archive_name
+                db.execute("UPDATE meta SET value=? WHERE key=?", (json.dumps(info), _RESTORE_META))
+            # Older markers did not record whether the user authorized replacement.
+            mode = "replace" if info.get("mode") == "replace" else "merge"
+            result["media_files"] = _write_media(media_dir, media, mode=mode)
+        except Exception as exc:
+            # A damaged or removed archive must not prevent the profile from opening.
             result.update(recovered=False, reason=str(exc)[:200])
-    marker.unlink(missing_ok=True)
-    log.warning("Finished an interrupted restore: %s", result)
+    elif info.get("stage") == "database":
+        # Legacy file markers could survive either side of the database commit.
+        result.update(recovered=False, reason="The database restore could not be verified")
+    if result["recovered"]:
+        marker.unlink(missing_ok=True)
+        if pending:
+            db.execute("DELETE FROM meta WHERE key=?", (_RESTORE_META,))
+    log.warning("Interrupted restore status: %s", result)
     return result
 
 
@@ -331,8 +497,15 @@ def list_backups(dest_dir: Path) -> list[dict]:
     return out
 
 
-def prune(dest_dir: Path) -> int:
-    """Keep the newest 7 automatic archives, 10 other archives and 15 database copies; never touches anything else."""
+def prune(dest_dir: Path, db: Storage | None = None) -> int:
+    """Keep the normal retention limits, but protect recovery sources and safety copies."""
+    with _RESTORE_LOCK:
+        if db is not None and has_pending_restore(db):
+            return 0
+        return _prune(dest_dir)
+
+
+def _prune(dest_dir: Path) -> int:
     removed = 0
     files = sorted(Path(dest_dir).glob("companion-*"), key=lambda x: x.stat().st_mtime, reverse=True)
     groups = {"auto": [f for f in files if f.suffix == ".zip" and f.stem.endswith("-auto")],
@@ -351,6 +524,8 @@ class AutoBackup:
 
     def __init__(self, db: Storage, media_dir: Path, dest_dir: Path, settings):
         self.db, self.media_dir, self.dest_dir, self.settings = db, Path(media_dir), Path(dest_dir), settings
+        row = db.query_one("SELECT value FROM meta WHERE key='auto_backup_failure'")
+        self.failure = row["value"] if row else None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -363,10 +538,25 @@ class AutoBackup:
         return (now or time.time()) - last >= hours * 3600
 
     def run_once(self) -> Path | None:
-        if not self.due():
-            return None
-        p = write_archive(self.db, self.media_dir, self.dest_dir, "auto")
-        prune(self.dest_dir)
+        try:
+            if has_pending_restore(self.db) or not self.due():
+                return None
+            p = write_archive(self.db, self.media_dir, self.dest_dir, "auto")
+        except StorageClosedError:
+            raise
+        except Exception:
+            # Keep the warning in memory even if a full disk prevents persistence.
+            # Don't expose paths, filenames or exception text in the UI.
+            self.failure = utcnow()
+            try:
+                self.db.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('auto_backup_failure',?)", (self.failure,))
+            except Exception:
+                log.warning("Could not persist automatic backup status")
+            raise
+        if self.failure:
+            self.db.execute("DELETE FROM meta WHERE key='auto_backup_failure'")
+            self.failure = None
+        prune(self.dest_dir, self.db)
         return p
 
     def start(self) -> None:

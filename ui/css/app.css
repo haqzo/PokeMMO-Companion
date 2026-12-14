@@ -309,6 +309,9 @@ table.table { width: 100%; border-collapse: separate; border-spacing: 0 3px; }
   padding: 8px 8px 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; color: inherit;
   content-visibility: auto; contain-intrinsic-size: 150px 160px; transition: border-color var(--motion), background var(--motion); }
 .dex-card:hover { border-color: var(--border-strong); background: var(--card-hover); }
+/* Qt on Windows may treat focus restored after Escape as pointer focus.
+   Inset the ring so Quick Access and scrolling grids cannot clip it. */
+.dex-card:focus, .quick .qa-item:focus { outline: 2px solid var(--focus); outline-offset: -3px; }
 .dex-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .dex-card .num { position: absolute; left: 8px; top: 6px; font-size: .74rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .dex-card .fav { position: absolute; right: 4px; top: 2px; }
@@ -706,7 +709,18 @@ svg.inline-ic { width: 12px; height: 12px; vertical-align: -1px; }
 .item-tile.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .item-tile img { flex: none; image-rendering: pixelated; }
 .item-tile .it-name { font-size: .86rem; flex: 1; }
-.item-tile .it-fav { color: var(--warn); font-size: .8rem; }
+.item-card { position:relative; display:grid; min-width:0; }
+.item-card .item-tile:not(.compact) { padding-inline-end:27px; }
+.item-card :is(.it-fav,.it-history) { position:absolute; right:2px; width:24px; height:24px; padding:4px; border:0; background:none; cursor:pointer; display:grid; place-items:center; border-radius:6px; color:var(--text-muted); }
+.item-card :is(.it-fav,.it-history) svg { width:15px; height:15px; }
+.item-card .it-fav { top:calc(50% - 12px); }
+.item-card .it-fav.on { color:var(--warn); }
+.item-card .it-history { display:none; bottom:1px; color:var(--link); }
+.hub-market-enabled .item-card:has(.it-market:not(:empty)) .it-fav { top:1px; height:calc(50% - 1px); }
+.hub-market-enabled .item-card:has(.it-market:not(:empty)) .it-history { display:grid; height:calc(50% - 1px); }
+.item-card :is(.it-fav,.it-history):hover { background:var(--bg-hover); color:var(--accent); }
+.item-grid.compact .it-fav { top:0; right:0; width:18px; height:18px; padding:2px; background:var(--bg-card); }
+.item-grid.compact .it-fav svg { width:13px; height:13px; }
 .item-tile .it-qty { font-size: .72rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .item-tile.compact { justify-content: center; padding: 4px; }
 .item-tile.compact .it-name, .item-tile.compact .it-qty { display: none; }
@@ -717,7 +731,19 @@ svg.inline-ic { width: 12px; height: 12px; vertical-align: -1px; }
 .mini-mon:hover { border-color: var(--border-strong); }
 
 /* notes */
+.note-editor [hidden] { display: none; }
 .notes-layout { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 0; flex: 1; min-height: 0; border-top: var(--bw) solid var(--border-subtle); }
+.notes-layout.note-focused { grid-template-columns: minmax(0, 1fr); }
+.notes-layout.note-focused .notes-side { display: none; }
+.note-format-host { min-height: 260px; overflow-x: auto; }
+.note-format-host .tiptap { min-height: 245px; padding: 6px; outline: none; }
+.note-format-host .tiptap:focus-visible { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.note-format-host :is(td, th) { min-width: 90px; border: 1px solid var(--border-strong); padding: 4px 8px; }
+.note-format-host table { border-collapse: collapse; }
+.note-format-host ul[data-type="taskList"] { list-style: none; padding-inline-start: 18px; }
+.note-format-host ul[data-type="taskList"] > li { display: flex; align-items: baseline; gap: 8px; }
+.note-format-host pre { white-space: pre-wrap; }
+.note-import-excerpt { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
 .notes-side { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-right: var(--bw) solid var(--border-subtle); overflow: auto; min-height: 0; }
 .notes-pane { padding: 14px 18px; overflow: auto; min-height: 0; }
 .note-list { display: flex; flex-direction: column; gap: 4px; }
@@ -731,6 +757,12 @@ svg.inline-ic { width: 12px; height: 12px; vertical-align: -1px; }
 .note-preview { min-height: 200px; padding: 8px 10px; background: var(--bg-inset); border-radius: var(--radius); }
 .note-render h3, .note-render h4, .note-render h5 { margin: .5em 0 .25em; }
 .note-render p { margin: .3em 0; }
+.note-media-reader { display: flex; flex-direction: column; min-width: 0; gap: 6px; }
+.note-media-reader .tiptap { min-height: 0; }
+.note-media-figure.ProseMirror-selectednode { outline: 2px solid var(--border-strong); outline-offset: 2px; }
+.note-media-figure { margin: 4px 0; max-width: 100%; }
+.note-inline-image { display: block; max-width: 100%; max-height: 320px; object-fit: contain; border-radius: 6px; }
+.note-media-figure figcaption { overflow-wrap: anywhere; }
 .note-editor.nc-red .note-title, .note-row.nc-red { border-left-color: #e0706b; }
 .note-editor.nc-orange .note-title, .note-row.nc-orange { border-left-color: #e8a05a; }
 .note-editor.nc-yellow .note-title, .note-row.nc-yellow { border-left-color: #e6cf62; }
@@ -793,6 +825,8 @@ svg.inline-ic { width: 12px; height: 12px; vertical-align: -1px; }
 .popout .showcase { margin: -4px; }
 
 /* custom guides */
+.row > .cg-progress { flex: 1; min-width: 0; }
+.cg-editor [hidden], .cg-recovery-status:has(> span:empty):has(> button[hidden]) { display: none; }
 .cg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 10px; }
 .cg-card { text-align: left; display: flex; flex-direction: column; gap: 6px; cursor: pointer; color: inherit; }
 .cg-card:hover { border-color: var(--border-strong); }
@@ -800,7 +834,12 @@ svg.inline-ic { width: 12px; height: 12px; vertical-align: -1px; }
 .cg-check { display: flex; gap: 8px; align-items: flex-start; padding: 5px 6px; border-radius: var(--radius); cursor: pointer; }
 .cg-check:hover { background: var(--bg-hover); }
 .cg-check.done .grow { color: var(--text-muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--text-muted) 60%, transparent); }
-.cg-img { display: block; max-width: 240px; max-height: 160px; border-radius: 6px; margin-top: 4px; }
+.library-workspace-draft {
+  display: flex; flex-direction: column; max-width: 100%;
+  background: rgba(var(--bg-popout-rgb), var(--panel-alpha));
+  border: var(--bw) solid var(--border-subtle); border-radius: var(--radius);
+}
+.cg-img { display: block; max-width: min(240px, 100%); max-height: 160px; border-radius: 6px; margin-top: 4px; }
 .cg-edit-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .cg-edit-row .grow { flex: 1; min-width: 200px; }
 .cg-preview { max-height: 46vh; overflow: auto; background: var(--bg-inset); border-radius: var(--radius); padding: 8px; }
@@ -834,6 +873,7 @@ kbd.kb.none { color: var(--text-muted); border-style: dashed; }
 .ts-btn { gap: 4px; }
 .ts-pop { position: fixed; z-index: 60; width: 240px; padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow: auto; font-size: 14px; }
 .ts-pop * { font-size: 13px; }
+.ts-pop .row.wrap > button { width: auto; padding-inline: 4px; }
 .text-outline .popout-body { text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 4px rgba(0,0,0,.85); }
 .text-outline .popout-body .input, .text-outline .popout-body .btn { text-shadow: none; }
 
@@ -1497,3 +1537,1181 @@ body { font-weight: var(--weight); }
   .community-form.stack { gap: 8px; }
   .community-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Batch 01 connected shell. Existing theme tokens and native sizing. */
+.connected-sidebar { overflow:hidden; }
+.connected-sidebar .sidebar-middle { flex:1 1 auto; min-height:0; overflow:auto; scrollbar-width:thin; }
+.connected-sidebar .sidebar-footer { flex:none; border-top:var(--bw) solid var(--border-subtle); padding-top:var(--sp-2); }
+.connected-sidebar .quick { min-height:60px; overflow:visible; }
+.connected-sidebar .sidebar-middle { overflow-y:auto; overflow-x:hidden; }
+.connected-sidebar .qa-row { flex-shrink:0; }
+.connected-sidebar .profile-nav { background:var(--bg-selected); margin-bottom:var(--sp-2); }
+.profile-nav-copy { display:flex; flex-direction:column; min-width:0; gap:2px; }
+.profile-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:var(--sp-2); }
+.profile-metric { background:var(--bg-app); color:var(--text-primary); border:var(--bw) solid var(--border-subtle); border-radius:var(--radius); padding:var(--sp-3); text-align:left; display:flex; flex-direction:column; gap:4px; min-width:0; }
+.profile-metric strong { font-size:1.4rem; }
+.profile-metric:hover { background:var(--bg-hover); }
+.profile-avatar { width:52px; height:52px; display:grid; place-items:center; border-radius:50%; background:var(--bg-selected); }
+.profile-avatar svg { width:28px; height:28px; }
+.connected-profile .profile-hero { margin-bottom:var(--sp-3); }
+.profile-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:var(--sp-3); align-items:start; }
+.profile-connection p { margin:0; }
+.profile-connection .input { width:100%; }
+.board-catches { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:var(--sp-3); align-items:start; margin-top:var(--sp-3); }
+.board-filters { margin:var(--sp-3) 0; }
+.board-filters .input { flex:1 1 160px; }
+.board-catch { overflow-wrap:anywhere; }
+.home-personal { display:flex; flex-direction:column; gap:var(--sp-2); }
+.home-v3 > .home-roamers .roamer-row { flex:0 0 auto; align-items:start; }
+.home-v3 > .home-roamers .roamer-foot { margin-top:0; }
+.home-v3 > .home-roamers { align-self:stretch; }
+@media (max-height:360px) { .connected-sidebar { overflow-y:auto; } .connected-sidebar .sidebar-middle { flex:none; overflow:visible; } }
+
+.profile-nav-copy > span:first-child { font-weight:650; color:var(--text-primary); }
+.connected-profile h2,.connected-profile h3 { margin:0; }
+.board-catches { grid-template-columns:repeat(auto-fill,minmax(min(218px,100%),1fr)); }
+.board-catch-art { min-height:94px; display:grid; place-items:center; background:var(--bg-app); border-radius:var(--radius); }
+.board-catch-art > svg { width:32px; height:32px; color:var(--text-muted); }
+.home-personal .profile-metric { padding:var(--sp-2) var(--sp-3); }
+.home-v3 > .home-live .home-cur[data-count="0"] { flex:0 0 auto; }
+
+.board-character-links { border-top:var(--bw) solid var(--border-subtle); padding-top:var(--sp-3); }
+.board-character-links p { margin:0; }
+.board-character-row { border:var(--bw) solid var(--border-subtle); border-radius:var(--radius); padding:var(--sp-2); display:flex; flex-direction:column; gap:var(--sp-2); }
+.board-character-row select { flex:1 1 160px; min-width:0; }
+.board-context-mark { display:inline-flex; align-items:center; gap:3px; border-radius:var(--radius); background:var(--bg-selected); color:var(--text-primary); padding:2px 5px; font-size:.72rem; white-space:nowrap; }
+.board-context-mark svg { width:13px; height:13px; }
+.dex-card > .board-context-mark { position:absolute; bottom:4px; right:4px; z-index:1; }
+.loc-enc .board-context-mark { margin-left:5px; }
+
+/* U03 main Summary consolidation. Theme tokens and sprite scale are retained.
+   These selectors do not change legacy native popout layouts. */
+.dex-summary { scroll-padding-top: 180px; }
+.dex-summary .summary-compact-head { gap:var(--sp-3); padding:var(--sp-3) var(--sp-4); align-items:center; }
+.dex-summary .summary-compact-head .art-col { max-width:32%; }
+.dex-summary .summary-compact-head .art { width:calc(144px * var(--art-scale,1)); height:calc(120px * var(--art-scale,1)); max-width:100%; }
+.dex-summary .summary-identity .art-controls { justify-content:flex-start; flex-direction:row; align-items:center; margin-top:var(--sp-2); }
+.dex-summary .summary-identity .art-controls .seg { flex:none; }
+.dex-summary .summary-identity > .row { flex-wrap:wrap; }
+.summary-view-nav .tabs { flex-wrap:wrap; }
+.summary-view,.summary-column,.summary-card,.summary-disclosure,.summary-expanded-moves { min-width:0; }
+.summary-overview { gap:var(--sp-3); }
+.summary-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr)); gap:var(--sp-3); align-items:start; }
+.summary-column { gap:var(--sp-3); }
+.summary-card h3 { margin:0 0 var(--sp-1); font-size:1.04rem; }
+.summary-card .stats-big .stat-row { grid-template-columns:minmax(65px,auto) 34px minmax(0,1fr); gap:var(--sp-2); }
+.summary-card .evo { gap:4px; justify-content:center; }
+.summary-card .evo > .stack { min-width:0; }
+.summary-card .evo .node { min-width:58px; padding:4px; overflow-wrap:anywhere; text-align:center; }
+.summary-card .evo .arrow { max-width:90px; overflow-wrap:anywhere; }
+.summary-move-preview .moves-tools .chips { flex-wrap:wrap; }
+.summary-move-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; padding:var(--sp-2) 0; border-bottom:var(--bw) solid var(--border-subtle); }
+.summary-move-row strong { overflow-wrap:anywhere; font-size:.9rem; }
+.summary-move-methods { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:4px; }
+.summary-expanded-moves .moves-scroll { max-height: min(52vh,520px); }
+.summary-disclosure > summary { cursor:pointer; font-weight:600; overflow-wrap:anywhere; }
+.summary-disclosure[open] > summary { margin-bottom:var(--sp-3); }
+.summary-disclosure-body { min-width:0; }
+.summary-personal-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:var(--sp-2); align-items:start; }
+.summary-personal-actions > details[open] { grid-column:1/-1; }
+.summary-view .loc-group { overflow-x:auto; }
+@media (max-width:720px) {
+  .dex-summary .summary-compact-head .art { width:calc(100px * var(--art-scale,1)); height:calc(96px * var(--art-scale,1)); }
+  .dex-summary .summary-compact-head { position:relative; }
+  .dex-summary { scroll-padding-top:8px; }
+}
+
+/* Native visual review: reduce learnset whitespace; keep each branch's method
+   attached to its target. The parent chain remains the original reference. */
+.summary-move-preview .summary-preview-list > .stack { gap:0; }
+.summary-move-row { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; padding:6px 0; }
+.summary-move-row strong { flex:1 1 92px; }
+.summary-move-methods { grid-column:auto; flex:1 1 90px; justify-content:flex-start; }
+.summary-move-row > .type { flex:none; }
+.summary-card .evo.evo-branching { display:flex; flex-direction:column; align-items:stretch; gap:var(--sp-2); }
+.evo-branch-group { display:flex; flex-direction:column; gap:var(--sp-2); min-width:0; }
+.evo-branch-parent { display:flex; gap:8px; align-items:center; }
+.evo-branch-parent .evo-branch-node { flex:0 1 auto; }
+.evo-branch-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:6px; }
+.evo-branch-node { display:flex; align-items:center; gap:6px; text-align:left; min-width:0; padding:6px; border:var(--bw) solid var(--border-subtle); border-radius:var(--radius); background:var(--bg-inset); color:var(--text-primary); cursor:pointer; }
+.evo-branch-node:hover,.evo-branch-node:focus-visible { border-color:var(--accent); }
+.evo-branch-node.selected { border-color:var(--accent); }
+.evo-branch-copy { display:flex; flex-direction:column; min-width:0; gap:3px; overflow-wrap:anywhere; }
+.evo-branch-method { line-height:1.2; }
+.dex-summary { container-type:inline-size; }
+@container (max-width:680px) {
+  .dex-summary .summary-compact-head { position:relative; }
+  .dex-summary .summary-compact-head .art { width:calc(100px * var(--art-scale,1)); height:calc(96px * var(--art-scale,1)); }
+  .summary-view-nav .tabs { gap:2px; }
+  .summary-overview { scroll-margin-top:8px; }
+}
+
+/* Unified launcher: 32 logical px, with a bounded live strip.
+   Lower-priority shortcuts overflow before persistent status is clipped. */
+body.workspace-launcher-body,body.workspace-launcher-body #app { margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg-card); }
+.ws-bar { display:flex;align-items:center;gap:3px;box-sizing:border-box;width:100%;height:100vh;padding:1px 3px 1px 0;white-space:nowrap;overflow:hidden;font-size:.8rem; }
+.ws-tools { display:flex;align-items:center;gap:1px;flex:0 0 auto; }
+.ws-btn { display:grid;place-items:center;flex:none;width:23px;height:24px;padding:2px;border:0;border-radius:4px;background:transparent;color:var(--text-secondary);cursor:pointer; }
+.ws-btn svg { width:15px;height:15px; }
+.ws-btn:hover,.ws-btn.on { background:var(--bg-selected);color:var(--text-primary); }
+.ws-btn.expanded svg { transform:rotate(180deg); }
+.ws-live { display:flex;align-items:center;box-sizing:border-box;min-width:0;max-width:170px;flex:0 1 170px;gap:4px;margin-left:auto;border-radius:4px;background:var(--bg-inset);padding:2px 4px;min-height:27px; }
+.ws-callout,.ws-counts { border:0;background:transparent;color:var(--text-primary);padding:0;cursor:pointer; }
+.ws-callout { display:flex;align-items:center;gap:3px;min-width:0;flex:1; }
+.ws-art { flex:none;width:23px;height:23px;display:grid;place-items:center; }
+.ws-art img,.ws-art svg { display:block;width:23px;height:23px;object-fit:contain; }
+.ws-report-copy { display:flex;flex-direction:column;justify-content:center;min-width:0;flex:1;gap:1px;text-align:left;line-height:1.04; }
+.ws-name { display:block;font-size:.73rem;font-weight:600;min-width:0;text-overflow:ellipsis;overflow:hidden; }
+.ws-location { display:block;min-width:0;font-size:.62rem;color:var(--text-muted);text-overflow:ellipsis;overflow:hidden; }
+.ws-location[hidden] { display:none; }
+.ws-name[data-kind=alpha] { color:#e7a3a8; }
+.ws-name[data-kind=swarm] { color:#92d2c5; }
+.ws-counts { display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;line-height:1;font-size:.64rem;flex:none;font-variant-numeric:tabular-nums; }
+.ws-alpha-count,.ws-swarm-count { color:var(--text-muted); }
+.ws-counts[data-alpha]:not([data-alpha="0"]) .ws-alpha-count { color:#e7a3a8; }
+.ws-counts[data-swarm]:not([data-swarm="0"]) .ws-swarm-count { color:#92d2c5; }
+.ws-counts:focus-visible { outline-offset:0; }
+.ws-ring { --remaining:360deg;--urgency:#65b888;display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:50%;background:conic-gradient(var(--urgency) var(--remaining),var(--border-subtle) 0); }
+.ws-ring[hidden] { display:none; }
+.ws-ring[data-urgency=orange] { --urgency:#e3a456; }
+.ws-ring[data-urgency=red] { --urgency:#e17175; }
+.ws-ring > span { display:grid;place-items:center;background:var(--bg-card);width:18px;height:18px;border-radius:50%;font-size:9px;font-weight:650;line-height:1;color:var(--text-primary);font-variant-numeric:tabular-nums; }
+.ws-clock { flex:none;box-sizing:border-box;min-width:92px;min-height:27px;padding:2px 4px;display:flex;flex-direction:column;justify-content:center;line-height:1.02;border-radius:4px;background:var(--bg-selected);font-variant-numeric:tabular-nums; }
+.ws-clock-line { display:flex;align-items:center;gap:3px; }
+.ws-time { font-size:1rem;font-weight:700; }
+.ws-phase { color:#e4ba60; }
+.ws-phase[data-phase=night] { color:#9ba9e5; }
+.ws-season { margin-left:auto;color:var(--text-secondary);font-size:.75rem; }
+.ws-next { font-size:.65rem;color:var(--text-secondary); }
+.ws-live.stale .ws-counts { text-decoration:underline dotted; }
+body.workspace-panel .popout-root { border-radius:0;border:0; }
+@media(max-width:500px){.ws-tools [data-tool=calculator],.ws-tools [data-tool=timers]{display:none;}}
+@media(max-width:450px){.ws-tools [data-tool=notes]{display:none;}}
+@media(max-width:390px){.ws-tools [data-tool=storyline]{display:none;}.ws-live{max-width:150px;}.ws-location{display:none;}}
+@media(max-width:335px){.ws-tools [data-tool=typechart]{display:none;}.ws-clock{min-width:84px;}.ws-counts{font-size:.59rem;}.ws-art{width:18px;}.ws-art img,.ws-art svg{width:18px;}}
+
+.settings-grouped { grid-template-columns: minmax(155px,190px) minmax(0,900px);gap:var(--sp-3); }
+.settings-grouped .settings-nav .chapter-btn { display:flex;gap:8px;align-items:center;text-align:left; }
+.settings-grouped .settings-nav svg { width:16px;height:16px;flex:none; }
+.settings-group-content { min-width:0; }
+.settings-subsections { display:flex;gap:5px;flex-wrap:wrap; }
+.settings-subsections .chip { font-size:.86rem; }
+.settings-connection-link { padding:8px 0 12px;border-bottom:1px solid var(--border-subtle);margin-bottom:12px; }
+.settings-section-body details > summary { cursor:pointer;font-weight:600; }
+.settings-section-body details[open] > summary { margin-bottom:8px; }
+@media(max-width:860px){.settings-grouped{grid-template-columns:1fr;}.settings-grouped .settings-nav{position:static;flex-direction:row;flex-wrap:wrap;}}
+
+/* Compact per-tool appearance controls remain available in the dock footer. */
+body.workspace-panel .popout-foot { padding:1px 5px;min-height:24px;flex-wrap:nowrap;gap:3px; }
+body.workspace-panel .popout-foot .btn { min-height:22px;padding:2px 5px; }
+body.workspace-panel .popout-foot .btn svg { width:14px;height:14px; }
+body.workspace-panel .popout-foot .ts-btn .tiny { display:none; }
+body.workspace-panel .popout-foot .ts-btn { gap:0; }
+
+/* Shared Summary in native docks: same cards with responsive spacing. */
+.workspace-summary { container-type:inline-size; }
+.workspace-summary .summary-compact-head { gap:8px;align-items:center;padding:8px; }
+.workspace-summary .summary-compact-head .art-col { max-width:32%;min-width:0; }
+.workspace-summary .summary-compact-head .art { width:calc(110px * var(--art-scale,1));height:calc(100px * var(--art-scale,1));max-width:100%; }
+.workspace-summary .summary-identity .art-controls { flex-direction:row;flex-wrap:wrap;justify-content:flex-start;margin-top:6px; }
+.workspace-summary .summary-identity > .row { flex-wrap:wrap; }
+.workspace-summary .detail-body { padding:8px; }
+.workspace-summary .summary-card,.workspace-summary .summary-disclosure { padding:8px; }
+.workspace-summary .summary-overview,.workspace-summary .summary-columns,.workspace-summary .summary-column { gap:8px; }
+.workspace-summary .summary-view-nav .tab { flex:1 1 auto;padding:5px 8px; }
+@container (max-width:420px) {
+  .workspace-summary .summary-compact-head .art { width:calc(86px * var(--art-scale,1));height:calc(82px * var(--art-scale,1)); }
+  .workspace-summary .summary-columns { grid-template-columns:minmax(0,1fr); }
+}
+.ws-art { width:25px;height:25px; }
+.ws-art img,.ws-art svg { width:25px;height:25px; }
+.ws-live { gap:3px; }
+.ws-counts { font-size:.67rem; }
+.ws-next { font-size:.68rem; }
+@media(max-width:335px){.ws-art {width:18px;height:22px;}.ws-art img,.ws-art svg{width:18px;height:18px;}.ws-counts{font-size:.59rem;}}
+
+/* Showcase: keep the editor and preview readable when the main window narrows. */
+.showcase-editor { grid-template-columns:minmax(280px,380px) minmax(0,1fr); align-items:start; }
+.showcase-editor > * { min-width:0; }
+.sc-preview-nav[hidden] { display:none; }
+.showcase .sc-sprite { max-width:100%; }
+.showcase .sc-sprite img { max-width:100%;height:auto;object-fit:contain; }
+.showcase .sc-line,.showcase .sc-name { overflow-wrap:anywhere; }
+
+/* Experience pass: compact, content-led timer and saved-calculation surfaces. */
+body.workspace-panel .tm-wrap {gap:6px}
+body.workspace-panel .tm-top {gap:5px}
+body.workspace-panel .tm-presets {flex-wrap:wrap}
+body.workspace-panel .tm-presets .btn {padding:3px 7px;min-height:24px}
+body.workspace-panel .tm-new,body.workspace-panel .tm-more {border:1px solid var(--border-subtle);border-radius:8px;background:var(--bg-inset)}
+body.workspace-panel .tm-new > summary {cursor:pointer;padding:5px 8px;display:flex;align-items:center;gap:5px;color:var(--text-secondary)}
+body.workspace-panel .tm-new .tm-form {padding:7px}
+body.workspace-panel .tm-form .row {flex-wrap:wrap}
+body.workspace-panel .tm-num {width:44px}
+body.workspace-panel .tm-list {gap:5px}
+body.workspace-panel .tm-card.tm-slim {position:relative;padding:6px 8px;gap:8px;border-radius:12px;align-items:flex-start}
+.tm-slim .tm-main {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;align-items:center}
+.tm-slim .tm-main > .row:first-child {grid-column:1;min-width:0}
+.tm-slim .tm-time {font-size:1.35rem;grid-column:2;grid-row:1;line-height:1.1;min-width:0}
+.tm-slim .tm-state {grid-column:1;grid-row:2}
+.tm-slim .tm-actions {grid-column:2;grid-row:2;justify-content:flex-end;gap:3px}
+.tm-slim .tm-actions > button {min-height:23px;padding:2px 5px}
+.tm-slim .tm-more {grid-column:1/-1}
+.tm-more > summary {cursor:pointer;list-style:none;padding:3px;display:flex;align-items:center}
+.tm-more-actions {display:flex;flex-wrap:wrap;gap:4px;padding:4px}
+.tm-slim:has(.tm-more[open]) .tm-actions {grid-column:1/-1;grid-row:3;justify-content:flex-start}
+.tm-slim:has(.tm-more[open]) .tm-more {flex:1}
+.tm-slim .tm-ring-fg {stroke-width:4}
+.tm-slim .tm-ring-bg {stroke-width:4}
+.calc-library {display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.calc-saved {border:1px solid var(--border-subtle);border-radius:9px;padding:6px 8px;background:var(--bg-inset)}
+.calc-saved summary {cursor:pointer;color:var(--text-secondary)}
+.calc-saved-list {display:grid;gap:4px;padding-top:5px}
+.calc-saved-row {display:flex;align-items:center;gap:4px;min-width:0}
+.calc-recall {display:flex;flex:1;flex-direction:column;align-items:flex-start;min-width:0;overflow-wrap:anywhere;white-space:normal}
+
+/* Unified dynamic workspace: soften the existing palette without increasing height. */
+.ws-live,.ws-clock {border-radius:8px}
+.ws-btn {border-radius:7px}
+body.workspace-panel .popout-foot {border-radius:0 0 8px 8px}
+.notify-channels {gap:12px}
+.notify-channels label {cursor:pointer;min-height:28px}
+.notify-channels input {accent-color:var(--link)}
+.toast.compact-report {max-width:320px;padding:8px;border-radius:12px}
+
+/* Island surface: continuous native shell, quiet controls, live status and clock.
+   Native masking supplies the outer silhouette; this deliberately removes the
+   competing rectangular backgrounds rather than drawing a pill inside a box. */
+.ws-bar {gap:3px;padding:1px 9px 1px 0}
+.ws-btn {border-radius:50%;width:23px;height:24px;transition:background-color .15s,color .15s}
+.ws-btn.on {background:var(--bg-selected);box-shadow:inset 0 -2px 0 var(--link)}
+.ws-live {background:transparent;gap:4px;padding:2px 3px;border-radius:0}
+.ws-counts {border-left:1px solid var(--border-subtle);padding-left:4px}
+.ws-clock {background:transparent;border-radius:0;border-left:1px solid var(--border-subtle);padding-left:6px;min-width:94px}
+.ws-time {letter-spacing:.015em}
+.ws-timer-activity {display:flex;align-items:center;gap:5px;width:100px;min-width:0;flex:0 0 100px;border:0;border-radius:9px;padding:2px 5px;background:var(--bg-inset);color:var(--text-primary);cursor:pointer}
+.ws-timer-activity[hidden] {display:none!important}
+.ws-timer-activity svg {width:15px;height:15px;flex:none;color:var(--text-secondary)}
+.ws-timer-copy {min-width:0;display:flex;flex-direction:column;text-align:left;line-height:1.04}
+.ws-timer-name {font-size:.64rem;overflow:hidden;text-overflow:ellipsis}
+.ws-timer-time {font-variant-numeric:tabular-nums;font-size:.81rem}
+body.workspace-panel .popout-root {border-radius:10px}
+body.workspace-panel .popout-foot {background:var(--bg-card);border-top:1px solid var(--border-subtle);border-radius:0 0 10px 10px}
+@media (max-width:390px){.ws-bar{padding-right:7px}.ws-clock{min-width:84px;padding-left:4px}.ws-counts{padding-left:3px}}
+@media (prefers-reduced-motion:reduce){.ws-btn{transition:none}}
+
+.ws-page-button {font-size:11px;font-weight:700;background:var(--bg-selected);font-variant-numeric:tabular-nums}
+.ws-page-button[hidden] {display:none!important}
+
+/* Quiet timer utilities: no permanent preset wall in the dynamic workspace. */
+body.workspace-panel .tm-quick-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:6px}
+body.workspace-panel .tm-quick-actions > details {min-width:0;margin:0}
+body.workspace-panel .tm-quick-actions > details[open] {grid-column:1/-1}
+body.workspace-panel .tm-preset-library {border:1px solid var(--border-subtle);border-radius:8px;background:var(--bg-inset)}
+body.workspace-panel .tm-quick-actions > details > summary {display:flex;align-items:center;gap:5px;padding:5px 8px;cursor:pointer;list-style:none;color:var(--text-secondary);font-size:.8rem;min-height:26px}
+body.workspace-panel .tm-quick-actions > details > summary::after {content:"";width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(45deg);margin-left:auto;flex:none}
+body.workspace-panel .tm-quick-actions > details[open] > summary::after {transform:rotate(225deg)}
+body.workspace-panel .tm-quick-actions > details > summary svg {width:13px;height:13px;flex:none}
+body.workspace-panel .tm-preset-library .tm-presets {padding:5px 8px 8px;gap:5px}
+body.workspace-panel .tm-preset-count {font-variant-numeric:tabular-nums}
+body.workspace-panel .tm-slim .tm-ring-bg {stroke:var(--border-subtle)}
+body.workspace-panel .tm-slim .tm-time {letter-spacing:.015em}
+@container page (max-width:290px) {body.workspace-panel .tm-quick-actions {grid-template-columns:minmax(0,1fr)}}
+
+/* Experience pass: quiet native drag surface, meaningful color and real artwork. */
+.ws-clock {cursor:move;user-select:none}
+.ws-bar {padding-left:9px}
+.ws-art,.ws-art img,.ws-art svg {width:27px;height:27px}
+.ws-live .ws-name {font-weight:650}
+.ws-clock:hover {background:var(--bg-hover,var(--bg-selected));border-radius:8px}
+.home-welcome {padding:14px 16px;border-radius:var(--radius-lg);background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 12%,var(--bg-card)),var(--bg-card) 75%);border:var(--bw) solid var(--border-subtle)}
+.home-welcome h1 {font-size:clamp(1.35rem,2.4vw,1.9rem);letter-spacing:-.025em}
+.home-welcome-copy {min-width:0}
+.home-welcome .sub {line-height:1.55}
+.home-section-title {display:flex;align-items:center;gap:7px}
+.home-section-title svg {width:17px;height:17px;color:var(--accent);flex:none}
+.home-v3 .home-live,.home-v3 .home-roamers {border-radius:var(--radius-lg)}
+.home-roamers .roamer {position:relative;overflow:hidden;padding:12px 6px;background:radial-gradient(ellipse at 50% 34%,color-mix(in srgb,var(--accent) 18%,var(--bg-inset)),var(--bg-inset) 72%);min-height:180px}
+.home-roamers .roamer[data-region="johto"] {background:radial-gradient(ellipse at 50% 34%,color-mix(in srgb,var(--good) 16%,var(--bg-inset)),var(--bg-inset) 72%)}
+.home-roamers .roamer-name {font-size:1.15rem;letter-spacing:-.01em}
+.home-roamers .roamer-region {color:var(--text-secondary)}
+.home-cur .cur-card,.workspace-panel .cur-card {border-radius:var(--radius-lg);background:linear-gradient(115deg,color-mix(in srgb,var(--report-tint,var(--accent)) 12%,var(--bg-card)),var(--bg-card) 70%)}
+.home-cur .kind-alpha,.workspace-panel .cur-card.kind-alpha {--report-tint:var(--warn)}
+.home-cur .kind-swarm,.workspace-panel .cur-card.kind-swarm {--report-tint:var(--good)}
+.home-cur .cur-name,.workspace-panel .cur-name {font-weight:700}
+.home-cur .kind-label,.workspace-panel .cur-card .kind-label {font-size:.72rem;letter-spacing:.025em}
+.home-quick .quick-chips {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(105px,100%),1fr));gap:7px}
+.home-quick .quick-chip {min-height:52px;flex-direction:column;justify-content:center;text-align:center;border-radius:var(--radius-lg);padding:7px;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+.home-quick .quick-chip svg {width:20px;height:20px;color:var(--accent)}
+.home-quick .quick-chip img {width:30px;height:30px;object-fit:contain}
+.home-v3 .home-update .hero-eyebrow {color:var(--accent)}
+body.workspace-panel .tm-card.tm-slim.running {background:linear-gradient(110deg,color-mix(in srgb,var(--good) 9%,var(--bg-card)),var(--bg-card) 65%)}
+body.workspace-panel .tm-card.tm-slim.running .tm-ring-fg {stroke:var(--good)}
+
+/* Subtle glass-inspired material, not desktop blur. All colors follow the
+   active theme; the native opacity slider remains the only translucency control. */
+/* Island material: one quiet surface. Native compositor supplies desktop
+   transparency; these colours do not pretend to blur the game behind Qt. */
+html.workspace-glass body.workspace-launcher-body,
+html.workspace-glass body.workspace-launcher-body #app {
+  --island-surface:color-mix(in srgb,var(--bg-window) 82%,var(--bg-card));
+  background:var(--island-surface);
+}
+html.workspace-glass .ws-bar {background:transparent}
+html.workspace-glass .ws-tools {gap:1px}
+html.workspace-glass .ws-btn {color:var(--text-primary)}
+html.workspace-glass .ws-btn.on {background:color-mix(in srgb,var(--text-primary) 13%,transparent);box-shadow:none;color:var(--link)}
+html.workspace-glass .ws-btn:hover,html.workspace-glass .ws-clock:hover {background:color-mix(in srgb,var(--text-primary) 9%,transparent)}
+html.workspace-glass .ws-clock {border-color:color-mix(in srgb,var(--text-primary) 9%,transparent);border-radius:0 12px 12px 0}
+html.workspace-glass .ws-counts {border-color:color-mix(in srgb,var(--text-primary) 9%,transparent)}
+html.workspace-glass .ws-ring > span {background:var(--island-surface)}
+html.workspace-glass .ws-timer-activity {background:color-mix(in srgb,var(--text-primary) 7%,transparent);border-radius:14px;box-shadow:none}
+html.workspace-glass body.workspace-panel .popout-foot {background:color-mix(in srgb,var(--bg-window) 82%,var(--bg-card))}
+html.workspace-glass body.workspace-panel .tm-card.tm-slim {box-shadow:none}
+
+/* Showcase is an ambient sprite strip, not a second collection editor. */
+body.showcase-display.workspace-panel .popout-root { background:rgba(var(--bg-popout-rgb), var(--panel-alpha)); border-radius:12px; }
+body.showcase-display.workspace-panel .popout-body { padding:2px 6px; display:flex; align-items:center; justify-content:center; }
+.sc-workspace-strip { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:3px; max-width:100%; max-height:100%; overflow:auto; }
+.sc-workspace-sprite { position:relative; flex:none; width:var(--sc-sprite-size,56px); height:var(--sc-sprite-size,56px); }
+.sc-workspace-sprite .art-img { position:absolute; }
+.sc-workspace-empty { display:grid;place-items:center;min-height:32px; }
+body.showcase-display.workspace-panel .popout-foot { background:transparent; border:0; min-height:22px; }
+html.high-contrast body.showcase-display.workspace-panel .popout-root { background:var(--bg-window); }
+
+/* Main-window regional character progression; never duplicated in the island. */
+.profile-progression {gap:10px}
+.profile-progression h2,.profile-progression p {margin:0}
+.profile-progress-totals {justify-content:space-between}
+.profile-region-tabs {display:flex;flex-wrap:wrap;gap:4px}
+.profile-region-tabs .btn {display:flex;gap:6px;align-items:center}
+.profile-region-tabs .active {background:var(--bg-selected);color:var(--text-primary)}
+.profile-badge-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:7px}
+.profile-badge {border:1px solid var(--border-subtle);border-radius:12px;background:var(--bg-inset);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 4px;cursor:pointer;min-width:0;text-align:center}
+.profile-badge:hover {border-color:var(--focus)}
+.profile-badge-medal {width:32px;height:32px;display:grid;place-items:center;clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);background:var(--bg-control);color:var(--text-secondary);font-weight:700}
+.profile-badge.earned {border-color:color-mix(in srgb,var(--good) 55%,var(--border-subtle));background:color-mix(in srgb,var(--good) 9%,var(--bg-inset))}
+.profile-badge.earned .profile-badge-medal {background:var(--good);color:var(--bg-app)}
+.profile-badge-medal svg {width:19px;height:19px}
+.profile-league {align-self:flex-start}
+.profile-league.on {border-color:var(--good)}
+
+/* Full event discovery in main; compact independently navigable workspace list. */
+.eventhub-filters {display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.eventhub-filters .input {width:auto;min-width:120px}
+.eventhub-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));grid-auto-rows:1fr;gap:10px;align-items:stretch}
+.eventhub-discoveries {margin-top:12px}
+.eventhub-card {display:flex;flex-direction:column;gap:8px;min-width:0}
+.eventhub-head {display:flex;align-items:center;gap:10px}
+.eventhub-art {position:relative;width:72px;height:72px;flex:none;display:grid;place-items:center}
+.eventhub-art .art-img {position:absolute}
+.eventhub-art.small-art {width:44px;height:44px}
+.eventhub-reward {display:flex;align-items:center;gap:7px;min-width:0}
+.eventhub-placements {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
+.eventhub-placement {background:var(--bg-inset);border:1px solid var(--border-subtle);border-radius:10px;padding:8px;display:grid;gap:7px;align-content:start}
+.eventhub-targets {display:flex;flex-wrap:wrap;gap:6px}
+.eventhub-target {display:flex;align-items:center;gap:4px;padding:4px 7px;background:var(--bg-inset);border-radius:9px}
+.eventhub-compact {display:grid;gap:5px}
+.eventhub-compact-row {display:flex;align-items:center;gap:7px;text-align:left;width:100%;padding:4px 6px;border:1px solid var(--border-subtle);border-radius:9px;background:var(--bg-inset)}
+.eventhub-compact-row .eventhub-art {width:42px;height:42px}
+.eventhub-compact-row .grow {min-width:0}
+
+.eventhub-item-icon {width:32px;height:32px;object-fit:contain;flex:none}
+
+/* Workspace is a single frame: no second opaque page shell around small widgets.
+   Keep the actual timer/event rows and matrix readable and the footer accessible. */
+body.workspace-panel.workspace-content-first .popout-root {background:transparent;border-radius:0}
+body.workspace-panel.workspace-content-first .popout-body {padding:3px 6px}
+body.workspace-panel.workspace-content-first .popout-foot {background:transparent;border:0;border-radius:0}
+body.workspace-panel .tm-card.tm-slim,body.workspace-panel .tm-card.tm-slim.running {
+  background:rgba(var(--bg-popout-rgb),var(--panel-alpha));border:0;box-shadow:none;padding:5px 7px;gap:6px;border-radius:10px
+}
+body.workspace-panel .tm-quick-actions > details:not([open]) {background:transparent;border-color:transparent}
+body.workspace-panel .tm-more:not([open]) {background:transparent;border-color:transparent}
+body.workspace-panel .tm-card.tm-slim .tm-state {font-size:.72rem}
+body.workspace-panel .eventhub-compact {gap:3px}
+body.workspace-panel .eventhub-compact-row {border:0;background:rgba(var(--bg-popout-rgb),var(--panel-alpha));border-radius:8px;padding:3px 6px}
+body.workspace-panel .tc-popout {gap:4px;--tc-row:clamp(max(12px,.85rem),calc((100vh - 166px)/17),31px)}
+body.workspace-panel .tc-popout .tc-readout {background:transparent;border:0;padding:2px 3px}
+body.workspace-panel .tc-popout .tc-scroll {border:0;background:transparent;max-height:none}
+body.workspace-panel .tc-extra > summary {cursor:pointer;color:var(--text-secondary);font-size:.8rem;padding:3px 2px}
+body.workspace-panel .tc-extra[open] > summary {margin-bottom:5px}
+body.workspace-panel .tc-axis {display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;line-height:inherit;cursor:pointer}
+body.workspace-panel .tc-axis:focus-visible {outline:2px solid var(--link);outline-offset:-2px}
+html.high-contrast body.workspace-panel.workspace-content-first .popout-root {background:var(--bg-window)}
+html.high-contrast body.workspace-panel .tm-card.tm-slim,html.high-contrast body.workspace-panel .eventhub-compact-row {background:var(--bg-card);border:1px solid var(--border-strong)}
+/* Balanced six-member editor: never strand two slots on their own row. */
+.team-slots-balanced {grid-template-columns:repeat(3,minmax(0,1fr))}
+.team-slots-balanced > .team-slot {min-width:0}
+@container page (min-width:1560px) {.team-slots-balanced {grid-template-columns:repeat(6,minmax(0,1fr))}}
+@container page (max-width:760px) {.team-slots-balanced {grid-template-columns:minmax(0,1fr)}}
+
+/* Small live widgets share the outer workspace surface. */
+.ws-roamer-widget {display:grid;gap:4px}
+.ws-roamer-row {display:flex;align-items:center;text-align:left;gap:7px;min-width:0;width:100%;padding:4px 7px;border:0;border-radius:8px;background:rgba(var(--bg-popout-rgb),var(--panel-alpha))}
+.ws-roamer-art {width:52px;height:52px;display:grid;place-items:center;flex:none;position:relative}
+.ws-roamer-row .grow {min-width:0}
+.ws-cave-widget {gap:4px;padding:3px 4px;overflow-wrap:anywhere}
+html.high-contrast .ws-roamer-row {background:var(--bg-card);border:1px solid var(--border-strong)}
+
+/* Fixed panels are one visual surface: avoid repeating the window frame. */
+body.workspace-fixed-panel .popout-root {border:0;border-radius:0;background:transparent}
+body.workspace-fixed-panel .popout-foot {background:transparent;border:0;border-radius:0}
+body.workspace-fixed-panel .popout-body {padding:5px 8px}
+body.workspace-fixed-panel .popout-body > .card {border:0;box-shadow:none;background:transparent}
+body.workspace-fixed-panel .popout-body > .stack > .card {border:0;box-shadow:none}
+body.workspace-fixed-panel .tc-scroll {border:0}
+body.workspace-fixed-panel .popout-body:not(.story-popout-body) {scrollbar-width:thin}
+html.high-contrast body.workspace-fixed-panel .popout-root {background:var(--bg-window)}
+
+/* Independent widget stacks: no visible outer frame around timer/event rows.
+   Native region masking exposes the game between rows on positioning backends.
+   All controls retain accessible hit areas. The fixed viewport is unchanged. */
+body.workspace-widget-stack .popout-root {height:100vh;gap:4px;padding:0;overflow:hidden}
+body.workspace-widget-stack .popout-body {flex:0 1 auto;padding:0;min-height:0}
+body.workspace-widget-stack .popout-foot {flex:0 0 auto;min-height:26px;margin:0;padding:2px 6px;border-radius:9px;background:var(--bg-card)}
+body.workspace-widget-stack .tm-wrap {gap:4px}
+body.workspace-widget-stack .tm-list {gap:6px}
+body.workspace-widget-stack .eventhub-compact {gap:4px;grid-template-columns:minmax(0,1fr)}
+body.workspace-widget-stack .tm-card.tm-slim,body.workspace-widget-stack .tm-card.tm-slim.running {padding:6px 9px;border-radius:10px;background:var(--bg-card);border:0}
+body.workspace-widget-stack .tm-quick-actions {padding:2px 5px;background:var(--bg-card);border-radius:9px;gap:3px}
+body.workspace-widget-stack .tm-quick-actions > details > summary {padding:3px 4px;min-height:24px}
+body.workspace-widget-stack .eventhub-compact-row {padding:3px 8px;min-height:48px;border-radius:10px;background:var(--bg-card)}
+body.workspace-widget-stack .eventhub-compact-row .grow > strong.ellipsis {display:block}
+body.workspace-widget-stack .eventhub-widget-meta,body.workspace-widget-stack .eventhub-widget-empty {padding:3px 8px;border-radius:9px;background:var(--bg-card)}
+body.workspace-widget-stack .eventhub-widget-meta {display:grid;align-items:center;gap:6px;grid-template-columns:auto minmax(0,1fr)}
+body.workspace-widget-stack .eventhub-widget-meta .eventhub-freshness {min-width:0;overflow-wrap:anywhere}
+body.workspace-widget-stack .eventhub-widget-meta p {margin:0}
+body.workspace-widget-stack .tm-card .tm-ringwrap {align-self:center}
+
+/* Noctalia-inspired grouping within the existing Companion theme. */
+.workspace-settings-head {margin-bottom:14px;align-items:center}
+.workspace-settings-head p {margin:4px 0 0}
+.workspace-setting-section {padding:8px 0 12px;border-top:1px solid var(--border-subtle)}
+.workspace-setting-heading {gap:8px;margin:6px 0 5px}
+.workspace-setting-heading h3 {margin:0;font-size:1rem}
+.workspace-setting-heading svg {width:17px;height:17px;color:var(--text-secondary)}
+.workspace-setting-section > details {margin:5px 0;border:0;padding:5px 0;background:transparent}
+.workspace-setting-section > details > summary {cursor:pointer;font-weight:600;padding:5px 0}
+.workspace-setting-section .set-row:last-child {border-bottom:0}
+
+/* Widget language: content is the surface, and larger interactive tools
+   retain one quiet frame. Keep spacing tied to the user's density settings. */
+body.workspace-widget-stack .popout-root {border:0!important;padding:0!important;background:transparent}
+body.workspace-widget-stack .popout-body {padding:0!important}
+body.workspace-widget-stack .popout-foot {padding-inline:7px;min-height:26px}
+body.workspace-widget-stack .ws-roamer-widget {gap:6px;padding:0}
+body.workspace-widget-stack .ws-roamer-widget > *,
+body.workspace-widget-stack .ws-cave-widget {background:rgba(var(--bg-popout-rgb),var(--panel-alpha));border-radius:10px;padding:6px 9px}
+body.workspace-widget-stack .ws-roamer-widget > .ws-roamer-row {padding:5px 9px;min-height:58px}
+body.workspace-widget-stack .ws-cave-widget {gap:6px}
+body.workspace-widget-stack .tm-card.tm-slim,body.workspace-widget-stack .tm-card.tm-slim.running,
+body.workspace-widget-stack .tm-quick-actions,body.workspace-widget-stack .eventhub-compact-row,
+body.workspace-widget-stack .eventhub-widget-meta,body.workspace-widget-stack .eventhub-widget-empty,
+body.workspace-widget-stack .popout-foot {background:rgba(var(--bg-popout-rgb),var(--panel-alpha))}
+html.high-contrast body.workspace-widget-stack .popout-root {background:var(--bg-window)}
+html.high-contrast body.workspace-widget-stack .tm-card.tm-slim,
+html.high-contrast body.workspace-widget-stack .eventhub-compact-row,
+html.high-contrast body.workspace-widget-stack .ws-roamer-widget > *,
+html.high-contrast body.workspace-widget-stack .ws-cave-widget {background:var(--bg-card);border:1px solid var(--border-strong)}
+/* Full 17-type matrix fits the normal preset rather than consuming the
+   additional height with larger rows. Higher text scaling may still scroll. */
+body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100vh - 252px)/17),28px)}
+body.workspace-fixed-panel .tc-popout .tc-readout {height:calc(2.5em + 4px);padding-block:1px}
+body.workspace-fixed-panel .tc-popout .tc-scroll {max-height:none}
+/* Main window uses the same clear separation of meaningful sections.
+   Do not add a blanket margin to every nested card or list item. */
+#main .connected-profile > .profile-columns {margin-top:var(--sp-3)}
+#main .profile-columns {gap:var(--grid-gap)}
+#main .profile-progress-totals {margin-block:2px}
+#main .profile-badge-grid {gap:var(--sp-2)}
+#main .profile-region-tabs {margin-bottom:var(--sp-2)}
+#main .eventhub-filters {margin-block:var(--sp-3);gap:var(--sp-2)}
+#main .eventhub-grid {gap:var(--grid-gap)}
+#main .eventhub-placements {gap:var(--sp-3)}
+#main .settings-group-content {gap:var(--sp-3)}
+#main .settings-subsections {gap:var(--sp-2)}
+#main .workspace-setting-section {padding-block:var(--sp-3)}
+#main .workspace-setting-heading {margin-block:0 var(--sp-2)}
+#main .workspace-setting-section .set-row {padding-block:var(--sp-3)}
+#main .team-slots-balanced {gap:var(--grid-gap)}
+#main .page > .card + :is(.grid-2,.grid-3,.stack,.profile-columns):not(.profile-columns) {margin-top:var(--sp-3)}
+#main .page > :is(.grid-2,.grid-3) + .card {margin-top:var(--sp-3)}
+
+/* Native pointer surface overlays this quiet text-only footer region.
+   The toolbar and widget keep separate positions and fixed dimensions. */
+.ws-widget-drag-area {min-width:36px;min-height:22px;display:flex;align-items:center;justify-content:center;cursor:move;color:var(--text-muted);font-size:.72rem;user-select:none}
+.ws-widget-drag-area:hover {color:var(--text-primary)}
+
+
+/* Consolidated visual refinement. Fixed native geometry, timer stack,
+   toolbar, masks and motion settings intentionally remain unchanged. */
+body.workspace-fixed-panel:not(.workspace-widget-stack) .popout-body > .stack {gap:8px}
+body.workspace-fixed-panel:not(.workspace-widget-stack) .popout-foot {padding-inline:7px;min-height:26px}
+body.workspace-fixed-panel .story-pop-head {padding:6px 8px;border-radius:10px;background:var(--bg-card)}
+body.workspace-fixed-panel .story-pop-scroll .step,body.workspace-fixed-panel .cg-step-wrap .step {border-radius:10px;gap:8px}
+body.workspace-fixed-panel .story-pop-scroll .step.current {border-color:var(--focus);background:color-mix(in srgb,var(--link) 9%,var(--bg-card))}
+body.workspace-fixed-panel :is(.gx-pop,.phenomenon-intro-fold,.phenomenon-reference-fold) > summary {
+  border-radius:9px;padding:6px 9px;background:var(--bg-card);color:var(--text-primary);font-weight:600;cursor:pointer;line-height:1.35
+}
+body.workspace-fixed-panel :is(.gx-pop,.phenomenon-intro-fold,.phenomenon-reference-fold) > summary:focus-visible {outline:2px solid var(--focus);outline-offset:-2px}
+body.workspace-fixed-panel :is(.source-bar,.community-source,.report-row) {border-radius:10px;padding:7px 9px;background:var(--bg-card)}
+body.workspace-fixed-panel .report-row .ic {background:transparent}
+body.workspace-fixed-panel .phenomenon-view {gap:7px}
+body.workspace-fixed-panel .phenomenon-view .section-title {margin:0;font-size:1rem}
+body.workspace-fixed-panel .phenomenon-view p {margin:0}
+body.workspace-fixed-panel :is(.phenomenon-source-section,.phenomenon-report-section) {background:var(--bg-card);padding:8px 10px;border-radius:10px;border:0}
+body.workspace-fixed-panel :is(.phenomenon-intro-fold,.phenomenon-reference-fold) {padding:0;border:0;background:transparent}
+body.workspace-fixed-panel :is(.phenomenon-reference-fold,.phenomenon-intro-fold)[open] > :not(summary) {margin:6px 4px}
+body.workspace-fixed-panel .phenomenon-grid {grid-template-columns:minmax(0,1fr);gap:6px}
+body.workspace-fixed-panel .phenomenon-card {border-radius:10px;padding:8px 10px}
+body.workspace-fixed-panel .breed-widget-flow {gap:7px}
+body.workspace-fixed-panel .breed-widget-flow :is(.parent-card,.offspring-card) {min-width:0;padding:8px 10px;gap:6px;border-radius:10px;background:var(--bg-card)}
+body.workspace-fixed-panel .breed-widget-flow .offspring-card {border-color:var(--border-subtle);background:color-mix(in srgb,var(--link) 7%,var(--bg-card))}
+body.workspace-fixed-panel .breed-widget-flow .iv-grid {grid-template-columns:minmax(25px,auto) repeat(6,minmax(0,1fr))}
+body.workspace-fixed-panel .breed-widget-flow .iv-input {min-width:0;padding-inline:3px}
+body.workspace-fixed-panel :is(.dex-card,.box-card,.item-tile,.loc-card) {border-radius:10px;background:var(--bg-card)}
+body.workspace-fixed-panel :is(.dex-card,.box-card,.item-tile,.loc-card):hover {border-color:var(--border-strong);background:var(--bg-hover)}
+body.workspace-fixed-panel .item-tile:not(.compact) .it-name {white-space:normal;overflow-wrap:anywhere;line-height:1.25;min-width:0}
+body.workspace-fixed-panel :is(.item-grid,.box-grid) {padding-inline:3px}
+body.workspace-fixed-panel .loc-card {padding:7px 9px}
+body.workspace-fixed-panel .note-editor :is(.note-body,.note-title) {border-radius:9px}
+body.workspace-fixed-panel :is(.calc-screen,.calc-key) {border-radius:9px}
+html.high-contrast body.workspace-fixed-panel :is(.story-pop-head,.phenomenon-source-section,.phenomenon-report-section) {border:1px solid var(--border-strong)}
+
+/* Main application uses the same component hierarchy and existing theme tokens. */
+#main .page-head h1 {letter-spacing:-.025em}
+#main .page-head .sub {line-height:1.45}
+#main :is(.tool-card,.eventhub-card,.profile-metric,.parent-card,.offspring-card) {border-radius:12px}
+#main .tool-main .tool-ic {border-radius:10px;background:color-mix(in srgb,var(--link) 10%,var(--bg-card))}
+#main .tool-ic svg {color:var(--link)}
+#main .tool-foot {border-top:1px solid var(--border-subtle);margin-inline:10px;padding-inline:4px}
+#main .eventhub-card .eventhub-art {border-radius:12px;background:color-mix(in srgb,var(--accent) 5%,var(--bg-inset))}
+#main .profile-hero {background:linear-gradient(115deg,color-mix(in srgb,var(--link) 7%,var(--bg-window)),var(--bg-window) 70%)}
+#main .profile-metric {background:var(--bg-card);padding:10px 12px}
+#main .profile-metric strong {font-variant-numeric:tabular-nums}
+#main .profile-avatar {background:color-mix(in srgb,var(--link) 12%,var(--bg-selected))}
+#main .settings-group-content .set-row {gap:6px var(--sp-4)}
+#main .settings-group-content .set-row .desc {line-height:1.45}
+#main .story-steps .step.current {background:color-mix(in srgb,var(--link) 9%,var(--bg-card));border-color:var(--focus)}
+#main :is(.item-tile,.loc-card,.calc-screen,.calc-key) {border-radius:9px}
+
+/* Original numbered progress markers; not official game badge artwork. */
+.profile-progress-number {display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.profile-progress-number strong {font-size:1.2rem;font-variant-numeric:tabular-nums}
+.profile-region-overview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px}
+.profile-region-progress {min-width:0;display:grid;gap:7px;text-align:left;padding:9px 10px;border:1px solid var(--border-subtle);border-radius:10px;background:var(--bg-inset);color:var(--text-primary);cursor:pointer}
+.profile-region-progress:hover {background:var(--bg-hover)}
+.profile-region-progress.active {border-color:var(--focus);background:var(--bg-selected)}
+.profile-region-title {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.profile-region-title > strong {flex:1;min-width:0;overflow-wrap:anywhere}
+.profile-region-league {display:grid;place-items:center;color:var(--text-muted)}
+.profile-region-league svg {width:14px;height:14px}
+.profile-region-league.earned {color:var(--good)}
+.profile-region-segments {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px}
+.profile-region-segments > span {height:5px;border-radius:4px;background:var(--border-strong)}
+.profile-region-segments > .earned {background:var(--good)}
+.profile-badge {position:relative;min-height:88px;border-radius:12px;padding:8px 5px}
+.profile-badge-medal {clip-path:none;width:38px;height:38px;border:2px solid var(--border-strong);border-radius:50%;background:var(--bg-card);color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.profile-badge.earned .profile-badge-medal {background:var(--bg-card);border-color:var(--good);color:var(--text-primary)}
+.profile-badge-earned {position:absolute;top:7px;right:7px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--good);color:var(--bg-app)}
+.profile-badge-earned svg {width:12px;height:12px}
+.profile-region-progress:focus-visible,.profile-badge:focus-visible {outline:2px solid var(--focus);outline-offset:2px}
+html.high-contrast .profile-region-segments > span {border:1px solid var(--border-strong)}
+
+/* Compact independent widgets: same glass treatment as the launcher.
+   Native masking supplies the outer silhouette; this layer styles content.
+   Real desktop translucency is compositor-owned, never backdrop capture. */
+body.workspace-fixed-panel {--widget-radius:13px;--widget-glass:rgba(var(--bg-popout-rgb),var(--panel-alpha))}
+html.workspace-square body.workspace-fixed-panel {--widget-radius:0px}
+html.workspace-glass body.workspace-fixed-panel:not(.workspace-widget-stack):not(.showcase-display) .popout-root {
+  background:linear-gradient(145deg,rgba(255,255,255,.035),transparent 42%),var(--widget-glass);
+  border-radius:0 0 var(--widget-radius) var(--widget-radius)
+}
+html.workspace-glass body.workspace-fixed-panel:not(.workspace-widget-stack):not(.showcase-display) .popout-foot {
+  background:linear-gradient(0deg,rgba(255,255,255,.022),transparent);border-top:1px solid var(--border-subtle)
+}
+html.workspace-glass body.workspace-fixed-panel :is(.story-pop-head,.report-row,.phenomenon-source-section,.phenomenon-report-section,.breed-widget-flow .parent-card,.breed-widget-flow .offspring-card,.calc-screen) {
+  border-radius:var(--widget-radius);background:linear-gradient(145deg,rgba(255,255,255,.035),transparent 55%),var(--bg-card);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.045)
+}
+html.workspace-glass body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick-actions,.eventhub-compact-row,.eventhub-widget-meta,.eventhub-widget-empty,.ws-roamer-widget > *,.ws-cave-widget,.popout-foot) {
+  border-radius:var(--widget-radius);
+  background:linear-gradient(145deg,rgba(255,255,255,.045),transparent 55%),var(--widget-glass);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.10),inset 0 -1px 0 rgba(255,255,255,.035)
+}
+body.workspace-fixed-panel:not(.workspace-widget-stack) .popout-body {padding:5px 7px}
+body.workspace-fixed-panel .story-pop-head {padding:5px 7px}
+body.workspace-fixed-panel .story-pop-scroll .step {border-radius:var(--widget-radius)}
+body.workspace-fixed-panel .popout-foot .btn.small {min-height:22px;padding-block:2px}
+html.workspace-square body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick-actions,.eventhub-compact-row,.eventhub-widget-meta,.eventhub-widget-empty,.ws-roamer-widget > *,.ws-cave-widget,.popout-foot) {border-radius:0}
+
+/* Home's optional modules share the actual account/local tool data. */
+.home-region-grid {display:grid;gap:4px;margin-block:8px}
+.home-region-row,.home-context-row {display:flex;align-items:center;text-align:left;width:100%;gap:8px;padding:7px 9px;border:1px solid var(--border-subtle);border-radius:var(--radius);background:var(--bg-card);min-width:0}
+.home-region-row:hover,button.home-context-row:hover {background:var(--bg-hover);border-color:var(--border-strong)}
+.home-region-row .profile-region-segments {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));width:84px;gap:3px;flex:none}
+.home-timers .home-context-row,.home-notes .home-context-row {margin-block:4px}
+.home-timer-value {font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--accent)}
+.home-events .home-event-row {width:100%;min-height:54px;padding:6px;gap:7px}
+.home-event-row .eventhub-art {flex:none}
+.home-event-row .grow {min-width:0;overflow-wrap:anywhere}
+.home-event-row .grow > strong.ellipsis {display:block}
+@container page (max-width:420px) {
+  .home-v3 .card-head,.home-page .get-started .card-head {flex-wrap:wrap}
+  .home-page .card-head .right {min-width:0;flex-wrap:wrap}
+  .home-page .home-welcome .actions {flex-wrap:wrap;min-width:0}
+  .home-v3 .roamer-row {grid-template-columns:minmax(0,1fr)}
+  .home-v3 .home-live .cur-card {min-width:0;flex-wrap:wrap}
+  .home-v3 .list-row > .grow {min-width:0;overflow-wrap:anywhere}
+}
+.board-hunt-art {display:grid;place-items:center;flex:none;width:42px;height:42px}
+.board-hunt-row {flex-wrap:wrap}
+.eventhub-dex-link {flex:none}
+.eventhub-target {min-width:0}
+@media (max-width:600px) {.home-region-row .profile-region-segments {width:64px}}
+
+/* Local profile gallery: one crop model for preview and displayed image. */
+.profile-art-frame {position:relative;overflow:hidden;isolation:isolate;display:grid;place-items:center;background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 22%,var(--bg-card)),var(--bg-card) 80%);border-radius:var(--radius-lg)}
+.profile-art-frame.banner {width:100%;aspect-ratio:4/1}
+.profile-art-frame.avatar {width:100%;aspect-ratio:1;border-radius:50%}
+.profile-art-frame img {position:absolute;max-width:none;max-height:none;object-fit:fill;display:block;user-select:none;pointer-events:none}
+.profile-art-fallback {display:grid;place-items:center;color:var(--text-secondary)}
+.profile-art-fallback[hidden] {display:none}
+.profile-art-fallback svg {width:36px;height:36px}
+.profile-banner-wrap {position:relative}
+.profile-banner-edit {position:absolute;right:9px;top:9px;background:var(--bg-card);border:1px solid var(--border-strong)}
+.profile-identity-row {display:flex;align-items:center;gap:12px;padding:3px 8px;flex-wrap:wrap}
+.profile-avatar-wrap {position:relative;width:88px;flex:none;margin-top:-30px;border:3px solid var(--bg-card);border-radius:50%;box-shadow:0 2px 9px rgba(0,0,0,.2)}
+.profile-avatar-edit {position:absolute;right:-4px;bottom:-4px;background:var(--bg-card);border:1px solid var(--border-strong);border-radius:50%}
+.home-profile-avatar {width:30px;flex:none}
+.home-profile-avatar svg {width:17px;height:17px}
+.profile-crop-preview {display:flex;justify-content:center;align-items:center;background:var(--bg-inset);padding:10px;border-radius:var(--radius)}
+.profile-crop-preview .avatar {width:min(220px,100%)}
+.profile-crop-preview .profile-art-frame {cursor:move;touch-action:none}
+.profile-crop-control {display:grid;grid-template-columns:minmax(105px,1fr) minmax(100px,2fr);align-items:center;gap:8px;font-size:.85rem}
+.profile-crop-control input {width:100%;min-width:0}
+@media (max-width:550px) {.profile-avatar-wrap {width:64px;margin-top:-16px}.profile-identity-row {gap:8px}.profile-banner-edit {font-size:.75rem}}
+
+/* Same native launcher, stacked readable controls; never rotate text. */
+/* Owner visual pass: one launcher, two orientations and optional shortcut labels. */
+.ws-tool-label {display:none}
+.ws-labels .ws-tools [data-tool] {width:auto;min-width:24px;gap:4px;padding:2px 6px;border-radius:6px;align-items:center;justify-content:flex-start}
+.ws-labels .ws-tools [data-tool] svg {flex:none}
+.ws-labels .ws-tool-label {display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:.73rem;line-height:1.1;white-space:nowrap}
+.ws-bar.ws-vertical {flex-direction:column;align-items:stretch;gap:2px;padding:6px 3px;overflow-x:hidden;overflow-y:auto;scrollbar-width:none}
+.ws-vertical::-webkit-scrollbar {display:none}
+.ws-vertical > * {flex-shrink:0}
+.ws-vertical .ws-tools {display:flex;flex-direction:column;gap:2px;width:100%}
+.ws-vertical .ws-btn {width:100%;height:max(24px,1.7rem);border-radius:8px}
+.ws-vertical .ws-btn[hidden] {display:none!important}
+.ws-vertical .ws-live {flex:0 0 auto;max-width:none;width:100%;margin:0;display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:3px 0;border-top:1px solid var(--border-subtle)}
+.ws-vertical .ws-callout {flex:0 0 auto;width:100%;min-height:24px}
+.ws-vertical .ws-counts {flex-direction:column;justify-content:center;align-items:center;gap:2px;border:0;padding:2px 0}
+.ws-vertical .ws-clock {width:100%;border-left:0;border-top:1px solid var(--border-subtle);padding:4px 0;min-width:0;min-height:32px;cursor:grab}
+.ws-vertical .ws-clock-line {justify-content:center}
+.ws-vertical .ws-next {text-align:center;white-space:normal}
+.ws-vertical .ws-timer-activity {width:100%;flex:0 0 auto;min-height:26px}
+.ws-vertical .ws-timer-copy {flex:1}
+.ws-vertical .ws-clock {margin-top:auto}
+.ws-vertical > .ws-btn:last-child {margin-top:0}
+.ws-vertical:not(.ws-labels) .ws-callout {flex-direction:column;align-items:center;gap:2px}
+.ws-vertical:not(.ws-labels) .ws-report-copy {display:none}
+.ws-vertical:not(.ws-labels) .ws-art,.ws-vertical:not(.ws-labels) .ws-art img,.ws-vertical:not(.ws-labels) .ws-art svg {width:24px;height:24px}
+.ws-vertical:not(.ws-labels) .ws-ring {width:22px;height:22px}
+.ws-vertical:not(.ws-labels) .ws-counts {font-size:.72rem;font-weight:650}
+.ws-vertical:not(.ws-labels) .ws-clock-line {display:grid;grid-template-columns:1fr 1fr;gap:2px;justify-items:center;width:100%}
+.ws-vertical:not(.ws-labels) .ws-time {grid-column:1/-1;grid-row:2;font-size:.78rem;letter-spacing:-.035em}
+.ws-vertical:not(.ws-labels) .ws-phase {grid-column:1;grid-row:1;font-size:.8rem}
+.ws-vertical:not(.ws-labels) .ws-season {grid-column:2;grid-row:1;margin:0;font-size:.72rem}
+.ws-vertical:not(.ws-labels) .ws-next {display:none}
+.ws-vertical:not(.ws-labels) .ws-timer-activity {flex-direction:column;align-items:center;gap:2px;padding:3px 0}
+.ws-vertical:not(.ws-labels) .ws-timer-name {display:none}
+.ws-vertical:not(.ws-labels) .ws-timer-time {font-size:.68rem;letter-spacing:-.035em}
+.ws-vertical.ws-labels .ws-tools [data-tool] {width:100%;padding-inline:7px;gap:7px}
+.ws-vertical.ws-labels .ws-counts {flex-direction:row;gap:6px}
+.ws-vertical.ws-labels .ws-live {padding:4px 2px}
+.ws-vertical.ws-labels .ws-clock {padding:5px 4px;min-height:38px}
+.ws-vertical.ws-labels .ws-clock-line {justify-content:flex-start}
+.ws-vertical.ws-labels .ws-timer-activity {padding:3px 5px}
+.ws-vertical .ws-btn:focus-visible {outline-offset:-2px}
+
+/* Main-only width utilization. Preserve the fixed floating panel layouts. */
+#main .settings-grouped {grid-template-columns:minmax(155px,190px) minmax(0,1fr)}
+#main .settings-group-content,#main .settings-section-body {min-width:0}
+#main .settings-group-content .set-row {grid-template-columns:minmax(180px, min(34%,340px)) minmax(0,1fr)}
+#main .settings-group-content .set-row > * {min-width:0}
+#main .natures-main {width:100%;min-width:0}
+#main .natures-main .table {width:100%}
+#main .tc-layout > * {min-width:0}
+#main .tc-layout .typechart {width:calc(100% - 8px);min-width:630px;table-layout:auto}
+#main .tc-layout .typechart td {width:auto}
+#main .notes-page {display:flex;flex-direction:column}
+#main .notes-page .notes-layout {flex:1;min-height:0}
+#main .notes-pane .note-editor {min-height:100%}
+#main .notes-pane :is(.note-body,.note-format-host,.note-preview) {flex:1 1 260px;min-width:0}
+#main .notes-pane .note-format-host {display:flex;flex-direction:column}
+#main .notes-pane .note-format-host .tiptap {flex:1 1 auto}
+#main .notes-pane .note-preview {display:flex;flex-direction:column;gap:8px;overflow:auto}
+#main .notes-pane .note-reader-host {flex:1 0 auto;min-height:0}
+#main .notes-pane .note-reader-host .tiptap {min-height:0}
+#main .notes-pane .note-editor [hidden] {display:none}
+#main .calc-main {max-width:none;min-width:0}
+#main .calc-main .calc-library {min-width:0}
+@container page (max-width:1099px) {
+  #main .tc-layout {grid-template-columns:minmax(0,1fr)}
+}
+@container page (min-width:1100px) {
+  #main .tc-layout {grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr)}
+}
+@container page (min-width:740px) {
+  #main .calc-main {grid-template-columns:minmax(300px,460px) minmax(0,1fr);align-items:start;gap:var(--grid-gap)}
+  #main .calc-main .calc-screen {grid-column:1;grid-row:1}
+  #main .calc-main .calc-pad {grid-column:1;grid-row:2}
+  #main .calc-main .calc-library {grid-column:2;grid-row:1/span 2;display:grid;align-content:start;gap:8px;padding:var(--card-pad);border:1px solid var(--border-subtle);border-radius:var(--radius);background:var(--bg-card)}
+  #main .calc-main > .tiny {grid-column:1/-1}
+}
+@container page (max-width:820px) {
+  #main .settings-grouped {grid-template-columns:minmax(0,1fr)}
+}
+@container page (max-width:600px) {
+  #main .settings-group-content .set-row {grid-template-columns:minmax(0,1fr)}
+  #main .notes-page .notes-layout {flex:0 0 auto}
+}
+
+#main .news-list-layout {display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:var(--grid-gap)}
+#main .news-list-layout > p {grid-column:1/-1}
+@container page (min-width:1000px) {
+  #main .news-list-layout:has(> section:nth-of-type(2)) {grid-template-columns:minmax(270px,.9fr) minmax(0,1.6fr)}
+}
+@container page (max-width:900px) {
+  #main .home-v3 > * {grid-column:span 12}
+}
+@container page (min-width:901px) {
+  #main .home-v3 > * {grid-column:span var(--span,12)}
+}
+
+/* Owner-approved compact report rail. Each report is a real button, independent
+   of the horizontal ticker. Color identifies kind, arc length is remaining time. */
+.ws-callout[hidden],.ws-rail-reports[hidden] {display:none!important}
+.ws-rail-reports {display:flex;flex-direction:column;align-items:center;gap:3px;max-height:min(40vh,180px);overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain}
+.ws-rail-reports::-webkit-scrollbar {display:none}
+.ws-rail-report {--kind:#71c58f;--remaining:360deg;display:grid;place-items:center;flex:none;width:29px;height:29px;padding:2px;border:0;border-radius:50%;background:conic-gradient(var(--kind) var(--remaining),var(--border-subtle) 0);cursor:pointer}
+.ws-rail-report[data-kind=alpha] {--kind:#e2717a}
+.ws-rail-sprite {display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:var(--bg-card);overflow:hidden}
+.ws-rail-sprite img,.ws-rail-sprite svg {display:block;width:24px;height:24px;object-fit:contain;image-rendering:pixelated}
+.ws-rail-report:focus-visible {outline:2px solid var(--focus);outline-offset:-1px}
+.ws-live.stale .ws-rail-report {opacity:.78}
+.ws-vertical.ws-labels > .ws-btn {width:30px;align-self:center}
+.ws-vertical.ws-labels .ws-tools > .ws-btn:not([data-tool]) {width:30px;align-self:center}
+/* Quiet main surfaces: a single section boundary rather than a border around
+   every individual setting. Theme/high-contrast controls remain intact. */
+#main .settings-section-body .workspace-setting-section + .workspace-setting-section {border-top:1px solid var(--border-subtle)}
+#main .workspace-setting-section .set-row {padding-block:var(--sp-2);border-bottom-color:color-mix(in srgb,var(--border-subtle) 65%,transparent)}
+#main .workspace-setting-section > .set-row:last-of-type {border-bottom:0}
+#main .live-reference-main {max-width:none;min-width:0}
+#main .live-reference-main .legend-pair {gap:var(--grid-gap)}
+#main .timer-main .tm-top .tm-form {max-width:none}
+#main .timer-main .tm-presets {flex-wrap:wrap}
+#main .timer-main .tm-upreset {min-width:0;max-width:100%}
+#main .timer-main .tm-upreset > .btn:first-child {min-width:0;white-space:normal;overflow-wrap:anywhere}
+#main .timer-main .tm-upreset > .btn:first-child svg {flex:none}
+#main .timer-main .tm-list {align-content:start;min-width:0}
+@container page (min-width:900px) {
+  #main .timer-main {display:grid;grid-template-columns:minmax(290px, .75fr) minmax(0,1.25fr);align-items:start;gap:var(--grid-gap)}
+  #main .timer-main .tm-top {grid-column:1;grid-row:1;min-width:0;padding:var(--card-pad);border:1px solid var(--border-subtle);border-radius:var(--radius);background:var(--bg-card)}
+  #main .timer-main .tm-list {grid-column:2;grid-row:1;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}
+  #main .timer-main .tm-help {grid-column:1/-1}
+}
+html.high-contrast #main .workspace-setting-section .set-row {border-bottom-color:var(--border-strong)}
+/* The medium matrix is slightly smaller, retaining all 17 rows and readable labels. */
+body.workspace-fixed-panel .tc-popout {--tc-row:clamp(max(12px,.85rem),calc((100vh - 252px)/17),28px)}
+
+/* Explicit main sidebar toggle; never hover-expand the main navigation. */
+.sidebar-label-toggle {display:grid;place-items:center;margin:3px auto 0;width:30px;height:26px;min-height:26px;color:var(--text-secondary)}
+.sidebar-label-toggle.expanded {margin-inline:auto 6px}
+.sidebar-label-toggle svg {width:16px;height:16px;transition:transform 130ms ease}
+.sidebar-label-toggle.expanded svg {transform:rotate(180deg)}
+.reduced-motion .sidebar-label-toggle svg {transition:none}
+.ws-reveal-outside {background:var(--bg-selected);border-radius:5px}
+/* Compact fallback is local to the toolbar, not a stored preference. */
+.ws-labels.ws-compact-labels:not(.ws-vertical) .ws-tools [data-tool] {width:23px;min-width:23px;padding:2px;gap:0;place-items:center;justify-content:center;align-items:center;border-radius:5px}
+.ws-labels.ws-compact-labels .ws-tool-label {display:none}
+.ws-vertical.ws-labels .ws-tools [data-tool] {min-width:0;max-width:100%;overflow:hidden}
+.ws-vertical.ws-labels .ws-tool-label {flex:1;text-align:left}
+
+/* Optional market estimates: keep existing grid nodes and scroll state. */
+.it-info { display:flex; flex:1; min-width:0; flex-direction:column; text-align:left; gap:1px; }
+.it-info .it-name { min-width:0; }
+.it-market { display:none; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.hub-market-enabled .it-market { display:block; min-height:1em; }
+.hub-list-status { padding:2px 16px 4px; min-width:0; }
+.popout-body .hub-list-status { padding:2px 0 4px; }
+.hub-market,.hub-connection { min-width:0; overflow-wrap:anywhere; }
+.hub-market[hidden],.hub-list-status[hidden],.hub-estimate[hidden],.hub-observation[hidden],.hub-supply[hidden] {display:none!important;}
+.hub-price { font-size:1.13rem; font-variant-numeric:tabular-nums; }
+.hub-estimate-qty { width:100px; max-width:100%; }
+.hub-estimate-total { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+
+/* Item Summary and optional breeding comparison use existing detail tokens. */
+.hub-breeding[hidden]{display:none!important}
+.hub-breeding{margin-top:10px;min-width:0;overflow-wrap:anywhere}
+.hub-breeding summary{cursor:pointer}
+.hub-breeding[open]>summary{margin-bottom:8px}
+.hub-material-row{border-bottom:var(--bw) solid var(--border-subtle);padding:4px 0}
+.hub-material-name{min-width:0;text-align:left;justify-content:flex-start;white-space:normal}
+.hub-breeding-total{font-variant-numeric:tabular-nums}
+
+/* Item Summary: reuse Pokédex summary cards and responsive columns. */
+.item-summary-columns{grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));align-items:start}
+.item-summary-columns:has(.hub-market[hidden]){grid-template-columns:minmax(0,1fr)}
+.item-market-column:has(.hub-market[hidden]),.item-summary-uses:empty{display:none}
+.item-summary-head{gap:var(--sp-3);align-items:center}
+.item-summary .summary-card,.item-summary .summary-disclosure{min-width:0}
+.item-summary .summary-disclosure-body{overflow-x:auto}
+.hub-stat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+.hub-stat{background:var(--bg-inset);border-radius:var(--radius);padding:var(--sp-2);min-width:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+.hub-main-price .hub-price{font-size:1.3rem}
+.hub-stat-value{font-size:.92rem;font-variant-numeric:tabular-nums}
+.hub-market .hub-estimate{border-top:var(--bw) solid var(--border-subtle);padding-top:var(--sp-2)}
+.popout-body .item-summary .summary-card,.popout-body .item-summary .summary-disclosure{padding:8px}
+
+/* Shared large summary overlay; item sprites stay at their native-friendly scale. */
+.dex-summary.item-summary-dialog{width:min(980px,100%);height:min(100%,760px)}
+.item-summary-dialog .detail-head .item-art,.popout-root .item-summary-head .item-art{width:76px;height:76px;max-width:28%}
+.item-summary-dialog .detail-head .item-art img,.popout-root .item-summary-head .item-art img{width:64px;height:64px;max-width:100%;object-fit:contain}
+.item-summary-dialog .detail-head{padding:12px 18px;gap:12px}
+.item-summary-dialog .detail-head h2{font-size:1.35rem}
+.popout-body .item-market-column{order:-1}
+.popout-body .item-summary-columns{grid-template-columns:minmax(0,1fr)}
+.popout-body .item-summary-head{padding:8px;gap:8px}
+.popout-body .item-summary-head h2{font-size:1.15rem}
+
+/* Dedicated market route and compact floating view; uses existing theme tokens. */
+.market-hub-page h1,.market-hub-page h3{margin:0}
+.market-hub-page .hub-dashboard-filters .input{width:auto;min-width:0;max-width:100%}
+.market-hub-page .hub-dashboard-search{flex:1 1 180px}
+.hub-dashboard-item{width:100%;text-align:start;gap:10px;align-items:center}
+.hub-dashboard-name{min-width:0;overflow-wrap:anywhere}
+.hub-dashboard-value{flex:0 1 auto;min-width:0;text-align:end;overflow-wrap:anywhere}
+.hub-dashboard-price{font-variant-numeric:tabular-nums}
+.hub-dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.market-hub-widget .card{padding:9px}
+.market-hub-widget .hub-dashboard-item{gap:6px;padding:6px}
+.market-hub-widget .hub-dashboard-filters .input{flex:1 1 110px}
+.market-hub-widget .hub-dashboard-filters .hub-dashboard-search{flex-basis:100%}
+.market-hub-widget .hub-dashboard-value{max-width:46%}
+
+/* Shared full-width historical reference, responsive in the native widget. */
+.hub-history{min-width:0;overflow-wrap:anywhere}
+.hub-history[hidden],.hub-history-load[hidden]{display:none!important}
+.hub-history-load{align-self:flex-start}
+.hub-history-graph,.hub-history-panel{min-width:0;max-width:100%}
+.hub-history-panel{background:var(--bg-inset);border-radius:var(--radius);padding:8px}
+.hub-history-panel canvas{display:block;width:100%;min-width:0;max-width:100%}
+.hub-history-price-plot{height:184px}
+.hub-history-quantity-plot{height:118px}
+.hub-history-overview{height:48px}
+.hub-history-price-label{color:var(--good);font-weight:600}
+.hub-history-quantity-label{color:var(--link);font-weight:600}
+.hub-history-readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;min-height:42px}
+.hub-history-ranges .btn{min-width:34px;padding:4px 8px}
+.hub-history-ranges .active{background:var(--bg-selected);border-color:var(--border-strong)}
+.hub-history-graph input[type=range]{flex:1;min-width:0;max-width:100%;accent-color:var(--link)}
+.hub-history-graph label>span{flex:0 0 auto}
+.popout-body .hub-history-price-plot{height:138px}
+.popout-body .hub-history-quantity-plot{height:96px}
+.popout-body .hub-history-ranges .btn{min-width:30px;padding:3px 5px}
+
+/* Summary tabs preserve overview inputs and history range without scrolling between sections. */
+.item-summary-tabs[hidden],.item-summary-overview-pane[hidden],.item-summary-history-pane[hidden],.hub-dashboard-preview[hidden]{display:none!important}
+.item-summary-tabs{align-self:flex-start;max-width:100%}
+.item-summary-history-pane .hub-history{padding:10px 12px;gap:6px}
+.item-summary-history-pane .hub-history-price-plot,.hub-dashboard-preview .hub-history-price-plot{height:150px}
+.item-summary-history-pane .hub-history-quantity-plot,.hub-dashboard-preview .hub-history-quantity-plot{height:94px}
+.item-summary-history-pane .hub-history-overview,.hub-dashboard-preview .hub-history-overview{height:37px}
+.hub-history-bounds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:4px 12px}
+.hub-history-bounds label{min-width:0}
+.hub-market-workbench{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(410px,100%),1fr));align-items:start;gap:var(--grid-gap)}
+.hub-market-workbench>.card,.hub-dashboard-preview{min-width:0}
+.hub-market-workbench:has(.hub-dashboard-preview[hidden]){grid-template-columns:minmax(0,1fr)}
+.hub-dashboard-row>.hub-dashboard-item{flex:1;min-width:0}
+.hub-preview-select{flex:0 0 auto}
+.hub-preview-select.active{background:var(--bg-selected);border-color:var(--border-strong)}
+.popout-body .item-summary-history-pane .hub-history{padding:8px}
+.popout-body .item-summary-history-pane .hub-history-price-plot{height:124px}
+.popout-body .item-summary-history-pane .hub-history-quantity-plot{height:82px}
+
+/* Actual Qt review: keep range controls inside the desktop summary, not below
+   the sticky header's scroll edge. Compact widgets may scroll naturally. */
+.hub-history h3{margin:0}
+.hub-history-graph{gap:4px}
+.hub-history-controls{gap:4px 8px;align-items:center}
+.hub-history-controls .hub-history-dates{white-space:nowrap}
+.hub-history-panel{padding:6px}
+.hub-history-readout{min-height:0}
+.item-summary-history-pane .hub-history-price-plot{height:clamp(100px,15vh,140px)}
+.item-summary-history-pane .hub-history-quantity-plot{height:82px}
+.item-summary-history-pane .hub-history-overview{height:30px}
+.item-summary-history-pane .hub-history{gap:4px}
+.item-summary-tabs{align-self:center;flex:0 0 auto}
+.popout-body .item-summary-history-pane .hub-history-price-plot{height:112px}
+.popout-body .item-summary-history-pane .hub-history-quantity-plot{height:76px}
+
+/* Stage 5: slightly larger live art, without widening the toolbar on hover. */
+.ws-art,.ws-art img,.ws-art svg {width:29px;height:29px}
+.ws-vertical:not(.ws-labels) .ws-art,.ws-vertical:not(.ws-labels) .ws-art img,.ws-vertical:not(.ws-labels) .ws-art svg {width:29px;height:29px}
+.ws-rail-report {width:33px;height:33px}
+.ws-rail-sprite {width:29px;height:29px}
+.ws-rail-sprite img,.ws-rail-sprite svg {width:28px;height:28px}
+@media(max-width:335px){.ws-bar:not(.ws-vertical) .ws-art,.ws-bar:not(.ws-vertical) .ws-art img,.ws-bar:not(.ws-vertical) .ws-art svg {width:22px;height:22px}}
+
+/* Stage 5: one market selection, one contextual history panel. */
+.hub-market-workbench{grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr))}
+.hub-dashboard-item.selected{background:var(--accent-soft);border-color:var(--accent)}
+/* Keep the selected workbench responsive to the available content width, not the desktop viewport. */
+
+/* Opt-in glance mode: leave geometry, clock and overflow controls intact. */
+.ws-glance .ws-tools [data-tool]{display:none!important}
+.ws-glance:not(.ws-vertical) .ws-live{max-width:none;flex:1 1 auto;min-width:0;justify-content:flex-end}
+.ws-adaptive:not(.ws-vertical) .ws-rail-reports{flex-direction:row;max-width:108px;max-height:none;overflow-x:auto;overflow-y:hidden;flex-shrink:0}
+
+/* Keep the live targets anchored while idle shortcuts appear/disappear. */
+.ws-adaptive.ws-vertical.ws-auto-divider .ws-live{margin-top:auto}
+.ws-adaptive.ws-vertical.ws-auto-divider .ws-clock{margin-top:0}
+.ws-adaptive:not(.ws-vertical) .ws-live:has(.ws-callout[hidden]){justify-content:flex-end}
+
+/* Adaptive vertical timer and reports stay together on the same anchor. */
+.ws-adaptive.ws-vertical.ws-auto-divider:has(.ws-timer-activity:not([hidden])) .ws-timer-activity{margin-top:auto}
+.ws-adaptive.ws-vertical.ws-auto-divider:has(.ws-timer-activity:not([hidden])) .ws-live{margin-top:0}
+
+
+/* Stage 5 narrow horizontal toolbar: preserve a readable report name, clock,
+   counts, ring and pinned shortcut within the existing native geometry. */
+@media (min-width:336px) and (max-width:390px) {
+  .ws-bar:not(.ws-vertical) {padding-inline:5px;gap:2px}
+  .ws-bar:not(.ws-vertical) .ws-live {max-width:170px;gap:3px;padding-inline:2px}
+  .ws-bar:not(.ws-vertical) .ws-art,.ws-bar:not(.ws-vertical) .ws-art img,.ws-bar:not(.ws-vertical) .ws-art svg {width:24px;height:24px}
+}
+/* Align event actions in each card row without changing compact widgets. */
+.eventhub-grid .eventhub-card > button:last-child {margin-top:auto}
+
+
+/* The single report callout must not jump underneath a pointer when idle
+   shortcuts reveal. Keep its actual normal measured width; the existing
+   multi-report strip can still use the extra space to its left. */
+.ws-glance:not(.ws-vertical) .ws-live:has(.ws-callout:not([hidden])) {
+  flex:0 1 var(--ws-normal-live-width,170px);
+  max-width:var(--ws-normal-live-width,170px);
+  justify-content:flex-start;
+}
+
+/* The horizontal clock anchors every live target to its left. Reserve all
+   localized phase labels across ticks; keep vertical countdowns unchanged. */
+.ws-next-size {display:none}
+.ws-bar:not(.ws-vertical) .ws-next-line {display:grid;grid-template-areas:"countdown";min-width:0}
+.ws-bar:not(.ws-vertical) .ws-next-line > * {grid-area:countdown;white-space:nowrap;font-size:.68rem;font-variant-numeric:tabular-nums}
+.ws-bar:not(.ws-vertical) .ws-next-size {display:block;visibility:hidden;pointer-events:none}
+.ws-bar:not(.ws-vertical) .ws-phase {flex:0 0 1.15em;text-align:center}
+.ws-bar:not(.ws-vertical) .ws-season {flex:0 0 1.3em;text-align:center}
+.ws-bar:not(.ws-vertical) .ws-time {font-variant-numeric:tabular-nums}
+.ws-vertical:not(.ws-labels) .ws-next-line {display:none}
+
+/* Owner review: keep Companion aligned with the game's quieter, sharper UI.
+   Native masks use the same seven-pixel radius. Preserve theme and sizing. */
+.popout-root {border-radius:7px}
+body.shell-qt .popout-root {border-radius:0 0 7px 7px}
+body.workspace-fixed-panel {--widget-radius:7px}
+html.workspace-square body.workspace-fixed-panel {--widget-radius:0px}
+body.workspace-panel:not(.workspace-widget-stack) .popout-root {border-radius:0 0 7px 7px}
+html.workspace-square body.workspace-panel .popout-root {border-radius:0}
+body.workspace-widget-stack :is(.tm-card.tm-slim,.tm-quick-actions,.eventhub-compact-row,.eventhub-widget-meta,.eventhub-widget-empty,.ws-roamer-widget > *,.ws-cave-widget,.popout-foot) {border-radius:var(--widget-radius,7px)}
+.ws-btn,.ws-vertical .ws-btn {border-radius:5px}
+.ws-bar:not(.ws-vertical) .ws-clock:hover,html.workspace-glass .ws-clock {border-radius:5px}
+html.workspace-glass .ws-timer-activity {border-radius:5px}
+/* Countdown rings intentionally remain circular. Vertical icon rail never
+   uses label text to determine native width; live details appear outside. */
+.ws-vertical:not(.ws-labels) .ws-tool-label {display:none}
+.ws-vertical:not(.ws-labels) .ws-rail-report {max-width:100%;aspect-ratio:1}
+/* Owner review: horizontal pins get first claim on real spare width. */
+.ws-bar:not(.ws-vertical) .ws-live{max-width:var(--ws-live-preferred,170px);flex-basis:var(--ws-live-preferred,170px)}
+.ws-bar:not(.ws-vertical).ws-glance .ws-live:has(.ws-callout:not([hidden])){max-width:var(--ws-normal-live-width,170px);flex-basis:var(--ws-normal-live-width,170px)}
+.ws-counts[hidden]{display:none!important}
+.ws-roll-text{display:inline-block;min-width:max-content;white-space:nowrap;vertical-align:top}
+.ws-rolling{text-overflow:clip!important}
+.ws-rolling>.ws-roll-text{animation:ws-roll var(--ws-roll-duration,6s) ease-in-out infinite alternate}
+@keyframes ws-roll{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(calc(-1 * var(--ws-roll-distance,0px)))}}
+@media(prefers-reduced-motion:reduce){.ws-rolling>.ws-roll-text{animation:none}}
+.ws-rolling:focus-within>.ws-roll-text{animation-play-state:paused}
+.workspace-setting-section>h4{margin:12px 0 2px;font-weight:650}
+/* Unified live strip: one ticker and one independent ring per active report. */
+.ws-unified-live .ws-art,.ws-unified-live .ws-art img,.ws-unified-live .ws-art svg{width:16px!important;height:16px!important}
+.ws-unified-live .ws-name{font-size:.84rem;line-height:1.04}
+.ws-unified-live .ws-location{font-size:.72rem;line-height:1.04}
+.ws-unified-live .ws-report-copy{gap:1px}
+ .ws-unified-live:not(.ws-vertical) .ws-live{max-width:none;flex:1 1 0;gap:3px;min-width:0}
+.ws-unified-live:not(.ws-vertical).ws-glance .ws-live{max-width:var(--ws-normal-live-width,170px);flex:0 1 var(--ws-normal-live-width,170px)}
+.ws-unified-live:not(.ws-vertical) .ws-rail-reports{flex-direction:row;max-width:min(112px,28vw);max-height:none;overflow:auto;flex:none;gap:3px}
+.ws-unified-live .ws-rail-report{width:27px;height:27px;position:relative}
+.ws-unified-live .ws-rail-sprite,.ws-unified-live .ws-rail-sprite img,.ws-unified-live .ws-rail-sprite svg{width:23px;height:23px}
+.ws-unified-live .ws-rail-report::after{content:attr(data-remaining);position:absolute;bottom:-1px;right:-1px;font-size:8px;line-height:10px;font-weight:700;color:var(--text-primary);background:var(--bg-card);border-radius:4px;padding:0 2px;pointer-events:none}
+.ws-unified-live:not(.ws-vertical) .ws-counts{font-size:.63rem;gap:1px;padding-left:2px}
+.ws-unified-live.ws-vertical .ws-rail-reports{max-height:132px}
+.ws-unified-live.ws-vertical.ws-labels .ws-rail-reports{flex-direction:row;flex-wrap:wrap;justify-content:center;max-height:88px}
+/* Vertical is the same compact toolbar along its other axis. Icon modes
+   never render fragments of event names; the passive hover label does that. */
+.ws-unified-live.ws-vertical{padding:3px;gap:3px;align-items:stretch}
+.ws-unified-live.ws-vertical .ws-tools{gap:2px}
+.ws-unified-live.ws-vertical .ws-btn{height:max(24px,1.7rem);border-radius:5px}
+.ws-unified-live.ws-vertical .ws-live{margin:0;padding:3px 2px;gap:3px;border-top:1px solid var(--border-subtle);border-radius:5px}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-report-copy{display:none}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-callout{display:grid;place-items:center;min-height:26px;padding:2px 0}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-callout[hidden]{display:none!important}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-art{width:24px!important;height:24px!important}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-counts{flex-direction:row;gap:3px;font-size:.67rem;padding:2px 0}
+.ws-unified-live.ws-vertical.ws-labels .ws-callout{min-height:26px;padding:2px 3px;text-align:left}
+.ws-unified-live.ws-vertical.ws-labels .ws-report-copy{overflow:hidden;min-width:0}
+.ws-unified-live.ws-vertical .ws-clock{margin-top:0;border-radius:5px;padding:3px 1px}
+.ws-unified-live.ws-vertical .ws-clock-line{min-width:0}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-clock-line{gap:1px}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-time{font-size:.78rem}
+.ws-unified-live.ws-vertical.ws-adaptive.ws-auto-divider .ws-live,
+.ws-unified-live.ws-vertical.ws-adaptive.ws-auto-divider .ws-timer-activity{margin-top:0}
+.ws-fit-vertical .ws-clock,.ws-fit-vertical.ws-adaptive.ws-auto-divider .ws-live,.ws-fit-vertical.ws-adaptive.ws-auto-divider .ws-timer-activity{margin-top:0}
+.ws-live-overview{display:flex;flex-direction:column;gap:10px}
+.ws-live-overview>section{min-width:0;padding:8px;border:1px solid var(--border-subtle);border-radius:7px;background:var(--bg-card)}
+.ws-live-overview>section>h3{margin:0 0 7px;font-size:.95rem}
+.ws-live-overview .cur-grid{grid-template-columns:1fr}
+.ws-live-overview .cur-card{width:100%;min-width:0}
+.ws-live-overview .rep-sprite{width:48px;height:48px}
+.ws-live-overview .rep-sprite img{max-width:48px;max-height:48px}
+
+/* Owner PC refinement: solid, theme-aware reading surfaces inside glass widgets. */
+html.workspace-glass body.workspace-fixed-panel:not(.showcase-display) .popout-body :is(.card,.report-row,.cur-card,.ws-live-overview>section) {
+  background:color-mix(in srgb,var(--bg-card) 96%,transparent);
+}
+html.workspace-glass body.workspace-fixed-panel:not(.showcase-display) .popout-root {color:var(--text-primary)}
+html.workspace-glass body.workspace-fixed-panel .ws-live-overview>section {border-color:var(--border-subtle)}
+
+/* Keep space for shortcuts and simultaneous report rings on saved narrow bars.
+   Retain the full countdown, icon scale and measured ticker minimum. */
+@media (max-width: 500px) {
+  .ws-bar.ws-unified-live:not(.ws-vertical) {padding-inline:3px;gap:1px}
+  .ws-bar.ws-unified-live:not(.ws-vertical) .ws-live {padding-inline:0;gap:1px}
+  .ws-bar.ws-unified-live:not(.ws-vertical) .ws-clock {padding-inline:2px;min-width:0}
+}
+
+/* Owner 1440p defaults: adjustable physical toolbar thickness and artwork. */
+.ws-unified-live {--ws-size:1.15;--ws-button:calc(26px * var(--ws-size));--ws-sprite:calc(26px * var(--ws-size))}
+.ws-unified-live .ws-btn {height:min(var(--ws-button),calc(100vh - 4px));width:var(--ws-button)}
+.ws-unified-live .ws-btn svg {width:calc(16px * var(--ws-size));height:calc(16px * var(--ws-size))}
+.ws-unified-live .ws-tool-label {font-size:calc(.75rem * var(--ws-size))}
+.ws-unified-live .ws-rail-report {width:var(--ws-sprite);height:var(--ws-sprite)}
+.ws-unified-live .ws-rail-sprite,.ws-unified-live .ws-rail-sprite img,.ws-unified-live .ws-rail-sprite svg {width:calc(var(--ws-sprite) - 4px);height:calc(var(--ws-sprite) - 4px)}
+.ws-unified-live:not(.ws-vertical) .ws-rail-report {width:min(var(--ws-sprite),calc(100vh - 6px));height:min(var(--ws-sprite),calc(100vh - 6px))}
+.ws-unified-live:not(.ws-vertical) .ws-rail-sprite,.ws-unified-live:not(.ws-vertical) .ws-rail-sprite img,.ws-unified-live:not(.ws-vertical) .ws-rail-sprite svg {width:min(calc(var(--ws-sprite) - 4px),calc(100vh - 10px));height:min(calc(var(--ws-sprite) - 4px),calc(100vh - 10px))}
+.ws-unified-live.ws-vertical .ws-btn {width:100%;height:var(--ws-button)}
+.ws-unified-live.ws-vertical:not(.ws-labels) .ws-art {width:var(--ws-button)!important;height:var(--ws-button)!important}
+.ws-unified-live .ws-art img,.ws-unified-live .ws-art svg {width:calc(18px * var(--ws-size))!important;height:calc(18px * var(--ws-size))!important}
+.ws-unified-live.ws-labels .ws-tools [data-tool] {width:auto;min-width:var(--ws-button)}
+.ws-unified-live.ws-vertical.ws-labels .ws-tools [data-tool] {width:100%}
+.ws-unified-live.ws-compact-labels:not(.ws-vertical) .ws-tools [data-tool] {width:var(--ws-button)}
+.collection-tabs {margin-top:12px}
+.board-catch-art {min-height:110px}
+.hub-market-workbench:has(.hub-dashboard-preview[hidden]) {grid-template-columns:minmax(0,1fr)}
+/* Market rows must fit the actual browser column even with the history open. */
+.hub-dashboard-list {container-type:inline-size;min-width:0}
+.market-hub-page .hub-dashboard-item {display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,42%);gap:6px 10px;min-width:0;white-space:normal;align-items:center}
+.market-hub-page .hub-dashboard-item > :is(img,svg) {max-width:100%;object-fit:contain;justify-self:center}
+.market-hub-page .hub-dashboard-name,.market-hub-page .hub-dashboard-value {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+.market-hub-page .hub-dashboard-value {display:grid;grid-template-columns:minmax(0,1fr);gap:2px;text-align:end}
+.market-hub-page .hub-dashboard-value > * {min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.market-hub-page .hub-dashboard-price {font-size:1rem}
+@container (min-width:580px) {
+  .market-hub-page:not(.market-hub-widget) .hub-dashboard-item {grid-template-columns:32px minmax(0,1fr) minmax(0,48%)}
+  .market-hub-page:not(.market-hub-widget) .hub-dashboard-value {grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;align-items:center}
+  .market-hub-page:not(.market-hub-widget) .hub-dashboard-price {grid-column:1;grid-row:span 2}
+}
+@container (max-width:300px) {
+  .market-hub-page .hub-dashboard-item {grid-template-columns:32px minmax(0,1fr);align-items:start}
+  .market-hub-page .hub-dashboard-value {grid-column:2;text-align:start}
+}
+.hub-dashboard-preview,.hub-dashboard-preview > .card {min-width:0;max-width:100%}
+.hub-history-controls .hub-history-dates {white-space:normal;overflow-wrap:anywhere;min-width:0}
+
+.home-setup-back{z-index:79}
+.home-setup-back .get-started{width:min(760px,100%);max-height:88vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5);background:var(--bg-dialog)}
+.home-setup-back .get-started>.card-head{position:sticky;top:0;background:var(--bg-dialog);z-index:1;padding-block:6px}
+.home-setup-back .gs-steps{gap:7px}
+.home-setup-back .gs-step{padding:9px}
+
+/* Settings retains its existing native controls action in every label mode. */
+.ws-labels:not(.ws-compact-labels) .ws-settings-button {display:flex;align-items:center;justify-content:flex-start;gap:4px;padding:2px 6px;width:auto;min-width:var(--ws-button,24px);max-width:100%;flex-shrink:0}
+.ws-labels:not(.ws-compact-labels) .ws-settings-button svg {flex:none}
+.ws-vertical.ws-labels:not(.ws-compact-labels) > .ws-settings-button {width:100%;align-self:stretch}
+.ws-vertical.ws-labels:not(.ws-compact-labels) > .ws-settings-button .ws-tool-label {text-align:start}
+
+/* Unified collection and collapsible Showcase collection picker. */
+.box-grid.unified-board-grid {grid-template-columns:repeat(auto-fill,minmax(min(188px,100%),1fr));align-items:start}
+.collection-source-label {overflow-wrap:anywhere;max-width:100%}
+.collection-source-state,.collection-pager {padding:4px 16px;flex-shrink:0}
+.collection-pager[hidden],.showcase-picker[hidden] {display:none!important}
+.showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(180px,250px) minmax(260px,380px) minmax(0,1fr)}
+.showcase-picker .sc-pick {max-height:58vh;overflow:auto;min-width:0}
+@container page (max-width:1050px){.showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(180px,250px) minmax(0,1fr)} .showcase-with-picker:has(.showcase-picker:not([hidden]))>.stack:last-child{grid-column:2}}
+@container page (max-width:820px){.showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(0,1fr)} .showcase-with-picker:has(.showcase-picker:not([hidden]))>.stack:last-child{grid-column:auto}}
+
+.sidebar-utility-row {display:flex;align-items:center;justify-content:space-between;gap:4px}
+.nav-collapsed .sidebar-utility-row {flex-direction:column}
+.sidebar-utility-row .sidebar-label-toggle {margin:0}
+
+/* All Tools is a persistent menu control, never a counted pinned shortcut. */
+.ws-labels:not(.ws-compact-labels) .ws-tools > .ws-all-tools {display:flex;align-items:center;justify-content:flex-start;gap:4px;padding:2px 6px;width:auto;min-width:var(--ws-button,24px);max-width:100%;flex-shrink:0;border-radius:6px}
+.ws-labels:not(.ws-compact-labels) .ws-all-tools svg {flex:none}
+.ws-vertical.ws-labels:not(.ws-compact-labels) .ws-tools > .ws-all-tools {width:100%;align-self:stretch;padding-inline:7px;gap:7px}
+.ws-vertical.ws-labels:not(.ws-compact-labels) .ws-all-tools .ws-tool-label {text-align:start}
+.story-pop-nav [aria-pressed="true"], .catch-presets .btn[aria-pressed="true"] {border-color:var(--accent);color:var(--accent)}
+
+/* One existing Market Hub route; wide history, bounded item browser. */
+.market-hub-page:not(.market-hub-widget) .hub-market-workbench{grid-template-columns:minmax(0,1fr);align-items:start}
+@container page (min-width:790px){
+ .market-hub-page:not(.market-hub-widget) .hub-market-workbench:not(:has(.hub-dashboard-preview[hidden])){grid-template-columns:minmax(320px, .75fr) minmax(0,1.35fr)}
+ .market-hub-page:not(.market-hub-widget) .hub-dashboard-preview .hub-history-price-plot{height:235px}
+ .market-hub-page:not(.market-hub-widget) .hub-dashboard-preview .hub-history-quantity-plot{height:140px}
+}
+.hub-trend-up{color:var(--good);font-variant-numeric:tabular-nums}
+.hub-trend-down{color:var(--bad);font-variant-numeric:tabular-nums}
+.hub-workbench-trend{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;font-size:.82em;min-width:0}
+.hub-workbench-trend svg{max-width:100%;height:22px}
+.hub-workbench-advanced{min-width:0}
+.hub-workbench-advanced summary{cursor:pointer;font-size:.9em;padding:4px 0}
+.hub-workbench-filtergrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:7px;margin:6px 0}
+.hub-workbench-filtergrid .input,.hub-holding-form .input{min-width:0;width:100%}
+.hub-holding-form label{flex:1 1 125px;max-width:230px;min-width:0}
+.hub-holding-row{min-width:0;overflow-wrap:anywhere}
+.hub-history-deltas{gap:7px 12px}
+
+/* Phenomena: type is conveyed by a label and glyph as well as color. */
+.phenomenon-report-card{min-width:0;overflow-wrap:anywhere;border-inline-start:3px solid var(--border-strong)}
+.phenomenon-report-card[data-kind=grass]{border-inline-start-color:#78af75}
+.phenomenon-report-card[data-kind=water]{border-inline-start-color:#639aca}
+.phenomenon-report-card[data-kind=dust]{border-inline-start-color:#c49c64}
+.phenomenon-report-card[data-kind=shadow]{border-inline-start-color:#a28bc5}
+.phenomenon-type-symbol{display:grid;place-items:center;flex:0 0 24px;height:24px;border:1px solid var(--border-strong);border-radius:6px}
+.phenomenon-species img{object-fit:contain;image-rendering:pixelated}
+
+.ph-photo{max-width:100%;align-self:start;white-space:normal}
+.ph-photo img{display:block;width:min(100%,560px);max-height:38vh;object-fit:contain}
+.ph-viewer{width:min(94vw,1250px);max-height:94vh;background:var(--surface);color:inherit;border:1px solid var(--border-strong);border-radius:12px}
+.ph-viewer::backdrop{background:#000a}
+.ph-pan{overflow:auto;max-height:75vh;margin-top:10px}
+.ph-pan img{display:block;margin:auto;max-width:100%;max-height:74vh;object-fit:contain}
+.ph-pan img.zoom{width:200%;max-width:none;max-height:none}
+.ph-filters>*{max-width:100%;min-width:0}
+.ph-area:not([hidden]){border-left:3px solid var(--accent);padding-left:12px}
+.market-hub-page [hidden],.ph-area[hidden]{display:none!important}
+.market-hub-page .hub-dashboard-list{max-height:clamp(290px,65vh,740px);overflow-y:auto;scrollbar-gutter:stable}
+.market-hub-widget .hub-dashboard-list{max-height:none;overflow:visible}
+.market-hub-page [data-view][aria-pressed=true]{color:var(--accent);border-color:currentColor}
+.ph-filters .input{width:auto;flex:1 1 140px}
+.ph-filters input.input{flex:2 1 190px}

@@ -17,8 +17,7 @@ Species, moves, items, locations and encounters derived from the PokeMMO client 
 
 ## Regional walkthroughs — `companion/data/walkthroughs/`
 The complete Kanto, Johto, Hoenn, Sinnoh and Unova walkthroughs for PokeMMO are included with the permission of
-their original author, as confirmed by the project owner. **Author name: not recorded in the source files — to be
-added by the owner.** The Companion splits them into steps and tags them automatically; the instructions are
+[MightyBoxer, the original author](https://forums.pokemmo.com/index.php?/topic/76529-storyline-guide-kanto-johto-hoenn-sinnoh-unova-complete-walkthrough-all-items-hidden-items/), as confirmed by the project owner. The Companion splits them into steps and tags them automatically; the instructions are
 the author's.
 
 ## Theme palettes
@@ -26,9 +25,14 @@ the author's.
 * **Tokyo Night** — enkia/tokyo-night-vscode-theme (https://github.com/enkia/tokyo-night-vscode-theme), MIT licence.
 * Companion Default, Graphite, Arctic and Emerald are the project's own palettes.
 
+## Connected services
+- [ShinyBoard](https://shinyboard.net/) provides optional account and collection integration.
+- [PokeMMO Hub](https://pokemmohub.com/) provides market data.
+
 ## Software
-PokeMMO Companion: Python standard library, Qt / PySide6 (QtWebEngine) for the native window, Pillow (sprite
-preparation only), `cryptography` (optional, signature checks).
+The offline editor uses Tiptap and ProseMirror. See the [editor dependency notices](ui/licenses/library-editor.txt).
+
+PokeMMO Companion: Python standard library, Qt / PySide6 (QtWebEngine) for the native window, Pillow ([picture decoding and license](ui/licenses/pillow.txt)), `cryptography` (optional, signature checks).
 
 ## Community information
 * Alpha and Swarm reports use the opt-in ntfy topics from [Alphapedia](https://alpha.pokemmotools.org/). [Alphapedia Discord](https://discord.gg/Qeuc9k4yMw)

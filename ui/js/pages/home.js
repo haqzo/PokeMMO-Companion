@@ -3,424 +3,22 @@ import { locale, number, uiLabel } from '../i18n.js';
 import { plural, t as translateUI } from '../i18n.js';
 import { gameTerm, speciesLabel } from '../game-locale.js';
 // Home + in-app official news / changelog / event reader (docs/design/03).
-import { h, mount, icon, get, post, apiErrorText, badge, notice, relTime, fmtDate, extLink, setting, saveSettings, state, on, cap, typeChips, toast, spriteOrFallback, sizedSprite, seg, pad3, sourceInfo, sourceText } from '../core.js';
+import { h, mount, icon, get, post, apiErrorText, badge, notice, relTime, fmtDate, extLink, setting, saveSettings, state, on, cap, typeChips, toast, spriteOrFallback, sizedSprite, seg, pad3, sourceInfo, sourceText, SHELL } from '../core.js';
 import { go, qaInfo, openPopout } from '../shell.js';
 import { LANGS, lang } from '../i18n.js';
 import { walkthroughReader } from '../walkthrough-loader.js';
 import { scaled } from '../sprites.js';
-import { currentEncounters, reportViaAlphapedia, roamerArt } from './live.js';
+import { currentEncounters, reportViaAlphapedia, roamerArt, consentDialog } from './live.js';
+import { marketConnection } from '../market.js';
 import { homePhenomena } from './phenomena.js';
+import { personalCard, regionalHomeCard, stateText as boardStateText } from './profile.js';
+import { homeEventRows } from './events.js';
+import { fmt as timerFormat, timerStateLabel, timerToggle } from './timers.js';
+import { homeMarketCard } from '../market-home.js';
+import { openItemSummary } from '../links.js';
 
-// The snapshot summaries are authored by Companion. Exact source matching prevents stale translations when a news item is revised.
-const SNAPSHOT_KEYS = new Map([
-  [
-    "Independently written summaries of official PokeMMO posts. Full forum posts are not reproduced. 'provenance' says how each summary was checked: 'official-direct' = read from the official post, 'official-via-research' = official URL recorded in the project's Phase 3 research (docs/research/phase-3), 'secondary-crosscheck' = official URL plus details confirmed through an independent community news site (PikaMMO). The official forum blocked automated access during this build, so no item is marked official-direct.",
-    "newsui.snapshot_000"
-  ],
-  [
-    "Changelog — November 19th, 2026",
-    "newsui.snapshot_001"
-  ],
-  [
-    "Latest stable patch found as of this snapshot. HM Defog can now be found as a field item in four more regions, newly created GTL listings start private to the seller as Pending with a countdown, and a batch of Android, UI-scaling, audio and battle fixes landed.",
-    "newsui.snapshot_002"
-  ],
-  [
-    "Items & exploration",
-    "newsui.snapshot_003"
-  ],
-  [
-    "HM Defog is now a field item in Kanto (Lavender Town's tower, 1F), Hoenn (Rusturf Tunnel), Johto (Route 28) and Unova (Celestial Tower rooftop). Sinnoh already had its own Defog acquisition.",
-    "newsui.snapshot_004"
-  ],
-  [
-    "GTL",
-    "newsui.snapshot_005"
-  ],
-  [
-    "New listings are first visible only to the seller and marked Pending with a countdown; the seller can cancel or reprice during that window.",
-    "newsui.snapshot_006"
-  ],
-  [
-    "Client & fixes",
-    "newsui.snapshot_007"
-  ],
-  [
-    "Android, UI scaling, import, audio and battle fixes.",
-    "newsui.snapshot_008"
-  ],
-  [
-    "Theming support for the new HUD has not been released yet, so custom themes cannot restyle those widgets.",
-    "newsui.snapshot_009"
-  ],
-  [
-    "Guides: the bundled milestone outline lists the four new Defog pickups as optional steps (placement in the route order still needs in-game verification).",
-    "newsui.snapshot_010"
-  ],
-  [
-    "Your imported walkthroughs for Kanto, Hoenn, Johto and Unova contain no Defog mention (Phase 3 research, file 10).",
-    "newsui.snapshot_011"
-  ],
-  [
-    "Changelog — November 13th, 2026",
-    "newsui.snapshot_012"
-  ],
-  [
-    "Audio and controls patch: a new GBA audio quality option, battle and DS sounds closer to the originals, safer key-binding conflict handling, a Dowsing MCHN fix and restored GTL over-valuation flags.",
-    "newsui.snapshot_013"
-  ],
-  [
-    "Audio",
-    "newsui.snapshot_014"
-  ],
-  [
-    "New GBA Audio Quality option: Auto, Fast, High, Ultra. Fast keeps the older sound and suits low-end machines.",
-    "newsui.snapshot_015"
-  ],
-  [
-    "Battle sound effects and DS audio are closer to the original games; ledge hops get their own sound.",
-    "newsui.snapshot_016"
-  ],
-  [
-    "Controls",
-    "newsui.snapshot_017"
-  ],
-  [
-    "If two actions share one button, both are reset at launch with a message naming the conflict.",
-    "newsui.snapshot_018"
-  ],
-  [
-    "Every action, including the GTL, can now be bound.",
-    "newsui.snapshot_019"
-  ],
-  [
-    "Fixes",
-    "newsui.snapshot_020"
-  ],
-  [
-    "Dowsing MCHN no longer points at hidden items on a neighbouring map.",
-    "newsui.snapshot_021"
-  ],
-  [
-    "Grouped GTL listings priced above an item's valuation are flagged again.",
-    "newsui.snapshot_022"
-  ],
-  [
-    "No Companion data changes required.",
-    "newsui.snapshot_023"
-  ],
-  [
-    "Mysterious Balls will not count towards scores in future Shiny Wars",
-    "newsui.snapshot_024"
-  ],
-  [
-    "The events team announced that shinies obtained from Mysterious Balls (for example the Halloween Mysterious Dusk Balls) will not earn team points in future Shiny Wars, to discourage stockpiling them. No specific edition or date is named; other rules may change with each edition's announcement.",
-    "newsui.snapshot_025"
-  ],
-  [
-    "Informational only.",
-    "newsui.snapshot_026"
-  ],
-  [
-    "Changelog — November 5th, 2026",
-    "newsui.snapshot_027"
-  ],
-  [
-    "Quality-of-life patch: money is shown on the HUD under the clock, the mobile battle interface was reworked, weather haze returned for sandstorm and hail, and two notable bugs were fixed.",
-    "newsui.snapshot_028"
-  ],
-  [
-    "Interface",
-    "newsui.snapshot_029"
-  ],
-  [
-    "Money now appears on the HUD beneath the clock.",
-    "newsui.snapshot_030"
-  ],
-  [
-    "'Search in GTL' from a costumed Pokémon enables the costume filter automatically.",
-    "newsui.snapshot_031"
-  ],
-  [
-    "Mobile battle interface reworked (mainly for PvP). Emoji limited to team and link chat.",
-    "newsui.snapshot_032"
-  ],
-  [
-    "Balance & visuals",
-    "newsui.snapshot_033"
-  ],
-  [
-    "Reaper's Wrath (Pumpking's signature move) gains +1 priority.",
-    "newsui.snapshot_034"
-  ],
-  [
-    "Painted Skull can be recoloured without a dye.",
-    "newsui.snapshot_035"
-  ],
-  [
-    "Sandstorm and hail visual haze shows again.",
-    "newsui.snapshot_036"
-  ],
-  [
-    "Fainting no longer sends Sinnoh/Johto players to Pallet Town instead of their healing spot.",
-    "newsui.snapshot_037"
-  ],
-  [
-    "Battles no longer freeze when a Pokémon has no usable moves left.",
-    "newsui.snapshot_038"
-  ],
-  [
-    "Changelog — 30/10/2026 (weather, new HUD, balance)",
-    "newsui.snapshot_039"
-  ],
-  [
-    "Large update: dynamic regional weather, a fully redesigned HUD (including the game's own Encounter Tracker), GTL search for breeding partners, Hail and Snowscape split again, Lickitung's catch rate raised, and some Altering Cave species temporarily removed.",
-    "newsui.snapshot_040"
-  ],
-  [
-    "Weather",
-    "newsui.snapshot_041"
-  ],
-  [
-    "Weather now varies across all five regions with seasonal, region-specific climates and gradual transitions; some areas have local weather (lake mist, Unova fog, Desert Resort sandstorms).",
-    "newsui.snapshot_042"
-  ],
-  [
-    "Current weather is shown next to the clock and season.",
-    "newsui.snapshot_043"
-  ],
-  [
-    "HUD fully redesigned (party, hotbar, Encounter Tracker, active effects, Esc menu); gamepad, HUD and chat positions were reset.",
-    "newsui.snapshot_044"
-  ],
-  [
-    "GTL: right-click 'Search in GTL' finds compatible breeding partners; advanced search can filter by costume.",
-    "newsui.snapshot_045"
-  ],
-  [
-    "Dowsing MCHN shows a radar of nearby hidden items; mailbox lets you choose what to claim.",
-    "newsui.snapshot_046"
-  ],
-  [
-    "Balance",
-    "newsui.snapshot_047"
-  ],
-  [
-    "Hail and Snowscape are separate moves again: Hail damages non-Ice Pokémon each turn, Snowscape summons snow. TM07 teaches Hail; a Snowscape TM is sold where TM07 is.",
-    "newsui.snapshot_048"
-  ],
-  [
-    "Abomasnow and Snover can have a second, hail-summoning ability. Snow Cloak lowers encounter rate in every kind of snow.",
-    "newsui.snapshot_049"
-  ],
-  [
-    "Lickitung's catch rate rises from 45 to 75.",
-    "newsui.snapshot_050"
-  ],
-  [
-    "Altering Cave: some species temporarily removed for rebalancing.",
-    "newsui.snapshot_051"
-  ],
-  [
-    "EV-lowering berries can raise happiness when that EV is already 0.",
-    "newsui.snapshot_052"
-  ],
-  [
-    "Other",
-    "newsui.snapshot_053"
-  ],
-  [
-    "Costumed Pokémon breed normally (fix). Black/White gym leaders and Elite Four speak in battle.",
-    "newsui.snapshot_054"
-  ],
-  [
-    "Name Change Contract; battle music toggle; Android client is now native; iOS needs 15+.",
-    "newsui.snapshot_055"
-  ],
-  [
-    "Companion never adds an encounter counter — the game now has its own.",
-    "newsui.snapshot_056"
-  ],
-  [
-    "Pokédex: imported dump shows Lickitung catch rate 75 (matches this patch). Snowscape learnset entries lack move metadata in the dump and are shown as 'details awaiting verification'.",
-    "newsui.snapshot_057"
-  ],
-  [
-    "Live › Altering Cave: older community species pools are treated as stale.",
-    "newsui.snapshot_058"
-  ],
-  [
-    "Black 2 / White 2 expansion — in development (Public Test Server)",
-    "newsui.snapshot_059"
-  ],
-  [
-    "The PokeMMO team confirmed a Black 2 / White 2 expansion in development. A 48-hour public preview ran on a separate test server (19–21 September, progress not saved) and a second PTS release followed on 27 October. No release date has been announced. PTS content is NOT part of the live game and is never mixed into Companion availability data.",
-    "newsui.snapshot_060"
-  ],
-  [
-    "PTS data is kept separate; nothing from the test client is treated as live.",
-    "newsui.snapshot_061"
-  ],
-  [
-    "Shiny Wars 2026 follow-up fixes (31 July)",
-    "newsui.snapshot_062"
-  ],
-  [
-    "Follow-up to the 29 July update: Zorua's wild encounter was restored and minor encounter-table corrections were made, so 29 July data alone is not sufficient.",
-    "newsui.snapshot_063"
-  ],
-  [
-    "Pokédex: Zorua (Lostlorn Forest) appears in the dump with rate '???', shown as Unknown rate — never 0% or 100%.",
-    "newsui.snapshot_064"
-  ],
-  [
-    "Changelog — Shiny Wars 2026 (29 July)",
-    "newsui.snapshot_065"
-  ],
-  [
-    "One of the largest updates in years: every encounter table in all five regions was rebuilt, the in-game Wild Locations Dex now shows exact percentages by time and season, Altering Cave began rotating daily, costumes were introduced and the desktop client became a native application.",
-    "newsui.snapshot_066"
-  ],
-  [
-    "Encounters",
-    "newsui.snapshot_067"
-  ],
-  [
-    "Encounter tables rebalanced in Kanto, Johto, Hoenn, Sinnoh and Unova; seasons now drive encounters in all regions.",
-    "newsui.snapshot_068"
-  ],
-  [
-    "Sweet Scent-exclusive hordes added in many areas; Trophy Garden and Great Marsh get semi-random daily spawns; Johto Safari Zone randomisation improved; wild encounters on Sky Pillar 2F/4F.",
-    "newsui.snapshot_069"
-  ],
-  [
-    "Altering Cave inhabitants and Pickup rewards rotate every in-game day.",
-    "newsui.snapshot_070"
-  ],
-  [
-    "Features",
-    "newsui.snapshot_071"
-  ],
-  [
-    "Costumed Pokémon introduced (cosmetic; inherited through breeding).",
-    "newsui.snapshot_072"
-  ],
-  [
-    "Gym puzzles can be skipped; the desktop client no longer needs Java.",
-    "newsui.snapshot_073"
-  ],
-  [
-    "Temporary (ended)",
-    "newsui.snapshot_074"
-  ],
-  [
-    "The +10% wild shiny bonus and 7-day season rotation applied only during the Shiny Wars event and are not current.",
-    "newsui.snapshot_075"
-  ],
-  [
-    "Pokédex locations come from your imported dump; its extraction date is unknown, so rates are labelled DUMP_ONLY until checked in game.",
-    "newsui.snapshot_076"
-  ],
-  [
-    "Live › Altering Cave never derives the current rotation from the dump (it holds only two static Unown rows).",
-    "newsui.snapshot_077"
-  ],
-  [
-    "Halloween 2026",
-    "newsui.snapshot_078"
-  ],
-  [
-    "End time 23:59 UTC as recorded in project research; start time not stated.",
-    "newsui.snapshot_079"
-  ],
-  [
-    "Seasonal world event: costumed kids and Spirits of Halloween gave candy to challenge Pumpking (including Hard Mode) near five towns, swarms were more frequent, Wisps unlocked seasonal alphas, and seven Halloween raids led to Newmoon Island. Leftover candy could be redeemed until 16 November.",
-    "newsui.snapshot_080"
-  ],
-  [
-    "Participation",
-    "newsui.snapshot_081"
-  ],
-  [
-    "Defeat costumed kids/Spirits of Halloween for candy; challenge Pumpking near Lavender Town, Fallarbor Town, Solaceon Town, Driftveil City and Ecruteak City.",
-    "newsui.snapshot_082"
-  ],
-  [
-    "Rewards",
-    "newsui.snapshot_083"
-  ],
-  [
-    "Goodie Bags (2026 cosmetics), exclusive bags and particle effect for Hard Mode, costumed Pokémon chance in swarms, Pumpcat cosmetic.",
-    "newsui.snapshot_084"
-  ],
-  [
-    "Permanence",
-    "newsui.snapshot_085"
-  ],
-  [
-    "Event spawns, boosts and raids are historical. The Reaper's Wrath balance change (5 Nov) is a normal patch item.",
-    "newsui.snapshot_086"
-  ],
-  [
-    "Black 2 / White 2 public preview weekend (PTS)",
-    "newsui.snapshot_087"
-  ],
-  [
-    "Times not recorded.",
-    "newsui.snapshot_088"
-  ],
-  [
-    "48-hour preview on a separate test server to test storyline balance; progress was not saved. Test-server only — not live content.",
-    "newsui.snapshot_089"
-  ],
-  [
-    "Server",
-    "newsui.snapshot_090"
-  ],
-  [
-    "Public Test Server (separate from live)",
-    "newsui.snapshot_091"
-  ],
-  [
-    "Shiny Wars 2026",
-    "newsui.snapshot_092"
-  ],
-  [
-    "Times announced in UTC.",
-    "newsui.snapshot_093"
-  ],
-  [
-    "Third annual team shiny-hunting competition: teams of 25–30 players scored points for wild shinies caught during the month. Registration ran 23–29 July. Costume prizes introduced this year remain in the game as a permanent feature.",
-    "newsui.snapshot_094"
-  ],
-  [
-    "Format",
-    "newsui.snapshot_095"
-  ],
-  [
-    "Team competition, 25–30 players per team",
-    "newsui.snapshot_096"
-  ],
-  [
-    "Registration",
-    "newsui.snapshot_097"
-  ],
-  [
-    "23–29 July 2026 (official forum thread)",
-    "newsui.snapshot_098"
-  ],
-  [
-    "Temporary bonuses",
-    "newsui.snapshot_099"
-  ],
-  [
-    "+10% wild shiny bonus during the event only (ended)",
-    "newsui.snapshot_100"
-  ]
-]);
-export function newsText(value) {
-  return SNAPSHOT_KEYS.has(value) ? translateUI(SNAPSHOT_KEYS.get(value)) : value;
-}
+import { newsText } from '../news-copy.js';
+export { newsText };
 
 let unsub = [];
 let homeEpoch = 0;
@@ -436,7 +34,7 @@ export async function render(el, route) {
   if (route.page === 'news') return renderNewsList(el, route);
   if (route.page === 'events' && route.parts[0]) return renderEvent(el, route.parts[0]);
   if (route.page === 'events') return renderNewsList(el, route, 'events');
-  return renderHome(el);
+  return renderHome(el, route.query?.get('setup') === '1');
 }
 
 async function news() { newsCache = await get('/api/news'); return newsCache; }
@@ -450,87 +48,122 @@ function provenanceLine(item) {
 // Home sections. Default: roamers, live, update, news, events, quick. The storyline run and favourites cards are
 // opt-in (Settings › Appearance › Home sections). Lists saved by earlier builds are translated, never discarded:
 // update → update + news, live → live + roamers, shortcuts → quick + run (Altering Cave is no longer on Home).
-export const HOME_SECTIONS = [['roamers', 'Roaming Legendaries'], ['live', 'Alpha & Swarm'], ['update', 'Latest official update'], ['news', 'More official updates'],
-  ['events', 'Official events'], ['quick', 'Quick access'], ['run', 'Storyline run'], ['favourites', 'Favourite Pokémon']];
-export const HOME_DEFAULT = ['roamers', 'live', 'update', 'news', 'events', 'quick'];
-export function homeSections(saved = setting('home.sections')) {
+export const HOME_SECTIONS = [['personal', 'Personal overview'], ['roamers', 'Roaming Legendaries'], ['live', 'Alpha & Swarm'], ['update', 'Latest official update'], ['news', 'More official updates'],
+  ['events', 'Official events'], ['quick', 'Quick access'], ['run', 'Storyline run'], ['favourites', 'Favourite Pokémon'],
+  ['progress', 'Regional progression'], ['timers', 'Timers'], ['notes', 'Notes'], ['market', 'Market watchlist']];
+const PREVIOUS_HOME_DEFAULTS = [['personal', 'live', 'roamers', 'update', 'news', 'quick', 'events'], ['personal', 'live', 'roamers', 'update', 'news', 'events', 'quick'], ['personal', 'quick', 'live', 'roamers', 'events', 'update', 'news']];
+export const HOME_DEFAULT = ['personal', 'roamers', 'live', 'update', 'news', 'quick', 'events'];
+export function homeSections(saved = setting('home.sections'), schema = setting('home.sections_schema')) {
   if (!Array.isArray(saved)) return [...HOME_DEFAULT];
+  // Refresh former defaults from earlier builds, but never reinterpret an
+  // arrangement explicitly saved by the current Home settings editor.
+  if (schema !== 3 && PREVIOUS_HOME_DEFAULTS.some(order=>saved.length===order.length&&saved.every((k,i)=>k===order[i]))) return [...HOME_DEFAULT];
   const known = new Set(HOME_SECTIONS.map(([k]) => k));
-  const legacy = saved.length > 0 && saved.every((k) => ['update', 'events', 'live', 'shortcuts'].includes(k)) &&
+  const legacy = schema !== 2 && schema !== 3 && saved.length > 0 && saved.every((k) => ['update', 'events', 'live', 'shortcuts'].includes(k)) &&
     (saved.includes('shortcuts') || !saved.some((k) => ['roamers', 'news', 'quick'].includes(k)));
-  if (!legacy) return saved.filter((k) => known.has(k));
+  if (!legacy) return [...new Set(saved.filter((k) => known.has(k)))];
   const out = [];
   for (const k of saved) out.push(...({ update: ['update', 'news'], live: ['live', 'roamers'], shortcuts: ['quick', 'run'], events: ['events'] })[k] || []);
   return [...new Set(out)];
 }
 
-async function renderHome(el) {
+async function renderHome(el, setup = false) {
   dispose();
   const epoch = homeEpoch;
   const page = h('div', { class: 'page home-page' });
   mount(el, page);
   const current = () => epoch === homeEpoch && page.isConnected;
-  const rerender = () => { if (current()) return renderHome(el); };
+  const rerender = () => { if (current()) return renderHome(el, setup); };
   const sections = homeSections();
   const on_ = (k) => sections.includes(k);
   // Named runs are only needed for onboarding or the optional Storyline card.
-  const needsRuns = !setting('app.onboarded') || on_('run');
-  const [n, cur, leg, runs, data, species] = await Promise.all([news(), get('/api/live/current'), get('/api/live/legendaries'),
+  const welcoming = setup || !setting('app.onboarded');
+  const needsRuns = welcoming || on_('run') || on_('personal') || on_('progress');
+  const [n, cur, leg, runs, data, species, board, game] = await Promise.all([news(), get('/api/live/current'), get('/api/live/legendaries'),
     needsRuns ? get('/api/guides/runs') : Promise.resolve({ runs: [], active: null }),
     get('/api/data/status'),
-    on_('favourites') ? import('./pokedex.js').then(m => m.loadList()).catch(() => []) : Promise.resolve([])]);
+    on_('favourites') ? import('./pokedex.js').then(m => m.loadList()).catch(() => []) : Promise.resolve([]),
+    welcoming ? get('/api/shinyboard').catch(() => null) : Promise.resolve(null),
+    welcoming ? get('/api/game/status').catch(() => null) : Promise.resolve(null)]);
   if (!current()) return;
   const active = cur.current.filter((g) => g.status.state === 'recent').length;
   const status = [
     !cur.source.enabled ? translateUI('ui.home_feed_off') : plural('ui.home_feed_active', active),
     translateUI('ui.home_roaming', { first: speciesLabel(leg.current.kanto.id, leg.current.kanto.name), second: speciesLabel(leg.current.johto.id, leg.current.johto.name) }),
     n.latest ? translateUI('ui.home_last_update', { date: fmtDate(n.latest.published) }) : null].filter(Boolean).join(' · ');
-  page.append(h('div', { class: 'page-head home-head' }, h('div', null, h('h1', null, greeting()), h('div', { class: 'sub' }, status)),
+  page.append(h('div', { class: 'page-head home-head home-welcome' }, h('div', {class:'home-welcome-copy'}, h('h1', null, greeting()), h('div', { class: 'sub' }, status)),
     h('div', { class: 'actions' }, communityLink(), h('button', { class: 'btn ghost small', onclick: () => go('#/settings/home') }, icon('gear'), translateUI('ui.customize_home')))));
-  if (!setting('app.onboarded')) page.append(getStarted(data, runs, rerender));
-  else if (data.update_available) page.append(installBanner(data, rerender, true));
+  if (welcoming) {
+    const welcome = getStarted(board, cur.source, runs, game, rerender, setup);
+    const overlay=h('div',{class:'modal-back home-setup-back'},welcome.node);
+    welcome.node.setAttribute('role','dialog');
+    welcome.node.setAttribute('aria-modal','true');
+    welcome.node.setAttribute('aria-label',translateUI('ui.b272_welcome'));
+    page.append(overlay);
+    unsub.push(welcome.bind());
+  }
+  if (data.update_available) page.append(installBanner(data, rerender, true));
   const seasonal = h('section', { class: 'stack tight', hidden: true });
   page.append(seasonal);
   unsub.push(bindSeasonal(seasonal, { open: go }));
   const grid = h('div', { class: 'home-v3' });
   page.append(grid);
 
-  // Sections render in the order chosen in Settings › Home. Events and Quick access share one column where the
-  // first of them sits. Wide windows pack sections into 12-column rows; the last card of a row takes up whatever
-  // is left, so no row ends in an empty gap. Cards in one row are the same height.
+  // Preserve the saved order at every viewport. Each enabled section is an independent grid item.
+  // Wide rows fill remaining columns without pulling a later widget ahead of an earlier one.
+  let marketCard=null;
   const build = {
+    market: () => {marketCard=homeMarketCard({openItem:openItemSummary,openMarket:()=>go('#/tools/market'),connect:()=>go('#/settings/sources')});return marketCard.node;},
+    personal: () => personalCard(runs, { showConnect: !welcoming }),
     roamers: () => roamersCard(leg), live: () => liveCard(cur),
     update: async () => n.latest ? updateCard(n, () => { newsCache = null; rerender(); }) : null,
-    side: () => h('div', { class: 'home-side stack' }, on_('events') ? eventsCard(n) : null, on_('quick') ? quickCard() : null),
+    events: () => eventsCard(n), quick: () => quickCard(),
     news: () => newsCard(n), run: () => continueCard(runs, rerender), favourites: () => favouritesCard(species),
+    progress: () => regionalHomeCard(runs),
+    timers: async () => {
+      const data=await get('/api/timers').catch(()=>null);
+      if(!current())return null;
+      return timersHomeCard(data);
+    },
+    notes: async () => notesHomeCard(await get('/api/notes?state=active').catch(()=>null)),
   };
-  const order = [...new Set(sections.map((k) => (k === 'events' || k === 'quick') ? 'side' : k))];
   const cards = [];
-  for (const k of order) {
+  for (const k of sections) {
     if (!current()) return;
     const c = await build[k]?.();
     if (!current()) return;
     if (c) { c.dataset.section = k; cards.push([k, c]); }
   }
-  packRows(cards).forEach(([c, span]) => { c.style.setProperty('--span', span); grid.append(c); });
+  const defaultLayout=sections.length===HOME_DEFAULT.length&&sections.every((k,i)=>k===HOME_DEFAULT[i]);
+  packRows(cards,defaultLayout?DEFAULT_HOME_SPAN:HOME_SPAN).forEach(([c, span]) => { c.style.setProperty('--span', span); grid.append(c); });
+  grid.querySelector('.home-events')?.dispatchEvent(new Event('home-ready'));
+  if(marketCard)unsub.push(marketCard.bind());
 
-  unsub.push(on('news', () => { if (location.hash.startsWith('#/home')) { newsCache = null; rerender(); } }));
+  unsub.push(on('news', () => { if (location.hash.startsWith('#/home')) { newsCache = null; rerender(); } }), on('shinyboard', rerender), on('guides', rerender));
+  if(on_('notes'))unsub.push(on('notes',rerender));
 }
 
-const HOME_SPAN = { roamers: 5, live: 7, update: 8, side: 4, news: 8, run: 6, favourites: 6 };
-/** [[key, card]] → [[card, columns]]: rows of 12 columns in the chosen order. When the next card does not fit,
- *  a later card that does (e.g. the narrow Events/Quick column) moves up to fill the row; the last card of each
- *  row stretches to fill it, so a row never ends in an empty gap. */
+const HOME_SPAN = { personal: 12, roamers: 5, live: 7, update: 7, news: 5, events: 6, quick: 6, run: 6, favourites: 6, progress: 6, timers: 4, notes: 4, market: 6 };
+const DEFAULT_HOME_SPAN = {...HOME_SPAN, quick:5, events:7};
+/** Fill contiguous rows in saved order. Never backfill with a later widget: visual and keyboard
+ *  navigation order must match Settings. The final card of each row absorbs unused columns. */
 export function packRows(cards, spans = HOME_SPAN) {
-  const out = [], rest = cards.map(([k, c]) => [c, spans[k] || 12]);
-  while (rest.length) {
-    const row = [rest.shift()]; let used = row[0][1];
-    for (let i = 0; i < rest.length && used < 12;) {
-      if (used + rest[i][1] <= 12) { used += rest[i][1]; row.push(rest.splice(i, 1)[0]); } else i++;
-    }
-    row[row.length - 1] = [row[row.length - 1][0], row[row.length - 1][1] + 12 - used];
+  const out = [];
+  let row = [], used = 0;
+  const flush = () => {
+    if (!row.length) return;
+    row[row.length - 1][1] += 12 - used;
     out.push(...row);
+    row = []; used = 0;
+  };
+  for (const [k, c] of cards) {
+    const preferred = spans[k];
+    const span = Number.isInteger(preferred) && preferred >= 1 && preferred <= 12 ? preferred : 12;
+    if (used + span > 12) flush();
+    row.push([c, span]); used += span;
+    if (used === 12) flush();
   }
+  flush();
   return out;
 }
 
@@ -553,10 +186,10 @@ function greeting() {
 function roamersCard(leg) {
   const cur = leg.current, nxt = leg.next;
   const month = (mm, y) => new Date(y, mm - 1, 1).toLocaleString(locale(), { month: 'long' });
-  const tile = (region, m) => h('button', { class: 'roamer', onclick: () => go('#/pokedex/' + m.id), title: translateUI('ui.home_open_dex', { species: speciesLabel(m.id, m.name) }) },
-    roamerArt(m, scaled('roamers', 116)), h('div', { class: 'roamer-name' }, speciesLabel(m.id, m.name)), h('div', { class: 'tiny muted roamer-region' }, gameTerm('region', cap(region))), typeChips(m.types, true));
+  const tile = (region, m) => h('button', { class: 'roamer', dataset:{region}, onclick: () => go('#/pokedex/' + m.id), title: translateUI('ui.home_open_dex', { species: speciesLabel(m.id, m.name) }) },
+    roamerArt(m, scaled('roamers', 128)), h('div', { class: 'roamer-name' }, speciesLabel(m.id, m.name)), h('div', { class: 'tiny muted roamer-region' }, gameTerm('region', cap(region))), typeChips(m.types, true));
   return h('section', { class: 'card home-roamers half', 'aria-labelledby': 'roam-h' },
-    h('div', { class: 'card-head' }, h('h2', { id: 'roam-h' }, translateUI('ui.roaming_legendaries')), h('span', { class: 'tiny muted' }, month(cur.month, cur.year)),
+    h('div', { class: 'card-head' }, h('h2', { id: 'roam-h',class:'home-section-title' }, icon('crown'),translateUI('ui.roaming_legendaries')), h('span', { class: 'tiny muted' }, month(cur.month, cur.year)),
       h('div', { class: 'right' }, h('button', { class: 'btn ghost small', onclick: () => go('#/live/legendaries') }, translateUI('ui.calendar'), icon('chev')))),
     h('div', { class: 'roamer-row' }, tile('kanto', cur.kanto), tile('johto', cur.johto)),
     h('div', { class: 'tiny muted roamer-foot', title: uiLabel(leg.status_note) },
@@ -571,7 +204,7 @@ function liveCard(cur) {
   const reporting = h('div', { class: 'small' }, reportViaAlphapedia());
   const phenomena = homePhenomena();
   const card = h('section', { class: 'card home-live half', 'aria-labelledby': 'live-h' },
-    h('div', { class: 'card-head' }, h('h2', { id: 'live-h' }, translateUI('ui.alpha_swarm')), h('span', { class: 'tiny muted' }, translateUI('ui.home_report_recent')),
+    h('div', { class: 'card-head' }, h('h2', { id: 'live-h',class:'home-section-title' }, icon('live'),translateUI('ui.alpha_swarm')), h('span', { class: 'tiny muted' }, translateUI('ui.home_report_recent')),
       h('div', { class: 'right' }, h('button', { class: 'btn ghost small', onclick: () => go('#/live/reports') }, translateUI('ui.history'), icon('chev')))), head, box, reporting, phenomena.section);
   const encounters = currentEncounters(box, { compact: true });
   let disposed = false, refreshing = false, queued = false;
@@ -668,13 +301,16 @@ function newsCard(n) {
   rows.length ? h('div', { class: 'list-rows' }, rows) : h('div', { class: 'small muted home-empty' }, translateUI('ui.news_archive_empty', { days: number(hm.window_days) })));
 }
 
-function eventsCard(n) {
-  // Only ongoing (scheduled window open) and upcoming events. Past events live in the archive, not on Home.
-  const evs = ((n.home && n.home.events) || n.upcoming).slice(0, 3);
-  return h('section', { class: 'card home-events' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.official_events')), h('div', { class: 'right' },
+async function eventsCard(n) {
+  // Same verified rewards/art and event details as Event Hub. Never show
+  // an unverified feed announcement as an upcoming scheduled event.
+  const rows = await homeEventRows(n.events || n.upcoming || [],
+    h('div', { class: 'small muted home-empty' }, translateUI('ui.news_events_empty')));
+  const card = h('section', { class: 'card home-events' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.official_events')), h('div', { class: 'right' },
     h('button', { class: 'btn ghost small', onclick: () => go('#/events') }, translateUI('ui.news_archive'), icon('chev')))),
-  evs.length ? h('div', { class: 'list-rows' }, evs.map((e) => eventRow(e))) :
-    h('div', { class: 'small muted home-empty', title: translateUI('ui.b272_events_snapshot_date', { date: fmtDate(n.snapshot_checked_at) }) }, translateUI('ui.news_events_empty')));
+  rows.host);
+  card.addEventListener('home-ready',rows.start,{once:true});
+  return card;
 }
 
 async function continueCard(runs, rerender) {
@@ -696,6 +332,56 @@ async function continueCard(runs, rerender) {
     step ? h('div', { class: 'small' }, h('span', { class: 'muted' }, `${st.source === 'walkthrough' ? gameTerm('location', step.chapter) : step.chapter} · `), read(step)) : null);
 }
 
+function timersHomeCard(data) {
+  const card=h('section',{class:'card home-timers'});
+  let tick, revision=0;
+  function paint(data) {
+    clearInterval(tick);
+    const started=performance.now();
+    const timers=(data?.timers||[]).filter(t=>['running','paused','idle'].includes(t.state)).sort((a,b)=>
+      Number(b.state==='running')-Number(a.state==='running')||Number(b.state==='paused')-Number(a.state==='paused')||a.remaining-b.remaining);
+    const views=[];
+    const rows=timers.slice(0,4).map(t=>{
+      const value=h('strong',{class:'home-timer-value',role:'timer'},timerFormat(t.remaining));
+      views.push([t,value]);
+      const [label,action]=timerToggle(t);
+      const toggle=h('button',{class:'btn ghost small', 'aria-label':label+' · '+t.name, onclick:async ()=>{
+        toggle.disabled=true;
+        try { await post(`/api/timers/${t.id}/${action}`); }
+        catch(e){ toast(e.message,{kind:'warn'}); }
+        finally { toggle.disabled=false; }
+      }},label);
+      return h('div',{class:'home-context-row',dataset:{homeTimer:t.id}},
+        icon('clock'),h('div',{class:'grow'},h('strong',{class:'ellipsis',style:{display:'block'},title:t.name},t.name),h('div',{class:'tiny muted'},timerStateLabel(t.state))),value,toggle);
+    });
+    mount(card,h('div',{class:'card-head'},h('h2',null,translateUI('ui.timers')),
+      h('div',{class:'right row tight'},h('button',{class:'btn ghost small',onclick:()=>go('#/tools/timers')},translateUI(data&&!rows.length?'timerui.new_timer':'common.open'),icon('chev')),
+        h('button',{class:'icon-btn',title:translateUI('common.popout'),'aria-label':translateUI('common.popout'),onclick:()=>openPopout('timers')},icon('popout')))),
+      data?rows.length?rows:h('p',{class:'small muted'},translateUI('ui.b272_timer_empty')):notice('warn',translateUI('profile.error.unavailable')),
+      timers.length>4?h('div',{class:'tiny muted'},'+'+number(timers.length-4)):null);
+    if(views.some(([t])=>t.state==='running')){
+      tick=setInterval(()=>{if(!card.isConnected)return;for(const [t,value] of views)if(t.state==='running')value.textContent=timerFormat(Math.max(0,t.remaining-(performance.now()-started)/1000));},1000);
+    }
+  }
+  // Update just this optional card, leaving the dashboard scroll and other modules intact.
+  async function refresh(event) {
+    if (event?.what==='presets') return;
+    const n=++revision;
+    const next=await get('/api/timers').catch(()=>null);
+    if(n===revision && card.isConnected) paint(next);
+  }
+  paint(data);
+  unsub.push(on('timers',refresh),on('timers.done',refresh),()=>clearInterval(tick));
+  return card;
+}
+function notesHomeCard(data) {
+  const rows=(data?.notes||[]).slice(0,3);
+  return h('section',{class:'card home-notes'},h('div',{class:'card-head'},h('h2',null,translateUI('notes.title')),
+    h('div',{class:'right row tight'},h('button',{class:'btn ghost small',onclick:()=>go('#/tools/notes')},translateUI('common.open'),icon('chev')),
+      h('button',{class:'icon-btn',title:translateUI('common.popout'),'aria-label':translateUI('common.popout'),onclick:()=>openPopout('notes')},icon('popout')))),
+    data?rows.length?rows.map(n=>h('button',{class:'home-context-row',dataset:{homeNote:n.id},onclick:()=>go('#/tools/notes/'+encodeURIComponent(n.id))},
+      icon(n.pinned?'pin':'note'),h('div',{class:'grow'},h('strong',{class:'ellipsis'},n.title||translateUI('notes.untitled')),h('div',{class:'tiny muted'},relTime(n.updated_at))),icon('chev'))):h('button',{class:'btn small',onclick:()=>go('#/tools/notes/new')},icon('plus'),translateUI('notes.new')):notice('warn',translateUI('profile.error.unavailable')));
+}
 function quickCard() {
   const list = (setting('nav.quick_access') || []).map((it) => ({ it, info: qaInfo(it) })).filter((x) => x.info);
   return h('section', { class: 'card home-quick' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.quick_access')),
@@ -715,31 +401,68 @@ function favouritesCard(species) {
     h('div', { class: 'small muted' }, translateUI('ui.b272_favorite_help')));
 }
 
-function getStarted(data, runs, rerender) {
+function getStarted(board, live, runs, game, rerender, setup) {
   // A short, skippable welcome: everything here is optional and already works without it.
   const step = (done, title, body, ...action) => h('div', { class: 'gs-step' + (done ? ' done' : '') }, h('span', { class: 'gs-dot' }, done ? icon('check') : null),
     h('div', { class: 'grow' }, h('div', { style: { fontWeight: 600 } }, title), h('div', { class: 'small muted' }, body), action.length ? h('div', { class: 'row wrap tight', style: { marginTop: '6px' } }, action) : null));
   const steps = h('div', { class: 'gs-steps' });
-  const live = { enabled: !!setting('live.ntfy.enabled') };
-  const draw = (game) => mount(steps,
+  const connected = !!(board?.identity && board.authorized && !board.error);
+  const boardStatus = board ? boardStateText(board) : translateUI('profile.error.unavailable');
+  let hubStep;
+  const hub = marketConnection({ setup: true, onStatus: status => {
+    if (!hubStep) return;
+    // Opt-in is not proof of available data; cached/unavailable remain explicit in the status text.
+    const available = !!status.enabled && status.state === 'available';
+    hubStep.classList.toggle('done', available);
+    mount(hubStep.querySelector('.gs-dot'), available ? icon('check') : null);
+  } });
+  const activeRun = runs.runs.find(r => r.id === runs.active);
+  const connectFeed = async (e) => {
+    const button = e.currentTarget;
+    button.disabled = true;
+    const previous = { 'live.ntfy.consented': setting('live.ntfy.consented'), 'live.ntfy.enabled': setting('live.ntfy.enabled') };
+    try { if (await consentDialog({ navigate: false })) rerender(); }
+    catch (error) { Object.assign(state.settings, previous); toast(error.message, { kind: 'warn' }); }
+    finally { button.disabled = false; }
+  };
+  mount(steps,
     step(true, translateUI('ui.b272_ready'), translateUI('ui.b272_ready_desc')),
+    step(connected, 'ShinyBoard', h('span', { dataset: { welcomeBoard: connected ? 'connected' : board?.identity ? 'cached' : board ? 'local' : 'unavailable' } },
+      board?.identity?.name ? board.identity.name + ' · ' : '', boardStatus, ' — ', translateUI('profile.optional')),
+      h('button', { class: 'btn small', onclick: () => go('#/profile') }, translateUI(board?.identity ? 'nav.profile' : 'profile.connect'))),
     step(false, translateUI('ui.language'), translateUI('ui.b272_language_desc'),
       h('select', { class: 'input', style: { width: 'auto', minHeight: '28px' }, 'aria-label': translateUI('ui.language'), onchange: async (e) => { await saveSettings({ 'app.language': e.target.value }); location.reload(); } },
         LANGS.map((l) => h('option', { value: l.id, selected: setting('app.language') === l.id ? 'selected' : null }, l.native)))),
     step(!!(game && game.chosen), 'PokeMMO', game && game.chosen ? translateUI('ui.b272_game_found', { game: game.chosen.label }) : translateUI('ui.b272_game_not_found'),
       game && game.chosen ? h('button', { class: 'btn small', onclick: async () => { try { const r = await post('/api/game/launch'); toast(r.already_running ? translateUI('ui.b272_game_running') : r.already_starting ? translateUI('ui.b272_game_starting') : translateUI('ui.b272_game_start')); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, icon('play'), translateUI('ui.b272_game_launch')) : null,
       h('button', { class: 'btn small ghost', onclick: () => go('#/settings/startup') }, translateUI('ui.b272_startup_settings'))),
-    step(!!live.enabled, translateUI('ui.b272_alpha_alerts'), translateUI('ui.b272_alpha_optional'),
-      h('button', { class: 'btn small', onclick: () => go('#/live') }, live.enabled ? translateUI('ui.open_live') : translateUI('ui.b272_live_enable')),
-      h('button', { class: 'btn small ghost', onclick: async () => { try { await post('/api/live/test', { kind: 'alpha' }); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.b272_test_notice'))),
-    step(false, translateUI('ui.b272_floating_tools'), translateUI('ui.b272_floating_help'),
+    step(!!live.enabled && live.status === 'connected', 'Alphapedia · ' + translateUI('ui.b272_alpha_alerts'), translateUI(live.enabled ? 'ui.welcome_feed_enabled' : 'ui.b272_alpha_optional'),
+      live.enabled ? h('button', { class: 'btn small', onclick: () => go('#/live/reports') }, translateUI('ui.open_live'))
+        : h('button', { class: 'btn small', dataset: { welcomeFeed: 'connect' }, onclick: connectFeed }, translateUI('ui.live_connect')),
+      h('button', { class: 'btn small ghost', onclick: () => go('#/settings/sources') }, translateUI('ui.welcome_connections')),
+      live.enabled ? h('button', { class: 'btn small ghost', onclick: async () => { try { await post('/api/live/test', { kind: 'alpha' }); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, translateUI('ui.b272_test_notice')) : null),
+    hubStep = step(false, 'PokeMMO Hub', translateUI('market.privacy'), hub.node),
+    step(!!activeRun, translateUI('ui.welcome_character'), activeRun
+      ? h('span', null, activeRun.display, ' · ', translateUI('ui.welcome_character_help'))
+      : translateUI('ui.welcome_character_help'),
+      h('button', { class: 'btn small', onclick: () => go('#/guides/storyline') }, translateUI('ui.welcome_storyline')),
+      h('button', { class: 'btn small ghost', onclick: () => go('#/profile') }, translateUI('ui.welcome_region_progress'))),
+    step(false, translateUI('ui.b272_floating_tools'), translateUI(SHELL === 'qt' ? 'ui.welcome_workspace_help' : 'ui.b272_floating_help'),
+      SHELL === 'qt' ? h('button', { class: 'btn small', dataset: { welcomeWorkspace: '1' }, onclick: async () => { try { await post('/api/shell/command', { action: 'open_workspace' }); } catch (e) { toast(e.message, { kind: 'warn' }); } } }, icon('layout'), translateUI('workspace.title')) : null,
       h('button', { class: 'btn small', onclick: () => openPopout('timers') }, icon('popout'), translateUI('ui.b272_timer_try'))),
-    step(true, translateUI('ui.b272_up_to_date'), translateUI('ui.b272_up_to_date_desc'),
+    step(!!setting('app_updates.auto_check'), translateUI('ui.b272_up_to_date'), translateUI('ui.welcome_updates_help'),
       h('button', { class: 'btn small ghost', onclick: () => go('#/settings/updates') }, translateUI('ui.b272_update_settings'))));
-  draw(null);
-  get('/api/game/status').then(draw).catch(() => {});
-  return h('section', { class: 'card get-started' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.b272_welcome')), h('div', { class: 'right' },
-    h('button', { class: 'btn ghost small', onclick: async () => { await saveSettings({ 'app.onboarded': true }); rerender(); } }, translateUI('ui.b272_skip_welcome')))), steps);
+  const node = h('section', { class: 'card get-started' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.b272_welcome')), h('div', { class: 'right' },
+    h('button', { class: 'btn ghost small', onclick: async (e) => {
+      const button = e.currentTarget;
+      button.disabled = true;
+      const previous = setting('app.onboarded');
+      try { await saveSettings({ 'app.onboarded': true }); if (setup) go('#/home'); else rerender(); }
+      catch (error) { state.settings['app.onboarded'] = previous; toast(error.message, { kind: 'warn' }); }
+      finally { button.disabled = false; }
+    } }, translateUI('ui.welcome_finish')))),
+    h('p', { class: 'small muted', style: { margin: '0 0 8px' } }, translateUI('ui.welcome_optional')), steps);
+  return { node, bind: hub.bind };
 }
 
 function installBanner(data, rerender, update) {
@@ -792,7 +515,7 @@ async function renderNewsList(el, route, initial) {
       h('div', { class: 'row wrap', style: { marginBottom: '14px' } },
         ['all', 'changelog', 'announcement', 'pts', 'events'].map((f) => h('button', { class: 'chip btnlike' + (listFilter === f ? ' active' : ''), onclick: () => { listFilter = f; draw(); } },
           { all: translateUI('common.all'), changelog: translateUI('ui.b272_changelogs'), announcement: translateUI('ui.b272_announcements'), pts: translateUI('ui.b272_test_server'), events: translateUI('ui.events') }[f]))),
-      h('div', { class: 'content-narrow stack' },
+      h('div', { class: 'news-list-layout' },
         listFilter === 'events' || listFilter === 'all' ? h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.events'))),
           n.upcoming.length ? null : h('p', { class: 'muted', style: { marginTop: 0 } }, translateUI('ui.b272_snapshot_events')),
           h('div', { class: 'list-rows' }, n.events.map(eventRow))) : null,

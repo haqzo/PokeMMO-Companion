@@ -123,7 +123,7 @@ def main(argv: list[str]) -> int:
     else:
         raise SystemExit(f"unknown mode {mode!r} (release | test)")
     if dry:
-        print(json.dumps(payload, indent=1, ensure_ascii=False))
+        print(json.dumps(payload, indent=1, ensure_ascii=True))
         return 0
     status = send(payload, os.environ.get("DISCORD_WEBHOOK_URL", ""))
     print(f"Posted to Discord (HTTP {status}).")

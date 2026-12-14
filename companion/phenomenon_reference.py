@@ -51,6 +51,11 @@ def relay_location(dex, report):
     callout = CALLOUTS.get(raw) if region in (None, "unova") else None
     if callout and kind in (None, callout[1]):
         region, kind = "unova", callout[1]
+    # Exact Alphapedia area title. Preserve the qualifier and recheck the active Dex.
+    if region is None and raw == "pinwheel forest (inner)":
+        candidate = match_area(dex, "unova", raw)
+        if candidate.get("status") == "verified" and label(candidate.get("name")) == raw:
+            region = "unova"
     area = match_area(dex, region, raw)
     direction = label(report["notes"]).removeprefix("(").removesuffix(")").strip()
     spot = next((key for key, value in SPOTS.items() if value == (area.get("id"), kind, direction)), None)

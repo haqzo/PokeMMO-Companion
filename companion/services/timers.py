@@ -19,6 +19,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+from urllib.parse import urlencode
 
 from ..localization import native_text
 from ..storage import utcnow
@@ -153,21 +154,32 @@ class TimerService:
                         "sound": bool(d.get("sound", True)), "notify": bool(d.get("notify", True))})
         return sorted(out, key=lambda p: (p["seconds"], p["label"].lower()))
 
-    def save_preset(self, label, seconds, repeat=False, sound=True, notify=True, pid: str | None = None) -> dict:
-        if pid is None and len(self.store.list_documents(PRESET_KIND)) >= MAX_PRESETS:
-            raise TimerError(f"You can keep up to {MAX_PRESETS} presets")
-        pid = pid or uuid.uuid4().hex[:10]
-        doc = self.store.put_document(PRESET_KIND, pid, self._clean_name(label),
-                                      {"seconds": self._clean_duration(seconds), "repeat": bool(repeat), "sound": bool(sound), "notify": bool(notify)})
-        if self.bus:
-            self.bus.publish("timers", {"what": "presets"})
-        return {"id": doc["id"], "label": doc["name"], **doc["data"]}
+    def save_preset(self, label, seconds, repeat=False, sound=True, notify=True, pid: str | None = None,
+                    expected: dict | None = None) -> dict:
+        # The editor's live refresh is useful feedback, but only the service can
+        # reject a conflicting edit/delete that arrives immediately before Save.
+        with self._lock:
+            current = self.presets()
+            if pid is None:
+                if len(current) >= MAX_PRESETS:
+                    raise TimerError(f"You can keep up to {MAX_PRESETS} presets")
+                pid = uuid.uuid4().hex[:10]
+            else:
+                existing = next((p for p in current if p["id"] == pid), None)
+                if existing is None or (expected is not None and existing != expected):
+                    raise TimerError("This preset changed in another window. Close this dialog and check the preset list.")
+            doc = self.store.put_document(PRESET_KIND, pid, self._clean_name(label),
+                                          {"seconds": self._clean_duration(seconds), "repeat": bool(repeat), "sound": bool(sound), "notify": bool(notify)})
+            if self.bus:
+                self.bus.publish("timers", {"what": "presets"})
+            return {"id": doc["id"], "label": doc["name"], **doc["data"]}
 
     def delete_preset(self, pid: str) -> bool:
-        ok = self.store.delete_document(PRESET_KIND, pid)
-        if self.bus:
-            self.bus.publish("timers", {"what": "presets"})
-        return ok
+        with self._lock:
+            ok = self.store.delete_document(PRESET_KIND, pid)
+            if self.bus:
+                self.bus.publish("timers", {"what": "presets"})
+            return ok
 
     def get(self, tid: str) -> dict:
         t = self.timers.get(tid)
@@ -334,7 +346,8 @@ class TimerService:
                    **self._where(t, language),
                    "sound": bool(t["sound"]) and not quiet,
                    "corner": self.settings.get("notify.toast_corner"), "duration": self.settings.get("notify.toast_duration"),
-                   "opacity": self.settings.get("notify.toast_opacity"), "screen": self.settings.get("notify.toast_screen")}
+                   "opacity": self.settings.get("notify.toast_opacity"), "screen": self.settings.get("notify.toast_screen"),
+                   "style": self.settings.get("notify.toast_style"), "art": self.settings.get("notify.toast_art")}
         result = {"event": event, "timer": t["id"], "quiet": quiet, "route": route, "late_by": round(late, 1)}
         if self.bus:
             # Always tell open windows (they update the ring and, unless quiet, one of them plays the chime).
@@ -363,9 +376,11 @@ class TimerService:
         g = o.get("guide") or ""
         if g.startswith("cg:"):
             return {"route": f"#/guides/mine/{g[3:]}", "open_label": tr('Open guide'), "meta": tr('Guide timer · {label}').format(label=o.get('label') or tr('My guide'))}
-        if g.startswith("story:"):
-            region = g.split(":")[-1]
-            return {"route": f"#/guides/storyline?region={region}", "open_label": tr('Open guide'), "meta": tr('Storyline guide timer · {region}').format(region=tr(region.title()))}
+        parts = g.split(":")
+        if len(parts) == 3 and parts[0] == "story" and parts[1] and parts[2] in ("kanto", "johto", "hoenn", "sinnoh", "unova"):
+            _, run, region = parts
+            query = urlencode({"region": region, "run": run})
+            return {"route": f"#/guides/storyline?{query}", "open_label": tr('Open guide'), "meta": tr('Storyline guide timer · {region}').format(region=tr(region.title()))}
         return {"route": "#/tools/timers", "open_label": tr('Open Timers'), "meta": tr('Tools › Timers (your own timer)')}
 
     def claim_sound(self, event: str) -> bool:

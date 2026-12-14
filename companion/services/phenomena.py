@@ -1,6 +1,8 @@
 """Poll the owner-configured relay and keep Phenomenon history in Live storage."""
 from __future__ import annotations
 
+import io
+import time
 import http.client
 import ipaddress
 import json
@@ -14,6 +16,7 @@ from urllib.request import Request
 from .. import config
 from ..phenomenon_protocol import (
     IMAGE_HOST, MAX_REPORTS, endpoint_url, image_url, merge_report, opener, read_json, timestamp, validate_report,
+    encounter_state,
 )
 from ..phenomenon_reference import reference, relay_location
 from ..storage import utcnow
@@ -59,6 +62,8 @@ class Phenomena:
         self._wake = threading.Event()
         self._thread = None
         self._endpoint = ""
+        self._pictures = {}
+        self._picture_lock = threading.Lock()
         self._generation = 0
         self._source = {"status": "disabled", "last_success_at": None}
         self._baseline = None
@@ -81,11 +86,22 @@ class Phenomena:
     def source_status(self):
         with self._lock:
             enabled, endpoint = self._preferences()
-            return {**self._source, "enabled": enabled, "configured": bool(endpoint)}
+            info = {**self._source, "enabled": enabled, "configured": bool(endpoint)}
+            if info["status"] == "connected" and (info["last_success_at"] or "") < cutoff(datetime.now(timezone.utc), STALE_SECONDS/60):
+                info["status"] = "stale"
+            return info
 
-    def apply_settings(self):
+    def resume(self):
+        # A legacy override alone must never initiate network traffic.
+        if self.live.settings.get("live.phenomena.resume") is True and self.live.settings.get("live.phenomena.enabled") is True:
+            self.apply_settings()
+        elif self._endpoint:
+            self.apply_settings(disconnect=True)
+
+    def apply_settings(self, *, disconnect=False):
         with self._lock:
             enabled, configured_endpoint = self._preferences()
+            enabled = enabled and not disconnect
             endpoint = configured_endpoint if enabled else ""
             status = "starting" if endpoint else "unconfigured" if enabled else "disabled"
             if self._stop.is_set():
@@ -141,6 +157,8 @@ class Phenomena:
                 self._source["status"] = "stale"
             healthy = self._source["status"] == "connected"
             lower = self._baseline if healthy else None
+            if lower and (lower < cutoff(now, STALE_SECONDS/60) or last <= lower):
+                lower = None
             if healthy:
                 # Use the relay's previous refresh time. Replays after downtime establish a new baseline.
                 self._baseline = max(last, self._baseline or last)
@@ -148,13 +166,21 @@ class Phenomena:
                 self._baseline = None
             pending = self._store(reports, lower, now_iso) if reports else []
         self.live.bus.publish("live.phenomena")
+        thumbnail = None
         for rid, route, quiet, payload in pending:
-            if self._stop.is_set():
+            if self._stop.is_set() or generation != self._generation:
                 return
             result = self.live.dispatch_notification(route, quiet, payload)
+            if (not thumbnail and not quiet and payload.get("art") and route in ("toast","both")
+                    and self._endpoint and result.get("toast",{}).get("delivered")):
+                thumbnail = rid.removeprefix("phenomena-")
             with self._lock:
                 if not self._stop.is_set():
                     self.db.execute("UPDATE reports SET delivery=? WHERE id=?", (json.dumps(result), rid))
+
+        # Dispatch text first. Warm at most one thumbnail per poll, off the UI thread.
+        if thumbnail and generation == self._generation and self.picture(thumbnail):
+            self.live.bus.publish("live.phenomena.thumbnail", {"mid":thumbnail})
 
     def _store(self, reports, lower, now):
         pending = []
@@ -176,44 +202,111 @@ class Phenomena:
                     conn.execute("UPDATE reports SET title=?, body=?, source_time=?, region=?, location=?, source_url=?, "
                                  "phenomenon=? WHERE id=?", (*fields, rid))
                     continue
-                fresh = bool(lower and lower < report["reported_at"] <= now)
+                fresh = bool(lower and lower < report["reported_at"] <= now
+                             and not report.get("withdrawn") and not report.get("edited_at"))
                 conn.execute("INSERT INTO reports(id, provider, message_id, kind, kind_basis, title, body, source_time, "
                              "region, location, source_url, phenomenon, received_at, is_replay) "
                              "VALUES(?, 'discord-relay', ?, 'phenomena', 'provider', ?,?,?,?,?,?,?,?,?)",
                              (rid, mid, *fields, utcnow(), int(not fresh)))
-                if fresh and route != "off":
+                if not fresh or route == "off":
+                    continue
+                kind = relay_location(self.live.dex, report)["phenomenon_type"] or "unknown"
+                if self.live.settings.get("notify.phenomena."+kind):
+                    credit = " · ".join(filter(None, (report.get("publisher"),"Alphapedia")))
+                    line = " · ".join(filter(None, (credit, report["notes"] or report["description"], report["required_hms"])))
+                    species = self._report_row({"phenomenon": fields[-1], "received_at":now, "is_replay":False})["possible_species"]
                     payload = self.live.toast_payload({"id": rid, "kind": "phenomena", "is_test": False,
-                        "title": title, "body": report["notes"] or report["description"],
+                        "title": title, "body": line, "species_icon": next((p["icon"] for p in species if p["icon"]),None),
                         "source_time": report["reported_at"]})
                     pending.append((rid, route, quiet, {**payload, "route": "#/live/phenomena/" + mid}))
         return pending
+
+    def picture(self, mid, *, cached_only=False):
+        """Resolve by stored message only. Keep at most two originals in memory."""
+        from PIL import Image
+        from ..phenomenon_protocol import snowflake
+        if not snowflake(mid):
+            return None
+        source = self.source_status()
+        if not source["enabled"] or not source["configured"] or source["status"] in ("disabled","unconfigured"):
+            return None
+        report = self.report(mid)
+        if not report or report.get("withdrawn") or not image_url(report.get("image_url")):
+            return None
+        key = (mid, report["image_url"], report.get("edited_at"), self._generation)
+        generation = self._generation
+        if not self._picture_lock.acquire(timeout=0 if cached_only else 4):
+            return None
+        try:
+            if generation != self._generation or self._stop.is_set():
+                return None
+            now = time.monotonic()
+            expiry, value = self._pictures.get(key, (0, None))
+            if expiry > now or cached_only:
+                return value if expiry > now else None
+            if len(self._pictures) >= 2:
+                self._pictures.pop(next(iter(self._pictures)))
+            self._pictures[key] = (now+60, None)
+            try:
+                mime, raw = fetch_image(key[1])
+                with Image.open(io.BytesIO(raw), formats=("JPEG","PNG","WEBP")) as img:
+                    if (max(img.size)>6000 or img.width*img.height>12000000
+                            or getattr(img,"is_animated",False) or Image.MIME.get(img.format)!=mime):
+                        return None
+                    img.load()
+                    img.thumbnail((128,96))
+                    thumb = io.BytesIO()
+                    img.save(thumb, format="PNG")
+            except (OSError,ValueError,Image.DecompressionBombError,http.client.HTTPException):
+                return None
+            latest = self.report(mid)
+            if (generation != self._generation or self._stop.is_set() or not latest or latest.get("withdrawn")
+                    or latest.get("image_url") != key[1] or latest.get("edited_at") != key[2]):
+                return None
+            value = (mime,raw,thumb.getvalue())
+            self._pictures[key] = (now+600,value)
+            return value
+        finally:
+            self._picture_lock.release()
 
     def reference(self):
         return {"entries": reference(self.live.dex)}
 
     def _report_row(self, row):
         report = json.loads(row["phenomenon"])
-        return {**report, **relay_location(self.live.dex, report), "received_at": row["received_at"],
+        dex = self.live.dex
+        state = encounter_state(report.get("description"), report.get("possible_pokemon"))
+        species = []
+        if state == "possible":
+            for name in report.get("possible_pokemon") or []:
+                sid = dex.find_by_name(name)
+                species.append({"name": name, "id": sid,
+                                "icon": dex.sprite_url(sid) if sid is not None else None})
+        return {**report, **relay_location(dex, report), "received_at": row["received_at"],
+                "encounter_state": state, "possible_species": species,
                 "caught_up": bool(row["is_replay"])}
 
     def history(self, mid=None, now=None, *, home=False):
         now = now or datetime.now(timezone.utc)
         source = self.source_status()
+        earliest, latest = cutoff(now, RECENT_MINUTES), timestamp(now.isoformat())
+        if home and (not source["enabled"] or source["status"]!="connected"
+                     or (source["last_success_at"] or "") < cutoff(now, STALE_SECONDS/60)):
+            return {"source":source,"recent":[],"recent_minutes":RECENT_MINUTES}
         rows = self.db.query("SELECT phenomenon, is_replay, received_at FROM reports "
                              "WHERE kind='phenomena' AND provider='discord-relay' "
                              "ORDER BY source_time DESC, message_id DESC LIMIT 300")
         reports = [self._report_row(row) for row in rows]
-        earliest, latest = cutoff(now, RECENT_MINUTES), timestamp(now.isoformat())
-        recent = [r for r in reports if earliest <= r["reported_at"] <= latest]
+        recent = [r for r in reports if not r.get("withdrawn") and earliest <= r["reported_at"] <= latest]
         if home:
-            return {"source": source, "recent": recent[:2], "recent_minutes": RECENT_MINUTES}
+            return {"source": source, "recent": [r for r in recent if not r["caught_up"]][:12], "recent_minutes": RECENT_MINUTES}
         selected = next((r for r in reports if r["message_id"] == mid), None)
         if mid and selected is None:
             selected = self.report(mid)
         observations = self.live.community.phenomena()
         relay_candidates = defaultdict(list)
         for report in reports:
-            if report["spot_id"]:
+            if report["spot_id"] and not report.get("withdrawn"):
                 relay_candidates[report["spot_id"]].append(report)
         links = defaultdict(list)
         for observation in observations:

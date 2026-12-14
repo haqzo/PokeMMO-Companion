@@ -9,7 +9,8 @@ import { t, LANGS, lang } from './i18n.js';
 // Load route modules only when requested, not in every floating tool.
 const home = () => import('./pages/home.js');
 const PAGES = {
-  home, news: home, events: home,
+  home, news: home, events: () => import('./pages/events.js'),
+  profile: () => import('./pages/profile.js'),
   pokedex: () => import('./pages/pokedex.js'),
   tools: () => import('./pages/tools.js'),
   live: () => import('./pages/live.js'),
@@ -25,15 +26,42 @@ export const NAV = [
   { id: 'typechart', label: 'Type matchups', icon: 'shield', route: '#/tools/typechart' },
   { id: 'notes', label: 'Notes', icon: 'note', route: '#/tools/notes' },
   { id: 'collection', label: 'Collection', icon: 'box', page: PAGES.collection },
-  { id: 'tools', label: 'Tools', icon: 'tools', page: PAGES.tools },
-  { id: 'live', label: 'Live', icon: 'live', page: PAGES.live },
-  { id: 'guides', label: 'Guides', icon: 'guides', page: PAGES.guides },
+  { id: 'tools', label: 'All Tools', icon: 'tools', page: PAGES.tools },
+  { id: 'live', label: 'Live Reports', icon: 'live', page: PAGES.live },
+  { id: 'market', label: 'Market Hub', icon: 'market', route: '#/tools/market' },
+  { id: 'events', label: 'Event Hub', icon: 'calendar', page: PAGES.events },
 ];
 const navRoute = (n) => n.route || '#/' + n.id;
+// Preserve existing shortcut order. Display order is independent.
+const primaryNav = ['home','pokedex','collection','live','events','market','tools'].map(id => NAV.find(n => n.id === id));
+function profileButton(active) {
+  const name = h('span', { class: 'ellipsis' }, t('nav.profile'));
+  const detail = h('span', { class: 'tiny muted ellipsis' }, t('profile.local'));
+  const btn = h('button', { class: 'nav-item profile-nav' + (active ? ' active' : ''), dataset: { nav:'profile' },
+    'aria-label': t('nav.profile'), title: t('nav.profile'), onclick: () => go('#/profile') },
+    icon('profile'), h('span', { class:'label profile-nav-copy' }, name, detail));
+  let refreshSeq = 0;
+  btn.refreshProfile = async () => {
+    const seq = ++refreshSeq;
+    try {
+      const active = setting('guides.active_run');
+      const [board, runs] = await Promise.all([get('/api/shinyboard'), active ? get('/api/guides/runs') : Promise.resolve({runs:[],active:null})]);
+      if (!btn.isConnected || seq !== refreshSeq) return;
+      const run = runs.runs.find(x => x.id === runs.active);
+      name.textContent = board.identity?.name || run?.character_name || t('nav.profile');
+      detail.textContent = board.identity ? (board.authorized&&!board.error ? 'ShinyBoard' : t(board.remembered?'profile.saved_cached':'profile.cached')) : t('profile.local');
+    } catch (_) {}
+  };
+  return btn;
+}
+function refreshProfileButtons() { document.querySelectorAll('.profile-nav').forEach(b => b.refreshProfile?.()); }
 /** Which main-nav entry a route belongs to (tool pages that have their own entry light that entry). */
 export function navIdFor(r) {
-  if (r.page === 'news' || r.page === 'events') return 'home';
-  if (r.page === 'tools' && ['typechart', 'notes'].includes(r.parts[0])) return r.parts[0];
+  if (r.page === 'news') return 'home';
+  if (r.page === 'tools' && r.parts[0] === 'market') return 'market';
+  if (r.page === 'tools' && r.parts[0] === 'links') return 'links';
+  if (r.page === 'guides') return 'tools';
+  if (r.page === 'tools' && ['typechart', 'notes'].includes(r.parts[0])) return 'tools';
   if (r.page === 'tools' && ['box', 'showcase'].includes(r.parts[0])) return 'collection';
   return r.page;
 }
@@ -61,8 +89,10 @@ export function startApp(el) {
   renderChrome();
   window.addEventListener('hashchange', renderRoute);
   let lastNav = setting('appearance.nav');
-  let lastLanguage = lang();
+  let lastLanguage = lang(), lastProfileRun = setting('guides.active_run');
   document.addEventListener('settings-changed', () => {
+    const active = setting('guides.active_run');
+    if (active !== lastProfileRun) { lastProfileRun = active; refreshProfileButtons(); }
     if (lang() !== lastLanguage) { lastLanguage = lang(); renderChrome(); return; }
     if (setting('appearance.nav') !== lastNav) { lastNav = setting('appearance.nav'); renderChrome(); }
     applyNavCollapse();
@@ -73,6 +103,21 @@ export function startApp(el) {
   window.addEventListener('resize', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(applyNavCollapse); });
   on('toast', (p) => reportToast(p, (id, pl) => go(pl && pl.route ? pl.route : `#/live/reports/${id}`)));
   installTimerSound();
+  on('shinyboard', d => {
+    refreshProfileButtons();
+    // Refresh a cached view after the startup restore, but never interrupt
+    // someone typing or submitting a personal key.
+    if(d?.restored && ((current.page==='profile' && !document.querySelector('.profile-connection input[type=password]')?.value && !document.querySelector('.profile-connection input[type=password]:disabled')) || (current.page==='collection' && /^#\/collection\/(shinies|hunts)/.test(location.hash)))) renderRoute();
+  });
+  on('guides', refreshProfileButtons);
+  on('reference',d=>{
+    if(!d?.reloaded)return;
+    state.dexCache=null;
+    // Do not discard unsaved editor inputs. Reference-only routes may refresh.
+    if(current.page==='pokedex'||current.page==='home'||/^#\/tools\/(items|locations)(\/|\?|$)/.test(location.hash)){
+      setTimeout(()=>{if(!document.querySelector('.modal-back'))renderRoute();},100);
+    }
+  });
   on('navigate', (d) => d && d.route && go(d.route));
   on('settings', (d) => { if (d && Object.keys(d).includes('nav.quick_access')) setTimeout(renderQuick, 50); });
   document.addEventListener('keydown', globalKeys);
@@ -87,6 +132,25 @@ export function applyNavCollapse() {
   const scale = Math.max(1, (Number(setting('appearance.text_scale')) || 100) / 100);
   const collapsed = pref === 'icons' || (pref === 'auto' && window.innerWidth < 900 * scale);
   app.classList.toggle('nav-collapsed', collapsed);
+  const button=app.querySelector('.sidebar-label-toggle');
+  if(button){
+    const label=t(collapsed?'sidebar.expand':'sidebar.collapse');
+    button.title=label;button.setAttribute('aria-label',label);
+    button.setAttribute('aria-expanded',String(!collapsed));
+    button.classList.toggle('expanded',!collapsed);
+  }
+  const group=document.querySelector('[data-sidebar-labels] [role=radiogroup]');
+  if(group)[...group.querySelectorAll('[role=radio]')].forEach((b,i)=>{const active=['auto','icons','full'][i]===pref;b.classList.toggle('active',active);b.setAttribute('aria-checked',String(active));});
+}
+
+async function toggleSidebarLabels(button){
+  if(button.disabled)return;
+  const previous=setting('appearance.sidebar');
+  const collapsed=button.getAttribute('aria-expanded')!=='true';
+  button.disabled=true;
+  try{await saveSettings({'appearance.sidebar':collapsed?'full':'icons'});}
+  catch(e){state.settings['appearance.sidebar']=previous;toast(e.message,{kind:'warn'});}
+  finally{button.disabled=false;applyNavCollapse();}
 }
 
 function globalKeys(e) {
@@ -97,7 +161,7 @@ function globalKeys(e) {
 function navButton(n, active) {
   const label = t('nav.' + n.id);
   return h('button', { class: 'nav-item' + (active ? ' active' : ''), 'aria-current': active ? 'page' : null, dataset: { nav: n.id },
-    title: translateUI('ui.shell_nav_shortcut', { label, shortcut: NAV.indexOf(n) + 1 }), onclick: () => go(navRoute(n)) },
+    'aria-label': label, title: translateUI('ui.shell_nav_shortcut', { label, shortcut: NAV.indexOf(n) + 1 }), onclick: () => go(navRoute(n)) },
   icon(n.icon), h('span', { class: 'label' }, label));
 }
 
@@ -143,6 +207,7 @@ export function renderChrome() {
   const activeId = navIdFor(r);
   const gear = h('button', { class: 'icon-btn' + (r.page === 'settings' ? ' on' : ''), title: translateUI('ui.shell_settings_shortcut'), 'aria-label': translateUI('ui.settings'), dataset: { action: 'settings' },
     onclick: () => go('#/settings') }, icon('gear'));
+  const websites = h('button', {class: vertical ? 'nav-item' + (activeId === 'links' ? ' active' : '') : 'icon-btn' + (activeId === 'links' ? ' on' : ''),dataset: vertical ? {nav:'links'} : {action:'links'},title:t('links.title'),'aria-label':t('links.title'),'aria-current':activeId === 'links' ? 'page' : null,onclick:()=>go('#/tools/links')},icon('external'),vertical?h('span',{class:'label'},t('links.title')):null);
   const brand = h('div', { class: 'brand' }, logo(28), h('div', { class: 'text' },
     h('div', { class: 'name' }, 'PokeMMO Companion')),
   vertical ? h('div', { class: 'brand-tools' }, toolbarExtras(true)) : null);
@@ -152,18 +217,22 @@ export function renderChrome() {
   quickEl = h('div', { class: vertical ? 'quick' : 'quick-strip', role: 'list', 'aria-label': translateUI('ui.quick_access') });
   if (vertical) {
     shell = h('div', { class: 'app nav-vertical' },
-      h('aside', { class: 'sidebar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, NAV.map((n) => navButton(n, n.id === activeId))),
-        h('div', { class: 'quick-head' }, h('span', { class: 'label-text' }, t('nav.quick')),
-          h('button', { class: 'icon-btn sm', title: translateUI('ui.shell_add_pin_hint'),
-            'aria-label': translateUI('ui.shell_add_pin'), onclick: () => go('#/tools') }, icon('plus'))),
-        quickEl,
-        h('button', { class: 'nav-item' + (r.page === 'settings' ? ' active' : ''), dataset: { nav: 'settings' }, onclick: () => go('#/settings'), title: translateUI('ui.shell_settings_shortcut') },
-          icon('gear'), h('span', { class: 'label' }, t('nav.settings')))),
+      h('aside', { class: 'sidebar connected-sidebar' }, brand, profileButton(activeId === 'profile'),
+        h('div', { class: 'sidebar-middle' },
+          h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, primaryNav.map(n => navButton(n, n.id === activeId))),
+          h('div', { class: 'quick-head' }, h('span', { class: 'label-text' }, t('nav.quick'))),
+          quickEl),
+        h('div', { class: 'sidebar-footer' },
+          websites,
+          SHELL === 'qt' ? h('button', {class:'nav-item',dataset:{nav:'workspace'},title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),h('span',{class:'label'},t('workspace.title'))) : null,
+          h('button', { class: 'nav-item' + (r.page === 'settings' ? ' active' : ''), dataset: { nav: 'settings' }, onclick: () => go('#/settings'), title: translateUI('ui.shell_settings_shortcut'), 'aria-label': t('nav.settings') },
+            icon('gear'), h('span', { class: 'label' }, t('nav.settings'))),
+          h('div',{class:'sidebar-utility-row'},h('button',{class:'icon-btn sidebar-add-pin',title:translateUI('ui.shell_add_pin_hint'),'aria-label':translateUI('ui.shell_add_pin'),onclick:()=>go('#/tools')},icon('plus')),h('button',{class:'sidebar-label-toggle icon-btn',type:'button','aria-expanded':'false',onclick:e=>toggleSidebarLabels(e.currentTarget)},icon('chev'))))),
       mainEl);
   } else {
     shell = h('div', { class: 'app nav-horizontal' },
-      h('header', { class: 'topbar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, NAV.map((n) => navButton(n, n.id === activeId))),
-        h('span', { class: 'grow' }), quickEl, toolbarExtras(false), gear),
+      h('header', { class: 'topbar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, [profileButton(activeId === 'profile'), ...primaryNav.map(n => navButton(n, n.id === activeId))]),
+        h('span', { class: 'grow' }), quickEl, toolbarExtras(false), websites, SHELL==='qt'?h('button',{class:'icon-btn',title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout')):null, gear),
       mainEl);
   }
   shell.dataset.nav = vertical ? 'vertical' : 'horizontal';
@@ -171,6 +240,7 @@ export function renderChrome() {
   applyNavCollapse();
   current = { page: null, mod: null };
   renderQuick();
+  refreshProfileButtons();
   renderRoute();
 }
 
@@ -181,6 +251,8 @@ async function renderRoute() {
   const load = Object.hasOwn(PAGES, r.page) ? PAGES[r.page] : null;
   if (!load) { go('#/home'); return; }
   const seq = ++routeSequence, host = mainEl;
+  host.dataset.renderStatus='loading';
+  delete host.dataset.renderedRoute;
   // update active nav without rebuilding chrome
   const activeId = navIdFor(r);
   document.querySelectorAll('.nav-item').forEach((b) => {
@@ -188,6 +260,7 @@ async function renderRoute() {
     b.classList.toggle('active', on_); b.setAttribute('aria-current', on_ ? 'page' : 'false');
   });
   document.querySelectorAll('.topbar .icon-btn[data-action=settings]').forEach((b) => b.classList.toggle('on', r.page === 'settings'));
+  document.querySelectorAll('.topbar .icon-btn[data-action=links]').forEach(b=>{b.classList.toggle('on',activeId==='links');b.setAttribute('aria-current',activeId==='links'?'page':'false');});
   try {
     const mod = await load();
     if (seq !== routeSequence || host !== mainEl || !host.isConnected) return;
@@ -196,17 +269,21 @@ async function renderRoute() {
     current = { page: r.page, mod };
     // Start the route render now; retain its existing same-page and async data behavior.
     const pending = mod.render(host, r, { samePage });
-    Promise.resolve(pending).catch(e => {
+    Promise.resolve(pending).then(()=>{
+      if(seq===routeSequence&&host===mainEl){host.dataset.renderStatus='ready';host.dataset.renderedRoute=r.hash;}
+    }).catch(e => {
       if (seq !== routeSequence || host !== mainEl) return;
+      host.dataset.renderStatus='error';
       console.error(e);
       mount(host, h('div', { class: 'page' }, h('div', { class: 'notice bad' }, translateUI('ui.ui_error', { message: e.message }))));
     });
   } catch (e) {
     if (seq !== routeSequence || host !== mainEl) return;
+    host.dataset.renderStatus='error';
     console.error(e);
     mount(host, h('div', { class: 'page' }, h('div', { class: 'notice bad' }, translateUI('ui.ui_error', { message: e.message }))));
   }
-  const title = NAV.find((n) => n.id === activeId) ? t('nav.' + activeId) : r.page === 'settings' ? t('nav.settings') : '';
+  const title = NAV.find((n) => n.id === activeId) ? t('nav.' + activeId) : activeId === 'links' ? t('links.title') : r.page === 'settings' ? t('nav.settings') : r.page === 'profile' ? t('nav.profile') : '';
   document.title = `${title} — PokeMMO Companion`;
   saveRoute(r.hash);
 }
@@ -218,10 +295,12 @@ export const POPOUT_TOOLS = {
   breeding: { title: 'Breeding', w: 460, h: 600 }, legendaries: { title: 'Legendaries', w: 360, h: 380 },
   cave: { title: 'Altering Cave', w: 360, h: 380 }, natures: { title: 'Natures', w: 380, h: 520 },
   notes: { title: 'Notes', w: 420, h: 520, i18n: 'notes.title' }, items: { title: 'Item Library', w: 460, h: 600, i18n: 'items.title' },
+  market: { title: 'Market Hub', w: 430, h: 460, i18n: 'market.hub_title' },
   showcase: { title: 'Showcase', w: 520, h: 420, i18n: 'showcase.title' }, customguide: { title: 'Guide steps', w: 400, h: 520, i18n: 'cguide.title' },
   locations: { title: 'Locations', w: 480, h: 620, i18n: 'loc.title' }, box: { title: 'My Box', w: 480, h: 600, i18n: 'box.title' },
   calculator: { title: 'Calculator', w: 300, h: 420, i18n: 'calc.title' },
   timers: { title: 'Timers', w: 360, h: 480 },
+  events: { title: 'Event Hub', i18n: 'nav.events', w: 430, h: 290 },
 };
 export function popoutSize(tool, mode) {
   const custom = (setting(`window.${tool}.sizes`) || {})[mode];
@@ -244,12 +323,13 @@ export async function openPopout(tool, extraHash = '') {
 }
 export function popoutButton(tool, extraHash = '') {
   return h('button', { class: 'btn ghost small', title: translateUI('ui.shell_open_window'), onclick: () => openPopout(tool, extraHash) },
-    icon('popout'), translateUI('ui.popout'));
+    icon('popout'), SHELL==='qt'?t('workspace.open_tool'):translateUI('ui.popout'));
 }
 
 // ---------------------------------------------------------- Quick access
 // Ordered, persistent list of pinned tools / pages / Pokémon (settings key nav.quick_access).
 export const QA_TOOLS = {
+  guides: { label: 'Guides', icon: 'guides', route: '#/guides' },
   typechart: { label: 'Type matchups', icon: 'shield', route: '#/tools/typechart', popout: 'typechart' },
   natures: { label: 'Natures', icon: 'leaf', route: '#/tools/natures', popout: 'natures' },
   breeding: { label: 'Breeding planner', icon: 'egg', route: '#/tools/breeding', popout: 'breeding' },
@@ -260,6 +340,7 @@ export const QA_TOOLS = {
   calculator: { label: 'Calculator', i18n: 'calc.title', icon: 'calc', route: '#/tools/calculator', popout: 'calculator' },
   timers: { label: 'Timers', icon: 'clock', route: '#/tools/timers', popout: 'timers' },
   items: { label: 'Item Library', i18n: 'items.title', icon: 'bag', route: '#/tools/items', popout: 'items' },
+  market: { label: 'Market Hub', i18n: 'market.hub_title', icon: 'market', route: '#/tools/market', popout: 'market' },
   notes: { label: 'Notes', i18n: 'notes.title', icon: 'note', route: '#/tools/notes', popout: 'notes' },
   box: { label: 'My Pokémon', i18n: 'collection.mine', icon: 'box', route: '#/collection', popout: 'box' },
   showcase: { label: 'Showcase', i18n: 'showcase.title', icon: 'sparkle', route: '#/collection/showcases', popout: 'showcase' },
@@ -274,14 +355,15 @@ const QA_PAGES = {
   legendaries: { label: 'Legendaries', icon: 'crown', route: '#/live/legendaries', popout: 'legendaries' },
   cave: { label: 'Altering Cave', icon: 'crystal', route: '#/live/cave', popout: 'cave' },
   news: { label: 'Official updates', icon: 'book', route: '#/news' },
+  events: { label: 'Event Hub', i18n: 'nav.events', icon: 'calendar', route: '#/events', popout: 'events' },
 };
 export function qaInfo(item) {
   if (item.kind === 'tool') { const x = QA_TOOLS[item.id]; return x ? { ...x, label: x.i18n ? t(x.i18n) : uiLabel(x.label) } : null; }
-  if (item.kind === 'page') { const x = QA_PAGES[item.id]; return x ? { ...x, label: uiLabel(x.label) } : null; }
+  if (item.kind === 'page') { const x = QA_PAGES[item.id]; return x ? { ...x, label: x.i18n ? t(x.i18n) : uiLabel(x.label) } : null; }
   if (item.kind === 'guide') return { label: t('ui.home_current_guide'), icon: 'guides', route: '#/guides/storyline?jump=1', popout: 'storyline' };
   if (item.kind === 'pokemon') {
     const sp = (state.dexCache || []).find((s) => s.id === Number(item.id));
-    return { label: sp ? speciesLabel(sp.id, sp.name) : '#' + pad3(item.id), icon: 'dex', route: '#/pokedex/' + item.id, popout: 'pokedex',
+    return { label: speciesLabel(item.id, sp?.name) || '#' + pad3(item.id), icon: 'dex', route: '#/pokedex/' + item.id, popout: 'pokedex',
       popoutHash: '#/species/' + item.id, sprite: sp && sp.icon };
   }
   return null;
@@ -380,8 +462,14 @@ document.addEventListener('drop', async (e) => {
   if (from !== '') { await moveQuick(Number(from), Math.min(toIdx, (setting('nav.quick_access') || []).length - 1)); return; }
   try {
     const item = JSON.parse(e.dataTransfer.getData('application/x-pmc-pin'));
-    await pinToSidebar(item);
-    if (rowEl) await moveQuick((setting('nav.quick_access') || []).length - 1, toIdx);
+    const list=[...(setting('nav.quick_access')||[])];
+    if(list.some(x=>qaKey(x)===qaKey(item)))return;
+    const info=qaInfo(item);
+    if(!info||info.disabled)return;
+    list.splice(Math.max(0,Math.min(toIdx,list.length)),0,{kind:item.kind,id:item.id});
+    await saveSettings({'nav.quick_access':list});
+    renderQuick();
+    toast(translateUI('ui.shell_pinned',{label:info.label}));
   } catch (_) { /* not ours */ }
 });
 /** Make an element draggable into Quick access. */

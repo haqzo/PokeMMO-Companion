@@ -4,9 +4,12 @@ from pathlib import Path
 
 # Explicit asset paths and formats. No whole-tree copy of data, settings, relay code or tooling.
 asset_patterns = (
+    r"ui/js/vendor/library-editor\.js",
+    r"ui/licenses/library-editor\.txt",
+    r"ui/licenses/pillow\.txt",
     r"ui/licenses/pokeapi\.txt",
     r"ui/fonts/(?:companion-han\.woff2|ofl\.txt)",
-    r"ui/(?:index\.html|css/[a-z-]+\.css|img/[a-z-]+\.svg|js/(?:pages/)?[a-z0-9-]+\.js)",
+    r"ui/(?:index\.html|css/[a-z-]+\.css|img/[a-z-]+\.svg|js/(?:pages/)?[a-z0-9-]+\.m?js)",
     r"companion/data/(?:catalog_reference_synergy|form_art|forms|legendaries|legendary_mythical|news_snapshot|"
     r"pokemmo_availability|species_index|themes)\.json",
     r"companion/data/item-icons/(?:[0-9]+\.png|manifest\.json)",
@@ -19,6 +22,14 @@ allow = re.compile("|".join(asset_patterns))
 
 
 def bundle_assets(root: Path):
+    # Check source modules independently of the packaging selection.
+    # An omitted module must not disappear silently from a native build.
+    missing = [file.relative_to(root).as_posix()
+               for file in sorted((root / "ui/js").rglob("*"))
+               if file.is_file() and file.suffix.lower() in (".js", ".mjs")
+               and not allow.fullmatch(file.relative_to(root).as_posix())]
+    if missing:
+        raise ValueError("UI modules missing from package allowlist: " + ", ".join(missing))
     yield Path("CREDITS.md")
     for directory in ("ui", "companion/data"):
         for file in sorted((root / directory).rglob("*")):

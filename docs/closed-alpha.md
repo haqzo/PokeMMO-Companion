@@ -26,11 +26,11 @@ The default profile is `~/.local/share/pokemmo-companion` on Linux and `%APPDATA
 ## Send feedback
 
 - **Bugs.** Include the build version or supplied commit, OS and desktop environment, the page or floating tool, steps to reproduce, and what you expected and saw.
-- **Translations.** Include the selected language, the page, tool, regional guide and chapter if relevant, the displayed wording and your suggested correction. For missing characters or clipped text, add a screenshot if possible. Spanish and Simplified Chinese reviewers can send wording and terminology feedback during the alpha.
+- **Translations.** Include the selected language, the page, tool, regional guide and chapter if relevant, the displayed wording and your suggested correction. For missing characters or clipped text, add a screenshot if possible. Spanish and Simplified Chinese reviewers can send wording and terminology feedback for this release.
 - **Performance.** Include your performance profile, whether sprite animations are enabled, how many windows are open, the action that slowed down and whether it happens on a fresh launch. For a shutdown issue, say how you quit and what happened when you reopened the app.
 
 Send feedback in the project Discord. **Settings → About & credits** can save diagnostics. Review diagnostics, screenshots and log excerpts for personal information before sharing. [Companion community Discord](https://discord.gg/5Wbh28M3gu)
 
 ## Update and signing status
 
-Under **Settings → Updates**, this alpha defaults to **Alpha, beta & prereleases** when you have no saved channel. The app keeps an explicit choice. Choose **Stable** to see only regular stable releases. The app verifies signed `SHA256SUMS` and package bytes when using its verified download. Install the update manually when ready. [Release notes](releases/0.8.1.md)
+Under **Settings → Updates**, version 1.0 defaults to **Stable** when you have no saved channel. The app keeps an explicit choice. Choose **Stable** to see only regular stable releases. The app verifies signed `SHA256SUMS` and package bytes when using its verified download. Use the available verified update controls or install the downloaded package manually. Back up your profile first. [Release notes](releases/1.0.0.md)

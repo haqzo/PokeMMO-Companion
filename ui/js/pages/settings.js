@@ -1,3 +1,4 @@
+import { phenomenonType } from './community.js';
 import { formLabel, gameTerm, speciesLabel } from '../game-locale.js';
 import { uiLabel, shortcutLabel } from '../i18n.js';
 import { t as translateUI } from '../i18n.js';
@@ -10,12 +11,21 @@ import { downloadJson, pickJsonFile } from '../components.js';
 import { createRun } from './guides.js';
 import { communitySourceText, internalReporting } from './community.js';
 import { LANGS, t } from '../i18n.js';
+import { marketConnection } from '../market.js';
 import { comboFromEvent, displayCombo, setRecording, loadShortcuts } from '../shortcuts.js';
 
 const SECTIONS = [['appearance', 'Appearance & themes'], ['layout', 'Layout & scaling'], ['sprites', 'Pokémon & sprites'], ['performance', 'Performance'], ['home', 'Home'], ['language', 'Language'],
   ['startup', 'Startup & game'], ['windows', 'Windows & popouts'], ['shortcuts', 'Shortcuts'], ['notifications', 'Notifications'], ['sources', 'Live sources & news'],
   ['guides', 'Guides & characters'], ['updates', 'Updates'], ['backup', 'Backup & recovery'], ['data', 'Advanced'], ['about', 'About & credits']];
-const ALIASES = { advanced: 'data', themes: 'appearance', scaling: 'layout' };
+const ALIASES = { advanced: 'data', themes: 'appearance', scaling: 'layout', general:'startup', personalization:'home', workspace:'windows', connections:'sources', system:'shortcuts' };
+const GROUPS = [
+  ['general','gear',['startup','language','performance']],
+  ['appearance','eye',['appearance','layout','sprites']],
+  ['personalization','star',['home','guides']],
+  ['workspace','layout',['windows']],
+  ['connections','live',['sources','notifications']],
+  ['system','tools',['shortcuts','updates','backup','data','about']],
+];
 let unsub = [];
 export function dispose() { unsub.forEach((u) => u()); unsub = []; }
 
@@ -26,12 +36,18 @@ export async function render(el, route) {
   dispose();
   const want = ALIASES[route.parts[0]] || route.parts[0];
   const sec = SECTIONS.some(([k]) => k === want) ? want : 'appearance';
+  const group = GROUPS.find(g=>g[2].includes(sec));
   const page = h('div', { class: 'page' });
   mount(el, page);
   page.append(h('div', { class: 'page-head' }, h('div', null, h('h1', null, translateUI('ui.settings')), h('div', { class: 'sub' }, translateUI('ui.saved_on_computer')))));
-  const body = h('div', { class: 'card' });
-  page.append(h('div', { class: 'settings-layout' }, h('nav', { class: 'settings-nav', 'aria-label': translateUI('ui.settings_sections') },
-    SECTIONS.map(([k, l]) => h('button', { class: 'chapter-btn' + (k === sec ? ' active' : ''), onclick: () => go('#/settings/' + k) }, uiLabel(l)))), body));
+  const body = h('div', { class: 'card settings-section-body',dataset:{section:sec} });
+  const subtabs = group[2].length>1 ? h('div',{class:'settings-subsections',role:'tablist','aria-label':t('settings.group_'+group[0])},
+    group[2].map(k=>h('button',{class:'chip btnlike'+(k===sec?' active':''),role:'tab','aria-selected':String(k===sec),dataset:{section:k},onclick:()=>go('#/settings/'+k)},uiLabel(SECTIONS.find(x=>x[0]===k)[1])))) : null;
+  page.append(h('div',{class:'settings-layout settings-grouped'},
+    h('nav',{class:'settings-nav','aria-label':translateUI('ui.settings_sections')},
+      GROUPS.map(([id,ico,sections])=>h('button',{class:'chapter-btn'+(group[0]===id?' active':''),dataset:{settingsGroup:id},'aria-current':group[0]===id?'page':null,onclick:()=>go('#/settings/'+sections[0])},icon(ico),t('settings.group_'+id)))),
+    h('div',{class:'stack tight settings-group-content'},subtabs,body)));
+  if(sec==='sources')body.append(h('div',{class:'row wrap settings-connection-link'},h('div',{class:'grow'},h('strong',null,'ShinyBoard'),h('div',{class:'small muted'},t('settings.profile_connection_hint'))),h('button',{class:'btn small',onclick:()=>go('#/profile')},icon('profile'),t('nav.profile'))));
   await ({ appearance: appearanceSec, layout: layoutSec, home: homeSec, language, windows, shortcuts: shortcutsSec, notifications, sources, guides: guidesSec, backup: backupSec, updates: updatesSec, startup: startupSec, sprites: spritesSec, performance: performanceSec, data, about })[sec](body);
 }
 
@@ -118,6 +134,133 @@ export function capabilityNote(note) {
 async function windows(b) {
   const caps = (await get('/api/shell/capabilities'));
   const s = state.settings;
+  if(caps.mode==='qt'){
+    const workspaceSwitch=(key,label)=>{
+      const control=switchEl(!!setting(key),async v=>{
+        const previous=!v;
+        try{await saveSettings({[key]:v});toast(t('ui.saved'),{timeout:1200});}
+        catch(e){state.settings[key]=previous;control.querySelector('input').checked=previous;toast(e.message,{kind:'warn'});}
+      });
+      const input=control.querySelector('input');input.dataset.settingKey=key;input.setAttribute('aria-label',label);
+      return control;
+    };
+    const selected=h('select',{class:'input','aria-label':t('settings.tool_override'),onchange:()=>drawOverride()});
+    for(const [id,def] of Object.entries(POPOUT_TOOLS))selected.append(h('option',{value:id},def.i18n?t(def.i18n):uiLabel(def.title)));
+    const override=h('div',{class:'stack tight'});
+    const toolbarPrefs=h('div',{class:'stack tight workspace-toolbar-prefs'});
+    const defaultToolbar=['pokedex','typechart','storyline','notes','timers','calculator'];
+    const toolLabel=id=>POPOUT_TOOLS[id].i18n?t(POPOUT_TOOLS[id].i18n):uiLabel(POPOUT_TOOLS[id].title);
+    let toolbarBusy=false;
+    function drawToolbarPrefs(){
+      const list=setting('window.workspace.toolbar')??defaultToolbar;
+      async function change(next){
+        if(toolbarBusy)return;toolbarBusy=true;
+        toolbarPrefs.querySelectorAll('button,select').forEach(e=>e.disabled=true);
+        try{await saveSettings({'window.workspace.toolbar':next});}catch(e){state.settings['window.workspace.toolbar']=list;toast(e.message,{kind:'warn'});}
+        finally{toolbarBusy=false;drawToolbarPrefs();}
+      }
+      function move(i,delta){const next=[...list];[next[i],next[i+delta]]=[next[i+delta],next[i]];change(next);}
+      const available=Object.keys(POPOUT_TOOLS).filter(id=>!list.includes(id));
+      const add=h('select',{class:'input','aria-label':t('workspace.add_shortcut')},available.map(id=>h('option',{value:id},toolLabel(id))));
+      const action=(label,content,fn,disabled=false)=>h('button',{class:'btn ghost small',title:label,'aria-label':label,disabled:disabled||null,onclick:fn},content);
+      mount(toolbarPrefs,h('p',{class:'small muted'},t('workspace.shortcuts_help')),
+        list.map((id,i)=>h('div',{class:'row',dataset:{toolbarTool:id}},h('span',{class:'grow'},toolLabel(id)),
+          action(translateUI('ui.move_up')+' · '+toolLabel(id),'↑',()=>move(i,-1),i===0),
+          action(translateUI('ui.move_down')+' · '+toolLabel(id),'↓',()=>move(i,1),i===list.length-1),
+          action(t('workspace.remove_shortcut')+' · '+toolLabel(id),icon('close'),()=>change(list.filter(x=>x!==id))))),
+        available.length?h('div',{class:'row wrap'},add,h('button',{class:'btn small',onclick:()=>change([...list,add.value])},t('workspace.add_shortcut'))):null,
+        h('button',{class:'btn ghost small',onclick:()=>change([...defaultToolbar])},t('workspace.reset_shortcuts')));
+    }
+    drawToolbarPrefs();
+    const panelSizes=[['small',t('workspace.size_small')],['medium',t('workspace.size_medium')],['large',t('workspace.size_large')]];
+    function drawOverride(){
+      const id=selected.value, key='window.'+id+'.';
+      mount(override,
+        ['timers','events','legendaries','cave','reports'].includes(id)?row(t('workspace.toolbar_action'),t('workspace.toolbar_action_help'),seg([['widget',t('workspace.widget')],['preview',t('workspace.preview')]],setting(key+'toolbar_action'),set(key+'toolbar_action'))):null,
+        row(t('workspace.panel_size'),t('workspace.panel_size_help'),seg([['inherit',t('workspace.size_inherit')],...panelSizes],setting(key+'panel_size'),set(key+'panel_size'))),
+        row(t('settings.mode'),null,seg([['compact',t('ui.compact')],['standard',t('ui.standard')],['expanded',t('ui.expanded')]],setting(key+'mode'),set(key+'mode'))),
+        row(t('ui.text_size'),null,rangeCell(key+'text_scale',60,200,false,t('ui.text_size'))),
+        row(t('ui.background'),null,rangeCell(key+'bg_opacity',20,100,false,t('ui.background'))),
+        row(t('ui.pop_sprite_size'),null,rangeCell(key+'sprite_scale',50,200,false,t('ui.pop_sprite_size'))),
+        h('button',{class:'btn small ghost',onclick:()=>openPopout(id)},icon('popout'),t('workspace.open_tool')));
+    }
+    const section=(id,label,ico,...children)=>h('section',{class:'workspace-setting-section',dataset:{workspaceSection:id}},
+      h('div',{class:'workspace-setting-heading row'},icon(ico),h('h3',null,label)),...children);
+    b.append(h('div',{class:'workspace-settings-head row wrap'},
+      h('div',{class:'grow'},h('h2',{style:{margin:0}},t('workspace.title')),h('p',{class:'small muted'},t('workspace.settings_summary'))),
+      h('button',{class:'btn primary',onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout'),t('workspace.title'))),
+      section('shortcuts',t('workspace.shortcuts'),'tools',
+        row(t('workspace.horizontal_shortcut_target'),t('workspace.horizontal_shortcut_target_help'),rangeCell('window.workspace.horizontal_shortcut_target',0,10,false,t('workspace.horizontal_shortcut_target'),'',1)),
+        h('details',{class:'workspace-toolbar-customization'},h('summary',null,t('workspace.edit_shortcuts')),toolbarPrefs)),
+      section('toolbar',t('workspace.settings_layout'),'layout',
+        row(t('workspace.orientation'),t('workspace.orientation_help'),h('div',{dataset:{toolbarOrientation:'true'}},seg([['horizontal',t('workspace.horizontal')],['vertical',t('workspace.vertical')]],s['window.workspace.orientation']||'horizontal',set('window.workspace.orientation')))),
+        row(t('workspace.toolbar_labels'),t('workspace.toolbar_labels_help'),h('div',{dataset:{toolbarLabels:'true'}},seg([['icons',t('workspace.icons_only')],['full',t('workspace.icons_text')],['hover',t('workspace.labels_hover')]],s['window.workspace.toolbar_labels']||'icons',set('window.workspace.toolbar_labels'),t('workspace.toolbar_labels')))),
+        row(t('workspace.toolbar_scale'),t('workspace.toolbar_scale_help'),rangeCell('window.workspace.toolbar_scale',85,150,false,t('workspace.toolbar_scale'))),
+        h('h4',{class:'small muted'},t('workspace.horizontal')),
+        row(t('workspace.horizontal_auto_width'),t('workspace.auto_width_help'),workspaceSwitch('window.workspace.horizontal_auto_width',t('workspace.horizontal_auto_width'))),
+        row(t('workspace.full_labels_auto_fit'),t('workspace.full_labels_auto_fit_help'),workspaceSwitch('window.workspace.full_labels_auto_fit',t('workspace.full_labels_auto_fit'))),
+        row(t('workspace.launcher_width'),t('workspace.idle_width_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:380,max:1400,step:10,value:s['window.workspace.launcher_width'],dataset:{settingKey:'window.workspace.launcher_width'},style:{width:'90px'},'aria-label':t('workspace.launcher_width'),onchange:e=>saveSettings({'window.workspace.launcher_width':Number(e.target.value),'window.workspace.follow_panel_width':false}).then(()=>{const follow=b.querySelector('[data-setting-key="window.workspace.follow_panel_width"]');if(follow)follow.checked=false;toast(t('ui.saved'));}).catch(e=>toast(e.message,{kind:'warn'}))}),'px')),
+        row(t('workspace.follow_panel_width'),t('workspace.follow_panel_width_help'),workspaceSwitch('window.workspace.follow_panel_width',t('workspace.follow_panel_width'))),
+        row(t('workspace.horizontal_live_width'),t('workspace.horizontal_live_width_help'),rangeCell('window.workspace.horizontal_live_width',100,500,false,t('workspace.horizontal_live_width'),'px',5)),
+        h('h4',{class:'small muted'},t('workspace.vertical')),
+        row(t('workspace.vertical_auto_width'),t('workspace.auto_width_help'),workspaceSwitch('window.workspace.vertical_auto_width',t('workspace.vertical_auto_width'))),
+        row(t('workspace.vertical_auto_fit'),t('workspace.vertical_auto_fit_help'),workspaceSwitch('window.workspace.vertical_auto_fit',t('workspace.vertical_auto_fit'))),
+        row(t('workspace.launcher_height'),t('workspace.launcher_height_help'),h('div',{class:'row'},h('input',{class:'input',type:'number',min:280,max:760,step:10,value:s['window.workspace.launcher_height'],dataset:{settingKey:'window.workspace.launcher_height'},style:{width:'90px'},'aria-label':t('workspace.launcher_height'),onchange:e=>set('window.workspace.launcher_height')(Number(e.target.value))}),'px')),
+        row(t('workspace.rail_width'),null,rangeCell('window.workspace.rail_width',44,96,false,t('workspace.rail_width'),'px',2)),
+        row(t('workspace.rail_label_width'),null,rangeCell('window.workspace.rail_label_width',120,260,false,t('workspace.rail_label_width'),'px',2)),
+        row(t('workspace.live_divider'),t('workspace.live_divider_help'),rangeCell('window.workspace.live_divider',0,85,false,t('workspace.live_divider')))),
+      section('live',t('workspace.live_sources'),'live',
+        row(t('workspace.live_show_reports'),null,workspaceSwitch('window.workspace.live_show_reports',t('workspace.live_show_reports'))),
+        row(t('workspace.live_show_events'),null,workspaceSwitch('window.workspace.live_show_events',t('workspace.live_show_events'))),
+        row(t('ui.phenomena'),t('community.no_phenomenon_timer'),workspaceSwitch('window.workspace.live_show_phenomena',t('ui.phenomena'))),
+        row(t('workspace.live_show_market'),t('workspace.live_show_market_help'),workspaceSwitch('window.workspace.live_show_market',t('workspace.live_show_market'))),
+        row(t('workspace.live_scroll_text'),t('workspace.live_scroll_text_help'),workspaceSwitch('window.workspace.live_scroll_text',t('workspace.live_scroll_text'))),
+        row(t('workspace.live_glance'),t('workspace.live_glance_help'),workspaceSwitch('window.workspace.live_glance',t('workspace.live_glance'))),
+        row(t('workspace.live_filter'),null,h('div',{dataset:{toolbarFilter:'true'}},seg([['all',t('common.all')],['alpha',t('ui.live_alpha')],['swarm',t('ui.live_swarm')]],s['window.workspace.live_filter']||'all',set('window.workspace.live_filter')))),
+        row(t('workspace.timer_activity'),t('workspace.timer_activity_help'),workspaceSwitch('window.workspace.timer_activity',t('workspace.timer_activity')))),
+      section('panels',t('workspace.settings_panels'),'popout',
+        row(t('workspace.panel_size'),t('workspace.panel_size_help'),seg(panelSizes,s['window.workspace.panel_size'],set('window.workspace.panel_size'))),
+        row(t('workspace.separate_tools'),t('workspace.separate_tools_help'),switchEl(!!s['window.workspace.separate_tools'],set('window.workspace.separate_tools'))),
+        h('details',{class:'workspace-connected-options'},h('summary',null,t('workspace.settings_compatibility')),
+          row(t('workspace.adaptive_size'),t('workspace.connected_size_help'),switchEl(!!s['window.workspace.adaptive_size'],set('window.workspace.adaptive_size'))))),
+      section('appearance',t('workspace.settings_appearance'),'eye',
+        row(t('workspace.glass'),t('workspace.glass_help'),switchEl(!!s['window.workspace.glass'],set('window.workspace.glass'))),
+        row(t('workspace.rounded'),caps.position?null:t('settings.not_available'),switchEl(!!s['window.workspace.rounded'],set('window.workspace.rounded'))),
+        row(t('settings.workspace_opacity'),null,rangeCell('window.workspace.window_opacity',40,100,!caps.window_opacity,t('settings.workspace_opacity')))),
+      section('tools',t('workspace.settings_tools'),'tools',
+        h('details',{class:'workspace-overrides'},h('summary',null,t('settings.tool_override')),h('div',{class:'stack tight'},selected,override))),
+      section('behavior',t('workspace.settings_behavior'),'gear',
+        row(t('settings.workspace_restore'),null,switchEl(!!s['app.restore_popouts'],set('app.restore_popouts'))),
+        row(t('settings.workspace_pin'),caps.pin?null:t('settings.not_available'),switchEl(!!s['window.workspace.pinned'],v=>caps.pin?set('window.workspace.pinned')(v):toast(t('settings.not_available'),{kind:'warn'}))),
+        row(t('settings.workspace_lock'),null,switchEl(!!s['window.workspace.locked'],set('window.workspace.locked'))),
+        row(t('ui.b272_settings_031'),t('settings.workspace_close_help'),seg([['quit',t('ui.b272_settings_033')],['tray',t('ui.b272_settings_034')]],s['app.close_behavior'],set('app.close_behavior'))),
+        h('details',{class:'workspace-platform-options'},h('summary',null,t('settings.platform',{name:caps.platform})),
+          row(t('ui.b272_settings_028'),t('ui.b272_settings_029'),seg([['auto',t('settings.auto')],['xwayland','XWayland'],['wayland',t('ui.b272_settings_030')]],s['app.window_backend'],set('app.window_backend'))),
+          (caps.notes||[]).map(n=>h('p',{class:'small muted'},capabilityNote(n))))));
+    // Native menu and Settings edit the same preferences. Synchronize only the
+    // controls that changed; do not rebuild the page or interrupt another edit.
+    const syncWorkspaceControls=e=>{
+      if(!b.isConnected)return;
+      const keys=Object.keys(e.detail||{});
+      if(!keys.length)return;
+      if(keys.includes('window.workspace.toolbar')&&!toolbarBusy)drawToolbarPrefs();
+      for(const input of b.querySelectorAll('[data-setting-key]')){
+        const key=input.dataset.settingKey;if(!keys.includes(key))continue;
+        if(input.type==='checkbox')input.checked=!!setting(key);
+        else if(document.activeElement!==input){input.value=String(setting(key));const out=input.parentElement.querySelector('[data-range-unit]');if(out)out.textContent=input.value+out.dataset.rangeUnit;}
+      }
+      for(const [key,selector,values] of [
+        ['window.workspace.orientation','[data-toolbar-orientation]',['horizontal','vertical']],
+        ['window.workspace.toolbar_labels','[data-toolbar-labels]',['icons','full','hover']],
+        ['window.workspace.live_filter','[data-toolbar-filter]',['all','alpha','swarm']]]){
+        if(!keys.includes(key))continue;
+        b.querySelectorAll(selector+' [role=radio]').forEach((btn,i)=>{const active=setting(key)===values[i];btn.classList.toggle('active',active);btn.setAttribute('aria-checked',String(active));});
+      }
+    };
+    document.addEventListener('settings-changed',syncWorkspaceControls);
+    unsub.push(()=>document.removeEventListener('settings-changed',syncWorkspaceControls));
+    drawOverride();return;
+  }
   const capRow = (label, ok) => h('div', { class: 'row small' }, h('span', { class: 'dot ' + (ok ? 'connected' : '') }), label, h('span', { class: 'muted' }, ok ? translateUI('settings.supported') : translateUI('settings.not_available')));
   b.append(h('h2', { style: { marginTop: 0 } }, translateUI('ui.windows_popouts')),
     h('div', { class: 'card inset stack tight' }, h('div', null, h('strong', null, caps.mode === 'qt' ? translateUI('ui.b272_settings_020') : translateUI('ui.b272_settings_021')), h('span', { class: 'muted small' }, translateUI('settings.platform', { name: caps.platform }))),
@@ -160,33 +303,72 @@ function toolPrefCard(toolId, def, caps) {
       h('span', { class: 'label' }, translateUI('ui.window')), rangeCell(`window.${toolId}.window_opacity`, 40, 100, !caps.window_opacity, translateUI('ui.window')),
       h('span', { class: 'label' }, translateUI('ui.text_size')), rangeCell(`window.${toolId}.text_scale`, 70, 180, false, translateUI('ui.text_size'))));
 }
-function rangeCell(key, min, max, disabled, label = key) {
-  const lbl = h('span', { class: 'tiny muted', style: { width: '34px', display: 'inline-block' } }, state.settings[key] + '%');
-  return h('div', { class: 'row', style: { minWidth: '140px' } }, h('input', { type: 'range', min, max, step: 5, value: state.settings[key], disabled: disabled ? 'disabled' : null, 'aria-label': label,
-    oninput: (e) => { lbl.textContent = e.target.value + '%'; }, onchange: (e) => set(key)(Number(e.target.value)) }), lbl);
+function rangeCell(key, min, max, disabled, label = key, unit = '%', step = null) {
+  const current=key==='window.workspace.horizontal_shortcut_target'?Math.max(min,Math.min(max,Number(state.settings[key]??6))):state.settings[key];
+  const lbl = h('span', { class: 'tiny muted', dataset:{rangeUnit:unit}, style: { width: '42px', display: 'inline-block' } }, current + unit);
+  return h('div', { class: 'row', style: { minWidth: '140px' } }, h('input', { type: 'range', min, max, step: step ?? (key.endsWith('opacity') ? 1 : 5), value: current, dataset:{settingKey:key}, disabled: disabled ? 'disabled' : null, 'aria-label': label,
+    oninput: (e) => { lbl.textContent = e.target.value + unit; }, onchange: (e) => set(key)(Number(e.target.value)) }), lbl);
 }
 
 // --------------------------------------------------------- notifications
 async function notifications(b) {
   const s = state.settings;
   const n = state.boot.notifier;
-  const routes = [['off', translateUI('settings.off')], ['toast', translateUI('settings.toast')], ['os', translateUI('settings.os')], ['both', translateUI('settings.both')]];
+  // Keep the existing route schema; independent channel controls are simply
+  // a more readable representation of the four possible combinations.
+  function channels(key) {
+    let value=s[key];
+    let busy=false;
+    const built=h('input',{type:'checkbox',checked:value==='toast'||value==='both','aria-label':t('notify.companion_channel')});
+    const os=h('input',{type:'checkbox',checked:value==='os'||value==='both','aria-label':t('notify.system_channel')});
+    const sync=()=>{built.checked=value==='toast'||value==='both';os.checked=value==='os'||value==='both';};
+    async function change(){
+      if(busy)return;
+      const next=built.checked?(os.checked?'both':'toast'):(os.checked?'os':'off');
+      busy=true;built.disabled=os.disabled=true;
+      try{await saveSettings({[key]:next});value=next;}catch(e){state.settings[key]=value;toast(e.message,{kind:'warn'});}
+      finally{busy=false;built.disabled=os.disabled=false;sync();}
+    }
+    built.addEventListener('change',change);os.addEventListener('change',change);
+    return h('div',{class:'row wrap notify-channels',dataset:{notifyKey:key}},
+      h('label',{class:'row tight'},built,t('notify.companion_channel')),
+      h('label',{class:'row tight'},os,t('notify.system_channel')));
+  }
+  // Stable setting identity for native/browser audit; no visual change.
+  function notificationSwitch(key) {
+    const control = switchEl(s[key], set(key));
+    control.dataset.notifyKey = key;
+    return control;
+  }
   b.append(h('h2', { style: { marginTop: 0 } }, translateUI('ui.notifications')),
     notice('info', translateUI('settings.notification_help')),
-    row(translateUI('ui.b272_settings_047'), null, seg(routes, s['notify.alpha'], set('notify.alpha'))),
-    row(translateUI('ui.b272_settings_048'), null, seg(routes, s['notify.swarm'], set('notify.swarm'))),
-    row(translateUI('ui.b272_settings_049'), translateUI('ui.b272_settings_050'), seg(routes, s['notify.other'], set('notify.other'))),
-    row(translateUI('ui.b272_settings_051'), translateUI('ui.b272_settings_052'), seg(routes, s['notify.test'], set('notify.test'))),
-    row(translateUI('ui.timers'), translateUI('settings.timer_alert_help'), seg(routes, s['notify.timer'], set('notify.timer'))),
-    row(translateUI('ui.b272_settings_053'), translateUI('ui.b272_settings_054'), switchEl(s['notify.quiet'], set('notify.quiet'))),
+    row(translateUI('ui.b272_settings_047'), null, channels('notify.alpha')),
+    row(t('ui.phenomena'), t('phenomena.notification_help'), channels('notify.phenomena')),
+    ...['grass','water','dust','shadow','unknown'].map(kind=>{
+      const key='notify.phenomena.'+kind;
+      return row(kind==='unknown'?t('phenomena.other_type'):phenomenonType(kind),null,notificationSwitch(key));
+    }),
+    row(translateUI('ui.b272_settings_048'), null, channels('notify.swarm')),
+    row(translateUI('ui.b272_settings_049'), translateUI('ui.b272_settings_050'), channels('notify.other')),
+    row(translateUI('ui.b272_settings_051'), translateUI('ui.b272_settings_052'), channels('notify.test')),
+    row(translateUI('ui.timers'), translateUI('settings.timer_alert_help'), channels('notify.timer')),
+    row(translateUI('ui.b272_settings_053'), translateUI('ui.b272_settings_054'), notificationSwitch('notify.quiet')),
+    h('h3',null,t('notify.toast_appearance')),
+    row(t('notify.live_presentation'),t('notify.live_presentation_help'),
+      seg([['workspace',t('workspace.title')],['standalone',t('notify.standalone')]],s['notify.live_presentation'],set('notify.live_presentation'))),
+    row(t('notify.toast_style'),null,seg([['compact',t('ui.compact')],['detailed',t('notify.detailed')]],s['notify.toast_style'],set('notify.toast_style'))),
+    row(t('notify.toast_art'),null,notificationSwitch('notify.toast_art')),
     row(translateUI('ui.b272_settings_055'), translateUI('ui.b272_settings_056'), seg([['top-left', '↖'], ['top-right', '↗'], ['bottom-left', '↙'], ['bottom-right', '↘']], s['notify.toast_corner'], set('notify.toast_corner'))),
-    row(translateUI('ui.b272_settings_057'), null, seg([['primary', translateUI('ui.b272_settings_058')], ['main-window', translateUI('ui.b272_settings_059')]], s['notify.toast_screen'], set('notify.toast_screen'))),
+    row(translateUI('ui.b272_settings_057'), null, seg([['workspace',t('workspace.title')],['primary',translateUI('ui.b272_settings_058')],['main-window',translateUI('ui.b272_settings_059')]],s['notify.toast_screen'],set('notify.toast_screen'))),
     row(translateUI('ui.b272_settings_060'), null, h('div', { class: 'row' }, h('input', { class: 'input', type: 'number', min: 3, max: 60, value: s['notify.toast_duration'], style: { width: '90px' }, onchange: (e) => set('notify.toast_duration')(Number(e.target.value)) }), translateUI('settings.seconds'))),
     row(translateUI('ui.b272_settings_061'), null, rangeCell('notify.toast_opacity', 60, 100)),
     row(translateUI('ui.b272_settings_062'), null, h('div', { class: 'row' }, h('input', { class: 'input', type: 'number', min: 1, max: 365, value: s['notify.retention_days'], style: { width: '90px' }, onchange: (e) => set('notify.retention_days')(Number(e.target.value)) }), translateUI('settings.days'))),
+    h('h3',null,t('notify.system_channel')),
+    h('p',{class:'small muted'},t('notify.system_help')),
     row(translateUI('ui.b272_settings_063'), n.available ? translateUI('ui.b272_settings_064') : apiErrorText(n.reason), h('span', { class: 'badge ' + (n.available ? 'verified' : 'unknown') }, n.backend)),
-    h('div', { class: 'row', style: { marginTop: '12px' } }, h('button', { class: 'btn', onclick: async () => { const r = await post('/api/live/test', { kind: 'alpha' }); const d = r.delivery || {};
-      toast(translateUI('settings.test_delivery', { toast: d.toast ? (d.toast.delivered ? translateUI('settings.shown') : translateUI('settings.not_shown')) : translateUI('settings.off'), os: d.os ? (d.os.delivered ? translateUI('settings.sent') : translateUI('settings.failed', { error: apiErrorText(d.os.error) || '' })) : translateUI('settings.off') }), { timeout: 6000 }); } }, icon('bell'), translateUI('settings.send_test'))));
+    h('div',{class:'stack tight'},h('p',{class:'small muted'},t('notify.test_help')),
+    h('div', { class: 'row wrap', style: { marginTop: '4px' } }, ['alpha','swarm'].map(kind=>h('button', { class: 'btn', onclick: async () => { const r = await post('/api/live/test', { kind }); const d = r.delivery || {};
+      toast(translateUI('settings.test_delivery', { toast: d.toast ? (d.toast.delivered ? translateUI('settings.shown') : translateUI('settings.not_shown')) : translateUI('settings.off'), os: d.os ? (d.os.delivered ? translateUI('settings.sent') : translateUI('settings.failed', { error: apiErrorText(d.os.error) || '' })) : translateUI('settings.off') }), { timeout: 6000 }); } }, icon('bell'), t('notify.test_'+kind))))));
 }
 
 // -------------------------------------------------------------- sources
@@ -202,10 +384,16 @@ async function internalReportingSettings() {
 }
 
 async function sources(b) {
-  const [src, n, internal] = await Promise.all([
-    get('/api/live/source'), get('/api/news'), internalReporting() ? internalReportingSettings() : null,
+  const [src, n, internal, ph] = await Promise.all([
+    get('/api/live/source'), get('/api/news'), internalReporting() ? internalReportingSettings() : null, get('/api/live/phenomena/source'),
   ]);
   b.append(h('h2', { style: { marginTop: 0 } }, translateUI('ui.live_news')), ...(internal ? [internal] : []),
+    row(t('ui.phenomena')+' · Alphapedia',t('phenomena.status.'+(ph.configured?ph.status:'unconfigured')),
+      ph.configured?switchEl(ph.enabled&&ph.status!=='disabled',async value=>{
+        await saveSettings({'live.phenomena.enabled':value});
+        await post('/api/live/phenomena/connect');
+        render(document.getElementById('main'),{parts:['sources']});
+      }):h('button',{class:'btn small',onclick:()=>go('#/live/phenomena')},t('ui.reference_encounter'))),
     row(translateUI('ui.b272_settings_065'), translateUI('ui.b272_settings_066'),
       h('div', { class: 'stack tight' }, h('div', { class: 'row' }, h('span', { class: 'dot ' + (src.enabled ? src.status : '') }), src.enabled ? uiLabel(cap(src.status)) : translateUI('settings.off'),
         src.last_success_at ? h('span', { class: 'small muted' }, translateUI('settings.last_data'), relTime(src.last_success_at)) : null),
@@ -230,6 +418,7 @@ async function sources(b) {
         toast(r.ok ? translateUI('settings.checked_posts', { count: r.count }) : translateUI('settings.refresh_failed', { error: apiErrorText(r.error) }), { kind: r.ok ? 'info' : 'warn', timeout: 6000 }); render(document.getElementById('main'), { parts: ['sources'] }); } }, icon('refresh'), translateUI('settings.check_now')),
       n.feed ? h('span', { class: 'small muted' }, n.feed.ok ? translateUI('settings.last_check_ok', { date: relTime(n.feed.checked_at) }) : translateUI('settings.last_check_failed', { date: relTime(n.feed.checked_at), error: apiErrorText(n.feed.error) })) : h('span', { class: 'small muted' }, translateUI('settings.never_checked')))),
     row(translateUI('ui.b272_settings_075'), translateUI('settings.no_feed'), badge('UNKNOWN', translateUI('settings.not_connected'))));
+  const hub=marketConnection();b.append(hub.node);unsub.push(hub.bind());
 }
 
 // --------------------------------------------------------------- guides
@@ -404,10 +593,10 @@ async function performanceSec(b) {
     h('p', { class: 'small muted' }, translateUI('performance.intro')),
     row(translateUI('performance.profile'), translateUI('performance.' + profile + '_help'),
       choices('performance.profile', ['lightweight', 'balanced', 'quality', 'custom'], 'balanced', translateUI('performance.profile'), redraw)),
-    profile === 'custom' ? row(translateUI('performance.batch'), translateUI('performance.batch_help'),
-      choices('performance.item_batch', ['small', 'normal', 'large'], 'normal', translateUI('performance.batch'))) : null,
-    profile === 'custom' ? row(translateUI('performance.motion'), translateUI('performance.motion_help'),
-      choices('performance.default_motion', ['conservative', 'standard', 'enhanced'], 'standard', translateUI('performance.motion'))) : null,
+    ...(profile === 'custom' ? [row(translateUI('performance.batch'), translateUI('performance.batch_help'),
+      choices('performance.item_batch', ['small', 'normal', 'large'], 'normal', translateUI('performance.batch'))),
+    row(translateUI('performance.motion'), translateUI('performance.motion_help'),
+      choices('performance.default_motion', ['conservative', 'standard', 'enhanced'], 'standard', translateUI('performance.motion')))] : []),
     h('p', { class: 'small muted' }, translateUI('performance.overrides')),
     h('p', { class: 'small muted' }, translateUI('performance.always')),
     h('button', { class: 'btn ghost small', onclick: async () => {
@@ -458,6 +647,7 @@ async function startupSec(b) {
   if (native) unsub.push(on('shell.file', (d) => { if (d && d.purpose === 'launcher' && d.path) savePath(d.path); }));
   b.append(h('div', null, h('h2', { style: { marginTop: 0 } }, translateUI('system.startup')),
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('system.startup_help')),
+    h('div', { class: 'row wrap' }, h('button', { class: 'btn small', onclick: () => go('#/home?setup=1') }, translateUI('ui.welcome_reopen'))),
     h('div', { class: 'card tight startup-hero', style: { margin: '4px 0 12px' } },
       row(translateUI('system.auto_open'), translateUI('system.auto_open_intro')
         + translateUI('system.auto_open_helper')
@@ -480,7 +670,7 @@ async function startupSec(b) {
     row(translateUI('ui.b272_settings_084'), translateUI('system.autostart_help'), switchEl(g.integrations.login, integ('login', { minimized: !!s['app.start_minimized'] }))),
     row(translateUI('ui.b272_settings_085'), translateUI('system.tray_help'), switchEl(!!s['app.start_minimized'], async (v) => {
       await saveSettings({ 'app.start_minimized': v }); if (g.integrations.login) await post('/api/game/integration', { kind: 'login', enable: true, minimized: v }); })),
-    row(translateUI('ui.b272_settings_086'), translateUI('system.restore_popouts'), switchEl(!!s['app.restore_popouts'], (v) => saveSettings({ 'app.restore_popouts': v }))),
+    native ? null : row(translateUI('ui.b272_settings_086'), translateUI('system.restore_popouts'), switchEl(!!s['app.restore_popouts'], (v) => saveSettings({ 'app.restore_popouts': v }))),
     row(translateUI('system.game_shortcut'), translateUI('system.game_shortcut_help'), switchEl(g.integrations.shortcut, integ('shortcut'))),
     h('div', { class: 'tiny muted' }, translateUI('system.auto_first')),
     h('div', { class: 'row', style: { marginTop: '10px' } }, h('button', { class: 'btn ghost small', onclick: async () => {
@@ -490,13 +680,61 @@ async function startupSec(b) {
 
 // --------------------------------------------------------------- updates (news, reference data, Companion)
 async function updatesSec(b) {
-  const [ref, app, n] = await Promise.all([get('/api/reference/status'), get('/api/app-update/status'), get('/api/news')]);
+  const [ref, app, n, review] = await Promise.all([get('/api/reference/status'), get('/api/app-update/status'), get('/api/news'), get('/api/reference/review')]);
+  if(!b.isConnected)return;
   const redraw = () => { b.innerHTML = ''; updatesSec(b); };
   const s = state.settings;
   const f = n.feed;
   const refUsing = ref.using === 'downloaded' ? translateUI('system.updated_data', { date: fmtDate(ref.downloaded.dump_date), revision: ref.downloaded.revision })
     : translateUI('system.builtin_data', { date: fmtDate(ref.built_in.dump_date) });
   const latest = app.latest;
+  const downloadBox=h('div',{class:'stack tight update-downloads'});
+  const progress=h('progress',{max:100,value:0,hidden:true,'aria-label':t('update.download_progress')});
+  const result=h('div',{class:'small muted',role:'status'});
+  const folder=h('button',{class:'btn ghost small',hidden:SHELL!=='qt',onclick:()=>post('/api/shell/command',{action:'open_update_folder'})},icon('download'),t('update.open_folder'));
+  folder.hidden=true;
+  const install=h('button',{class:'btn primary small',hidden:true,onclick:()=>post('/api/shell/command',{action:'prepare_app_install'})},icon('refresh'),t('update.install_restart'));
+  const controls=h('div',{class:'row wrap'});
+  let active=app.download?.state==='downloading';
+  function drawProgress(d){
+    if(d?.state==='verified'){
+      progress.hidden=true;result.textContent=t('update.verified_saved')+' '+(d.path||'');folder.hidden=SHELL!=='qt';install.hidden=SHELL!=='qt'||!app.install_supported;return;
+    }
+    install.hidden=true;
+    if(d?.state==='failed'){progress.hidden=true;result.textContent=t('update.download_failed');return;}
+    if(d?.state==='downloading'){
+      progress.hidden=false;
+      if(d.total>0)progress.value=Math.min(100,d.bytes/d.total*100);else progress.removeAttribute('value');
+      result.textContent=t('update.download_progress')+' · '+(d.bytes/1048576).toFixed(1)+' MB';
+    }
+  }
+  async function downloadPackage(p){
+    if(active)return;active=true;folder.hidden=true;progress.hidden=false;progress.removeAttribute('value');result.textContent=t('update.verifying');
+    controls.querySelectorAll('button').forEach(e=>e.disabled=true);
+    try {
+      const out=await post('/api/app-update/download',{asset:p.name});
+      if(!out.verified)throw Error(t('update.download_failed'));
+      drawProgress({state:'verified',path:out.path});
+    }catch(e){progress.hidden=true;result.textContent=e.message;}
+    finally{active=false;controls.querySelectorAll('button').forEach(e=>e.disabled=false);}
+  }
+  if(app.available&&latest){
+    if(app.download_ready){
+      mount(controls,latest.packages.map(p=>h('button',{class:'btn primary small',disabled:active,dataset:{updateAsset:p.name},onclick:()=>downloadPackage(p)},icon('download'),t('update.download_verified')+(p.bytes?' · '+(p.bytes/1048576).toFixed(1)+' MB':''))));
+      downloadBox.append(controls,progress,result,folder,install,h('div',{class:'tiny muted'},t('update.manual_install')));
+      drawProgress(app.download);
+      unsub.push(on('app_update',d=>{
+        if(!b.isConnected)return;
+        if(typeof d?.progress==='number'){active=true;controls.querySelectorAll('button').forEach(e=>e.disabled=true);drawProgress({state:'downloading',bytes:d.progress,total:d.total});}
+        if(d?.download_state)get('/api/app-update/status').then(s=>{if(!b.isConnected)return;active=false;controls.querySelectorAll('button').forEach(e=>e.disabled=false);drawProgress(s.download);}).catch(()=>{});
+      }));
+    }else downloadBox.append(notice('info',t('update.no_verified_package')));
+  }
+  const reviewBox=h('details',{class:'card inset stack tight reference-review'},h('summary',null,t('update.reference_review')+' · '+review.needs_review+' / '+review.total),
+    h('p',{class:'small muted'},t('update.review_help')),
+    review.records.map(r=>h('div',{class:'stack tight'},h('div',{class:'row wrap'},h('strong',{class:'grow'},r.title),h('span',{class:'tiny muted'},fmtDate(r.published)),h('span',{class:'chip'},t(r.status==='documented'?'update.documented':'update.needs_review'))),
+      r.impact.length?h('ul',{class:'small'},r.impact.map(x=>h('li',null,x))):null,extLink(r.source_url,t('system.release_page')))),
+    !review.records.length?h('p',{class:'small muted'},t('common.empty')):null);
   b.append(h('div', null, h('h2', { style: { marginTop: 0 } }, translateUI('ui.updates')),
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('system.updates_intro')),
     h('h3', null, translateUI('system.official_news')),
@@ -514,6 +752,7 @@ async function updatesSec(b) {
         ref.previous_available ? h('button', { class: 'btn small ghost', onclick: async () => { await post('/api/reference/rollback'); toast(translateUI('system.previous_restored')); redraw(); } }, translateUI('system.previous_data')) : null,
         ref.downloaded ? h('button', { class: 'btn small ghost', onclick: async () => { await post('/api/reference/reset'); toast(translateUI('system.builtin_active')); redraw(); } }, translateUI('system.use_builtin')) : null)]
       : h('div', { class: 'small muted' }, translateUI('system.no_data_updates')),
+    reviewBox,
     h('h3', null, 'PokeMMO Companion'),
     row(translateUI('ui.b272_settings_089'), translateUI('system.app_version', { version: app.current, check: app.checked_at ? translateUI('system.last_check_suffix', { date: relTime(app.checked_at) }) : '' }),
       switchEl(!!s['app_updates.auto_check'], (v) => saveSettings({ 'app_updates.auto_check': v }))),
@@ -531,45 +770,100 @@ async function updatesSec(b) {
         h('span', { class: 'tiny muted' }, latest.published_at ? ` · ${fmtDate(latest.published_at)}` : '')),
       app.available && latest.notes ? h('details', null, h('summary', { class: 'small' }, translateUI('system.whats_new')), h('pre', { class: 'small', style: { whiteSpace: 'pre-wrap', margin: 0 } }, latest.notes)) : null,
       app.available ? h('div', { class: 'row wrap' }, extLink(latest.url, translateUI('system.release_page')),
-        app.verified_downloads ? h('span', { class: 'tiny muted' }, translateUI('system.verified_download')) : h('span', { class: 'tiny muted' }, translateUI('system.download'))) : null) : null));
+        app.download_ready ? h('span', { class: 'tiny muted' }, translateUI('system.verified_download')) : null) : null,
+      app.available?downloadBox:null) : null));
 }
 
 // --------------------------------------------------------------- backup & recovery
 async function backupSec(b) {
   const st = await get('/api/backup/list');
   const auto = st.backups.find((x) => x.label === 'automatic');
+  const mediaCheck = h('div', { class: 'stack tight', 'aria-live': 'polite' });
   const fmtSize = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
   const listEl = h('div', { class: 'list-rows' }, st.backups.length ? st.backups.map((x) => h('div', { class: 'list-row compact' },
     h('div', { class: 'grow' }, h('div', null, fmtDate(x.created_at, true), h('span', { class: 'tiny muted' }, ` · ${x.label}`)),
       h('div', { class: 'tiny muted mono ellipsis' }, `${x.name} · ${fmtSize(x.bytes)}`)),
-    x.kind === 'archive' ? h('button', { class: 'btn small', onclick: () => restoreFlow({ name: x.name }) }, translateUI('system.restore'))
+    x.kind === 'archive' ? h('button', { class: 'btn small', disabled: !!st.pending_restore, onclick: () => restoreFlow({ name: x.name }) }, translateUI('system.restore'))
       : h('span', { class: 'tiny muted', title: translateUI('system.database_help') }, translateUI('system.database_copy')))) :
     h('div', { class: 'small muted' }, translateUI('ui.settings_backup_no')));
   b.append(h('div', null, h('h2', { style: { marginTop: 0 } }, translateUI('ui.backup_recovery')),
     st.recovered ? notice(st.recovered.recovered ? 'info' : 'warn', st.recovered.recovered ? translateUI('system.restore_finished') : translateUI('system.restore_interrupted', { reason: apiErrorText(st.recovered.reason) })) : null,
+    st.pending_restore ? h('div', { class: 'stack tight' },
+      notice('warn', translateUI('system.pending_restore_help')),
+      h('div', { class: 'row wrap' },
+        h('button', { class: 'btn primary', onclick: () => retryRestore() }, translateUI('system.retry_restore')),
+        h('button', { class: 'btn', onclick: () => pickBackupFile(true) }, translateUI('system.retry_restore_file')))) : null,
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('ui.settings_backup_full')),
     h('p', { class: 'small muted' }, translateUI('ui.settings_backup_scope')),
+    st.auto_failed_at ? notice('warn', translateUI('system.backup_failed', { date: fmtDate(st.auto_failed_at, true) })) : null,
     row(translateUI('ui.settings_backup_auto'), auto ? translateUI('system.backup_last', { date: fmtDate(auto.created_at, true) }) : translateUI('system.backup_auto'),
       h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': translateUI('ui.settings_backup_auto'), onchange: (e) => saveSettings({ 'backup.auto_hours': Number(e.target.value) }) },
         [[0, translateUI('settings.off')], [6, translateUI('system.every6')], [12, translateUI('system.every12')], [24, translateUI('system.daily')], [72, translateUI('system.every3days')], [168, translateUI('system.weekly')]].map(([v, l]) =>
           h('option', { value: v, selected: Number(st.auto_hours) === v ? 'selected' : null }, l)))),
     h('div', { class: 'row wrap', style: { margin: '10px 0' } },
-      h('button', { class: 'btn primary', onclick: async (e) => { e.currentTarget.disabled = true; const r = await post('/api/backup/archive'); toast(translateUI('system.backup_saved', { name: r.name }), { timeout: 6000 }); b.innerHTML = ''; backupSec(b); } }, icon('download'), translateUI('ui.settings_backup_now')),
-      h('button', { class: 'btn', onclick: () => pickBackupFile() }, icon('upload'), translateUI('ui.settings_backup_restore')),
+      h('button', { class: 'btn primary', disabled: !!st.pending_restore, onclick: async (e) => {
+        const button = e.currentTarget;
+        button.disabled = true;
+        try {
+          const r = await post('/api/backup/archive');
+          toast(translateUI('system.backup_saved', { name: r.name }), { timeout: 6000 });
+          mount(b); await backupSec(b);
+        } catch (error) {
+          toast(error.message, { kind: 'warn', timeout: 7000 });
+        } finally { button.disabled = false; }
+      } }, icon('download'), translateUI('ui.settings_backup_now')),
+      h('button', { class: 'btn', disabled: !!st.pending_restore, onclick: () => pickBackupFile() }, icon('upload'), translateUI('ui.settings_backup_restore')),
       h('button', { class: 'btn ghost', onclick: async () => downloadJson(`pokemmo-companion-data-${new Date().toISOString().slice(0, 10)}.json`, await get('/api/backup/export')) }, translateUI('ui.settings_backup_export'))),
+    h('div', { class: 'row wrap' },
+      h('button', { class: 'btn small', onclick: async e => {
+        const button = e.currentTarget;
+        button.disabled = true;
+        mount(mediaCheck, h('span', { class: 'small muted' }, translateUI('advanced.working')));
+        try {
+          const result = await get('/api/media/integrity');
+          const issues = result.missing + result.altered + result.unregistered + result.staged;
+          mount(mediaCheck, notice(issues ? 'warn' : 'info', translateUI('system.media_check_result', result)),
+            issues ? h('div', { class: 'stack tight small' }, translateUI('system.media_check_help'),
+              h('div', { class: 'mono' }, result.folder),
+              h('ul', null, Object.entries(result.examples).filter(([, values]) => values.length).map(([key, values]) =>
+                h('li', null, translateUI('system.media_check_' + key), ': ', values.join(', '),
+                  result[key] > values.length ? ' …' : '')))) : null);
+        } catch (error) {
+          mount(mediaCheck, notice('warn', apiErrorText(error.message)));
+        } finally { button.disabled = false; }
+      } }, icon('refresh'), translateUI('system.media_check'))),
+    mediaCheck,
     h('div', { class: 'small' }, translateUI('ui.settings_backup_folder'), h('span', { class: 'mono' }, st.folder)),
     h('h3', null, translateUI('ui.settings_backup_saved')), listEl));
 
-  function pickBackupFile() {
-    const inp = h('input', { type: 'file', accept: '.zip,.json,application/zip,application/json', style: { display: 'none' } });
+  let retrying = false;
+  async function retryRestore(src = {}) {
+    if (retrying) return;
+    retrying = true;
+    try {
+      const result = await post('/api/backup/retry', src);
+      if (result.recovered) {
+        toast(translateUI('system.restore_finished'), { timeout: 7000 });
+        location.reload();
+      } else {
+        toast(apiErrorText(result.reason), { kind: 'warn', timeout: 7000 });
+        if (b.isConnected) { mount(b); await backupSec(b); }
+      }
+    } catch (error) {
+      toast(error.message, { kind: 'warn', timeout: 7000 });
+    } finally { retrying = false; }
+  }
+
+  function pickBackupFile(recovery = false) {
+    const inp = h('input', { type: 'file', accept: recovery ? '.zip,application/zip' : '.zip,.json,application/zip,application/json', style: { display: 'none' } });
     inp.addEventListener('change', () => {
       const f = inp.files[0]; inp.remove(); if (!f) return;
       const r = new FileReader();
-      if (f.name.toLowerCase().endsWith('.json')) {
+      if (!recovery && f.name.toLowerCase().endsWith('.json')) {
         r.onload = () => { try { restoreFlow({ payload: JSON.parse(r.result) }); } catch (e) { toast(translateUI('system.invalid_backup'), { kind: 'warn' }); } };
         r.readAsText(f);
       } else {
-        r.onload = () => restoreFlow({ data_b64: String(r.result).split(',')[1] });
+        r.onload = () => (recovery ? retryRestore : restoreFlow)({ data_b64: String(r.result).split(',')[1] });
         r.readAsDataURL(f);
       }
     });
@@ -586,6 +880,7 @@ async function backupSec(b) {
     const mode = await modal({ title: translateUI('system.restore_backup'), body: h('div', { class: 'stack' },
       h('div', { class: 'small' }, translateUI('system.backup_made', { date: pv.exported_at ? fmtDate(pv.exported_at, true) : translateUI('system.unknown_date'), version: pv.app_version || '?' })),
       pv.newer ? notice('warn', translateUI('system.newer_backup')) : null,
+      pv.media_missing ? notice('warn', translateUI('system.backup_missing_media', { count: pv.media_missing })) : null,
       h('ul', { class: 'small', style: { margin: 0 } }, lines),
       pv.runs_conflicting || pv.documents_conflicting ? h('div', { class: 'small muted' }, translateUI('system.conflicts', { runs: pv.runs_conflicting, items: pv.documents_conflicting })) : null,
       h('div', { class: 'small muted' }, translateUI('system.restore_scope')),
@@ -623,6 +918,7 @@ async function about(b) {
       h('li', null, translateUI('system.credit_items')),
       h('li', null, translateUI('system.credit_guides')),
       h('li', null, translateUI('system.credit_themes')),
+      h('li', null, t('market.credit'),' ',extLink('https://pokemmohub.com/','PokeMMO Hub')),
       h('li', null, translateUI('system.credit_live'), extLink(boot.alphapedia.website, 'Alphapedia'),
         ' · ', extLink(boot.alphapedia.discord, 'Alphapedia Discord'))),
     h('h3', null, translateUI('ui.diagnostics')),

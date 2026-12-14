@@ -57,7 +57,7 @@ const timeOf = (iso) => new Date(iso).toLocaleTimeString(locale(), { hour: '2-di
 const locationStatus = (match) => match?.status === 'ambiguous' ? translateUI('ui.live_location_ambiguous')
   : match?.status === 'unverified' ? translateUI('ui.live_location_unverified') : '';
 /** Card for one current Alpha/Swarm (several identical reports are one card, timed from the earliest). */
-function currentCard(g, compact, sprite) {
+function currentCard(g, compact, sprite, open = go) {
   const st = g.status;
   const sure = g.species_name && g.species_match !== 'ambiguous';  // a report naming several Pokémon shows its own title
   const name = (sure ? speciesLabel(g.species_id, g.species_name) : g.title) || translateUI('ui.live_no_title');
@@ -66,7 +66,7 @@ function currentCard(g, compact, sprite) {
   const reported = g.source_time && st.start_basis === 'report time';
   const time = reported ? g.source_time : g.received_at;
   return h('button', { class: `cur-card kind-${g.kind}${compact ? ' compact' : ''}`, dataset: { report: g.id, state: st.state },
-    onclick: () => go('#/live/reports/' + g.id) },
+    onclick: () => open('#/live/reports/' + g.id, g) },
   sprite,
   h('div', { class: 'cur-text' },
     h('div', { class: 'row tight' }, h('span', { class: `kind-label kind-${g.kind}` }, reportKind(g.kind))),
@@ -112,7 +112,7 @@ function syncCurrentEncounter(card, g, now, compact) {
   }
 }
 // One renderer and countdown scheduler for the Home cards and the Live current list.
-export function currentEncounters(root, { compact = false, wrap = card => card } = {}) {
+export function currentEncounters(root, { compact = false, wrap = card => card, open = go } = {}) {
   let cards = new Map();
   let skew = 0;
   let timer;
@@ -142,7 +142,7 @@ export function currentEncounters(root, { compact = false, wrap = card => card }
       cards = new Map();
       mount(root, reports.length ? reports.map(report => {
         const sprite = previous.get(report.id)?.card.querySelector('.rep-sprite') || h('div', { class: 'rep-sprite' });
-        const card = currentCard(report, compact, sprite);
+        const card = currentCard(report, compact, sprite, open);
         syncCurrentEncounter(card, report, now, compact);
         cards.set(report.id, { card, report });
         return wrap(card, report);
@@ -209,7 +209,9 @@ export async function render(el, route) {
     unsub.push(on('live.report', (d) => { if (d?.kind === 'phenomena') draw(); }));
     unsub.push(on('live.community', draw));
     unsub.push(on('live.phenomena', draw));
-    unsub.push(on('settings', (d) => { if (Object.hasOwn(d || {}, 'live.community.enabled')) draw(); }));
+    const reportingSettings = ({ detail }) => { if (Object.hasOwn(detail || {}, 'live.community.enabled')) draw(); };
+    document.addEventListener('settings-changed', reportingSettings);
+    unsub.push(() => document.removeEventListener('settings-changed', reportingSettings));
     return draw();
   }
   const seasonal = h('section', { class: 'stack tight', hidden: true });
@@ -242,7 +244,7 @@ export function sourceBar(src, { compact = false } = {}) {
       : h('button', { class: 'btn primary', onclick: consentDialog }, translateUI('ui.live_connect'))));
 }
 
-async function consentDialog() {
+export async function consentDialog({ navigate = true } = {}) {
   const ok = await modal({ title: translateUI('ui.live_connect_prompt'), body: h('div', { class: 'stack tight' },
     h('p', { style: { margin: 0 } }, translateUI('ui.live_consent_intro')),
     h('ul', { class: 'small', style: { margin: 0, color: 'var(--text-secondary)' } },
@@ -253,7 +255,11 @@ async function consentDialog() {
     h('div', { class: 'small' }, extLink(state.boot.alphapedia.website, 'Alphapedia'), ' · ',
       extLink('https://docs.ntfy.sh/subscribe/api/', 'ntfy subscribe API'))),
   actions: [{ label: translateUI('ui.cancel'), value: false, kind: 'ghost' }, { label: translateUI('ui.live_connect_read_only'), value: true, kind: 'primary' }] });
-  if (ok) { await saveSettings({ 'live.ntfy.consented': true, 'live.ntfy.enabled': true }); toast(translateUI('ui.live_connecting_feed')); go('#/live/reports'); }
+  if (!ok) return false;
+  await saveSettings({ 'live.ntfy.consented': true, 'live.ntfy.enabled': true });
+  toast(translateUI('ui.live_connecting_feed'));
+  if (navigate) go('#/live/reports');
+  return true;
 }
 
 async function testDialog() {
@@ -350,12 +356,14 @@ async function renderReports(el, selectedId, src, epoch) {
   unsub.push(on('live.community', (s) => {
     if (active()) el.querySelector('.community-source')?.replaceWith(communityBar('alpha', openSaved, s));
   }));
-  unsub.push(on('settings', (d) => {
-    if (!active() || !Object.hasOwn(d || {}, 'live.community.enabled')) return;
+  const reportingSettings = ({ detail }) => {
+    if (!active() || !Object.hasOwn(detail || {}, 'live.community.enabled')) return;
     el.querySelector('.community-source')?.replaceWith(communityBar('alpha', openSaved));
     load();
     refreshCurrent();
-  }));
+  };
+  document.addEventListener('settings-changed', reportingSettings);
+  unsub.push(() => document.removeEventListener('settings-changed', reportingSettings));
 }
 
 /** Pokémon sprite for a report, or a neutral fallback when the report doesn't name one species clearly.
@@ -451,7 +459,7 @@ export function reportRow(r, selected, compact) {
   h('div', { class: 'small muted nowrap' }, translateUI('ui.live_reported_prefix'), relTime(r.source_time || r.received_at)));
 }
 
-function renderReportDetail(el, r, onSaved) {
+export function renderReportDetail(el, r, onSaved, open=go) {
   const kind = r.is_test ? 'test' : r.kind;
   const d = r.delivery || {};
   mount(el, h('div', { class: 'card stack' },
@@ -469,7 +477,7 @@ function renderReportDetail(el, r, onSaved) {
     ['alpha', 'swarm'].includes(kind) && r.location_match?.status !== 'verified'
       ? h('p', { class: 'small muted', style: { margin: 0 } }, r.location ? locationStatus(r.location_match) : translateUI('ui.live_no_location')) : null,
     r.species_id ? h('div', { class: 'row' }, h('span', { class: 'small muted' }, translateUI('ui.live_mentioned')),
-      h('button', { class: 'btn small', onclick: () => go('#/pokedex/' + r.species_id) }, speciesLabel(r.species_id, r.species_name), icon('chev'))) : null,
+      h('button', { class: 'btn small', onclick: () => open('#/pokedex/' + r.species_id) }, speciesLabel(r.species_id, r.species_name), icon('chev'))) : null,
     h('dl', { class: 'kv small' },
       h('dt', null, translateUI(r.community ? 'community.observed' : 'ui.reported')), h('dd', null, r.source_time ? fmtDate(r.source_time, true) + ` (${relTime(r.source_time)})` : translateUI('ui.live_no_source_time')),
       h('dt', null, translateUI('ui.received')), h('dd', null, fmtDate(r.received_at, true) + (r.is_replay ? translateUI('ui.live_replayed_history') : '')),
@@ -532,7 +540,19 @@ export async function renderLegendaries(el, { compact = false, open = go } = {})
   };
   const monthName = (m, y) => new Date(y, m - 1, 1).toLocaleString(locale(), { month: 'long', year: 'numeric' });
   const cur = L.current, nxt = L.next;
-  mount(el, h('div', { class: 'stack', style: { maxWidth: '980px' } },
+  if (compact && document.body.classList.contains('workspace-panel')) {
+    const row=(region,mon)=>h('button',{class:'ws-roamer-row',type:'button',onclick:()=>open('#/pokedex/'+mon.id)},
+      h('div',{class:'ws-roamer-art'},roamerArt(mon,scaled('roamers',52))),
+      h('div',{class:'grow'},h('div',{class:'tiny muted'},gameTerm('region',cap(region))),
+        h('strong',null,speciesLabel(mon.id,mon.name)),h('div',{class:'row wrap tight'},typeChips(mon.types,true))),
+      icon('chev'));
+    mount(el,h('div',{class:'ws-roamer-widget'},
+      h('div',{class:'row wrap small'},h('strong',{class:'grow'},monthName(cur.month,cur.year)),sourceInfo('COMMUNITY-CYCLE')),
+      row('kanto',cur.kanto),row('johto',cur.johto),
+      h('div',{class:'tiny muted'},uiLabel(L.status_note))));
+    return;
+  }
+  mount(el, h('div', { class: 'stack live-reference-main', style: { maxWidth: el.closest('#main') ? 'none' : '980px' } },
     h('div', { class: 'card stack' }, h('div', { class: 'row wrap' }, h('h2', { style: { margin: 0, fontSize: '1.15rem' } }, translateUI('ui.live_this_month', { month: monthName(cur.month, cur.year) })), h('span', { class: 'grow' }),
       sourceInfo('COMMUNITY-CYCLE')),
     h('div', { class: 'legend-pair' }, card('kanto', cur.kanto), card('johto', cur.johto)),
@@ -554,6 +574,14 @@ export async function renderLegendaries(el, { compact = false, open = go } = {})
 export async function renderCave(el, { compact = false } = {}) {
   const C = await get('/api/live/cave');
   const latest = C.observations[0];
+  if(compact && document.body.classList.contains('workspace-panel')){
+    mount(el,h('div',{class:'ws-cave-widget stack tight'},
+      h('div',{class:'row wrap'},icon('crystal'),h('strong',{class:'grow'},translateUI('ui.live_rotation')),badge('UNKNOWN',translateUI('ui.unknown'))),
+      h('strong',null,uiLabel(C.current.label)),h('div',{class:'small muted'},uiLabel(C.current.reason)),
+      latest?h('div',{class:'small'},translateUI('ui.live_latest',{crystal:latest.crystal||'—',species:latest.species||'—',date:relTime(latest.observed_at)}),
+        h('div',{class:'tiny muted'},translateUI(latest.freshness==='recent'?'ui.live_obs_recent':'ui.live_obs_older'))):null));
+    return;
+  }
   const now = new Date(); now.setSeconds(0, 0);
   const localIso = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const form = h('form', { class: 'stack tight', onsubmit: async (e) => { e.preventDefault(); const f = new FormData(form);
@@ -566,7 +594,7 @@ export async function renderCave(el, { compact = false } = {}) {
     h('div', { class: 'field' }, h('label', null, translateUI('ui.live_kind')), h('select', { class: 'input', name: 'method' }, ['Single', 'Horde', 'Pickup', 'Other'].map((method) => h('option', { value: method }, uiLabel(method)))))),
   h('div', { class: 'field' }, h('label', null, translateUI('ui.notes')), h('input', { class: 'input', name: 'notes', maxlength: 500 })),
   h('div', { class: 'row' }, h('button', { class: 'btn primary', type: 'submit' }, translateUI('ui.live_save_observation')), h('span', { class: 'small muted' }, translateUI('ui.live_local_observation'))));
-  mount(el, h('div', { class: 'stack', style: { maxWidth: '980px' } },
+  mount(el, h('div', { class: 'stack live-reference-main', style: { maxWidth: el.closest('#main') ? 'none' : '980px' } },
     h('div', { class: 'card stack tight' }, h('div', { class: 'row' }, icon('crystal'), h('h2', { style: { margin: 0, fontSize: '1.15rem' } }, translateUI('ui.live_rotation')), h('span', { class: 'grow' }), badge('UNKNOWN', translateUI('ui.unknown'))),
       h('div', { style: { fontWeight: 600 } }, uiLabel(C.current.label)), h('div', { class: 'small muted' }, uiLabel(C.current.reason)),
       latest ? h('div', { class: 'small' }, translateUI('ui.live_latest', { crystal: latest.crystal || '—', species: latest.species || '—', date: relTime(latest.observed_at) }),

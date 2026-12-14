@@ -77,16 +77,27 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
   const moveAliases = new Map(d.moves.map((m) => [searchText(gameTerm('move', m.name)), m.name]));
   const moveDl = h('datalist', { id: 'team-moves-dl' }, d.moves.map((m) => h('option', { value: gameTerm('move', m.name) })));
   const redraw = () => mount(out, analyseTeam(t, d));
-  const save = async () => {
+  const saveButton = h('button', { class: 'btn primary', onclick: save }, translateUI('ui.team_save'));
+  async function save() {
+    if (saveButton.disabled) return;
+    saveButton.disabled = true;
     try {
       const body = { name, data: t };
       const res = doc ? await api('PUT', `/api/docs/team/${doc.id}`, body) : await post('/api/docs/team', body);
-      doc = res; toast(translateUI('ui.team_saved'));
-      onSaved && onSaved(res);
-    } catch (e) { toast(e.message, { kind: 'warn' }); }
-  };
+      doc = res;
+      await onSaved?.(res);
+      toast(translateUI('ui.team_saved'));
+    } catch (e) {
+      toast(e.message, { kind: 'warn' });
+    } finally {
+      saveButton.disabled = false;
+    }
+  }
   const slotEl = (i) => {
     const box = h('div', { class: 'card tight team-slot' });
+    // Keep the focused picker mounted. Replacing it during its change event
+    // can trigger another change on blur before the outer removal completes.
+    const extra = h('div');
     const draw = () => {
       const s = t.slots[i];
       const details = h('details', { class: 'team-slot-details' }, h('summary', { class: 'small' }, translateUI('ui.details_optional')));
@@ -106,9 +117,15 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
         h('div', { class: 'team-stats' }, h('span', { class: 'label' }, translateUI('ui.team_evs')), STATS.map(([k, l]) => h('label', { class: 'tiny' }, translateUI('boxui.stat_' + l.toLowerCase()), num('evs', k, 252)))),
         field(uiLabel('Notes'), h('textarea', { class: 'input', rows: '2', maxlength: '1000', oninput: (e) => { s.notes = e.target.value; } }, s.notes || '')));
       }
-      mount(box, speciesPicker({ label: translateUI('ui.team_slot', { count: number(i + 1) }), value: s ? s.species : null, onChange: (sid) => {
-        t.slots[i] = sid ? { ...(t.slots[i] && t.slots[i].species === sid ? t.slots[i] : {}), species: sid } : null; draw(); redraw(); } }), s ? details : null);
+      mount(extra, s ? details : null);
+      extra.hidden = !s;
     };
+    const picker = speciesPicker({ index: d.idx, label: translateUI('ui.team_slot', { count: number(i + 1) }), value: t.slots[i]?.species, onChange: (sid) => {
+      if ((t.slots[i]?.species || null) === sid) return;
+      t.slots[i] = sid ? { species: sid } : null;
+      draw(); redraw();
+    } });
+    box.append(picker, extra);
     draw();
     return box;
   };
@@ -117,25 +134,23 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
       h('div', { class: 'field grow' }, h('label', null, translateUI('ui.team_name')), h('input', { class: 'input', value: name, maxlength: 60, oninput: (e) => { name = e.target.value; } })),
       h('div', { class: 'field' }, h('label', null, translateUI('ui.team_purpose')), h('select', { class: 'input', onchange: (e) => { t.purpose = e.target.value; } },
         PURPOSES.map(([v, l]) => h('option', { value: v, selected: t.purpose === v ? 'selected' : null }, uiLabel(l))))),
-      h('button', { class: 'btn primary', onclick: save }, translateUI('ui.team_save')),
+      saveButton,
       doc && onDeleted ? h('button', { class: 'btn danger', onclick: async () => {
         const used = (await get(`/api/teams/${doc.id}/guides`)).guides.length;
         if (await confirmDialog(translateUI('ui.team_delete'), translateUI('ui.team_delete_prompt', { label: doc.name }) + (used ? translateUI('ui.team_delete_guide', { count: number(used) }) : ''), translateUI('ui.delete'), true)) {
           await api('DELETE', `/api/docs/team/${doc.id}`); onDeleted(); } } }, translateUI('ui.delete')) : null),
     moveDl,
-    h('div', { class: 'team-slots' }, [0, 1, 2, 3, 4, 5].map(slotEl)),
+    h('div', { class: 'team-slots' + (compact?' team-slots-compact':' team-slots-balanced') }, [0, 1, 2, 3, 4, 5].map(slotEl)),
     h('div', { class: 'card' }, h('label', { class: 'label' }, translateUI('ui.team_notes')), h('textarea', { class: 'input', rows: '2', maxlength: '4000', oninput: (e) => { t.notes = e.target.value; } }, t.notes)),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, translateUI('ui.team_coverage'))), out));
   redraw();
   return el;
 }
 
-/** Edit a team in a dialog (used from guides). Resolves with the saved doc or null. */
-export async function editTeamDialog(doc) {
-  let saved = null;
-  const body = await teamEditor(doc, { onSaved: (d) => { saved = d; }, compact: true });
+/** A guide handles the saved team as soon as the save succeeds, even after dismissal. */
+export async function editTeamDialog(doc, onSaved) {
+  const body = await teamEditor(doc, { onSaved, compact: true });
   await modal({ title: doc ? translateUI('ui.team_edit', { label: doc.name }) : translateUI('ui.team_new_team'), wide: true, body, actions: [{ label: translateUI('ui.close'), value: true, kind: 'ghost' }] });
-  return saved;
 }
 
 export { cap, pad3 };

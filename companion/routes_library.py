@@ -10,13 +10,44 @@ import re
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from typing import Any
 from urllib.parse import unquote
 
-from .services import importer
+from .services import importer, notes_zip, note_html
 from .services.external_links import open_external_url
-from .services.library import LibraryError, parse_guide_text, validate_observation
+from .services.library import LibraryConflict, LibraryError, parse_guide_text, preview_note_table, validate_observation
 from .storage import utcnow
+
+
+MAX_GUIDE_XML_BYTES = 8_000_000
+
+
+class _GuideXMLBuilder(ET.TreeBuilder):
+    def doctype(self, name, pubid, system):
+        # Office paragraph text needs no DTD or custom entity declarations.
+        raise LibraryError("Guide documents cannot contain XML document type declarations")
+
+
+def _guide_document_xml(data: bytes, member: str) -> ET.Element:
+    """Read only the required, bounded XML member; never extract the archive."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = [info for info in archive.infolist() if info.filename == member]
+            if len(entries) != 1:
+                raise LibraryError("Guide document must contain exactly one content XML file")
+            info = entries[0]
+            if info.flag_bits & 1 or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                raise LibraryError("Unsupported or encrypted guide document")
+            if info.file_size > MAX_GUIDE_XML_BYTES:
+                raise LibraryError("Guide document XML can be at most 8 MB when decompressed")
+            with archive.open(info) as stream:
+                raw = stream.read(MAX_GUIDE_XML_BYTES + 1)
+            if len(raw) != info.file_size or len(raw) > MAX_GUIDE_XML_BYTES:
+                raise LibraryError("Guide document XML size is invalid")
+        return ET.fromstring(raw, parser=ET.XMLParser(target=_GuideXMLBuilder()))
+    except (zipfile.BadZipFile, KeyError, ET.ParseError, RuntimeError, NotImplementedError, OSError, EOFError, zlib.error):
+        raise LibraryError("The file could not be read as a document") from None
 
 
 def doc_to_text(filename: str, data: bytes) -> tuple[str, list[str]]:
@@ -35,8 +66,7 @@ def doc_to_text(filename: str, data: bytes) -> tuple[str, list[str]]:
         warnings.append("HTML was converted to plain text; scripts, styles and images were removed.")
         return html.unescape(re.sub(r"<[^>]+>", "", raw)), warnings
     if name.endswith(".odt"):
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            root = ET.fromstring(z.read("content.xml"))
+        root = _guide_document_xml(data, "content.xml")
         T = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}"
         lines = []
         for p in root.iter():
@@ -51,8 +81,7 @@ def doc_to_text(filename: str, data: bytes) -> tuple[str, list[str]]:
         warnings.append("Embedded pictures in the document are not imported; attach your own images to steps.")
         return "\n".join(lines), warnings
     if name.endswith(".docx"):
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            root = ET.fromstring(z.read("word/document.xml"))
+        root = _guide_document_xml(data, "word/document.xml")
         W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
         lines = []
         for p in root.iter(W + "p"):
@@ -81,6 +110,8 @@ def register(r, ctx, ApiError, Request) -> None:
                 return fn(req)
             except KeyError:
                 raise ApiError(404, "Not found")
+            except LibraryConflict as exc:
+                raise ApiError(409, str(exc))
             except LibraryError as exc:
                 raise ApiError(400, str(exc))
         return wrap
@@ -118,7 +149,8 @@ def register(r, ctx, ApiError, Request) -> None:
             res = ctx.items.set_user(int(req.params["iid"]), body.get("favourite"), body["qty"] if "qty" in body else "keep")
         except ValueError as exc:
             raise ApiError(400, str(exc))
-        bus.publish("items", {"id": res["id"]}, origin=req.q("origin"))
+        # Other views can update the affected card without reloading the library or market.
+        bus.publish("items", res, origin=req.q("origin"))
         return res
     add("PUT", "/api/items/<iid>/user", item_user)
 
@@ -133,12 +165,47 @@ def register(r, ctx, ApiError, Request) -> None:
         return n
     add("POST", "/api/notes", notes_create)
 
+    def notes_import(req):
+        documents = req.json("documents")
+        notes_zip.reject_text_images(documents)
+        notes = ctx.notes.import_notes(documents)
+        bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
+        return {"notes": notes}
+    add("POST", "/api/notes/import", notes_import)
+
+    def notes_archive_preview(req):
+        notes_zip.reject_plain_images(req.body)
+        return {"notes": ctx.notes.preview_archive(req.body)}
+    add("POST", "/api/notes/archive-preview", notes_archive_preview)
+
+    def notes_archive_import(req):
+        notes_zip.reject_plain_images(req.body)
+        notes = ctx.notes.import_archive(req.body)
+        bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
+        return {"notes": notes}
+    add("POST", "/api/notes/archive-import", notes_archive_import)
+    add("POST", "/api/notes/html-preview", lambda req: note_html.preview_html(req.json("text")))
+    add("POST", "/api/notes/table-preview", lambda req: preview_note_table(
+        req.json("text"), req.json("delimiter", ","), bool(req.json("header", True))))
+
     def notes_export(req):
         ids = [x for x in (req.q("ids") or "").split(",") if x]
         return {"markdown": ctx.notes.export_markdown(ids or None),
                 "json": {"format": "pokemmo-companion-notes", "exported_at": utcnow(),
                          "notes": [ctx.notes.get(i) for i in ids] if ids else ctx.notes.list(state="all")["notes"]}}
     add("GET", "/api/notes/export", notes_export)
+    add("GET", "/api/notes/zip-export", lambda req: {"data_b64": notes_zip.export_zip(ctx.notes, ctx.media)})
+    add("GET", "/api/notes/library-export", lambda req: {"data_b64": notes_zip.export_zip(ctx.notes, ctx.media, library=True)})
+    add("POST", "/api/notes/zip-preview", lambda req: notes_zip.preview_zip(req.json("data_b64"), ctx.storage))
+
+    def notes_zip_import(req):
+        notes, guides = notes_zip.import_zip(ctx.notes, ctx.media, req.json("data_b64"), include_guides=True,
+                                                skip_plan=req.json("skip_plan"))
+        for gid in guides:
+            bus.publish("cguides", {"id": gid}, origin=req.q("origin"))
+        bus.publish("notes", {"action": "import"}, origin=req.q("origin"))
+        return {"notes": notes, "guide_ids": guides}
+    add("POST", "/api/notes/zip-import", notes_zip_import)
 
     def species_notes(req):
         rows = ctx.storage.query("SELECT species_id, body, updated_at FROM notes ORDER BY updated_at DESC")
@@ -147,19 +214,37 @@ def register(r, ctx, ApiError, Request) -> None:
     add("GET", "/api/notes/<nid>", lambda req: ctx.notes.get(req.params["nid"]))
 
     def notes_patch(req):
-        n = ctx.notes.update(req.params["nid"], req.body or {})
+        nid = req.params["nid"]
+        data = req.body or {}
+        try:
+            n = ctx.notes.update(nid, data)
+        except LibraryConflict:
+            if "draft" in data:
+                ctx.notes.save_draft(nid, data["draft"])
+            raise
         bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
         return n
     add("PATCH", "/api/notes/<nid>", notes_patch)
 
+    add("GET", "/api/notes/<nid>/drafts", lambda req: {"drafts": ctx.notes.drafts(req.params["nid"])})
+    add("PUT", "/api/notes/<nid>/drafts/<did>", lambda req: ctx.notes.save_draft(
+        req.params["nid"], {"id": req.params["did"], "content": req.body}))
+    add("DELETE", "/api/notes/<nid>/drafts/<did>", lambda req: ctx.notes.discard_draft(req.params["nid"], req.params["did"], req.q("expected")))
+
+    def notes_draft_copy(req):
+        n = ctx.notes.copy_draft(req.params["nid"], req.params["did"], req.q("expected"))
+        bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
+        return n
+    add("POST", "/api/notes/<nid>/drafts/<did>", notes_draft_copy)
+
     def note_link_add(req):
-        n = ctx.notes.add_link(req.params["nid"], req.body or {})
+        n = ctx.notes.add_link(req.params["nid"], req.body or {}, req.q("expected"))
         bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
         return n
     add("POST", "/api/notes/<nid>/links", note_link_add)
 
     def note_link_del(req):
-        n = ctx.notes.remove_link(req.params["nid"], req.params["kind"], unquote(req.params["ref"]))
+        n = ctx.notes.remove_link(req.params["nid"], req.params["kind"], unquote(req.params["ref"]), req.q("expected"))
         bus.publish("notes", {"id": n["id"]}, origin=req.q("origin"))
         return n
     add("DELETE", "/api/notes/<nid>/links/<kind>/<ref>", note_link_del)
@@ -233,11 +318,15 @@ def register(r, ctx, ApiError, Request) -> None:
         return g
     add("POST", "/api/cguides", lambda req: cg_pub(req, ctx.cguides.create(req.body or {})))
     add("PATCH", "/api/cguides/<gid>", lambda req: cg_pub(req, ctx.cguides.update(req.params["gid"], req.body or {})))
+    add("GET", "/api/cguides/<gid>/drafts", lambda req: {"drafts": ctx.cguides.drafts(req.params["gid"])})
+    add("PUT", "/api/cguides/<gid>/drafts/<did>", lambda req: ctx.cguides.save_draft(req.params["gid"], req.params["did"], req.body))
+    add("DELETE", "/api/cguides/<gid>/drafts/<did>", lambda req: ctx.cguides.discard_draft(req.params["gid"], req.params["did"], req.q("expected")))
+    add("POST", "/api/cguides/<gid>/drafts/<did>", lambda req: cg_pub(req, ctx.cguides.copy_draft(req.params["gid"], req.params["did"], req.q("expected"))))
     add("PUT", "/api/cguides/<gid>/steps", lambda req: cg_pub(req, ctx.cguides.put_steps(req.params["gid"], req.json("steps", []))))
     add("POST", "/api/cguides/<gid>/mark", lambda req: cg_pub(req, ctx.cguides.mark(req.params["gid"], str(req.json("step_id")), bool(req.json("done")))))
     add("POST", "/api/cguides/<gid>/complete", lambda req: cg_pub(req, ctx.cguides.complete_cycle(req.params["gid"], req.json("note", ""))))
     add("POST", "/api/cguides/<gid>/archive", lambda req: cg_pub(req, ctx.cguides.archive(req.params["gid"], bool(req.json("archived", True)))))
-    add("GET", "/api/cguides/<gid>/export", lambda req: {"markdown": ctx.cguides.export_markdown(req.params["gid"])})
+    add("GET", "/api/cguides/<gid>/export", lambda req: {"markdown": ctx.cguides.export_markdown(req.params["gid"], local_pictures=req.q("pictures") == "local")})
 
     def cg_delete(req):
         ok = ctx.cguides.delete(req.params["gid"])
@@ -262,6 +351,25 @@ def register(r, ctx, ApiError, Request) -> None:
         else:
             text = str(body.get("text") or "")
         steps = parse_guide_text(text)
+        if body.get("note_id") and not body.get("content_b64"):
+            if not isinstance(body["note_id"], str):
+                raise LibraryError("Invalid source note")
+            saved = ctx.notes.get(body["note_id"])
+            if saved["body"] != text:
+                raise LibraryConflict("The note changed. Reopen it before copying.")
+            # This parser emits one step per nonblank line. Only saved local
+            # notes may resolve pictures, never external guide imports.
+            blocks = {i: mid for i, mid, _ in notes_zip.image_blocks(text)}
+            index = 0
+            for line, raw in enumerate(text.split("\n")):
+                if raw.strip():
+                    if line in blocks:
+                        mid = blocks[line]
+                        row = ctx.storage.query_one("SELECT label FROM media WHERE id=?", (mid,))
+                        if row:
+                            label = notes_zip.image_caption(raw)
+                            steps[index].update(media_id=mid, text=label)
+                    index += 1
         return {"steps": steps, "warnings": warnings, "count": len(steps),
                 "title": re.sub(r"\.[a-z]+$", "", body.get("filename") or "") or "Imported guide"}
     add("POST", "/api/cguides/import/preview", cg_preview)
@@ -270,6 +378,7 @@ def register(r, ctx, ApiError, Request) -> None:
     def media_add(req):
         return ctx.media.add(req.json("filename", ""), req.json("data_b64", ""), req.json("label", ""))
     add("POST", "/api/media", media_add)
+    add("GET", "/api/media/integrity", lambda req: ctx.media.inspect_integrity())
     add("DELETE", "/api/media/<mid>", lambda req: {"deleted": ctx.media.delete(req.params["mid"])})
 
     # --------------------------------------------------------- locations

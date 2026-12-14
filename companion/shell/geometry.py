@@ -30,3 +30,72 @@ def fit_window(win: Rect, screens: list[Rect], min_visible: int = 120) -> Rect:
     nx = min(max(x, sx), sx + sw - w2)
     ny = min(max(y, sy), sy + sh - h2)
     return (nx, ny, w2, h2)
+
+
+def anchored_tool(anchor: Rect, size: tuple[int, int], screen: Rect,
+                  occupied: list[Rect] | None = None, gap: int = 8,
+                  orientation: str = "horizontal") -> Rect:
+    """Place a new independent tool near its launcher without joining it.
+    Horizontal prefers below then above; vertical prefers the roomier side.
+    Try adjacent positions to avoid existing tools.
+    On a crowded screen prefer a usable window over hiding or clipping content.
+    """
+    ax, ay, aw, ah = anchor
+    sx, sy, sw, sh = screen
+    w, h = min(size[0], sw), min(size[1], sh)
+    others = occupied or []
+    clamp_x = lambda x: min(max(x, sx), sx + sw - w)
+    clamp_y = lambda y: min(max(y, sy), sy + sh - h)
+    candidates = []
+    if orientation == "vertical":
+        ys = [ay, ay + ah - h]
+        for ox, oy, ow, oh in others:
+            ys.extend((oy + oh + gap, oy - h - gap))
+        sides = (ax + aw + gap, ax - w - gap)
+        if ax - sx > sx + sw - ax - aw:
+            sides = sides[::-1]
+        # Try the adjacent inward column first, top/bottom alignment, then a
+        # neighboring inward column before crossing the toolbar. This keeps a
+        # vertical workflow visually grouped when there is room on that side.
+        for x in sides:
+            rightward=x>=ax+aw
+            xs=[x]
+            for ox,oy,ow,oh in others:
+                if rightward and ox>=ax+aw:
+                    xs.append(ox+ow+gap)
+                elif not rightward and ox+ow<=ax:
+                    xs.append(ox-w-gap)
+            for xx in sorted(set(xs),key=lambda xx:abs(xx-x)):
+                for y in ys:
+                    candidates.append((clamp_x(xx), clamp_y(y), w, h))
+    else:
+        xs = [ax, ax + aw - w]
+        for ox, oy, ow, oh in others:
+            xs.extend((ox + ow + gap, ox - w - gap))
+        for y in (ay + ah + gap, ay - h - gap):
+            for x in xs:
+                candidates.append((clamp_x(x), clamp_y(y), w, h))
+    return min(candidates, key=lambda r: (
+        _overlap(r, anchor), sum(_overlap(r, other) for other in others),
+        candidates.index(r)))
+
+
+def hover_label_rect(button: Rect, toolbar: Rect, size: tuple[int,int], screen: Rect, vertical: bool) -> Rect:
+    """One passive button extension; keep the launcher and other windows fixed."""
+    bx,by,bw,bh=button
+    tx,ty,tw,th=toolbar
+    sx,sy,sw,sh=screen
+    w,h=min(size[0],sw),min(size[1],sh)
+    if vertical:
+        right=tx+tw
+        left=tx-w
+        x=right if right+w<=sx+sw or sx+sw-right>=tx-sx else left
+        y=by+(bh-h)//2
+    else:
+        # Narrow horizontal bars cannot always fit a translated label inline.
+        # Attach the fallback directly beneath/above its own button.
+        x=bx
+        below=ty+th
+        above=ty-h
+        y=below if below+h<=sy+sh or sy+sh-below>=ty-sy else above
+    return (min(max(x,sx),sx+sw-w),min(max(y,sy),sy+sh-h),w,h)

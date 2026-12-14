@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import urllib.request
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Callable
 
@@ -32,6 +33,17 @@ APP_UPDATE_PUBLIC_KEY = "q+mdnoWnEGwc8i/o8g4Pg5Lx3QiudlOQdut70y+vecs="  # base64
 CHECK_HOURS = 24
 MAX_RELEASES_BYTES = 2_000_000
 MAX_DOWNLOAD_BYTES = 600_000_000
+
+
+def validate_response_url(response) -> None:
+    """Only trusted HTTPS GitHub hosts may serve release metadata or assets."""
+    if not hasattr(response, "geturl"):
+        return  # injected test response
+    url = urlsplit(response.geturl())
+    allowed = {"github.com", "api.github.com", "release-assets.githubusercontent.com",
+               "objects.githubusercontent.com", "github-releases.githubusercontent.com"}
+    if url.scheme != "https" or url.hostname not in allowed or url.username or url.password or url.port not in (None, 443):
+        raise ValueError("Release response redirected outside approved HTTPS hosts")
 
 
 def newer(a: str, b: str) -> bool:
@@ -60,6 +72,9 @@ class AppUpdateChecker:
         self._stop = threading.Event()
         self._thread = None
         self.progress: dict = {}
+        self._download_lock = threading.Lock()
+        self._prompt_lock = threading.Lock()
+        self._prompted_versions: set[str] = set()
 
     def status(self) -> dict:
         st = self.db.get_setting("app_updates.cache", None) or {}
@@ -72,17 +87,34 @@ class AppUpdateChecker:
         if latest:
             platform = "windows" if sys.platform == "win32" else sys.platform
             latest = {**latest, "packages": platform_assets(latest["assets"], platform, latest["version"])}
-        return {"current": self.current, "channel": channel,
+        names = {a["name"] for a in latest["assets"]} if latest else set()
+        ready = bool(self.public_key and latest and latest["packages"] and {"SHA256SUMS", "SHA256SUMS.sig"} <= names)
+        from .update_launch import install_supported
+        return {"current": self.current, "channel": channel, "download_ready": ready,
+                "install_supported": install_supported(),
                 "auto": bool(self.settings.get("app_updates.auto_check")), "verified_downloads": bool(self.public_key),
                 **{k: v for k, v in st.items() if not k.startswith("_")},
                 "latest": latest, "available": bool(latest and newer(latest["version"], self.current)),
-                "download": self.progress or None}
+                "download": dict(self.progress) if self.progress else None}
+
+    def claim_prompt(self) -> dict | None:
+        """One applicable published version per process, shared across native surfaces."""
+        with self._prompt_lock:
+            st = self.status()
+            if not st["auto"] or not st.get("ok") or not st["available"] or not st["latest"]["packages"]:
+                return None
+            version = st["latest"]["version"]
+            if version in self._prompted_versions:
+                return None
+            self._prompted_versions.add(version)
+            return st
 
     def check(self, timeout: float = 15.0) -> dict:
         channel = self.settings.get("app_updates.channel") or "stable"
         res: dict = {"checked_at": _now(), "channel": channel}
         try:
             with self.opener(RELEASES_URL, timeout) as resp:
+                validate_response_url(resp)
                 body = resp.read(MAX_RELEASES_BYTES + 1)
             if len(body) > MAX_RELEASES_BYTES:
                 raise ValueError("release list too large")
@@ -117,7 +149,21 @@ class AppUpdateChecker:
         return status
 
     def download(self, asset_name: str, dest_dir: Path, timeout: float = 60.0) -> dict:
-        """Download one asset of the latest release and verify it. Never installs it."""
+        """Single verified download at a time; partial bytes never become packages."""
+        if not self._download_lock.acquire(blocking=False):
+            raise ValueError("An update download is already running")
+        try:
+            self.progress = {}
+            return self._download(asset_name, dest_dir, timeout)
+        except Exception:
+            self.progress.update(state="failed")
+            if self.bus:
+                self.bus.publish("app_update", {"download_state": "failed"})
+            raise
+        finally:
+            self._download_lock.release()
+
+    def _download(self, asset_name: str, dest_dir: Path, timeout: float) -> dict:
         status = self.status()
         latest = status.get("latest")
         if not latest or not status.get("available"):
@@ -136,16 +182,8 @@ class AppUpdateChecker:
                 raise ValueError("Download is not from the approved release location")
         sums_body = self._get(sums["url"], 1_000_000, timeout)
         sig_body = self._get(sig["url"], 10_000, timeout)
-        from .refdata import _verify_signature
-        if not _verify_signature(sums_body, sig_body.decode().strip(), self.public_key):
-            raise ValueError("Checksum file signature is not valid")
-        expected = None
-        for line in sums_body.decode("utf-8", "replace").splitlines():
-            parts = line.split()
-            if len(parts) == 2 and parts[1].lstrip("*") == asset_name:
-                expected = parts[0].lower()
-        if not expected:
-            raise ValueError("The checksum file does not list this download")
+        from .update_stage import signed_digest
+        expected = signed_digest(sums_body, sig_body, self.public_key, asset_name)
         dest_dir = Path(dest_dir)
         dest_dir.mkdir(parents=True, exist_ok=True)
         part = dest_dir / (asset_name + ".part")
@@ -153,30 +191,45 @@ class AppUpdateChecker:
         total = int(a.get("bytes") or 0)
         got = 0
         self.progress = {"asset": asset_name, "bytes": 0, "total": total, "state": "downloading"}
-        with self.opener(a["url"], timeout) as resp, open(part, "wb") as f:
-            while True:
-                chunk = resp.read(1 << 20)
-                if not chunk:
-                    break
-                got += len(chunk)
-                if got > MAX_DOWNLOAD_BYTES:
-                    raise ValueError("Download is larger than allowed")
-                h.update(chunk)
-                f.write(chunk)
-                self.progress.update(bytes=got)
-                if self.bus:
-                    self.bus.publish("app_update", {"progress": got, "total": total})
-        if h.hexdigest() != expected:
+        try:
+            with self.opener(a["url"], timeout) as resp, open(part, "wb") as f:
+                validate_response_url(resp)
+                while True:
+                    chunk = resp.read(1 << 20)
+                    if not chunk:
+                        break
+                    got += len(chunk)
+                    if got > MAX_DOWNLOAD_BYTES:
+                        raise ValueError("Download is larger than allowed")
+                    h.update(chunk)
+                    f.write(chunk)
+                    self.progress.update(bytes=got)
+                    if self.bus:
+                        self.bus.publish("app_update", {"progress": got, "total": total})
+            if h.hexdigest() != expected:
+                raise ValueError("Downloaded file does not match its checksum — deleted")
+            final = dest_dir / asset_name
+            part.replace(final)
+            # Keep the original signed proof beside each verified download. A
+            # later installer must verify it again, not trust cached status.
+            for suffix, content in ((".SHA256SUMS", sums_body), (".SHA256SUMS.sig", sig_body)):
+                proof = final.with_name(final.name + suffix)
+                temp = proof.with_name(proof.name + ".part")
+                try:
+                    temp.write_bytes(content)
+                    temp.replace(proof)
+                finally:
+                    temp.unlink(missing_ok=True)
+        finally:
             part.unlink(missing_ok=True)
-            self.progress.update(state="failed", error="checksum mismatch")
-            raise ValueError("Downloaded file does not match its checksum — deleted")
-        final = dest_dir / asset_name
-        part.replace(final)
         self.progress.update(state="verified", path=str(final))
+        if self.bus:
+            self.bus.publish("app_update", {"download_state": "verified"})
         return {"path": str(final), "sha256": expected, "verified": True}
 
     def _get(self, url: str, limit: int, timeout: float) -> bytes:
         with self.opener(url, timeout) as resp:
+            validate_response_url(resp)
             body = resp.read(limit + 1)
         if len(body) > limit:
             raise ValueError("download larger than allowed")
@@ -187,7 +240,7 @@ class AppUpdateChecker:
             return
 
         def loop():
-            if self._stop.wait(120):
+            if self._stop.wait(10):
                 return
             while not self._stop.is_set():
                 try:

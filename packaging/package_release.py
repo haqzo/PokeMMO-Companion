@@ -128,6 +128,20 @@ def smoke(artifact, target, release=False):
         for path in bundle_assets(ROOT):
             if digest(internal / path) != digest(ROOT / path):
                 raise ValueError(f"Packaged file differs from source: {path}")
+        # Independent inventory of shipped UI modules, not derived from the allowlist.
+        def modules_at(root):
+            return {p.relative_to(root) for p in (root / "ui/js").rglob("*")
+                    if p.is_file() and p.suffix.lower() in (".js", ".mjs")}
+        source_modules = modules_at(ROOT)
+        packaged_modules = modules_at(internal)
+        if not source_modules or source_modules != packaged_modules:
+            raise ValueError("Frozen UI module inventory differs from source: "
+                             f"missing={sorted(map(str, source_modules - packaged_modules))}, "
+                             f"extra={sorted(map(str, packaged_modules - source_modules))}")
+        for path in source_modules:
+            if digest(internal / path) != digest(ROOT / path):
+                raise ValueError(f"Frozen UI module differs from source: {path}")
+        print(f"Frozen UI module inventory and content verified: {len(source_modules)} modules", flush=True)
         if not any(internal.glob(runtime)):
             raise ValueError(f"Missing packaged Python runtime: {runtime}")
         for name in qt_files:
@@ -156,6 +170,8 @@ def smoke(artifact, target, release=False):
             if tls_report.is_file():
                 https_results = tls_report.read_text(encoding="utf-8").splitlines()
                 print("\n".join(https_results), flush=True)
+        subprocess.run([*command, "--check-library-codecs"], cwd=work, env=env, check=True, timeout=120)
+        print("Frozen Pillow PNG/JPEG/GIF/WebP upload and Library ZIP copy passed", flush=True)
         subprocess.run([*command, "--check", "--data-dir", str(profile)], cwd=work,
                        env=env, check=True, timeout=120)
         expected = f"{APP_NAME} {__version__} — data dir "
@@ -206,7 +222,7 @@ def build(tag, candidate=False):
     glibc, https_results = smoke(artifact, target, release=strict)
     if target == "linux" and not strict:
         print("Internal Linux build. The release glibc ceiling was not checked.")
-    checks = ["checksum", "bundled assets and runtimes", "packaged HTTPS trust store", "fresh-profile backend self-check"]
+    checks = ["frozen Pillow PNG/JPEG/GIF/WebP and Library ZIP copy", "checksum", "bundled assets and runtimes", "independent frozen UI module inventory and content", "packaged HTTPS trust store", "fresh-profile backend self-check"]
     if target == "windows":
         checks += ["bundled Truststore and MIT license notice"]
     if https_results:

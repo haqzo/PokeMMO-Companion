@@ -12,8 +12,12 @@ Every record is local, stable-ID based, included in backups, and validated here 
 from __future__ import annotations
 
 import base64
+import csv
 import hashlib
+import io
 import json
+import logging
+import os
 import re
 import uuid
 from datetime import date
@@ -22,10 +26,31 @@ from typing import Any
 from ..config import Paths
 from ..data import reference as ref
 from ..storage import Storage, utcnow
+from . import backup
+from .image_validation import ImageValidationError, validate_image
 
 
 class LibraryError(ValueError):
     """User-readable validation error (HTTP 400)."""
+
+
+class LibraryConflict(LibraryError):
+    """The saved document changed after the editor loaded it."""
+
+
+def _check_revision(current: dict, patch: dict) -> None:
+    if "revision" in patch and patch["revision"] != current["revision"]:
+        raise LibraryConflict("This document changed in another window. Keep a copy of your edits before reloading.")
+
+
+def _draft_token(content: str, updated_at: str) -> str:
+    # Content matters even if two writes have the same timestamp.
+    return hashlib.sha256((updated_at + "\n" + content).encode("utf-8")).hexdigest()
+
+
+def _check_draft_token(row, expected: str | None) -> None:
+    if expected is not None and (row is None or _draft_token(row[0], row[1]) != expected):
+        raise LibraryConflict("This recovery draft changed in another window. Review it again.")
 
 
 def _id() -> str:
@@ -40,6 +65,13 @@ def _text(v: Any, field: str, max_len: int, required: bool = False) -> str:
     if len(s) > max_len:
         raise LibraryError(f"{field} is too long (max {max_len} characters)")
     return s
+
+
+def _folder(value):
+    """Logical path, never used as a filesystem or archive member name."""
+    if not isinstance(value, str) or len(value) > 200 or any(ord(ch) < 32 for ch in value):
+        raise LibraryError("Invalid Library folder")
+    return "/".join(part.strip() for part in value.split("/") if part.strip())
 
 
 def _tags(v: Any) -> list[str]:
@@ -74,13 +106,117 @@ def _links(v: Any) -> list[dict]:
         raise LibraryError("links must be a list of at most 50 entries")
     out = []
     for l in v:
-        if not isinstance(l, dict) or l.get("kind") not in LINK_KINDS:
+        if not isinstance(l, dict) or not isinstance(l.get("kind"), str) or l["kind"] not in LINK_KINDS:
             raise LibraryError(f"Unknown link kind: {l.get('kind') if isinstance(l, dict) else l}")
         r = str(l.get("ref", "")).strip()
         if not r or len(r) > 80:
             raise LibraryError("Link reference missing")
         out.append({"kind": l["kind"], "ref": r, "label": _text(l.get("label"), "link label", 120)})
     return out
+
+
+def preview_note_table(text: Any, delimiter: str, header: bool) -> dict:
+    """Convert bounded UTF-8 table text to a portable Markdown content table."""
+    if delimiter not in (",", "\t", ";") or not isinstance(text, str) or len(text) > 200_000 or "\x00" in text:
+        raise LibraryError("Choose CSV or TSV text and a supported delimiter")
+    try:
+        reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
+        rows = []
+        for row in reader:
+            if not row:
+                continue
+            if len(rows) >= 500 or len(row) > 20:
+                raise LibraryError("A note table can have at most 500 rows and 20 columns")
+            if rows and len(row) != len(rows[0]):
+                raise LibraryError("The table has inconsistent column counts. Check the delimiter.")
+            if any("\n" in cell or "\r" in cell for cell in row):
+                raise LibraryError("Multiline cells cannot be copied to a Markdown table")
+            rows.append(row)
+    except csv.Error as exc:
+        raise LibraryError(f"Unable to read the table: {exc}") from exc
+    if not rows:
+        raise LibraryError("The table is empty")
+
+    labels = rows[0] if header else [str(i + 1) for i in range(len(rows[0]))]
+    data = rows[1:] if header else rows
+
+    def escape(cell):
+        return (re.sub(r"([|\\`*_~\[\]!:])", r"\\\1", cell.strip())
+                .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+    def utf16_width(cell):
+        return len(cell) + sum(ord(char) > 0xFFFF for char in cell)
+
+    escaped = [[escape(cell) for cell in row] for row in [labels, *data]]
+    widths = [max(3, *(utf16_width(cell) for cell in column)) for column in zip(*escaped)]
+    if (sum(widths) + 3 * len(widths) + 2) * (len(escaped) + 1) > 200_000:
+        raise LibraryError("The resulting note would exceed 200,000 characters")
+
+    def line(cells):
+        padded = [cell + " " * (width - utf16_width(cell)) for cell, width in zip(cells, widths)]
+        return "| " + " | ".join(padded) + " |"
+
+    lines = [line(escaped[0]), line(["-" * width for width in widths]), *(line(row) for row in escaped[1:])]
+    markdown = "\n" + "\n".join(lines) + "\n"
+    return {"body": markdown, "headers": labels, "sample": data[:5], "rows": len(data)}
+
+
+def prepare_notes_archive(archive: Any) -> list[dict]:
+    """Validate Companion's own JSON export; never restore foreign local IDs."""
+    if not isinstance(archive, dict) or archive.get("format") != "pokemmo-companion-notes":
+        raise LibraryError("Choose a Companion notes JSON export")
+    records = archive.get("notes")
+    if not isinstance(records, list) or not 1 <= len(records) <= 250:
+        raise LibraryError("A notes JSON import requires one to 250 notes")
+    ids = set()
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("id"), str) or not re.fullmatch(r"[a-f0-9]{12}", record["id"]):
+            raise LibraryError("Invalid source note identifier")
+        if record["id"] in ids:
+            raise LibraryError("Duplicate source note identifier")
+        ids.add(record["id"])
+
+    prepared = []
+    total = 0
+    for record in records:
+        if not isinstance(record.get("title"), str) or not isinstance(record.get("body"), str):
+            raise LibraryError("Each imported note requires a title and text")
+        if "\x00" in record["title"] or "\x00" in record["body"]:
+            raise LibraryError("Imported notes cannot contain null characters")
+        title = _text(record["title"], "title", 200)
+        body = _text(record["body"], "body", 200_000)
+        total += len(body)
+        if total > 1_000_000:
+            raise LibraryError("A notes JSON import can contain at most 1,000,000 text characters")
+        colour = record.get("colour")
+        if colour is not None and colour not in ("red", "orange", "yellow", "green", "blue", "purple", "grey"):
+            raise LibraryError("Unknown note colour")
+        pinned = record.get("pinned", False)
+        if not isinstance(pinned, bool):
+            raise LibraryError("Invalid pinned value")
+        links, omitted = [], []
+        raw_links = record.get("links")
+        if raw_links is not None and (
+            not isinstance(raw_links, list) or any(
+                not isinstance(link, dict) or not isinstance(link.get("kind"), str)
+                or not isinstance(link.get("ref"), str)
+                or (link.get("label") is not None and not isinstance(link["label"], str))
+                for link in raw_links
+            )
+        ):
+            raise LibraryError("Invalid notes JSON link")
+        for link in _links(raw_links):
+            kind, target = link["kind"], link["ref"]
+            portable = (
+                (kind in ("species", "item") and re.fullmatch(r"[1-9][0-9]{0,9}", target))
+                or kind == "location"
+                or (kind == "note" and target in ids)
+            )
+            (links if portable else omitted).append(link)
+        prepared.append({"source_id": record["id"], "title": title, "body": body,
+                         "folder": _folder(record.get("folder", "")), "tags": _tags(record.get("tags")), "colour": colour, "pinned": pinned,
+                         "links": links, "omitted_links": omitted})
+    return prepared
 
 
 # ================================================================== notes
@@ -97,7 +233,7 @@ class NotesService:
         return out
 
     def links(self, note_id: str) -> list[dict]:
-        return self.db.query("SELECT kind, ref, label FROM note_links WHERE note_id=? ORDER BY created_at", (note_id,))
+        return self.db.query("SELECT kind, ref, label FROM note_links WHERE note_id=? ORDER BY created_at, kind, ref", (note_id,))
 
     def list(self, q: str = "", tag: str = "", state: str = "active", kind: str = "", ref_: str = "") -> dict:
         if state not in self.STATES:
@@ -115,15 +251,22 @@ class NotesService:
         rows = self.db.query("SELECT * FROM lib_notes" + (" WHERE " + " AND ".join(where) if where else "") +
                              " ORDER BY pinned DESC, updated_at DESC", params)
         links: dict[str, list] = {}
-        for l in self.db.query("SELECT note_id, kind, ref, label FROM note_links ORDER BY created_at"):
+        for l in self.db.query("SELECT note_id, kind, ref, label FROM note_links ORDER BY created_at, kind, ref"):
             links.setdefault(l["note_id"], []).append({"kind": l["kind"], "ref": l["ref"], "label": l["label"]})
         notes = [self._row(r, links) for r in rows]
         if tag:
             notes = [n for n in notes if tag.lower() in n["tags"]]
         if q:
-            terms = q.lower().split()
-            notes = [n for n in notes if all(t in (n["title"] + "\n" + n["body"] + "\n" + " ".join(n["tags"]) + "\n" +
-                                                   " ".join((l["label"] or "") for l in n["links"])).lower() for t in terms)]
+            terms = q.casefold().split()
+
+            def matches(note):
+                fields = [note["title"], note["folder"], note["body"], *note["tags"]]
+                for link in note["links"]:
+                    fields.extend([link["label"] or "", link["kind"], link["ref"]])
+                text = "\n".join(fields).casefold()
+                return all(term in text for term in terms)
+
+            notes = [n for n in notes if matches(n)]
         tags: dict[str, int] = {}
         for r in self.db.query("SELECT tags FROM lib_notes WHERE deleted_at IS NULL"):
             for t in json.loads(r["tags"] or "[]"):
@@ -140,29 +283,63 @@ class NotesService:
         return self._row(r)
 
     def create(self, body: dict) -> dict:
+        with self.db.tx() as c:
+            return self.get(self._create(c, body))
+
+    def import_notes(self, documents: list) -> list[dict]:
+        """Import each reviewed text file as a separate note in one transaction."""
+        if not isinstance(documents, list) or not 1 <= len(documents) <= 10:
+            raise LibraryError("Choose one to ten notes")
+        if any(not isinstance(doc, dict) or not isinstance(doc.get("title"), str)
+               or not isinstance(doc.get("body"), str) for doc in documents):
+            raise LibraryError("Each imported note requires a title and text")
+        with self.db.tx() as c:
+            if c.execute("SELECT 1 FROM meta WHERE key='pending_archive_restore'").fetchone():
+                raise LibraryError("Finish the pending profile restore before importing")
+            return [self.get(self._create(c, {"title": doc["title"], "body": doc["body"],
+                                              "folder": doc.get("folder", "")})) for doc in documents]
+
+    def preview_archive(self, archive: Any) -> list[dict]:
+        return [{"title": note["title"], "body": note["body"][:1200], "tags": note["tags"],
+                 "pinned": note["pinned"], "colour": note["colour"], "links": note["links"],
+                 "omitted_links": note["omitted_links"]} for note in prepare_notes_archive(archive)]
+
+    def import_archive(self, archive: Any) -> list[dict]:
+        """Create active copies atomically, remapping links between imported notes."""
+        documents = prepare_notes_archive(archive)
+        with self.db.tx() as c:
+            mapping = {doc["source_id"]: self._create(c, {**doc, "links": []}) for doc in documents}
+            now = utcnow()
+            for doc in documents:
+                for link in doc["links"]:
+                    target = mapping[link["ref"]] if link["kind"] == "note" else link["ref"]
+                    c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
+                              (mapping[doc["source_id"]], link["kind"], target, link["label"], now))
+            return [self.get(mapping[doc["source_id"]]) for doc in documents]
+
+    @staticmethod
+    def _create(c, body: dict) -> str:
         now = utcnow()
         nid = _id()
         title = _text(body.get("title"), "title", 200)
         text = _text(body.get("body"), "body", 200_000)
         tags = _tags(body.get("tags"))
         links = _links(body.get("links"))
-        with self.db.tx() as c:
-            c.execute("INSERT INTO lib_notes(id, title, body, tags, pinned, colour, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?)",
-                      (nid, title, text, json.dumps(tags), int(bool(body.get("pinned"))), body.get("colour"), now, now))
-            for l in links:
-                c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
-                          (nid, l["kind"], l["ref"], l["label"], now))
-        return self.get(nid)
+        c.execute("INSERT INTO lib_notes(id, title, body, tags, pinned, colour, created_at, updated_at, revision, folder) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                  (nid, title, text, json.dumps(tags), int(bool(body.get("pinned"))), body.get("colour"), now, now, uuid.uuid4().hex, _folder(body.get("folder", ""))))
+        for l in links:
+            c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
+                      (nid, l["kind"], l["ref"], l["label"], now))
+        return nid
 
     def update(self, nid: str, body: dict) -> dict:
-        cur = self.get(nid)
-        if cur["state"] == "trash":
-            raise LibraryError("Restore the note from the trash before editing it")
         fields: dict[str, Any] = {}
         if "title" in body:
             fields["title"] = _text(body["title"], "title", 200)
         if "body" in body:
             fields["body"] = _text(body["body"], "body", 200_000)
+        if "folder" in body:
+            fields["folder"] = _folder(body["folder"])
         if "tags" in body:
             fields["tags"] = json.dumps(_tags(body["tags"]))
         if "pinned" in body:
@@ -174,47 +351,120 @@ class NotesService:
             fields["colour"] = col
         now = utcnow()
         with self.db.tx() as c:
-            if fields:
-                fields["updated_at"] = now
-                c.execute("UPDATE lib_notes SET " + ", ".join(f"{k}=?" for k in fields) + " WHERE id=?", (*fields.values(), nid))
+            cur = self.get(nid)
+            _check_revision(cur, body)
+            if cur["state"] == "trash":
+                raise LibraryError("Restore the note from the trash before editing it")
             if "links" in body:
                 links = _links(body["links"])
                 c.execute("DELETE FROM note_links WHERE note_id=?", (nid,))
                 for l in links:
                     c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
                               (nid, l["kind"], l["ref"], l["label"], now))
-                c.execute("UPDATE lib_notes SET updated_at=? WHERE id=?", (now, nid))
-        return self.get(nid)
+            if fields or "links" in body:
+                fields.update(updated_at=now, revision=uuid.uuid4().hex)
+                c.execute("UPDATE lib_notes SET " + ", ".join(f"{k}=?" for k in fields) + " WHERE id=?", (*fields.values(), nid))
+            return self.get(nid)
 
-    def add_link(self, nid: str, link: dict) -> dict:
-        l = _links([link])[0]
+    def drafts(self, nid: str) -> list[dict]:
         self.get(nid)
-        self.db.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
-                        (nid, l["kind"], l["ref"], l["label"], utcnow()))
-        self.db.execute("UPDATE lib_notes SET updated_at=? WHERE id=?", (utcnow(), nid))
-        return self.get(nid)
+        rows = self.db.query("SELECT id, content, updated_at FROM note_drafts WHERE note_id=? ORDER BY updated_at DESC, id",
+                             (nid,))
+        return [{**row, "content": json.loads(row["content"]),
+                 "token": _draft_token(row["content"], row["updated_at"])} for row in rows]
 
-    def remove_link(self, nid: str, kind: str, ref_: str) -> dict:
-        self.db.execute("DELETE FROM note_links WHERE note_id=? AND kind=? AND ref=?", (nid, kind, ref_))
-        return self.get(nid)
+    @staticmethod
+    def _draft_id(value: Any) -> str:
+        if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{32}", value):
+            raise LibraryError("Unknown draft identifier")
+        return value
+
+    def save_draft(self, nid: str, draft: dict) -> None:
+        if not isinstance(draft, dict) or not isinstance(draft.get("content"), dict):
+            raise LibraryError("Invalid note draft")
+        did = self._draft_id(draft.get("id"))
+        body = draft["content"]
+        content = {"folder": _folder(body.get("folder", "")), "title": _text(body.get("title"), "title", 200), "body": _text(body.get("body"), "body", 200_000),
+                   "tags": _tags(body.get("tags")), "links": _links(body.get("links")), "pinned": bool(body.get("pinned")),
+                   "colour": body.get("colour") if body.get("colour") in ("red", "orange", "yellow", "green", "blue", "purple", "grey") else None}
+        with self.db.tx() as c:
+            self.get(nid)
+            current = c.execute("SELECT id FROM note_drafts WHERE note_id=?", (nid,)).fetchall()
+            if len(current) >= 10 and all(row[0] != did for row in current):
+                raise LibraryConflict("This note has ten recovery drafts. Resolve a draft before saving another.")
+            c.execute("INSERT INTO note_drafts VALUES(?,?,?,?) ON CONFLICT(note_id,id) DO UPDATE SET "
+                      "content=excluded.content, updated_at=excluded.updated_at", (nid, did, json.dumps(content), utcnow()))
+
+    def discard_draft(self, nid: str, did: str, expected: str | None = None) -> None:
+        key = (nid, self._draft_id(did))
+        with self.db.tx() as c:
+            row = c.execute("SELECT content, updated_at FROM note_drafts WHERE note_id=? AND id=?", key).fetchone()
+            _check_draft_token(row, expected)
+            c.execute("DELETE FROM note_drafts WHERE note_id=? AND id=?", key)
+
+    def copy_draft(self, nid: str, did: str, expected: str | None = None) -> dict:
+        with self.db.tx() as c:
+            key = (nid, self._draft_id(did))
+            row = c.execute("SELECT content, updated_at FROM note_drafts WHERE note_id=? AND id=?", key).fetchone()
+            _check_draft_token(row, expected)
+            if row is None:
+                raise KeyError(did)
+            draft = json.loads(row[0])
+            copy = self.get(self._create(c, draft))
+            c.execute("DELETE FROM note_drafts WHERE note_id=? AND id=?", key)
+            return copy
+
+    def add_link(self, nid: str, link: dict, expected: str | None = None) -> dict:
+        l = _links([link])[0]
+        with self.db.tx() as c:
+            cur = self.get(nid)
+            if expected is not None:
+                _check_revision(cur, {"revision": expected})
+            if cur["state"] == "trash":
+                raise LibraryError("Restore the note from the trash before editing it")
+            # Keep individual link additions compatible with create, edit and archive import.
+            # An existing link is still an idempotent no-op, even at capacity.
+            if c.execute("SELECT 1 FROM note_links WHERE note_id=? AND kind=? AND ref=?",
+                         (nid, l["kind"], l["ref"])).fetchone():
+                return cur
+            if len(cur["links"]) >= 50:
+                raise LibraryError("links must be a list of at most 50 entries")
+            now = utcnow()
+            changed = c.execute("INSERT OR IGNORE INTO note_links(note_id, kind, ref, label, created_at) VALUES(?,?,?,?,?)",
+                                (nid, l["kind"], l["ref"], l["label"], now)).rowcount
+            if changed:
+                c.execute("UPDATE lib_notes SET updated_at=?, revision=? WHERE id=?", (now, uuid.uuid4().hex, nid))
+            return self.get(nid)
+
+    def remove_link(self, nid: str, kind: str, ref_: str, expected: str | None = None) -> dict:
+        with self.db.tx() as c:
+            cur = self.get(nid)
+            if expected is not None:
+                _check_revision(cur, {"revision": expected})
+            if cur["state"] == "trash":
+                raise LibraryError("Restore the note from the trash before editing it")
+            changed = c.execute("DELETE FROM note_links WHERE note_id=? AND kind=? AND ref=?", (nid, kind, ref_)).rowcount
+            if changed:
+                c.execute("UPDATE lib_notes SET updated_at=?, revision=? WHERE id=?", (utcnow(), uuid.uuid4().hex, nid))
+            return self.get(nid)
 
     def set_state(self, nid: str, action: str) -> dict:
-        self.get(nid)
-        now = utcnow()
-        sql = {"archive": "UPDATE lib_notes SET archived_at=?, updated_at=? WHERE id=?",
-               "unarchive": "UPDATE lib_notes SET archived_at=NULL, updated_at=? WHERE id=?",
-               "trash": "UPDATE lib_notes SET deleted_at=?, updated_at=? WHERE id=?",
-               "restore": "UPDATE lib_notes SET deleted_at=NULL, updated_at=? WHERE id=?"}.get(action)
-        if not sql:
+        if action not in ("archive", "unarchive", "trash", "restore"):
             raise LibraryError("Unknown action")
-        self.db.execute(sql, (now, now, nid) if sql.count("?") == 3 else (now, nid))
-        return self.get(nid)
+        column = "archived_at" if action in ("archive", "unarchive") else "deleted_at"
+        now = utcnow()
+        with self.db.tx() as c:
+            c.execute(f"UPDATE lib_notes SET {column}=?, updated_at=?, revision=? WHERE id=?",
+                      (now if action in ("archive", "trash") else None, now, uuid.uuid4().hex, nid))
+            return self.get(nid)
 
     def purge(self, nid: str) -> bool:
-        cur = self.get(nid)
-        if cur["state"] != "trash":
-            raise LibraryError("Only notes in the trash can be deleted permanently")
         with self.db.tx() as c:
+            cur = self.get(nid)
+            if cur["state"] != "trash":
+                raise LibraryError("Only notes in the trash can be deleted permanently")
+            if c.execute("SELECT 1 FROM note_drafts WHERE note_id=? LIMIT 1", (nid,)).fetchone():
+                raise LibraryConflict("Resolve note recovery drafts before deleting this note.")
             c.execute("DELETE FROM note_links WHERE note_id=?", (nid,))
             c.execute("DELETE FROM lib_notes WHERE id=?", (nid,))
         return True
@@ -222,7 +472,7 @@ class NotesService:
     def duplicate(self, nid: str) -> dict:
         cur = self.get(nid)
         return self.create({"title": (cur["title"] or "Untitled") + " (copy)", "body": cur["body"], "tags": cur["tags"],
-                            "links": cur["links"]})
+                            "links": cur["links"], "folder": cur["folder"]})
 
     def export_markdown(self, ids: list[str] | None = None) -> str:
         notes = [self.get(i) for i in ids] if ids else self.list(state="all")["notes"]
@@ -406,7 +656,7 @@ def validate_showcase(body: dict) -> dict:
     if bg not in ("panel", "transparent", "dark", "light"):
         raise LibraryError("Unknown background")
     return {"name": _text(body.get("name") or "My showcase", "name", 80, True), "template": tpl,
-            "entries": [str(e)[:24] for e in entries],
+            "entries": list(dict.fromkeys(str(e) if re.fullmatch(r"sb:[0-9]{1,20}:[0-9]{1,20}", str(e)) else str(e)[:24] for e in entries)),
             "options": {"title": _text(opt.get("title"), "title", 80), "show": show, "motion": motion, "background": bg,
                         "bg_opacity": _opt_int(opt.get("bg_opacity", 85), "background opacity", 0, 100),
                         "cycle_seconds": _opt_int(opt.get("cycle_seconds", 0), "cycle seconds", 0, 600),
@@ -414,14 +664,57 @@ def validate_showcase(body: dict) -> dict:
 
 
 class ShowcaseService:
-    def __init__(self, storage: Storage, box: BoxService):
-        self.db, self.box = storage, box
+    def __init__(self, storage: Storage, box: BoxService, shinyboard=None):
+        self.db, self.box, self.shinyboard = storage, box, shinyboard
+
+    def _provider_items(self, entries, show):
+        """Resolve only account-scoped, currently owned cached catches. No provider writes,
+        credentials, catch metadata snapshots or automatic Box import."""
+        from .shinyboard import base_name
+        if not self.shinyboard or not any(isinstance(e, str) and e.startswith("sb:") for e in entries):
+            return {}
+        board = self.shinyboard.snapshot()
+        account = (board.get("identity") or {}).get("id")
+        if type(account) is not int:
+            return {}
+        wanted = set(entries)
+        result = {}
+        names = {}
+        for sid, sp in self.box.dex.index.items():
+            name = sp["name"].strip().casefold()
+            names[name] = sid if name not in names else None
+        for row in (board.get("sections", {}).get("shinies", {}).get("data") or []):
+            rid = row.get("id")
+            key = f"sb:{account}:{rid}"
+            if key not in wanted or type(rid) is not int or row.get("status") != "owned":
+                continue
+            sid = names.get(base_name(row))
+            if sid is None:
+                continue
+            art = self.box.dex.art(sid, bounds=False)
+            icon = art.get("icon_shiny") or art.get("static_shiny") or art.get("front_shiny")
+            front = art.get("front_shiny") or art.get("static_shiny") or icon
+            result[key] = {"id": key, "source": "shinyboard", "species_id": sid,
+                           "species_name": self.box.dex.name(sid), "icon": icon, "front": front,
+                           "art": art, "shiny": True, "secret_shiny": row.get("secret_shiny") is True,
+                           "alpha": row.get("is_alpha") is True, "nickname": row.get("nickname") if show["nickname"] else None,
+                           "level": None, "nature": row.get("nature") if show["nature"] else None,
+                           "ivs": None, "iv_total": None, "encounter_count": row.get("encounter_count") if show["encounter_count"] else None,
+                           "method": row.get("encounter_method") if show["method"] else None,
+                           "date": row.get("date_caught") if show["date"] else None, "ot": None,
+                           "location": row.get("location") if show["location"] else None, "media_url": None}
+        return result
 
     def _row(self, r: dict, resolve: bool = False) -> dict:
         out = {**r, "entries": json.loads(r["entries"]), "options": json.loads(r["options"])}
         if resolve:
             items = []
+            provider = self._provider_items(out["entries"], out["options"]["show"])
             for oid in out["entries"]:
+                if isinstance(oid, str) and oid.startswith("sb:"):
+                    if oid in provider:
+                        items.append(provider[oid])
+                    continue
                 try:
                     e = self.box.get(oid)
                 except KeyError:
@@ -431,6 +724,7 @@ class ShowcaseService:
                 show = out["options"]["show"]
                 items.append({"id": e["id"], "species_id": e["species_id"], "species_name": e["species_name"], "icon": e["icon"],
                               "front": e["front"], "shiny": e.get("shiny"), "secret_shiny": e.get("secret_shiny"), "alpha": e.get("alpha"),
+                              "art": self.box.dex.art(e["species_id"], bounds=False),
                               "nickname": e.get("nickname") if show["nickname"] else None,
                               "level": e.get("level") if show["level"] else None, "nature": e.get("nature") if show["nature"] else None,
                               "ivs": e.get("ivs") if show["ivs"] else None, "iv_total": e.get("iv_total") if show["ivs"] else None,
@@ -481,6 +775,8 @@ def parse_guide_text(text: str) -> list[dict]:
         line = raw.rstrip()
         if not line.strip():
             continue
+        if len(steps) >= 2000:
+            raise LibraryError("A guide can have at most 2000 steps")
         indent = (len(line) - len(line.lstrip(" \t"))) // 2
         s = line.strip()
         m = re.match(r"^(#{1,6})\s+(.*)$", s)
@@ -492,7 +788,7 @@ def parse_guide_text(text: str) -> list[dict]:
             steps.append({"kind": "check", "depth": min(indent, 3), "text": m.group(1).strip()})
             continue
         steps.append({"kind": "text", "depth": min(indent, 3), "text": s})
-    return steps[:2000]
+    return steps
 
 
 class CustomGuideService:
@@ -522,7 +818,8 @@ class CustomGuideService:
         if not r:
             raise KeyError(gid)
         g = self._guide(r)
-        steps = self.db.query("SELECT * FROM custom_guide_steps WHERE guide_id=? ORDER BY position", (gid,))
+        steps = self.db.query("SELECT steps.*, media.label AS media_label FROM custom_guide_steps AS steps "
+                              "LEFT JOIN media ON media.id=steps.media_id WHERE steps.guide_id=? ORDER BY steps.position", (gid,))
         cyc = self.active_cycle(gid, create=False)
         marks = {m["step_id"]: m["done_at"] for m in self.db.query("SELECT * FROM guide_cycle_marks WHERE cycle_id=?", (cyc["id"],))} if cyc else {}
         g["steps"] = [{**s, "links": json.loads(s["links"] or "[]"), "done_at": marks.get(s["id"]),
@@ -534,66 +831,173 @@ class CustomGuideService:
         g["done"] = sum(1 for s in g["steps"] if s["kind"] == "check" and s["done_at"])
         return g
 
-    def _meta(self, body: dict) -> dict:
+    @staticmethod
+    def _meta(body: dict) -> dict:
         scope = body.get("scope") or "custom"
-        if scope not in SCOPES:
+        if not isinstance(scope, str) or scope not in SCOPES:
             raise LibraryError("Unknown guide type")
-        region = (body.get("region") or "").lower() or None
+        region = body.get("region") or ""
+        if not isinstance(region, str):
+            raise LibraryError("Unknown region")
+        region = region.lower() or None
         if region and region not in ref.REGIONS:
             raise LibraryError("Unknown region")
-        return {"title": _text(body.get("title"), "title", 120, True), "scope": scope, "region": region,
+        return {"folder": _folder(body.get("folder", "")), "title": _text(body.get("title"), "title", 120, True), "scope": scope, "region": region,
                 "location": _text(body.get("location"), "location", 80) or None, "recurring": int(bool(body.get("recurring"))),
                 "description": _text(body.get("description"), "description", 4000)}
 
     def create(self, body: dict) -> dict:
+        with self.db.tx() as c:
+            return self.get(self._create(c, body))
+
+    def _create(self, c, body: dict, *, recovery_copy: bool = False) -> str:
         m = self._meta(body)
         gid = _id()
         now = utcnow()
-        self.db.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at) "
-                        "VALUES(?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
-                                                       m["description"], _text(body.get("source"), "source", 200) or None, now, now))
-        if body.get("steps"):
-            self.put_steps(gid, body["steps"])
-        return self.get(gid)
+        c.execute("INSERT INTO custom_guides(id, title, scope, region, location, recurring, description, source, created_at, updated_at, revision, folder) "
+                  "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", (gid, m["title"], m["scope"], m["region"], m["location"], m["recurring"],
+                                                   m["description"], _text(body.get("source"), "source", 200) or None, now, now, uuid.uuid4().hex, m["folder"]))
+        self._write_steps(c, gid, body.get("steps", []), now, set(), recovery_copy=recovery_copy)
+        return gid
 
-    def update(self, gid: str, body: dict) -> dict:
-        cur = self.get(gid)
-        m = self._meta({**cur, **body})
-        self.db.execute("UPDATE custom_guides SET title=?, scope=?, region=?, location=?, recurring=?, description=?, updated_at=? WHERE id=?",
-                        (m["title"], m["scope"], m["region"], m["location"], m["recurring"], m["description"], utcnow(), gid))
-        return self.get(gid)
-
-    def put_steps(self, gid: str, steps: list) -> dict:
-        """Replace the step list (editor save). Existing step IDs are kept so cycle marks survive edits/reorders."""
+    def drafts(self, gid: str) -> list[dict]:
         self.get(gid)
+        rows = self.db.query("SELECT id, content, updated_at FROM guide_drafts WHERE guide_id=? ORDER BY updated_at DESC, id", (gid,))
+        return [{**row, "content": json.loads(row["content"]),
+                 "token": _draft_token(row["content"], row["updated_at"])} for row in rows]
+
+    def save_draft(self, gid: str, did: str, body: dict) -> None:
+        did = NotesService._draft_id(did)
+        if not isinstance(body, dict) or not isinstance(body.get("revision"), str) or len(body["revision"]) > 64:
+            raise LibraryError("Invalid guide draft")
+        # Preserve unfinished text without changing the saved guide or cycle.
+        def raw(value, limit):
+            if not isinstance(value, str) or len(value) > limit or "\x00" in value:
+                raise LibraryError("Invalid guide draft text")
+            return value
+        content = {key: raw(body.get(key, ""), limit) for key, limit in
+                   (("title", 120), ("description", 4000), ("location", 80), ("folder", 200))}
+        content.update(revision=body["revision"], scope=body.get("scope"), region=body.get("region") or "",
+                       recurring=bool(body.get("recurring")))
+        if not isinstance(content["scope"], str) or content["scope"] not in SCOPES or not isinstance(content["region"], str) or (content["region"] and content["region"] not in ref.REGIONS):
+            raise LibraryError("Invalid guide draft metadata")
+        steps = body.get("steps")
         if not isinstance(steps, list) or len(steps) > 2000:
             raise LibraryError("A guide can have at most 2000 steps")
-        existing = {r["id"] for r in self.db.query("SELECT id FROM custom_guide_steps WHERE guide_id=?", (gid,))}
-        now = utcnow()
-        keep: list[str] = []
+        content["steps"] = []
+        seen = set()
+        for step in steps:
+            if not isinstance(step, dict) or not isinstance(step.get("kind"), str) or step["kind"] not in STEP_KINDS:
+                raise LibraryError("Unknown step kind")
+            sid = step.get("id")
+            if sid is not None:
+                if not isinstance(sid, str) or not re.fullmatch(r"[a-f0-9]{12}", sid) or sid in seen:
+                    raise LibraryError("Invalid draft step identifier")
+                seen.add(sid)
+            media = step.get("media_id")
+            if media is not None and (not isinstance(media, str) or not re.fullmatch(r"[a-f0-9]{12}", media)):
+                raise LibraryError("Invalid draft media identifier")
+            content["steps"].append({"id": sid, "kind": step["kind"], "depth": _opt_int(step.get("depth", 0), "indent", 0, 3) or 0,
+                                     "text": raw(step.get("text", ""), 4000), "links": _links(step.get("links")), "media_id": media})
+        encoded = json.dumps(content, ensure_ascii=False)
+        if len(encoded.encode("utf-8")) > 2_000_000:
+            raise LibraryError("Guide recovery draft exceeds 2 MB")
         with self.db.tx() as c:
-            for pos, s in enumerate(steps):
-                kind = s.get("kind") or "check"
-                if kind not in STEP_KINDS:
-                    raise LibraryError("Unknown step kind")
-                depth = _opt_int(s.get("depth", 0), "indent", 0, 3) or 0
-                text = _text(s.get("text"), "step text", 4000)
-                links = json.dumps(_links(s.get("links")))
-                media = str(s["media_id"])[:24] if s.get("media_id") else None
-                sid = s.get("id") if s.get("id") in existing else _id()
-                keep.append(sid)
-                if sid in existing:
-                    c.execute("UPDATE custom_guide_steps SET position=?, depth=?, kind=?, text=?, links=?, media_id=?, updated_at=? WHERE id=?",
-                              (pos, depth, kind, text, links, media, now, sid))
-                else:
-                    c.execute("INSERT INTO custom_guide_steps(id, guide_id, position, depth, kind, text, links, media_id, created_at, updated_at) "
-                              "VALUES(?,?,?,?,?,?,?,?,?,?)", (sid, gid, pos, depth, kind, text, links, media, now, now))
-            gone = existing - set(keep)
-            for sid in gone:
-                c.execute("DELETE FROM custom_guide_steps WHERE id=?", (sid,))
-                c.execute("DELETE FROM guide_cycle_marks WHERE step_id=?", (sid,))
-            c.execute("UPDATE custom_guides SET updated_at=? WHERE id=?", (now, gid))
-        return self.get(gid)
+            self.get(gid)
+            current = c.execute("SELECT id FROM guide_drafts WHERE guide_id=?", (gid,)).fetchall()
+            if len(current) >= 10 and all(row[0] != did for row in current):
+                raise LibraryConflict("This guide has ten recovery drafts. Resolve a draft before saving another.")
+            c.execute("INSERT INTO guide_drafts VALUES(?,?,?,?) ON CONFLICT(guide_id,id) DO UPDATE SET "
+                      "content=excluded.content, updated_at=excluded.updated_at", (gid, did, encoded, utcnow()))
+
+    def discard_draft(self, gid: str, did: str, expected: str | None = None) -> None:
+        key = (gid, NotesService._draft_id(did))
+        with self.db.tx() as c:
+            row = c.execute("SELECT content, updated_at FROM guide_drafts WHERE guide_id=? AND id=?", key).fetchone()
+            _check_draft_token(row, expected)
+            c.execute("DELETE FROM guide_drafts WHERE guide_id=? AND id=?", key)
+
+    def copy_draft(self, gid: str, did: str, expected: str | None = None) -> dict:
+        with self.db.tx() as c:
+            key = (gid, NotesService._draft_id(did))
+            row = c.execute("SELECT content, updated_at FROM guide_drafts WHERE guide_id=? AND id=?", key).fetchone()
+            _check_draft_token(row, expected)
+            if row is None:
+                raise KeyError(did)
+            draft = json.loads(row[0])
+            draft["title"] = draft["title"].strip() or self.get(gid)["title"]
+            # Persisted legacy drafts can contain missing images. Recover the
+            # guide text and existing references even if image bytes are absent.
+            copy = self.get(self._create(c, draft, recovery_copy=True))
+            c.execute("DELETE FROM guide_drafts WHERE guide_id=? AND id=?", key)
+            return copy
+
+    def update(self, gid: str, body: dict) -> dict:
+        """Save the guide and optional replacement steps in the same transaction."""
+        now = utcnow()
+        with self.db.tx() as c:
+            row = c.execute("SELECT * FROM custom_guides WHERE id=?", (gid,)).fetchone()
+            if row is None:
+                raise KeyError(gid)
+            cur = dict(row)
+            _check_revision(cur, body)
+            m = self._meta({**cur, **body})
+            c.execute("UPDATE custom_guides SET title=?, scope=?, region=?, location=?, recurring=?, description=?, "
+                      "folder=?, updated_at=?, revision=? WHERE id=?",
+                      (m["title"], m["scope"], m["region"], m["location"], m["recurring"], m["description"], m["folder"],
+                       now, uuid.uuid4().hex, gid))
+            if "steps" in body:
+                existing = {r[0] for r in c.execute("SELECT id FROM custom_guide_steps WHERE guide_id=?", (gid,))}
+                self._write_steps(c, gid, body["steps"], now, existing)
+            if "draft_id" in body:
+                c.execute("DELETE FROM guide_drafts WHERE guide_id=? AND id=?", (gid, NotesService._draft_id(body["draft_id"])))
+            return self.get(gid)
+
+    def put_steps(self, gid: str, steps: list) -> dict:
+        """Replace the step list while retaining existing step IDs and their cycle marks."""
+        return self.update(gid, {"steps": steps})
+
+    @staticmethod
+    def _write_steps(c, gid: str, steps: list, now: str, existing: set[str], *, recovery_copy: bool = False) -> None:
+        """Write steps inside the caller's transaction; do not commit a partial list."""
+        if not isinstance(steps, list) or len(steps) > 2000:
+            raise LibraryError("A guide can have at most 2000 steps")
+        keep: set[str] = set()
+        for pos, s in enumerate(steps):
+            if not isinstance(s, dict):
+                raise LibraryError("Unknown step kind")
+            kind = s.get("kind") or "check"
+            if not isinstance(kind, str) or kind not in STEP_KINDS:
+                raise LibraryError("Unknown step kind")
+            depth = _opt_int(s.get("depth", 0), "indent", 0, 3) or 0
+            text = _text(s.get("text"), "step text", 4000)
+            links = json.dumps(_links(s.get("links")))
+            media = s.get("media_id")
+            requested = s.get("id")
+            sid = requested if isinstance(requested, str) and requested in existing else _id()
+            if media is not None and media != "":
+                if not isinstance(media, str) or not re.fullmatch(r"[a-f0-9]{12}", media):
+                    raise LibraryError("Invalid guide picture identifier")
+                # A legacy saved step may already have a missing registered
+                # image. Allow unrelated edits to that step without making
+                # a new dangling reference in another step or guide.
+                prior = c.execute("SELECT media_id FROM custom_guide_steps WHERE id=?", (sid,)).fetchone() if sid in existing else None
+                if not recovery_copy and (prior is None or prior[0] != media) and not c.execute("SELECT 1 FROM media WHERE id=?", (media,)).fetchone():
+                    raise LibraryError("Guide picture is not registered in this profile")
+            else:
+                media = None
+            if sid in keep:
+                raise LibraryError("Duplicate guide step")
+            keep.add(sid)
+            if sid in existing:
+                c.execute("UPDATE custom_guide_steps SET position=?, depth=?, kind=?, text=?, links=?, media_id=?, updated_at=? WHERE id=?",
+                          (pos, depth, kind, text, links, media, now, sid))
+            else:
+                c.execute("INSERT INTO custom_guide_steps(id, guide_id, position, depth, kind, text, links, media_id, created_at, updated_at) "
+                          "VALUES(?,?,?,?,?,?,?,?,?,?)", (sid, gid, pos, depth, kind, text, links, media, now, now))
+        for sid in existing - keep:
+            c.execute("DELETE FROM custom_guide_steps WHERE id=?", (sid,))
+            c.execute("DELETE FROM guide_cycle_marks WHERE step_id=?", (sid,))
 
     def active_cycle(self, gid: str, create: bool = True) -> dict | None:
         c = self.db.query_one("SELECT * FROM guide_cycles WHERE guide_id=? AND completed_at IS NULL ORDER BY number DESC LIMIT 1", (gid,))
@@ -624,11 +1028,16 @@ class CustomGuideService:
         return self.get(gid)
 
     def archive(self, gid: str, archived: bool = True) -> dict:
-        self.db.execute("UPDATE custom_guides SET archived_at=?, updated_at=? WHERE id=?", (utcnow() if archived else None, utcnow(), gid))
-        return self.get(gid)
+        now = utcnow()
+        with self.db.tx() as c:
+            c.execute("UPDATE custom_guides SET archived_at=?, updated_at=?, revision=? WHERE id=?",
+                      (now if archived else None, now, uuid.uuid4().hex, gid))
+            return self.get(gid)
 
     def delete(self, gid: str) -> bool:
         with self.db.tx() as c:
+            if c.execute("SELECT 1 FROM guide_drafts WHERE guide_id=? LIMIT 1", (gid,)).fetchone():
+                raise LibraryConflict("Resolve guide recovery drafts before deleting this guide.")
             for cy in c.execute("SELECT id FROM guide_cycles WHERE guide_id=?", (gid,)).fetchall():
                 c.execute("DELETE FROM guide_cycle_marks WHERE cycle_id=?", (cy[0],))
             c.execute("DELETE FROM guide_cycles WHERE guide_id=?", (gid,))
@@ -636,7 +1045,7 @@ class CustomGuideService:
             n = c.execute("DELETE FROM custom_guides WHERE id=?", (gid,)).rowcount
         return n > 0
 
-    def export_markdown(self, gid: str) -> str:
+    def export_markdown(self, gid: str, *, local_pictures=False) -> str:
         g = self.get(gid)
         lines = [f"# {g['title']}", "", f"<!-- type: {g['scope_label']}" + (f" | region: {g['region']}" if g["region"] else "") + " -->", ""]
         if g["description"]:
@@ -649,6 +1058,10 @@ class CustomGuideService:
                 lines.append(f"{pad}- [{'x' if s['done_at'] else ' '}] {s['text']}")
             else:
                 lines.append(f"{pad}{s['text']}")
+            if local_pictures and s["media_id"]:
+                label = " ".join((s["media_label"] or s["text"] or g["title"]).split())[:200] or "Picture"
+                escaped = re.sub(r"([\\\[\]])", r"\\\1", label)
+                lines += ["", f"![{escaped}](/media/{s['media_id']})", ""]
         return "\n".join(lines).strip() + "\n"
 
 
@@ -665,6 +1078,19 @@ class MediaService:
         self.dir.mkdir(parents=True, exist_ok=True)
 
     def add(self, filename: str, data_b64: str, label: str = "") -> dict:
+        with backup.MEDIA_IO_LOCK:
+            self._check_restore()
+            return self._add(filename, data_b64, label)
+
+    def _check_restore(self):
+        if backup.has_pending_restore(self.db):
+            raise LibraryConflict("Finish the pending backup restore before adding or deleting pictures.")
+
+    def _add(self, filename: str, data_b64: str, label: str) -> dict:
+        if not isinstance(data_b64, str):
+            raise LibraryError("Image data is not valid base64")
+        if len(data_b64) > 4 * ((MAX_MEDIA + 2) // 3):
+            raise LibraryError("Images can be at most 5 MB")
         try:
             data = base64.b64decode(data_b64 or "", validate=True)
         except (ValueError, TypeError):
@@ -676,11 +1102,32 @@ class MediaService:
             kind = ("image/webp", "webp")
         if not kind:
             raise LibraryError("Only PNG, JPEG, GIF or WebP images can be attached")
+        # Decode new bytes before creating a file or database record.
+        try:
+            validate_image(data, kind[0])
+        except ImageValidationError as exc:
+            raise LibraryError(str(exc)) from exc
+        # Validate all metadata before touching disk. Never overwrite another image,
+        # and remove only the file created by this request if registration fails.
+        filename = _text(filename, "filename", 200) or f"image.{kind[1]}"
+        label = _text(label, "label", 200)
         mid = _id()
-        (self.dir / f"{mid}.{kind[1]}").write_bytes(data)
-        self.db.execute("INSERT INTO media(id, filename, mime, bytes, sha256, label, created_at) VALUES(?,?,?,?,?,?,?)",
-                        (mid, _text(filename, "filename", 200) or f"image.{kind[1]}", kind[0], len(data), hashlib.sha256(data).hexdigest(),
-                         _text(label, "label", 200), utcnow()))
+        path = self.dir / f"{mid}.{kind[1]}"
+        created = False
+        try:
+            with path.open("xb") as stream:
+                created = True
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            self.db.execute("INSERT INTO media(id, filename, mime, bytes, sha256, label, created_at) VALUES(?,?,?,?,?,?,?)",
+                            (mid, filename, kind[0], len(data), hashlib.sha256(data).hexdigest(), label, utcnow()))
+        except Exception as exc:
+            if created:
+                path.unlink(missing_ok=True)
+            elif isinstance(exc, FileExistsError):
+                raise LibraryError("Image identifier already exists. Try attaching the image again.") from exc
+            raise
         return {"id": mid, "url": f"/media/{mid}", "mime": kind[0], "bytes": len(data)}
 
     def path(self, mid: str):
@@ -694,10 +1141,98 @@ class MediaService:
         return (p, r["mime"]) if p.is_file() else None
 
     def delete(self, mid: str) -> bool:
-        found = self.path(mid)
+        """Do not destroy bytes still referenced by saved local data or recovery drafts."""
+        with backup.MEDIA_IO_LOCK:
+            self._check_restore()
+            return self._delete(mid)
+
+    def _delete(self, mid: str) -> bool:
+        if not isinstance(mid, str) or not re.fullmatch(r"[a-f0-9]{12}", mid):
+            return False
+        with self.db.tx() as c:
+            if not c.execute("SELECT 1 FROM media WHERE id=?", (mid,)).fetchone():
+                return False
+            # Deliberately conservative for text/JSON: even a literal or legacy
+            # reference can become meaningful when a document is reopened.
+            # Include archived/trash records and all profiles' saved settings.
+            for table, field in (
+                ("lib_notes", "body"), ("notes", "body"),
+                ("note_drafts", "content"), ("guide_drafts", "content"),
+                ("custom_guide_steps", "media_id"), ("owned_pokemon", "data"),
+                ("settings", "value"),
+            ):
+                if c.execute(f"SELECT 1 FROM {table} WHERE instr({field}, ?) > 0 LIMIT 1", (mid,)).fetchone():
+                    raise LibraryConflict("This picture is still referenced by saved data or a recovery draft.")
+            found = self.path(mid)
+            c.execute("DELETE FROM media WHERE id=?", (mid,))
+        # Only unlink after the database commits. A failed commit must never
+        # leave a registered image missing. If cleanup fails, retain the
+        # unregistered file for future explicit orphan recovery.
         if found:
-            found[0].unlink(missing_ok=True)
-        return self.db.execute("DELETE FROM media WHERE id=?", (mid,)) > 0
+            try:
+                found[0].unlink(missing_ok=True)
+            except OSError:
+                logging.getLogger(__name__).warning("Could not remove unregistered local image file")
+        return True
+
+
+    def inspect_integrity(self) -> dict:
+        """Read-only file inventory. Never infer that an unregistered file is safe to delete."""
+        with backup.MEDIA_IO_LOCK:
+            rows = self.db.query("SELECT id,mime,bytes,sha256 FROM media")
+            extensions = {"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+            expected = set()
+            counts = {"registered": len(rows), "missing": 0, "altered": 0, "unregistered": 0, "staged": 0}
+            examples = {key: [] for key in counts if key != "registered"}
+
+            def report(key, name):
+                counts[key] += 1
+                if len(examples[key]) < 20:
+                    examples[key].append(name)
+
+            for row in rows:
+                mid, ext = row["id"], extensions.get(row["mime"])
+                if not isinstance(mid, str) or not re.fullmatch(r"[a-f0-9]{12}", mid) or not ext:
+                    report("altered", str(mid)[:80])
+                    continue
+                name = mid + "." + ext
+                expected.add(name)
+                path = self.dir / name
+                try:
+                    if path.is_symlink():
+                        report("altered", name)
+                        continue
+                    if not path.exists():
+                        report("missing", name)
+                        continue
+                    size = row["bytes"]
+                    if (not path.is_file() or type(size) is not int or size <= 0
+                            or path.stat().st_size != size):
+                        report("altered", name)
+                        continue
+                    digest = hashlib.sha256()
+                    remaining = size
+                    with path.open("rb") as stream:
+                        while remaining:
+                            chunk = stream.read(min(remaining, 1024 * 1024))
+                            if not chunk:
+                                break
+                            digest.update(chunk)
+                            remaining -= len(chunk)
+                        extra = stream.read(1)
+                    if remaining or extra or digest.hexdigest() != row["sha256"]:
+                        report("altered", name)
+                except FileNotFoundError:
+                    report("missing", name)
+                except OSError:
+                    report("altered", name)
+            for path in self.dir.iterdir():
+                name = path.name
+                if re.fullmatch(r"[a-f0-9]{12}\.(png|jpg|gif|webp)\.part", name):
+                    report("staged", name)
+                elif re.fullmatch(r"[a-f0-9]{12}\.(png|jpg|gif|webp)", name) and name not in expected:
+                    report("unregistered", name)
+            return {**counts, "examples": examples, "folder": str(self.dir)}
 
 
 # ============================================================ observations
