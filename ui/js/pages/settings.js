@@ -334,24 +334,30 @@ async function notifications(b) {
       h('label',{class:'row tight'},built,t('notify.companion_channel')),
       h('label',{class:'row tight'},os,t('notify.system_channel')));
   }
+  // Stable setting identity for native/browser audit; no visual change.
+  function notificationSwitch(key) {
+    const control = switchEl(s[key], set(key));
+    control.dataset.notifyKey = key;
+    return control;
+  }
   b.append(h('h2', { style: { marginTop: 0 } }, translateUI('ui.notifications')),
     notice('info', translateUI('settings.notification_help')),
     row(translateUI('ui.b272_settings_047'), null, channels('notify.alpha')),
     row(t('ui.phenomena'), t('phenomena.notification_help'), channels('notify.phenomena')),
     ...['grass','water','dust','shadow','unknown'].map(kind=>{
       const key='notify.phenomena.'+kind;
-      return row(kind==='unknown'?t('phenomena.other_type'):phenomenonType(kind),null,switchEl(s[key],set(key)));
+      return row(kind==='unknown'?t('phenomena.other_type'):phenomenonType(kind),null,notificationSwitch(key));
     }),
     row(translateUI('ui.b272_settings_048'), null, channels('notify.swarm')),
     row(translateUI('ui.b272_settings_049'), translateUI('ui.b272_settings_050'), channels('notify.other')),
     row(translateUI('ui.b272_settings_051'), translateUI('ui.b272_settings_052'), channels('notify.test')),
     row(translateUI('ui.timers'), translateUI('settings.timer_alert_help'), channels('notify.timer')),
-    row(translateUI('ui.b272_settings_053'), translateUI('ui.b272_settings_054'), switchEl(s['notify.quiet'], set('notify.quiet'))),
+    row(translateUI('ui.b272_settings_053'), translateUI('ui.b272_settings_054'), notificationSwitch('notify.quiet')),
     h('h3',null,t('notify.toast_appearance')),
     row(t('notify.live_presentation'),t('notify.live_presentation_help'),
       seg([['workspace',t('workspace.title')],['standalone',t('notify.standalone')]],s['notify.live_presentation'],set('notify.live_presentation'))),
     row(t('notify.toast_style'),null,seg([['compact',t('ui.compact')],['detailed',t('notify.detailed')]],s['notify.toast_style'],set('notify.toast_style'))),
-    row(t('notify.toast_art'),null,switchEl(s['notify.toast_art'],set('notify.toast_art'))),
+    row(t('notify.toast_art'),null,notificationSwitch('notify.toast_art')),
     row(translateUI('ui.b272_settings_055'), translateUI('ui.b272_settings_056'), seg([['top-left', '↖'], ['top-right', '↗'], ['bottom-left', '↙'], ['bottom-right', '↘']], s['notify.toast_corner'], set('notify.toast_corner'))),
     row(translateUI('ui.b272_settings_057'), null, seg([['workspace',t('workspace.title')],['primary',translateUI('ui.b272_settings_058')],['main-window',translateUI('ui.b272_settings_059')]],s['notify.toast_screen'],set('notify.toast_screen'))),
     row(translateUI('ui.b272_settings_060'), null, h('div', { class: 'row' }, h('input', { class: 'input', type: 'number', min: 3, max: 60, value: s['notify.toast_duration'], style: { width: '90px' }, onchange: (e) => set('notify.toast_duration')(Number(e.target.value)) }), translateUI('settings.seconds'))),

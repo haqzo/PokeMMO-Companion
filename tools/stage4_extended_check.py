@@ -191,9 +191,13 @@ def exercise_main(ctx,shell,route,js,ready,capture,entry):
             yield from capture(shell.main,"stage4-backup-hours-"+str(val))
         entry["actions"].append("all automatic backup frequency settings persisted and restored")
     elif route=="#/settings/notifications":
-        # Five delivery categories are independently verified by the main audit.
-        for key,idx in (("notify.quiet",0),("notify.toast_art",1)):
-            yield from toggle(key,root+" .switch input[type=checkbox]",idx)
+        # Select by semantic setting key, not by stale numeric position.
+        # Include the five Phenomena type switches introduced before quiet mode.
+        keys = ["notify.phenomena." + kind for kind in ("grass", "water", "dust", "shadow", "unknown")]
+        for key in (*keys, "notify.quiet", "notify.toast_art"):
+            selector = root + " .switch[data-notify-key=" + json.dumps(key) + "] input[type=checkbox]"
+            yield from ready(view, "document.querySelectorAll(" + json.dumps(selector) + ").length===1")
+            yield from toggle(key, selector)
     elif route=="#/tools/stats":
         yield from fill('input[aria-label="Species"]',"Pikachu","change")
         yield from ready(view,"document.querySelector('#main table tbody tr td')")

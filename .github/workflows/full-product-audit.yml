@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
-        suite: [regression, surfaces, widgets, domains]
+        suite: [regression, surfaces, widgets-horizontal, widgets-vertical, domains]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     env:

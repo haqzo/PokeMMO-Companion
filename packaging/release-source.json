@@ -45,6 +45,7 @@
       "docs/build/",
       "docs/design/",
       "docs/research/",
+      "docs/qa/",
       "docs/reviews/",
       "docs/roadmap/",
       "packaging/release-source.json"
@@ -59,6 +60,7 @@
     "Private development workflow and separate relay service": [
       ".github/workflows/connected-native-qa.yml",
       ".github/workflows/full-native-showcase.yml",
+      ".github/workflows/full-product-audit.yml",
       ".github/workflows/gameplay-checks.yml",
       ".github/workflows/gameplay-native-qa.yml",
       ".github/workflows/hub-backend.yml",

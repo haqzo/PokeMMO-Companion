@@ -186,7 +186,14 @@ def main():
             yield from capture("11-summary-context")
             yield from js("document.querySelector('.summary-expand-moves').click();true")
             yield from ready("document.querySelector('.summary-expanded-moves .moves-table tbody tr')")
-            yield from ready("(()=>{const e=document.querySelector('.summary-expanded-moves .moves-table'),p=document.querySelector('.dex-summary'),h=document.querySelector('.summary-compact-head');if(!e||!p||!h)return false;const r=e.getBoundingClientRect();return r.top<p.getBoundingClientRect().bottom-40 && r.bottom>h.getBoundingClientRect().bottom+40;})()")
+            try:
+                yield from ready("(()=>{const e=document.querySelector('.summary-expanded-moves .moves-table'),p=document.querySelector('.dex-summary'),h=document.querySelector('.summary-compact-head');if(!e||!p||!h)return false;const r=e.getBoundingClientRect();return r.top<p.getBoundingClientRect().bottom-40 && r.bottom>h.getBoundingClientRect().bottom+40;})()")
+            finally:
+                try:
+                    geometry=yield from js("(()=>{const sels=['.dex-summary','.summary-compact-head','.summary-expanded-moves','.summary-expanded-moves .moves-scroll','.summary-expanded-moves .moves-table'];const elements=sels.map(s=>{const e=document.querySelector(s);if(!e)return {selector:s,missing:true};const r=e.getBoundingClientRect(),c=getComputedStyle(e);return {selector:s,rect:{top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height},scrollTop:e.scrollTop,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,position:c.position,overflowY:c.overflowY,scrollPaddingTop:c.scrollPaddingTop,scrollBehavior:c.scrollBehavior};});return JSON.stringify({elements,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio},active:document.activeElement?.outerHTML.slice(0,200),visibility:document.visibilityState});})()")
+                    result["summary_expand_geometry"]=json.loads(geometry)
+                except Exception as diagnostic_error:
+                    result["summary_expand_geometry_error"]=repr(diagnostic_error)
             yield from capture("13-summary-expanded-moves")
             # Verify actual move-method filtering in expanded inline table.
             yield from js("document.querySelectorAll('.summary-expanded-moves .moves-tools .chip')[1].click();true")

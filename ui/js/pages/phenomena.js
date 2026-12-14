@@ -250,7 +250,7 @@ async function refreshReports(view, selectedId, compact, open, saved) {
     const region=options([...new Set(data.history.map(r=>r.resolved_region).filter(Boolean))],'region',t('phenomena.regions'),v=>gameTerm('region',cap(v)));
     const recent=h('div',{class:'stack tight'}),older=h('div',{class:'stack tight'});
     const renderRelay = (r,autoPhoto=false) => relayCard(r, (links[r.message_id] || []).filter(id => id !== selected?.id).map(id => reports.get(id)).filter(Boolean),
-      drawObservation, open, r.message_id===relayId, autoPhoto||r.message_id===relayId);
+      drawObservation, open, r.message_id===relayId, Boolean(source.enabled&&source.configured&&(autoPhoto||r.message_id===relayId)));
     function draw(){
       Object.assign(filters,{q:query.value,type:type.value,region:region.value});
       const match=r=>r.message_id!==relayId&&(!type.value||type.value===r.phenomenon_type)&&(!region.value||region.value===r.resolved_region)&&
@@ -260,7 +260,7 @@ async function refreshReports(view, selectedId, compact, open, saved) {
       const history=data.history.filter(r=>!ids.has(r.message_id)&&match(r));
       // Preview one recent authorized image; older and filtered reports
       // remain demand-driven. The service bounds and caches bytes.
-      const preview=!relayId&&!query.value&&!type.value&&!region.value&&source.status==='connected'
+      const preview=source.enabled&&source.configured&&!relayId&&!query.value&&!type.value&&!region.value&&source.status==='connected'
         ?rows.find(r=>r.image_url&&!r.withdrawn)?.message_id:null;
       mount(recent,rows.length?h('strong',null,t('phenomena.recent',{n:data.recent_minutes})):null,rows.map(r=>renderRelay(r,r.message_id===preview)));
       if(!history.length){

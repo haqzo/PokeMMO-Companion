@@ -19,6 +19,50 @@ def no_real_phenomena_images(monkeypatch):
         raise OSError("Synthetic UI fixture; no real image request")
     monkeypatch.setattr(phenomena, "fetch_image", unavailable)
 
+
+def test_automatic_picture_respects_relay_readiness(tmp_path, page, monkeypatch):
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+    from companion.services import phenomena
+    running = Running(tmp_path)
+    try:
+        running.ctx.settings.update({"app.onboarded": True, "app.language": "en",
+                                     "live.phenomena.enabled": False})
+        provider = running.ctx.live.phenomena
+        now = datetime.now(timezone.utc)
+        mid = "1574893888588615793"
+        report = {**fixture_at(0, now - timedelta(seconds=30)), "message_id": mid}
+        provider.poll(LOCAL, 0, fetch=read(snapshot(now, report)))
+        assert report["image_url"]
+        requests = []
+        page.on("request", lambda req: requests.append(req.url) if "/api/live/phenomena/picture?" in req.url else None)
+        go(page, running, "#/live/phenomena")
+        photo = page.locator(f'[data-relay="{mid}"] .ph-photo')
+        photo.wait_for()
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        assert requests == []
+        assert not page.errors
+        # Stub the service preference boundary, never start a live relay.
+        monkeypatch.setattr(provider, "_preferences", lambda: (True, LOCAL))
+        buffer = BytesIO()
+        image = Image.new("RGB", (320, 180), "#253347")
+        ImageDraw.Draw(image).text((12, 12), "Synthetic QA picture", fill="white")
+        image.save(buffer, format="PNG")
+        monkeypatch.setattr(phenomena, "fetch_image", lambda _url: ("image/png", buffer.getvalue()))
+        with page.expect_response(lambda r: "/api/live/phenomena/picture?id=" + mid in r.url) as received:
+            page.reload()
+            photo.locator("img").wait_for()
+        assert received.value.status == 200
+        assert photo.locator("img").evaluate("e => e.complete && e.naturalWidth > 0")
+        photo.click()
+        viewer = page.locator("dialog.ph-viewer")
+        viewer.wait_for()
+        assert "Alphapedia" in viewer.inner_text()
+        viewer.get_by_role("button", name="Close", exact=True).click()
+        assert not page.errors
+    finally:
+        running.stop()
+
 WEBSITE = "https://alpha.pokemmotools.org/"
 COMPANION_DISCORD = "https://discord.gg/5Wbh28M3gu"
 ALPHAPEDIA_DISCORD = "https://discord.gg/Qeuc9k4yMw"

@@ -136,7 +136,7 @@ def test_library_import_maps_exact_keys_and_refuses_bad_or_base_copies(tmp_path)
     u = lib.urls("479-wash")
     assert set(u) == {"ani", "ani_shiny", "static"} and u["ani"].startswith("/assets/library/ani/479-wash.gif?v=")
     assert lib.urls("649-chill") == {}  # byte-identical to base Genesect → refused
-    reasons = {x["path"].rsplit("/", 1)[-1]: x["reason"] for x in lib.index["refused"]}
+    reasons = {x["path"].replace("\\", "/").rsplit("/", 1)[-1]: x["reason"] for x in lib.index["refused"]}
     assert "identical to the base species" in reasons["649-chill.gif"] and "valid GIF" in reasons["386-attack.gif"]
     assert "999" not in json.dumps(lib.index["entries"])  # not a catalogued species
     assert lib.provenance("479-wash")["ani"]["layout"] == "pokeapi"

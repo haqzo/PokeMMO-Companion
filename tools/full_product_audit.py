@@ -31,6 +31,19 @@ SUITES = {
         ("workspace", "native_workspace_check.py", [],
          {"PMC_REQUIRE_NATIVE_POINTER": "1"} if sys.platform != "win32" else {}),
     ],
+    # Separate orientations in coordinated CI. Each shard retains every tool
+    # and every original preference/action assertion for its orientation.
+    # The workspace scenario runs once per OS, not once per shard.
+    "widgets-horizontal": [
+        ("independent-widgets-horizontal", "native_surface_audit.py", [],
+         {"PMC_FULL_SHOWCASE": "0", "PMC_STAGE4_WIDGET_ACTIONS": "1", "PMC_AUDIT_WIDGET_ORIENTATION": "horizontal"}),
+        ("workspace", "native_workspace_check.py", [],
+         {"PMC_REQUIRE_NATIVE_POINTER": "1"} if sys.platform != "win32" else {}),
+    ],
+    "widgets-vertical": [
+        ("independent-widgets-vertical", "native_surface_audit.py", [],
+         {"PMC_FULL_SHOWCASE": "0", "PMC_STAGE4_WIDGET_ACTIONS": "1", "PMC_AUDIT_WIDGET_ORIENTATION": "vertical"}),
+    ],
     "domains": [
         ("library-storyline", "native_library_storyline_check.py", [], {}),
         ("qol-items", "native_qol_check.py", ["items"], {}),

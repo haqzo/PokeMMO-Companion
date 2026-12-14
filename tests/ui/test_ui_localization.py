@@ -264,8 +264,8 @@ def test_offline_popout_inventory(clean, pg, language, locale):
 
 
 @pytest.mark.parametrize(("language", "title", "search", "consent", "minutes", "method"), [
-    ("es", "En vivo", "Buscar avisos", "¿Conectar la fuente de avisos de Alphapedia?", "12 min", "Individual"),
-    ("zh", "实时", "搜索报告", "连接 Alphapedia 报告订阅？", "12 分钟", "单只遭遇"),
+    ("es", "Avisos en vivo", "Buscar avisos", "¿Conectar la fuente de avisos de Alphapedia?", "12 min", "Individual"),
+    ("zh", "实时报告", "搜索报告", "连接 Alphapedia 报告订阅？", "12 分钟", "单只遭遇"),
 ])
 def test_live_and_cave_localize_offline_without_changing_values(clean, pg, language, title, search, consent, minutes, method):
     clean.ctx.settings.update({"app.language": language, "live.ntfy.enabled": False})
@@ -714,7 +714,15 @@ def test_performance_settings_and_effective_preferences(clean, pg, language, nam
         pg.wait_for_function("""async () => { const p = await import('/js/performance.js'); const s = await import('/js/sprites.js'); return p.itemBatchSize(true) === 60 && !s.animatedIn('summary'); }""")
         profile.select_option("quality")
         pg.wait_for_function("""async () => { const p = await import('/js/performance.js'); const s = await import('/js/sprites.js'); return p.itemBatchSize(true) === 240 && s.animatedIn('dex_grid'); }""")
-        profile.select_option("custom")
+        # Wait for the specific acknowledged write, not just a profile with
+        # the same effective batch size as the initial balanced setting.
+        with pg.expect_response(lambda r: r.request.method == "PATCH"
+                and r.url.split("?", 1)[0].endswith("/api/settings")
+                and (r.request.post_data_json or {}).get("performance.profile") == "custom") as saved:
+            profile.select_option("custom")
+        response = saved.value
+        assert response.ok and response.json()["applied"]["performance.profile"] == "custom"
+        assert clean.ctx.settings.get("performance.profile") == "custom"
         pg.locator(".settings-layout .card select").last.wait_for()
         pg.wait_for_function("""async () => { const p = await import('/js/performance.js'); return p.itemBatchSize(true) === 120; }""")
         pg.reload()

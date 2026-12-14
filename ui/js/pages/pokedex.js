@@ -884,9 +884,28 @@ function summaryOverview(d,focusKey) {
     // layout, not merely into the DOM behind the current viewport.
     requestAnimationFrame(()=>{
       if(!full.isConnected||!full.firstElementChild)return;
-      full.scrollIntoView({block:'start',behavior:'instant'});
       const heading=full.querySelector('h3');
       if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+      // Scroll the actual Summary pane, not the underlying Pokédex grid.
+      const pane=full.closest('.dex-summary');
+      if(!pane){full.scrollIntoView({block:'start',behavior:'instant'});return;}
+      const visibleTop=()=>{
+        const top=pane.getBoundingClientRect().top+pane.clientTop;
+        const head=pane.querySelector('.summary-compact-head');
+        return head&&getComputedStyle(head).position==='sticky'
+          ?Math.max(top,head.getBoundingClientRect().bottom):top;
+      };
+      pane.scrollTop+=full.getBoundingClientRect().top-visibleTop()-8;
+      requestAnimationFrame(()=>{
+        if(!full.isConnected||!full.firstElementChild)return;
+        const table=full.querySelector('.moves-table');
+        if(!table)return;
+        const r=table.getBoundingClientRect();
+        const bottom=pane.getBoundingClientRect().top+pane.clientTop+pane.clientHeight;
+        const top=visibleTop();
+        if(Math.min(r.bottom,bottom)-Math.max(r.top,top)<Math.min(48,r.height))
+          pane.scrollTop+=r.top-top-8;
+      });
     });
   }
   function collapse(){mount(full);showPreview();preview.querySelector('button.summary-expand-moves')?.focus();}

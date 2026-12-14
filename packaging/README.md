@@ -48,7 +48,7 @@ Run the desktop checklist on Windows, then use the same command for the relaunch
 
 ## Private package candidates
 
-Create the reviewed source snapshot with the [release snapshot procedure](../docs/release-snapshots.md). Check out that same untagged snapshot on each build host and run `python packaging/package_release.py build --candidate`. Use x86-64 Python 3.13.14 on Ubuntu 22.04 and Windows. On Linux, provide the pinned AppImage tool and runtime as for an official build. Candidate mode runs the same checksum, bundle and self-check validation as the official builder, including dependency resolution and the glibc 2.35 ceiling for Linux. Preserve the per-platform JSON reports with the packages in private storage.
+Create the reviewed source snapshot with the [release snapshot procedure](https://github.com/haqzo/PokeMMO-Companion/blob/develop/docs/release-snapshots.md). Check out that same untagged snapshot on each build host and run `python packaging/package_release.py build --candidate`. Use x86-64 Python 3.13.14 on Ubuntu 22.04 and Windows. On Linux, provide the pinned AppImage tool and runtime as for an official build. Candidate mode runs the same checksum, bundle and self-check validation as the official builder, including dependency resolution and the glibc 2.35 ceiling for Linux. Preserve the per-platform JSON reports with the packages in private storage.
 
 ## Release packages
 

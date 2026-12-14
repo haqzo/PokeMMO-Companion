@@ -1,4 +1,6 @@
-# v0.1.0 Implementation Package
+# Archived implementation package — v0.1.0 to Alpha
+
+> Historical records, not active instructions. Start with [AGENTS.md](../../AGENTS.md), [development workflow](../../DEVELOPMENT.md) and the [active checkpoint](../roadmap/01-ACTIVE-DEVELOPMENT-CHECKPOINT.md). The latest owner decisions govern; old assignments and approval gates are retained only for provenance.
 
 **Updated:** 2026-11-25 · **Status:** Build 31 completed optimization and internal Linux QA. Windows verification and closed-alpha approval are pending · **Branch:** `develop`.
 
@@ -10,17 +12,17 @@
 - [**Correction pass report: update/run, changes, tests, still unverified, next video**](05-V0.1.0-CORRECTION-PASS-REPORT.md)
 
 - [**Second video audit, source contradiction and next features**](../reviews/2026-11-22-second-build-video-and-references.md)
-- [**AUTHORITATIVE CHECKPOINT — all decisions after Claude limit, old-vs-new reconciliation**](09-V0.1.0-COMPLETE-DECISION-CHECKPOINT.md)
-- [**CURRENT CLAUDE HANDOFF — full recovery, mechanics upgrades, Websites & Favorites, and keyboard shortcuts (v0.1.0)**](08-V0.1.0-RECOVERY-AND-APPROVED-UPGRADES.md)
-- [**NEW approved design — Websites & Favorites / keyboard shortcuts**](../design/20-WEBSITES-LINKS-AND-KEYBOARD-SHORTCUTS.md)
+- [**Historical checkpoint — decisions after Claude limit, old-vs-new reconciliation**](09-V0.1.0-COMPLETE-DECISION-CHECKPOINT.md)
+- [**Historical Claude handoff — full recovery, mechanics upgrades, Websites & Favorites, and keyboard shortcuts (v0.1.0)**](08-V0.1.0-RECOVERY-AND-APPROVED-UPGRADES.md)
+- [**Historical approved design — Websites & Favorites / keyboard shortcuts**](../design/20-WEBSITES-LINKS-AND-KEYBOARD-SHORTCUTS.md)
 - [Previous accuracy and connected-features assignment](07-V0.1.0-ACCURACY-AND-FOUNDATIONS.md)
 - [Feature staging roadmap](../roadmap/00-2026-11-22-FEATURE-STAGING.md)
 
 - [**Owner's Synergy-based Pokédex roster decision**](../design/19-SYNERGY-POKEDEX-REFERENCE.md)
 
-Read all existing [design specifications](../design/README.md) and [Phase 3 research](../research/phase-3/00-START-HERE.md).
+Historical reference: [design specifications](../design/README.md) and [Phase 3 research](../research/phase-3/00-START-HERE.md).
 
-The v0.1.0 code lives in `companion/` (Python core + Qt shell) and `ui/` (interface). No merge or release to main.
+At that stage, the v0.1.0 code lived in `companion/` (Python core + Qt shell) and `ui/` (interface). No merge or release to main.
 - [**10 — Accuracy + foundations pass report: update/run, changes, tests, still unverified, next video**](10-V0.1.0-ACCURACY-AND-FOUNDATIONS-REPORT.md)
 - [**16 — Region maps from your own ROMs, Location explorer + Edit map, Timers, Home fixes**](16-V0.1.0-REGION-MAPS-TIMERS-HOME.md)
 - [**17 — Player-ready: built-in PokeMMO data and region maps, no imports**](17-PLAYER-READY-BUILTIN-DATA-AND-MAPS.md)

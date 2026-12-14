@@ -36,6 +36,18 @@ def main():
     fixed_only=os.environ.get('PMC_FIXED_PANELS_ONLY')=='1'
     full_showcase=os.environ.get('PMC_FULL_SHOWCASE')=='1'
     assert not (fixed_only and full_showcase)
+    # Explicit, preliminary focused reproduction; default qualification is unchanged.
+    raw_focus = os.environ.get("PMC_AUDIT_FOCUS_ROUTES")
+    focus_routes = json.loads(raw_focus) if raw_focus is not None else None
+    focus_connected = os.environ.get("PMC_AUDIT_FOCUS_CONNECTED") == "1"
+    if focus_routes is not None:
+        assert stage4 and full_showcase and not fixed_only
+        assert os.environ.get("PMC_STAGE4_WIDGET_ACTIONS") != "1"
+        assert isinstance(focus_routes,list) and all(isinstance(r,str) for r in focus_routes)
+        assert len(set(focus_routes)) == len(focus_routes) and set(focus_routes) <= set(MAIN_ROUTES)
+        assert focus_routes or focus_connected
+    else:
+        assert not focus_connected
     event_widget_only=os.environ.get('PMC_EVENT_WIDGET_ONLY')=='1'
     assert not event_widget_only or fixed_only
     fixed_phase=fixed_only
@@ -46,6 +58,10 @@ def main():
     report["qt_platform"]=app.platformName()
     report["desktop"]=[{"width":s.geometry().width(),"height":s.geometry().height(),"device_pixel_ratio":s.devicePixelRatio()} for s in app.screens()]
     report["stage4_screenshot_mode"]=stage4
+    report["inventory_scope"]="Active rendered controls; aria-hidden Pokédex background is inventoried on the catalog route, not behind its modal. Inventory is not action coverage."
+    report["renderer_terminations"]=[]
+    if focus_routes is not None:
+        report["focus"]={"routes":focus_routes,"connected_tour":focus_connected,"scope":"focused reproduction only; not full surface qualification"}
     with tempfile.TemporaryDirectory(prefix="surface-audit-") as tmp:
         ctx=AppContext(tmp)
         ctx.settings.update({"market.hub.enabled":False})
@@ -68,6 +84,13 @@ def main():
             available=shell.main.screen().availableGeometry()
             shell.main.resize(min(1280,available.width()-40),min(820,available.height()-65))
         baseline_main_size=shell.main.size()
+        def renderer_terminated(status,exit_code):
+            event={"status":str(status),"exit_code":exit_code,"elapsed_seconds":round(time.monotonic()-started,3)}
+            report["renderer_terminations"].append(event)
+            with (out/"renderer-terminations.jsonl").open("a",encoding="utf-8") as fp:
+                fp.write(json.dumps(event)+"\n")
+            print("Qt main renderer terminated:",event,flush=True)
+        shell.main.view.page().renderProcessTerminated.connect(renderer_terminated)
         if video: shell.main.move(12,40)
         caption=None
         if video:
@@ -80,11 +103,23 @@ def main():
             if video:
                 report.setdefault("timeline",[]).append({"elapsed_seconds":round(time.monotonic()-started,2),"approx_video_seconds":round(video_offset+time.monotonic()-started,2),"chapter":chapter,"label":label})
         def js(view,expr):
+            probe_started=time.monotonic()
             r=[];view.page().runJavaScript(expr,r.append)
             deadline=time.monotonic()+15
+            def probe_diagnostic(status):
+                timeline=report.get("timeline",[])
+                with (out/"probe-diagnostics.jsonl").open("a",encoding="utf-8") as fp:
+                    fp.write(json.dumps({"status":status,"expression":expr,
+                        "stage":timeline[-1]["label"] if timeline else None,
+                        "elapsed_seconds":round(time.monotonic()-started,3),
+                        "probe_seconds":round(time.monotonic()-probe_started,3)},
+                        ensure_ascii=False)+"\n")
             while not r:
-                if time.monotonic()>deadline:raise RuntimeError("JS probe timeout")
+                if time.monotonic()>deadline:
+                    probe_diagnostic("timeout")
+                    raise RuntimeError("JS probe timeout: "+expr[:500])
                 yield 25
+            if time.monotonic()-probe_started>=1:probe_diagnostic("slow")
             if any(token in expr for token in ('.click(', 'dispatchEvent(', '.requestSubmit(', 'location.hash=', '.focus(', '.value=', '.checked=')):
                 # Probe trace supplements, never substitutes for assertions.
                 with (out/"interaction-trace.jsonl").open("a",encoding="utf-8") as log:
@@ -158,17 +193,19 @@ def main():
             (out/"report.json").write_text(json.dumps(report,indent=2))
             print(entry["name"],entry["status"],entry.get("error",""),flush=True)
         def inventory(view,selector):
-            # Bound each Qt IPC response; avoid innerText forcing repeated layout
-            # over hundreds of Pokédex entries.
+            # Snapshot once per state; never rescan the entire catalog for every
+            # 100-control transport chunk. The obscured Dex grid is covered by
+            # its own route, not every screenshot of the modal above it.
             query=", ".join(selector+" "+x for x in ("button","input","select","textarea","[role=tab]","[role=button]","[role=radio]","[role=checkbox]","[role=switch]","summary","a[href]","[contenteditable=true]"))
-            n=int((yield from js(view,"String(document.querySelectorAll("+json.dumps(query)+").length)")))
-            # QWebEngine transports JavaScript numbers as QVariant doubles; never
-            # feed the raw numeric result into Python range().
+            template='(()=>{\n  const query=QUERY;\n  const activeDex=document.querySelector(\'#main .dex-summary-back .dex-summary[aria-modal="true"]\');\n  const coveredBackground=activeDex&&document.querySelector(\'#main .dex-page[aria-hidden="true"]\');\n  const nodes=document.querySelectorAll(query);\n  const controls=[];\n  for(const e of nodes){\n    // The catalog remains mounted for scroll/filter restoration, but it is not\n    // part of the active dialog. Its controls are inventoried on #/pokedex.\n    if(coveredBackground&&coveredBackground.contains(e))continue;\n    if(!e.getClientRects().length)continue;\n    controls.push({tag:e.tagName,label:(e.getAttribute(\'aria-label\')||e.title||e.textContent||e.name||e.type||\'\').trim().slice(0,160),disabled:!!e.disabled||e.getAttribute(\'aria-disabled\')===\'true\',id:e.id||null,role:e.getAttribute(\'role\'),type:e.getAttribute(\'type\'),name:e.getAttribute(\'name\'),checked:e.matches(\'input[type=checkbox],input[type=radio]\')?e.checked:e.getAttribute(\'aria-checked\'),pressed:e.getAttribute(\'aria-pressed\'),min:e.getAttribute(\'min\'),max:e.getAttribute(\'max\'),step:e.getAttribute(\'step\'),options:e.tagName===\'SELECT\'?[...e.options].map(o=>({value:o.value,label:o.textContent,disabled:o.disabled})):null,href:e.tagName===\'A\'?e.getAttribute(\'href\'):null});\n  }\n  // One DOM pass, bounded Qt IPC. No retained DOM nodes or repeated layout scans.\n  const chunks=[];\n  for(let i=0;i<controls.length;i+=100)chunks.push(JSON.stringify(controls.slice(i,i+100)));\n  window.__pmcAuditInventoryChunks=chunks;\n  return JSON.stringify({count:controls.length,chunks:chunks.length,excludedBackground:!!coveredBackground});\n})()'
+            meta=json.loads((yield from js(view,template.replace("QUERY",json.dumps(query),1))))
             controls=[]
-            for start in range(0,n,100):
-                expr="JSON.stringify(Array.from(document.querySelectorAll("+json.dumps(query)+")).slice("+str(start)+","+str(start+100)+").filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,label:(e.getAttribute('aria-label')||e.title||e.textContent||e.name||e.type||'').trim().slice(0,160),disabled:!!e.disabled||e.getAttribute('aria-disabled')==='true',id:e.id||null,role:e.getAttribute('role'),type:e.getAttribute('type'),name:e.getAttribute('name'),checked:e.matches('input[type=checkbox],input[type=radio]')?e.checked:e.getAttribute('aria-checked'),pressed:e.getAttribute('aria-pressed'),min:e.getAttribute('min'),max:e.getAttribute('max'),step:e.getAttribute('step'),options:e.tagName==='SELECT'?[...e.options].map(o=>({value:o.value,label:o.textContent,disabled:o.disabled})):null,href:e.tagName==='A'?e.getAttribute('href'):null})))"
+            for i in range(meta["chunks"]):
+                expr="(()=>{const a=window.__pmcAuditInventoryChunks;const value=a["+str(i)+"];if("+str(i+1)+"===a.length)delete window.__pmcAuditInventoryChunks;return value;})()"
                 controls.extend(json.loads((yield from js(view,expr))))
                 yield 25
+            assert len(controls)==meta["count"],meta
+            if not meta["chunks"]:yield from js(view,"delete window.__pmcAuditInventoryChunks;true")
             return controls
         def calculator_keys(view,entry):
             # Every key is exercised in a deterministic arithmetic scenario.
@@ -306,8 +343,14 @@ def main():
                 return
             if os.environ.get("PMC_STAGE4_WIDGET_ACTIONS")=="1":
                 from stage4_widget_actions import audit_widgets
-                yield from audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out,stage=stage)
-                report["status"]="passed" if len(report["cases"])==2*len(TOOL_TITLES) and all(c["status"]=="passed" for c in report["cases"]) else "failed"
+                orientation=os.environ.get("PMC_AUDIT_WIDGET_ORIENTATION", "both")
+                assert orientation in ("both","horizontal","vertical"),orientation
+                orientations=("horizontal","vertical") if orientation=="both" else (orientation,)
+                yield from audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out,stage=stage,orientations=orientations)
+                expected={(o,t) for o in orientations for t in TOOL_TITLES}
+                actual=[(c.get("orientation"),c.get("tool")) for c in report["cases"]]
+                report["widget_orientations"]=list(orientations)
+                report["status"]="passed" if len(actual)==len(expected) and set(actual)==expected and all(c["status"]=="passed" for c in report["cases"]) else "failed"
                 report["coverage"]={"surfaces":len(report["cases"]),"controls_inventoried":sum(len(c.get("controls",[])) for c in report["cases"]),"recorded_actions":sum(len(c.get("actions",[])) for c in report["cases"]),"scope":"independent widgets, actual appearance actions and selected functional actions; not exhaustive"}
                 return
             if capture_smoke:
@@ -332,9 +375,11 @@ def main():
                 yield from ready(w.toolbar,"document.querySelector('.ws-clock')")
                 stage("Default startup • main and independent horizontal toolbar together")
                 yield 3500
-                from native_event_feed_check import audit_live_event_feed
-                yield from audit_live_event_feed(ctx,shell,w,js,ready,capture,record)
+                if focus_routes is None:
+                    from native_event_feed_check import audit_live_event_feed
+                    yield from audit_live_event_feed(ctx,shell,w,js,ready,capture,record)
             for i,route in enumerate([] if fixed_only else MAIN_ROUTES,1):
+                if focus_routes is not None and route not in focus_routes:continue
                 name=f"main-{i:02d}-"+route[2:].replace("/","-")
                 entry={"name":name,"route":route,"status":"failed","actions":[]}
                 try:
@@ -515,11 +560,14 @@ def main():
                         from stage4_settings_check import exercise_settings
                         yield from exercise_settings(ctx,shell,route,js,ready,capture,entry)
                     if route=="#/settings/notifications":
-                        for key in (("alpha","swarm","other","test","timer") if stage4 else ("alpha","swarm")):
+                        for key in (("alpha","phenomena","swarm","other","test","timer") if stage4 else ("alpha","swarm")):
                             selector='.notify-channels[data-notify-key="notify.'+key+'"] input'
                             previous=ctx.settings.get("notify."+key)
                             yield from ready(view,"document.querySelectorAll("+json.dumps(selector)+").length===2")
-                            for index,channel in ((1,"os"),(0,"toast")):
+                            # Gray cycle reaches every combination and returns to the original.
+                            # The previous reverse-order cycle missed one combination.
+                            states={previous}
+                            for index,channel in ((1,"os"),(0,"toast"),(1,"os"),(0,"toast")):
                                 current=ctx.settings.get("notify."+key)
                                 channels=set(("toast","os")) if current=="both" else set() if current=="off" else {current}
                                 channels.symmetric_difference_update({channel})
@@ -527,26 +575,17 @@ def main():
                                 yield from js(view,"document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].click();true")
                                 deadline=time.monotonic()+10
                                 while ctx.settings.get("notify."+key)!=wanted:
-                                    if time.monotonic()>deadline:raise RuntimeError("notification channel not persisted")
+                                    if time.monotonic()>deadline:raise RuntimeError("notification channel not persisted: "+key+" -> "+wanted)
                                     yield 100
-                                yield from ready(view,"!document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].disabled")
+                                built="true" if wanted in ("toast","both") else "false"
+                                native="true" if wanted in ("os","both") else "false"
+                                yield from ready(view,"(()=>{const a=document.querySelectorAll("+json.dumps(selector)+");return a.length===2&&!a[0].disabled&&!a[1].disabled&&a[0].checked==="+built+"&&a[1].checked==="+native+";})()")
+                                states.add(wanted)
                                 entry["actions"].append(key+" "+channel+" toggle → "+wanted)
                                 if stage4:yield from capture(shell.main,"stage4-notify-"+key+"-"+channel+"-"+wanted)
-                            # Reverse both toggles through the UI as well so
-                            # the captured preferences and stored values agree.
-                            for index,channel in ((0,"toast"),(1,"os")):
-                                current=ctx.settings.get("notify."+key)
-                                channels=set(("toast","os")) if current=="both" else set() if current=="off" else {current}
-                                channels.symmetric_difference_update({channel})
-                                wanted="both" if len(channels)==2 else next(iter(channels),"off")
-                                yield from js(view,"document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].click();true")
-                                deadline=time.monotonic()+10
-                                while ctx.settings.get("notify."+key)!=wanted:
-                                    if time.monotonic()>deadline:raise RuntimeError("notification channel not restored")
-                                    yield 100
-                                yield from ready(view,"!document.querySelectorAll("+json.dumps(selector)+")["+str(index)+"].disabled")
+                            assert states=={"both","toast","os","off"},(key,states)
                             assert ctx.settings.get("notify."+key)==previous
-                        entry["actions"].append("Alpha and Swarm channel preferences independently persisted")
+                        entry["actions"].append("Every delivery combination persisted and restored for each tested category")
                     if route=="#/profile":
                         yield from ready(view,"document.querySelector('.profile-progression') && document.querySelector('.profile-columns')")
                         gap=yield from js(view,"document.querySelector('.profile-columns').getBoundingClientRect().top-document.querySelector('.profile-progression').getBoundingClientRect().bottom")
@@ -645,11 +684,27 @@ def main():
                 if stage4:
                     from stage4_extended_check import capture_nested
                     try:
-                        yield from capture_nested(view,shell.main,name,js,capture,entry,"#main")
+                        root="#main"
+                        if route.startswith("#/pokedex/"):
+                            yield from ready(view,"document.querySelector('#main .dex-summary[aria-modal=true]') && document.querySelector('#main .dex-page[aria-hidden=true]')")
+                            root="#main .dex-summary"
+                            entry["actions"].append("Summary is a modal; nested disclosure and scroll coverage scoped to its active content, catalog separately covered")
+                        yield from capture_nested(view,shell.main,name,js,capture,entry,root)
                     except Exception as exc:
                         entry["status"]="failed"
                         entry["error"]=(entry.get("error","")+"; nested capture: "+repr(exc)).strip("; ")
                 record(entry)
+            if focus_routes is not None:
+                if focus_connected:
+                    chapter="02 • Focused connected profile and detailed views"
+                    from native_owner_tour import connected_views
+                    yield from connected_views(ctx,shell,run,js,ready,capture,stage,record)
+                main_cases=[c for c in report["cases"] if c.get("name","").startswith("main-")]
+                assert [c.get("route") for c in main_cases]==[r for r in MAIN_ROUTES if r in focus_routes]
+                if focus_connected:assert sum(c.get("name")=="tour-connected-views" for c in report["cases"])==1
+                report["status"]="passed" if report["cases"] and all(c["status"]=="passed" for c in report["cases"]) else "failed"
+                report["coverage"]={"surfaces":len(report["cases"]),"scope":"focused reproduction only; no full audit claim"}
+                return
             w=shell.ensure_workspace();w.show()
             if full_showcase:
                 chapter="02 • Connected profile and detailed main views"
@@ -963,6 +1018,9 @@ def main():
                 report["duplicate_main_route_captures"]=duplicates
                 if report["screenshot_quality"]["invalid"] or duplicates:
                     report["status"]="failed"
+            if report["renderer_terminations"]:
+                report["status"]="failed"
+                report["renderer_failure"]="Main Qt WebEngine renderer terminated during audit"
             (out/"report.json").write_text(json.dumps(report,indent=2))
             print("Native report finalized:", report["status"], flush=True)
             shell.quit()

@@ -7,12 +7,13 @@ accounts or destructive controls. Capture real composited desktop evidence.
 import json,time,traceback,os
 from companion.shell.qt_shell import TOOL_TITLES,_settings_set
 
-def audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out,stage=lambda label:None):
+def audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out,stage=lambda label:None,orientations=("horizontal","vertical")):
     _settings_set(ctx,{"window.workspace.separate_tools":True,"window.workspace.toolbar_labels":"icons","window.workspace.panel_size":"medium"})
     w=shell.ensure_workspace();w.show()
     main=shell.main.view
     ready_expr="document.querySelector('.popout-body[data-render-status=ready]')"
-    for orientation in ("horizontal","vertical"):
+    assert orientations and len(set(orientations)) == len(orientations) and set(orientations) <= {"horizontal", "vertical"}
+    for orientation in orientations:
         _settings_set(ctx,{"window.workspace.orientation":orientation})
         yield from ready(w.toolbar,"document.querySelector('.ws-bar')?.getAttribute('aria-orientation')==="+json.dumps(orientation))
         if shell.caps["position"]:

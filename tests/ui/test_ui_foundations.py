@@ -461,12 +461,33 @@ def test_language_switch_translates_navigation_with_fallback(app, page):
         expect(page.locator("html")).to_have_attribute("lang", "es")
         nav = page.locator(".sidebar")
         expect(nav.locator('[data-nav="home"]')).to_have_attribute("title", re.compile("Inicio"))
-        expect(nav.locator('[data-nav="tools"]')).to_have_attribute("title", re.compile("Herramientas"))
+        expect(nav.locator('[data-nav="tools"]')).to_have_attribute("title", re.compile("Todas las herramientas"))
         nav.locator(".sidebar-label-toggle").click()
         expect(nav).to_contain_text("Inicio", use_inner_text=True)
-        expect(nav).to_contain_text("Herramientas", use_inner_text=True)
+        expect(nav).to_contain_text("Todas las herramientas", use_inner_text=True)
     finally:
         app.ctx.settings.update(previous)
+
+
+def test_expanded_summary_learnset_is_in_visible_pane(app, page):
+    for width, height in [(1440, 940), (900, 720)]:
+        page.set_viewport_size({"width": width, "height": height})
+        go(page, app, "#/pokedex/25?tab=summary")
+        button = page.locator(".summary-expand-moves")
+        button.click()
+        page.wait_for_function("""() => {
+          const e=document.querySelector('.summary-expanded-moves .moves-table');
+          const p=document.querySelector('.dex-summary');
+          const h=document.querySelector('.summary-compact-head');
+          if(!e||!p||!h)return false;
+          const r=e.getBoundingClientRect(), pane=p.getBoundingClientRect();
+          const top=getComputedStyle(h).position==='sticky'?Math.max(pane.top,h.getBoundingClientRect().bottom):pane.top;
+          return Math.min(r.bottom,pane.top+p.clientTop+p.clientHeight)-Math.max(r.top,top)>=Math.min(40,r.height);
+        }""")
+        button.click()
+        assert button.get_attribute("aria-expanded") == "false"
+        assert page.locator(".summary-expanded-moves table").count() == 0
+    assert not page.errors
 
 
 def test_library_zip_download_preview_cancel_and_copy(app, page):
