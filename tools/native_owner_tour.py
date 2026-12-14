@@ -161,7 +161,7 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
             else:w.move(30,880)
         yield from step("Default toolbar settings • horizontal, independent")
         # Show all settings groups and disclosures, using actual controls.
-        for group in ("toolbar","panels","appearance","tools","behavior"):
+        for group in ("shortcuts","toolbar","live","panels","appearance","tools","behavior"):
             yield from js(view,"document.querySelector('[data-workspace-section="+group+"]').scrollIntoView({block:'start'});true")
             yield from step("Workspace settings • "+group)
         for selector,name in ((".workspace-toolbar-customization","Pinned shortcuts"),(".workspace-overrides","Individual widget options"),(".workspace-connected-options","Compatibility options"),(".workspace-platform-options","Platform options")):
@@ -197,15 +197,13 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         panels="[data-workspace-section=panels]"
         appearance="[data-workspace-section=appearance]"
         behavior="[data-workspace-section=behavior]"
-        # Numeric inputs have fixed order in this actual section (height, width).
-        # Use the actual number controls by their order rather than translated labels.
-        for idx,key,value in ((1,"window.workspace.launcher_width",660),(0,"window.workspace.launcher_height",600)):
-            yield from js(view,"(()=>{const e=document.querySelectorAll("+json.dumps(toolbar+" input[type=number]")+")["+str(idx)+"];e.scrollIntoView({block:'center'});e.value='"+str(value)+"';e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()")
-            deadline=time.monotonic()+8
-            while ctx.settings.get(key)!=value:
-                if time.monotonic()>deadline:raise RuntimeError("toolbar size not saved: "+key)
-                yield 100
+        # Select stable setting identifiers, independent of ordering and locale.
+        for key,value in (("window.workspace.launcher_width",660),("window.workspace.launcher_height",600)):
+            yield from number(key,value,\'[data-setting-key="\'+key+\'"]\')
             yield from step("Toolbar size • "+key.rsplit(".",1)[-1]+" "+str(value))
+        for value in (0,5,6):
+            yield from number("window.workspace.horizontal_shortcut_target",value,\'[data-setting-key="window.workspace.horizontal_shortcut_target"]\')
+            yield from step("Visible shortcuts • "+str(value)+" (All Tools stays accessible)")
         # One running timer and concurrent live reports in the same profile.
         ctx.timers.create(name="QA toolbar timer",seconds=1800,sound=False,notify=False,start=True)
         _settings_set(ctx,{"notify.alpha":"off","notify.swarm":"off"})

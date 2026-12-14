@@ -55,10 +55,11 @@ const PREVIOUS_HOME_DEFAULTS = [['personal', 'live', 'roamers', 'update', 'news'
 export const HOME_DEFAULT = ['personal', 'roamers', 'live', 'update', 'news', 'quick', 'events'];
 export function homeSections(saved = setting('home.sections'), schema = setting('home.sections_schema')) {
   if (!Array.isArray(saved)) return [...HOME_DEFAULT];
-  // Refresh only the exact former default order; preserve distinct custom arrangements.
-  if (PREVIOUS_HOME_DEFAULTS.some(order=>saved.length===order.length&&saved.every((k,i)=>k===order[i]))) return [...HOME_DEFAULT];
+  // Refresh former defaults from earlier builds, but never reinterpret an
+  // arrangement explicitly saved by the current Home settings editor.
+  if (schema !== 3 && PREVIOUS_HOME_DEFAULTS.some(order=>saved.length===order.length&&saved.every((k,i)=>k===order[i]))) return [...HOME_DEFAULT];
   const known = new Set(HOME_SECTIONS.map(([k]) => k));
-  const legacy = schema !== 2 && saved.length > 0 && saved.every((k) => ['update', 'events', 'live', 'shortcuts'].includes(k)) &&
+  const legacy = schema !== 2 && schema !== 3 && saved.length > 0 && saved.every((k) => ['update', 'events', 'live', 'shortcuts'].includes(k)) &&
     (saved.includes('shortcuts') || !saved.some((k) => ['roamers', 'news', 'quick'].includes(k)));
   if (!legacy) return [...new Set(saved.filter((k) => known.has(k)))];
   const out = [];

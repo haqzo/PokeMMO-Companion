@@ -723,7 +723,8 @@ def main():
                     yield 350
                     assert shell.main.isMinimized(), 'main window restored during widget showcase'
                     assert pane.isFloating() and pane.minimumSize()==pane.maximumSize()==pane.size()
-                    assert w.height()<=36
+                    expected_height=round(36*w.toolbar.zoomFactor()*max(1,(ctx.settings.get("appearance.text_scale") or 100)/100)*(w.pref("toolbar_scale") or 100)/100)
+                    assert w.toolbar.height()==expected_height and w.height()==expected_height,(tool,w.height(),w.toolbar.height(),expected_height)
                     assert w.width()==pane.width(),(tool,w.width(),pane.width())
                     if tool not in ("timers","events","legendaries","cave") and shell.caps["position"]:
                         deadline=time.monotonic()+3
@@ -821,7 +822,8 @@ def main():
                         yield 350
                         assert shell.main.isMinimized() and pane.isFloating() and w.size()==vertical_size
                         horizontal=next(c for c in report["cases"] if c["name"]==f"panel-{i:02d}-{tool}")
-                        assert horizontal["opening_size"]=={"w":pane.width(),"h":pane.height()}
+                        assert "opening_size" in horizontal,(tool,"horizontal geometry check did not reach opening-size measurement",horizontal.get("error"))
+                        assert horizontal["opening_size"]=={"w":pane.width(),"h":pane.height()},(tool,horizontal["opening_size"],pane.width(),pane.height())
                         if shell.caps["position"]:assert not pane.frameGeometry().intersects(w.frameGeometry()),tool
                         viewport=json.loads((yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return JSON.stringify({width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth});})()")))
                         assert viewport["contentWidth"]<=viewport["width"]+2,(tool,viewport)

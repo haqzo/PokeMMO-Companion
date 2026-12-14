@@ -302,8 +302,9 @@ function toolPrefCard(toolId, def, caps) {
       h('span', { class: 'label' }, translateUI('ui.text_size')), rangeCell(`window.${toolId}.text_scale`, 70, 180, false, translateUI('ui.text_size'))));
 }
 function rangeCell(key, min, max, disabled, label = key, unit = '%', step = null) {
-  const lbl = h('span', { class: 'tiny muted', dataset:{rangeUnit:unit}, style: { width: '42px', display: 'inline-block' } }, state.settings[key] + unit);
-  return h('div', { class: 'row', style: { minWidth: '140px' } }, h('input', { type: 'range', min, max, step: step ?? (key.endsWith('opacity') ? 1 : 5), value: state.settings[key], dataset:{settingKey:key}, disabled: disabled ? 'disabled' : null, 'aria-label': label,
+  const current=key==='window.workspace.horizontal_shortcut_target'?Math.max(min,Math.min(max,Number(state.settings[key]??6))):state.settings[key];
+  const lbl = h('span', { class: 'tiny muted', dataset:{rangeUnit:unit}, style: { width: '42px', display: 'inline-block' } }, current + unit);
+  return h('div', { class: 'row', style: { minWidth: '140px' } }, h('input', { type: 'range', min, max, step: step ?? (key.endsWith('opacity') ? 1 : 5), value: current, dataset:{settingKey:key}, disabled: disabled ? 'disabled' : null, 'aria-label': label,
     oninput: (e) => { lbl.textContent = e.target.value + unit; }, onchange: (e) => set(key)(Number(e.target.value)) }), lbl);
 }
 

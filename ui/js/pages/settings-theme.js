@@ -306,7 +306,7 @@ export function homeSec(b) {
     const order=b.querySelector('.home-order');
     order?.setAttribute('aria-busy','true');
     b.querySelectorAll('.home-order input,.home-order button').forEach(e=>e.disabled=true);
-    try { await saveSettings({ 'home.sections': list, 'home.sections_schema': 2 }); }
+    try { await saveSettings({ 'home.sections': list, 'home.sections_schema': 3 }); }
     catch(e){ toast(e.message,{kind:'warn'}); await get('/api/settings').then(s=>Object.assign(state.settings,s.settings||s)).catch(()=>{}); }
     finally { if(b.isConnected)redraw(); }
   };

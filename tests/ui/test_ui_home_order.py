@@ -71,3 +71,20 @@ def test_updated_home_default_and_legacy_order(app, page):
     events = page.locator("[data-section=events]").bounding_box()
     assert quick["x"] < events["x"] and abs(quick["y"]-events["y"]) <= 2
 
+
+
+def test_explicit_previous_home_order_is_not_migrated_again(app, page):
+    expected = ["personal", "roamers", "live", "update", "news", "quick", "events"]
+    custom = ["personal", "live", "roamers", "update", "news", "quick", "events"]
+    app.ctx.settings.update({"home.sections": expected, "home.sections_schema": 2})
+    go(page, app, "#/settings/home")
+    page.locator(".home-order-row[data-section=roamers] button").last.click()
+    page.wait_for_function("() => !document.querySelector(\'.home-order[aria-busy=true]\') && [...document.querySelectorAll(\'.home-order-row:not(.off)\')][1]?.dataset.section===\'live\'")
+    assert app.ctx.settings.get("home.sections") == custom
+    assert app.ctx.settings.get("home.sections_schema") == 3
+    go(page, app, "#/home")
+    assert_order(page, custom)
+    go(page, app, "#/settings/home")
+    page.locator(".home-order-row[data-section=roamers] button").first.click()
+    page.wait_for_function("() => !document.querySelector(\'.home-order[aria-busy=true]\') && [...document.querySelectorAll(\'.home-order-row:not(.off)\')][1]?.dataset.section===\'roamers\'")
+    assert app.ctx.settings.get("home.sections") == expected

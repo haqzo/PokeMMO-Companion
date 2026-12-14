@@ -84,7 +84,7 @@ DEFAULTS: dict[str, Any] = {
     # Home (2026-11-23): storyline run and favourites are opt-in; lists saved by older builds are translated in the UI.
     "home.sections": ["personal", "roamers", "live", "update", "news", "quick", "events"],
     "home.shortcuts": ["guide", "pokedex_last", "breeding"],
-    "home.sections_schema": 1,  # 2 means an explicit modern selection; never re-expand a subset
+    "home.sections_schema": 1,  # 2 = modern selection; 3 = explicitly saved after default-order migration
     "typechart.header_orientation": "vertical",
     # Pokédex
     "pokedex.last_species": None,
