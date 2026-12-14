@@ -1165,3 +1165,27 @@ def test_note_search_matches_casefold_and_link_reference(ctx):
     note = ctx.notes.create({"title": "Straße", "links": [
         {"kind": "species", "ref": "130", "label": "Gyarados"}]})
     assert note["id"] in [n["id"] for n in ctx.notes.list(q="STRASSE 130")["notes"]]
+
+
+def test_showcase_provider_references_are_account_scoped_and_recoverable(client, ctx, monkeypatch):
+    from companion.services import shinyboard as sb, backup
+    from tests.test_shinyboard import provider
+    monkeypatch.setattr(sb, "request_json", provider)
+    ctx.shinyboard.connect("test-key-not-real")
+    try:
+        _, local = client.call("POST", "/api/box", {"species_id":25,"nickname":"Local"})
+        keys = [local["id"], "sb:8:1", "sb:8:2", "sb:999:1"]
+        code, sc = client.call("POST", "/api/showcases", {"name":"Combined","entries":keys})
+        assert code == 200 and sc["entries"] == keys
+        assert [x["id"] for x in sc["items"]] == keys[:3]
+        assert all(x["species_id"] == 25 and x["shiny"] and x["encounter_count"] is None for x in sc["items"][1:])
+        assert len(ctx.box.list()) == 1
+        data = backup.export_all(ctx.storage)
+        backup.import_all(ctx.storage, data, "replace")
+        assert ctx.showcases.get(sc["id"])["entries"] == keys
+        ctx.shinyboard.disconnect()
+        assert [x["id"] for x in ctx.showcases.get(sc["id"])["items"]] == keys[:1]
+        ctx.shinyboard.connect("test-key-not-real")
+        assert [x["id"] for x in ctx.showcases.get(sc["id"])["items"]] == keys[:3]
+    finally:
+        ctx.shinyboard.disconnect()

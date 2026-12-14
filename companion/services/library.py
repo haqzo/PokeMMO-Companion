@@ -656,7 +656,7 @@ def validate_showcase(body: dict) -> dict:
     if bg not in ("panel", "transparent", "dark", "light"):
         raise LibraryError("Unknown background")
     return {"name": _text(body.get("name") or "My showcase", "name", 80, True), "template": tpl,
-            "entries": [str(e)[:24] for e in entries],
+            "entries": list(dict.fromkeys(str(e) if re.fullmatch(r"sb:[0-9]{1,20}:[0-9]{1,20}", str(e)) else str(e)[:24] for e in entries)),
             "options": {"title": _text(opt.get("title"), "title", 80), "show": show, "motion": motion, "background": bg,
                         "bg_opacity": _opt_int(opt.get("bg_opacity", 85), "background opacity", 0, 100),
                         "cycle_seconds": _opt_int(opt.get("cycle_seconds", 0), "cycle seconds", 0, 600),
@@ -664,14 +664,57 @@ def validate_showcase(body: dict) -> dict:
 
 
 class ShowcaseService:
-    def __init__(self, storage: Storage, box: BoxService):
-        self.db, self.box = storage, box
+    def __init__(self, storage: Storage, box: BoxService, shinyboard=None):
+        self.db, self.box, self.shinyboard = storage, box, shinyboard
+
+    def _provider_items(self, entries, show):
+        """Resolve only account-scoped, currently owned cached catches. No provider writes,
+        credentials, catch metadata snapshots or automatic Box import."""
+        from .shinyboard import base_name
+        if not self.shinyboard or not any(isinstance(e, str) and e.startswith("sb:") for e in entries):
+            return {}
+        board = self.shinyboard.snapshot()
+        account = (board.get("identity") or {}).get("id")
+        if type(account) is not int:
+            return {}
+        wanted = set(entries)
+        result = {}
+        names = {}
+        for sid, sp in self.box.dex.index.items():
+            name = sp["name"].strip().casefold()
+            names[name] = sid if name not in names else None
+        for row in (board.get("sections", {}).get("shinies", {}).get("data") or []):
+            rid = row.get("id")
+            key = f"sb:{account}:{rid}"
+            if key not in wanted or type(rid) is not int or row.get("status") != "owned":
+                continue
+            sid = names.get(base_name(row))
+            if sid is None:
+                continue
+            art = self.box.dex.art(sid, bounds=False)
+            icon = art.get("icon_shiny") or art.get("static_shiny") or art.get("front_shiny")
+            front = art.get("front_shiny") or art.get("static_shiny") or icon
+            result[key] = {"id": key, "source": "shinyboard", "species_id": sid,
+                           "species_name": self.box.dex.name(sid), "icon": icon, "front": front,
+                           "art": art, "shiny": True, "secret_shiny": row.get("secret_shiny") is True,
+                           "alpha": row.get("is_alpha") is True, "nickname": row.get("nickname") if show["nickname"] else None,
+                           "level": None, "nature": row.get("nature") if show["nature"] else None,
+                           "ivs": None, "iv_total": None, "encounter_count": row.get("encounter_count") if show["encounter_count"] else None,
+                           "method": row.get("encounter_method") if show["method"] else None,
+                           "date": row.get("date_caught") if show["date"] else None, "ot": None,
+                           "location": row.get("location") if show["location"] else None, "media_url": None}
+        return result
 
     def _row(self, r: dict, resolve: bool = False) -> dict:
         out = {**r, "entries": json.loads(r["entries"]), "options": json.loads(r["options"])}
         if resolve:
             items = []
+            provider = self._provider_items(out["entries"], out["options"]["show"])
             for oid in out["entries"]:
+                if isinstance(oid, str) and oid.startswith("sb:"):
+                    if oid in provider:
+                        items.append(provider[oid])
+                    continue
                 try:
                     e = self.box.get(oid)
                 except KeyError:

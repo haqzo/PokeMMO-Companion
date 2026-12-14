@@ -96,7 +96,7 @@ class AppContext:
         self.refdata.on_activate = self.reload_reference
         self.notes = NotesService(self.storage)
         self.box = BoxService(self.storage, self.dex)
-        self.showcases = ShowcaseService(self.storage, self.box)
+        self.showcases = ShowcaseService(self.storage, self.box, self.shinyboard)
         self.cguides = CustomGuideService(self.storage)
         self.media = MediaService(self.storage, self.paths)
         self.bookmarks = BookmarkService(self.storage)

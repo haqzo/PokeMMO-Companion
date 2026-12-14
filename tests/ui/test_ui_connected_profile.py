@@ -136,3 +136,27 @@ def test_my_pokemon_unified_read_only_sources(app, page, monkeypatch):
         assert cards.count()==2
     finally:
         app.ctx.shinyboard.disconnect()
+
+
+def test_showcase_picker_selects_provider_without_local_import(app, page, monkeypatch):
+    monkeypatch.setattr(sb, "request_json", provider)
+    app.ctx.shinyboard.connect("test-key-not-real")
+    before=len(app.ctx.box.list())
+    try:
+        go(page, app, "#/collection/showcases")
+        page.locator(".collection-head").get_by_role("button", name="New").click()
+        picker=page.locator(".showcase-picker")
+        choice=picker.locator('[data-showcase-board="sb:8:1"]')
+        choice.wait_for()
+        choice.check()
+        page.locator(".sc-preview .sc-item").first.wait_for()
+        page.reload()
+        choice.wait_for()
+        assert choice.is_checked()
+        assert len(app.ctx.box.list())==before
+        picker.get_by_role("button", name="Close",exact=True).click()
+        assert not picker.is_visible()
+        page.locator('[aria-controls="showcase-collection-picker"]').click()
+        assert picker.is_visible()
+    finally:
+        app.ctx.shinyboard.disconnect()

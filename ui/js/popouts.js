@@ -70,7 +70,7 @@ export function startPopout(el) {
     if (POPOUT === 'storyline') refreshStoryWhenIdle(renderBody);
     else renderBody();
   }, 120);
-  for (const t of ({ notes: ['notes'], items: ['items'], showcase: ['showcase', 'box'], customguide: ['cguides'], box: ['box'], storyline: ['guides'], reports: ['live.report', 'live.source', 'legendaries'], phenomena: ['live.report'], pokedex: ['favourites', 'notes', 'dex.roster', 'dex.progress'], breeding: [], legendaries: ['legendaries', 'guides'], cave: ['cave'] })[POPOUT] || []) on(t, async (d, ev) => {
+  for (const t of ({ notes: ['notes'], items: ['items'], showcase: ['showcase', 'box', 'shinyboard'], customguide: ['cguides'], box: ['box'], storyline: ['guides'], reports: ['live.report', 'live.source', 'legendaries'], phenomena: ['live.report'], pokedex: ['favourites', 'notes', 'dex.roster', 'dex.progress'], breeding: [], legendaries: ['legendaries', 'guides'], cave: ['cave'] })[POPOUT] || []) on(t, async (d, ev) => {
     if (POPOUT === 'phenomena' && d?.kind !== 'phenomena') return;
     if (ev && ev.origin === WINDOW_ID && ['notes', 'items', 'showcase', 'customguide', 'box'].includes(POPOUT)) return;  // our own edit: don't redraw under the cursor
     if (POPOUT === 'pokedex') { state.dexCache = null; } refresh(); });

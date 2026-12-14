@@ -245,7 +245,7 @@ export function showcaseView(sc, { mode = 'standard', index = 0 } = {}) {
   const line = (it) => [it.level ? `Lv ${it.level}` : null, gameTerm('nature', it.nature), it.iv_total != null ? `IV ${it.iv_total}` : null,
     it.encounter_count != null ? translateUI('ui.b272_collection_097', { count: number(it.encounter_count) }) : null, it.method ? uiLabel(METHODS.find(([id]) => id === it.method)?.[1] || cap(it.method)) : null, it.location, it.date, it.ot ? 'OT ' + it.ot : null].filter(Boolean);
   const card = (it, big) => h('div', { class: 'sc-item' + (big ? ' big' : '') },
-    h('div', { class: 'sc-sprite' }, h('img', { class: 'pixel', src: (big || o.big_sprites) && it.front ? it.front : it.icon || it.front, alt: speciesLabel(it.species_id, it.species_name), width: big ? 160 : o.big_sprites ? 96 : 48, height: big ? 160 : o.big_sprites ? 96 : 48 }),
+    h('div', { class: 'sc-sprite' }, it.icon||it.front?h('img', { class: 'pixel', src: (big || o.big_sprites) && it.front ? it.front : it.icon || it.front, alt: speciesLabel(it.species_id, it.species_name), width: big ? 160 : o.big_sprites ? 96 : 48, height: big ? 160 : o.big_sprites ? 96 : 48 }):icon('sparkle'),
       h('span', { class: 'sc-marks' }, it.shiny ? '✦' : '', it.alpha ? ' α' : '')),
     sc.template !== 'minimal' ? h('div', { class: 'sc-name' }, it.nickname || speciesLabel(it.species_id, it.species_name)) : null,
     sc.template !== 'minimal' && line(it).length ? h('div', { class: 'sc-line' }, line(it).join(' · ')) : null);
@@ -261,7 +261,8 @@ export function showcaseView(sc, { mode = 'standard', index = 0 } = {}) {
 export async function renderShowcasePage(el, route) {
   dispose();
   const epoch=generation;
-  const [list, box, remote] = await Promise.all([get('/api/showcases'), get('/api/box'), collectionBoard()]);
+  const [list, box, initialRemote] = await Promise.all([get('/api/showcases'), get('/api/box'), collectionBoard()]);
+  let remote=initialRemote;
   if(epoch!==generation)return;
   const selId = route.parts[1] || list.active || (list.showcases[0] && list.showcases[0].id);
   const page = h('div', { class: 'page' });
@@ -288,6 +289,8 @@ export async function renderShowcasePage(el, route) {
   const sw = (key, label) => h('label', { class: 'chip btnlike' + (v.options.show[key] ? ' active' : ''), dataset: { showField: key } }, h('input', { type: 'checkbox', class: 'check', checked: !!v.options.show[key],
     onchange: (e) => { v.options.show[key] = e.target.checked; e.target.parentElement.classList.toggle('active', e.target.checked); save(); } }), label);
   const eligible=box.entries.filter(e=>e.showcase_ok);
+  const boardKey=e=>'sb:'+remote.board.identity.id+':'+e.id;
+  const setPicked=(key,checked)=>{if(checked&&v.entries.length>=60){toast(t('collection.picker_limit'),{kind:'warn'});drawPicker();return;}v.entries=checked?[...new Set([...v.entries,key])]:v.entries.filter(x=>x!==key);selectionCount.textContent=translateUI('ui.b272_collection_098',{count:number(v.entries.length)});save();};
   const pickerList=h('div',{class:'stack tight sc-pick'}),selectionCount=h('span',{class:'small muted'});
   let pickerQuery='';
   const picker=h('aside',{class:'card stack tight showcase-picker',id:'showcase-collection-picker'});
@@ -298,9 +301,13 @@ export async function renderShowcasePage(el, route) {
     const local=eligible.filter(e=>!q||(e.nickname||'').toLowerCase().includes(q)||speciesMatches({id:e.species_id,name:e.species_name},q));
     const board=remote.rows.filter(e=>e.status==='owned'&&(!q||[e.pokemon,e.nickname,e.variant].some(v=>String(v||'').toLowerCase().includes(q))));
     mount(pickerList,local.map(e=>h('label',{class:'row wrap'},
-      h('input',{type:'checkbox',class:'check',checked:v.entries.includes(e.id),onchange:ev=>{v.entries=ev.target.checked?[...v.entries,e.id]:v.entries.filter(x=>x!==e.id);selectionCount.textContent=translateUI('ui.b272_collection_098',{count:number(v.entries.length)});save();}}),
+      h('input',{type:'checkbox',class:'check',checked:v.entries.includes(e.id),onchange:ev=>setPicked(e.id,ev.target.checked)}),
       h('img',{class:'pixel',src:e.icon,width:28,height:28,alt:''}),h('span',{class:'grow small'},(e.nickname||speciesLabel(e.species_id,e.species_name))+(e.shiny?' ✦':'')+(e.alpha?' α':'')),h('span',{class:'tiny muted'},t('profile.local')))),
-      board.length?h('div',{class:'stack tight'},h('p',{class:'small muted'},t('collection.picker_board_readonly')),board.slice(0,48).map(e=>{const sp=providerSpecies(e,remote.species);return h('div',{class:'row wrap'},sp?.icon_shiny?h('img',{class:'pixel',src:sp.icon_shiny,width:28,height:28,alt:''}):icon('sparkle'),h('span',{class:'grow small'},e.pokemon||'—',' ✦'),h('span',{class:'tiny muted'},'ShinyBoard'));})):null,
+      board.length?h('div',{class:'stack tight'},h('p',{class:'small muted'},t('collection.picker_board_readonly')),board.map(e=>{const sp=providerSpecies(e,remote.species),key=boardKey(e);return h('label',{class:'row wrap'},
+        h('input',{type:'checkbox',class:'check',dataset:{showcaseBoard:key},checked:v.entries.includes(key),disabled:!sp&&!v.entries.includes(key),onchange:ev=>setPicked(key,ev.target.checked)}),
+        sp?.icon_shiny?h('img',{class:'pixel',src:sp.icon_shiny,width:28,height:28,alt:''}):icon('sparkle'),
+        h('span',{class:'grow small'},e.pokemon||'—',' ✦',!sp?' · '+t('collection.picker_unmapped'):''),h('span',{class:'tiny muted'},'ShinyBoard'));})):null,
+      v.entries.filter(key=>typeof key==='string'&&key.startsWith('sb:')&&!remote.rows.some(e=>e.status==='owned'&&boardKey(e)===key&&providerSpecies(e,remote.species))).map(key=>h('div',{class:'row wrap'},h('span',{class:'small muted grow'},t('collection.picker_unavailable')),h('button',{class:'btn ghost small',onclick:()=>{setPicked(key,false);drawPicker();}},t('common.remove')))),
       !local.length&&!board.length?h('div',{class:'small muted'},translateUI('ui.b272_collection_048')):null);
   }
   picker.append(h('div',{class:'row'},h('strong',{class:'grow'},t('collection.mine')),h('button',{class:'icon-btn','aria-label':t('common.close'),onclick:()=>{picker.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus();}},icon('close'))),
@@ -327,6 +334,7 @@ export async function renderShowcasePage(el, route) {
         h('span', { class: 'grow' }), h('button', { class: 'btn danger ghost small', onclick: async () => { if (await confirmDialog(translateUI('ui.b272_collection_051'), translateUI('ui.b272_collection_052'), t('common.delete'), true)) { await api('DELETE', '/api/showcases/' + sc.id); go('#/collection/showcases'); } } }, t('common.delete')))),
     h('div', { class: 'stack tight' }, h('div', { class: 'row' }, h('span', { class: 'label' }, translateUI('ui.b272_collection_068')), h('span', { class: 'grow' }),
       previewNav), preview)));
+  unsub.push(on('shinyboard',async()=>{const refreshed=await collectionBoard();if(epoch!==generation||!page.isConnected)return;remote=refreshed;drawPicker();redraw();}));
   redraw();
 }
 
