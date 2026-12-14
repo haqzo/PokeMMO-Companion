@@ -219,7 +219,18 @@ def test_local_reports_keep_species_and_spot_precision_after_restart(tmp_path, p
         restarted.stop()
 
 
-def test_report_filter_detail_and_attribution(app, page):
+@pytest.fixture
+def isolated_report_app(tmp_path):
+    running = Running(tmp_path)
+    try:
+        running.ctx.settings.update({"app.onboarded": True, "app.language": "en", "live.ntfy.enabled": False, "live.phenomena.enabled": False})
+        yield running
+    finally:
+        running.stop()
+
+
+def test_report_filter_detail_and_attribution(isolated_report_app, page):
+    app = isolated_report_app
     now = datetime.now(timezone.utc)
     grass = {**fixture_at(0, now - timedelta(minutes=3)), "publisher":"Jamie",
              "description":"No Pheno exclusives here", "possible_pokemon":None, "image_url":None}
@@ -236,5 +247,9 @@ def test_report_filter_detail_and_attribution(app, page):
     pw.expect(card.locator(".phenomenon-species img")).to_have_count(1)
     card.locator("button").first.click()
     pw.expect(page.locator(".phenomenon-report-card").first).to_have_attribute("data-relay",dust["message_id"])
-    pw.expect(page.locator('[data-kind=grass] .phenomenon-species')).to_have_count(0)
+    grass_card = page.locator(f'.phenomenon-report-card[data-relay="{grass["message_id"]}"]')
+    pw.expect(grass_card).to_have_count(1)
+    pw.expect(grass_card).to_have_attribute("data-kind", "grass")
+    pw.expect(grass_card).to_contain_text("No Pheno exclusives here")
+    pw.expect(grass_card.locator(".phenomenon-species")).to_have_count(0)
     assert not page.errors

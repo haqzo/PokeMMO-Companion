@@ -83,6 +83,12 @@ def main():
             yield from ready(w.toolbar,"document.querySelector('.ws-art img')?.naturalWidth>0 || document.querySelector('.ws-art svg')")
             assert w.height()<=36,(w.width(),w.height())
             assert w.width()==640
+            if shell.caps["position"]:
+                from PySide6.QtGui import QGuiApplication
+                target=QGuiApplication.screenAt(shell.main.frameGeometry().center()) or shell.main.screen()
+                assert w.screen()==target and target.availableGeometry().contains(w.frameGeometry()), (
+                    "fresh workspace monitor placement",w.frameGeometry(),target.availableGeometry())
+                result["checks"].append("fresh workspace on main-window monitor")
             yield from ready(w.toolbar,"[...document.querySelectorAll('.ws-tools [data-tool]')].filter(e=>e.getClientRects().length).length===6")
             yield from ready(w.toolbar,"document.querySelector('.ws-clock').getBoundingClientRect().width>0")
             w.update_drag_region()

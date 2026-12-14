@@ -614,6 +614,15 @@ class Workspace(QMainWindow):
             screens = [(s.availableGeometry().x(),s.availableGeometry().y(),s.availableGeometry().width(),s.availableGeometry().height()) for s in QGuiApplication.screens()]
             x,y,_,_=fit_window((int(g["x"]),int(g["y"]),launcher_width,32),screens)
             self.move(x,y)
+        elif shell.caps["position"]:
+            # First open follows the main window; saved workspace positions stay independent.
+            main = shell.main
+            screen = (QGuiApplication.screenAt(main.frameGeometry().center()) if main.isVisible()
+                      else main.screen()) or QGuiApplication.primaryScreen()
+            if screen is not None:
+                area = screen.availableGeometry()
+                self.move(area.x()+max(0,(area.width()-launcher_width)//2),
+                          area.y()+min(60,max(0,area.height()-32)))
         self.apply_prefs()
         self._restoring = False
 

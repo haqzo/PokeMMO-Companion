@@ -9,6 +9,7 @@ import runpy
 import sys
 import tempfile
 import time
+import traceback
 from pathlib import Path
 from PySide6.QtCore import QCoreApplication, QTimer, Qt
 from PySide6.QtGui import QGuiApplication
@@ -254,9 +255,12 @@ def main():
             # Native update prompt using cached synthetic published release only.
             from companion.services.appupdate import platform_assets
             version="99.0.0"
-            asset={"name":"PokeMMO-Companion-"+version+"-x86_64.AppImage","url":"https://github.com/haqzo/PokeMMO-Companion/releases/download/v"+version+"/PokeMMO-Companion-"+version+"-x86_64.AppImage","bytes":1024}
+            names=["PokeMMO-Companion-"+version+suffix for suffix in ("-x86_64.AppImage","-windows-x86_64.zip")]
+            assets=[{"name":name,"url":"https://github.com/haqzo/PokeMMO-Companion/releases/download/v"+version+"/"+name,"bytes":1024} for name in names]
+            for platform, name in zip(("linux","windows"),names):
+                assert [a["name"] for a in platform_assets(assets,platform,version)]==[name], (platform,names)
             ctx.settings.update({"app_updates.auto_check":True,"app_updates.channel":"prerelease"})
-            ctx.storage.set_settings({"app_updates.cache":{"channel":"prerelease","ok":True,"latest":{"version":version,"name":"Synthetic QA release","prerelease":False,"url":"https://github.com/haqzo/PokeMMO-Companion/releases/tag/v"+version,"assets":[asset],"notes":"Synthetic test only"}}})
+            ctx.storage.set_settings({"app_updates.cache":{"channel":"prerelease","ok":True,"latest":{"version":version,"name":"Synthetic QA release","prerelease":False,"url":"https://github.com/haqzo/PokeMMO-Companion/releases/tag/v"+version,"assets":assets,"notes":"Synthetic test only"}}})
             shell.offer_app_update()
             assert shell.update_dialog is not None and shell.update_dialog.isVisible()
             shell.update_dialog.reject()
@@ -275,7 +279,8 @@ def main():
             except StopIteration: pass
             except Exception as exc:
                 result["status"]="failed"; result["error"]=str(exc)
-                print("Connected native test failed:",exc,flush=True)
+                result["traceback"]=traceback.format_exc()
+                print(result["traceback"],flush=True)
             else:
                 QTimer.singleShot(delay,advance)
                 return

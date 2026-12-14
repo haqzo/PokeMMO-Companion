@@ -507,7 +507,8 @@ export function modal({ title, body, actions = [], onClose, wide }) {
     document.body.append(back);
     document.addEventListener('keydown', esc);
     const first = m.querySelector('input, select, textarea, .m-foot .btn.primary, .m-foot .btn');
-    (first || m).focus && setTimeout(() => (first || m).focus(), 10);
+    // The modal is already attached. Do not steal focus after the user starts editing.
+    (first || m).focus();
   });
 }
 export const confirmDialog = (title, text, okLabel = translateUI('shared.confirm'), danger = false) =>
