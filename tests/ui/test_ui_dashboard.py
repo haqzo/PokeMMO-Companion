@@ -123,7 +123,7 @@ def test_main_navigation_entries_and_active_state(app, page):
     go(page, app, "#/home")
     page.wait_for_selector("aside.sidebar nav .nav-item")
     labels = page.locator("aside.sidebar nav .nav-item .label").all_inner_texts()
-    assert labels == ["Home", "Pokédex", "Collection", "Live", "Event Hub", "Market Hub", "Tools"]
+    assert labels == ["Home", "Pokédex", "Collection", "Live Reports", "Event Hub", "Market Hub", "All Tools"]
     assert page.locator('aside.sidebar .profile-nav').count() == 1
     assert page.locator('aside.sidebar nav .nav-item[data-nav="tools"]').count() == 1
     assert page.locator('aside.sidebar .sidebar-footer .nav-item[data-nav="tools"]').count() == 0

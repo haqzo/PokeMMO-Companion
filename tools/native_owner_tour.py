@@ -199,10 +199,10 @@ def workspace_controls(ctx,shell,w,js,ready,capture,stage,record,out):
         behavior="[data-workspace-section=behavior]"
         # Select stable setting identifiers, independent of ordering and locale.
         for key,value in (("window.workspace.launcher_width",660),("window.workspace.launcher_height",600)):
-            yield from number(key,value,\'[data-setting-key="\'+key+\'"]\')
+            yield from number(key,value,'[data-setting-key="'+key+'"]')
             yield from step("Toolbar size • "+key.rsplit(".",1)[-1]+" "+str(value))
         for value in (0,5,6):
-            yield from number("window.workspace.horizontal_shortcut_target",value,\'[data-setting-key="window.workspace.horizontal_shortcut_target"]\')
+            yield from number("window.workspace.horizontal_shortcut_target",value,'[data-setting-key="window.workspace.horizontal_shortcut_target"]')
             yield from step("Visible shortcuts • "+str(value)+" (All Tools stays accessible)")
         # One running timer and concurrent live reports in the same profile.
         ctx.timers.create(name="QA toolbar timer",seconds=1800,sound=False,notify=False,start=True)
