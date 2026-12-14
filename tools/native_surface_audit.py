@@ -196,6 +196,46 @@ def main():
                 yield from ready(shell.main.view,"document.querySelector('#main')?.dataset.renderStatus==='ready' && location.hash==="+json.dumps(routes[tool]),30)
             entry["actions"].append("Open in main → "+routes[tool])
 
+        def check_opacity(pane, entry):
+            if not shell.caps["window_opacity"]:
+                return
+            tool = pane.tool
+            percent = ctx.settings.get(f"window.{tool}.window_opacity")
+            glass = ctx.settings.get("window.workspace.glass") and not ctx.settings.get("appearance.high_contrast")
+            expected = percent / 100 if glass and tool != "showcase" else 1.0
+            actual = pane.windowOpacity()
+            entry.update(native_window_opacity=actual, expected_window_opacity=expected,
+                         tool_opacity_percent=percent, launcher_opacity=shell.workspace.windowOpacity())
+            assert abs(actual - expected) < .02, (tool, "window opacity", actual, expected, percent)
+
+        def exercise_opacity(pane, entry):
+            # Keep custom settings out of the default showcase and its recordings.
+            if not fixed_only or not shell.caps["window_opacity"]:
+                return
+            from companion.shell.qt_shell import _settings_set
+            key = f"window.{pane.tool}.window_opacity"
+            original = ctx.settings.get(key)
+            assert original == 100 and entry["native_window_opacity"] == 1.0, entry["name"]
+            assert abs(entry["launcher_opacity"] - .88) < .02, entry["name"]
+            try:
+                for percent in (63, original):
+                    _settings_set(ctx, {key: percent})
+                    yield 250
+                    expected = 1.0 if pane.tool == "showcase" else percent / 100
+                    deadline = time.monotonic() + 3
+                    while abs(pane.windowOpacity() - expected) >= .02 and time.monotonic() < deadline:
+                        yield 100
+                    assert ctx.settings.get(key) == percent, (key, percent)
+                    sample = entry.setdefault("opacity_changes", {}).setdefault(str(percent), {})
+                    check_opacity(pane, sample)
+                    assert sample["expected_window_opacity"] == expected, (key, sample)
+                    assert sample["launcher_opacity"] == entry["launcher_opacity"], (key, sample)
+                    if percent != original:
+                        yield from capture(pane, entry["name"] + "-opacity")
+            finally:
+                if ctx.settings.get(key) != original:
+                    _settings_set(ctx, {key: original})
+
         def workload():
             nonlocal fixed_phase,chapter
             view=shell.main.view
@@ -733,9 +773,7 @@ def main():
                         assert not pane.mask().contains(pane.rect().topLeft()),tool+" square corner"
                         assert pane.mask().contains(pane.rect().center()),tool+" center clipped"
                         entry["rounded_native_panel"]=True
-                    if shell.caps["window_opacity"] and tool!="showcase":
-                        assert abs(pane.windowOpacity()-(w.pref("window_opacity") or 100)/100)<.02
-                        entry["native_window_opacity"]=pane.windowOpacity()
+                    check_opacity(pane, entry)
                     if tool in ("timers","events","legendaries","cave") and shell.caps["position"]:
                         yield from ready(pane.view,"document.body.classList.contains('workspace-widget-stack')")
                         deadline=time.monotonic()+3
@@ -796,12 +834,13 @@ def main():
                     if stage4:
                         from stage4_extended_check import capture_nested
                         yield from capture_nested(pane.view,pane,name,js,capture,entry,".popout-root")
+                    yield from exercise_opacity(pane, entry)
                     entry["status"]="passed"
                 except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                 record(entry)
                 if pane is not None:pane.close()
                 yield 200
-            if full_showcase:
+            if fixed_only or full_showcase:
                 chapter="05 • Vertical independent widgets"
                 # A second chapter records every existing independent tool beside
                 # the vertical launcher, with exactly the same fixed panel size.
@@ -821,6 +860,7 @@ def main():
                         yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')",25)
                         yield 350
                         assert shell.main.isMinimized() and pane.isFloating() and w.size()==vertical_size
+                        check_opacity(pane, entry)
                         horizontal=next(c for c in report["cases"] if c["name"]==f"panel-{i:02d}-{tool}")
                         assert "opening_size" in horizontal,(tool,"horizontal geometry check did not reach opening-size measurement",horizontal.get("error"))
                         assert horizontal["opening_size"]=={"w":pane.width(),"h":pane.height()},(tool,horizontal["opening_size"],pane.width(),pane.height())
@@ -838,6 +878,7 @@ def main():
                         if stage4:
                             from stage4_extended_check import capture_nested
                             yield from capture_nested(pane.view,pane,name,js,capture,entry,".popout-root")
+                        yield from exercise_opacity(pane, entry)
                         entry["status"]="passed"
                     except Exception as exc:entry["error"]=f"{type(exc).__name__}: {exc}"
                     record(entry)
@@ -868,10 +909,10 @@ def main():
                     "horizontal_scroll":[c["tool"] for c in panels if c.get("opening_scroll",{}).get("horizontal")],
                     "failed":[c["tool"] for c in panels if c["status"]!="passed"]}
                 assert len(panels)==len(TOOL_TITLES)
+                assert sum(c["name"].startswith("vertical-") for c in report["cases"])==len(TOOL_TITLES)
                 assert all(c.get("main_minimized") for c in panels if c["status"]=="passed")
                 if full_showcase:
                     assert sum(c["name"].startswith("main-") for c in report["cases"])==len(MAIN_ROUTES)
-                    assert sum(c["name"].startswith("vertical-") for c in report["cases"])==len(TOOL_TITLES)
                     assert sum(c["name"].startswith("tool-") for c in report["cases"])==len(TOOL_TITLES)
                     assert any(c["name"]=="tour-workspace-controls" for c in report["cases"])
             report["status"]="passed" if all(c["status"]=="passed" for c in report["cases"]) else "failed"

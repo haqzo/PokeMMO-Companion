@@ -496,6 +496,10 @@ class QtShell:
                 if self.workspace is not None:
                     if full_refresh or any(k.startswith("window.workspace.") and k not in ("window.workspace.geometry","window.workspace.layout","window.workspace.pages") for k in keys) or any(k.startswith("window.") and k.endswith(".panel_size") for k in keys) or keys.intersection({"appearance.ui_scale","appearance.text_scale","appearance.theme","appearance.high_contrast","appearance.reduced_motion"}):
                         self.workspace.apply_prefs()
+                    elif self.workspace.separate:
+                        for tool, pane in self.popouts.items():
+                            if f"window.{tool}.window_opacity" in keys:
+                                self.workspace.apply_floating_pin(pane)
                     if language_changed:
                         self.workspace.refresh_language()
                 if full_refresh or "appearance.ui_scale" in keys:
