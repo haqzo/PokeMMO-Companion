@@ -1,4 +1,4 @@
-name: Beta full native product audit
+name: Final release native showcase, qualification and packaging
 on:
   workflow_dispatch:
   push:
@@ -10,14 +10,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native:
-    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-product-audit]') || contains(github.event.head_commit.message, '[beta-final]'))
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-product-audit]') || contains(github.event.head_commit.message, '[beta-final]') || contains(github.event.head_commit.message, '[release-final]'))
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
         suite: ${{ fromJSON(contains(github.event.head_commit.message || '', '[beta-final]') && '["connected-only"]' || '["regression","surfaces","widgets-horizontal","widgets-vertical","domains"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 150
+    timeout-minutes: 330
     env:
       COMPANION_NO_SPAWN: '1'
       PMC_REAL_ALPHAPEDIA: '0'
@@ -86,18 +86,19 @@ jobs:
         if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: full-audit-${{ matrix.os }}-${{ matrix.suite }}
+          name: full-audit-${{ matrix.os }}-${{ matrix.suite }}-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/full-audit
             ${{ runner.temp }}/regression.xml
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 30
+          compression-level: 0
 # DRAFT: append under jobs: of EXISTING full-product-audit.yml after owner review.
 # tools/beta_snapshot.py and docs/build/beta-transfer.pem (PUBLIC certificate only)
 # must be in the same reviewed develop commit; existing release policy excludes both.
 # No new repository, no new workflow file, no public plaintext candidate upload.
   candidate-package:
-    if: github.ref == 'refs/heads/develop' && github.event_name == 'push' && (contains(github.event.head_commit.message, '[beta-final]') || contains(github.event.head_commit.message, '[beta-package-fix]'))
+    if: github.ref == 'refs/heads/develop' && github.event_name == 'push' && (contains(github.event.head_commit.message, '[beta-final]') || contains(github.event.head_commit.message, '[beta-package-fix]') || contains(github.event.head_commit.message, '[release-final]'))
     strategy:
       fail-fast: false
       matrix:
@@ -160,17 +161,19 @@ jobs:
           set -euo pipefail
           tmp="$RUNNER_TEMP"
           if [[ "$RUNNER_OS" == Windows ]]; then tmp="$(cygpath -u "$tmp")"; fi
-          stage="$tmp/beta-transfer"
+          stage="$tmp/release-transfer"
           mkdir -p "$stage"
-          cp "dist/PokeMMO-Companion-0.9.0-$SUFFIX" "dist/$TARGET-build.json" dist/SHA256SUMS "$tmp/inventory.json" "$stage/"
-          tar -cf "$tmp/beta-$TARGET.tar" -C "$stage" "PokeMMO-Companion-0.9.0-$SUFFIX" "$TARGET-build.json" SHA256SUMS inventory.json
-          openssl cms -encrypt -binary -aes-256-gcm -in "$tmp/beta-$TARGET.tar" -outform DER -out "$tmp/beta-$TARGET.cms" -recip "$tmp/transfer-public.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
-          test -s "$tmp/beta-$TARGET.cms"
+          version=$(python -c 'from companion import __version__; print(__version__)')
+          package="PokeMMO-Companion-$version-$SUFFIX"
+          cp "dist/$package" "dist/$TARGET-build.json" dist/SHA256SUMS "$tmp/inventory.json" "$stage/"
+          tar -cf "$tmp/release-$TARGET.tar" -C "$stage" "$package" "$TARGET-build.json" SHA256SUMS inventory.json
+          openssl cms -encrypt -binary -aes-256-gcm -in "$tmp/release-$TARGET.tar" -outform DER -out "$tmp/release-$TARGET.cms" -recip "$tmp/transfer-public.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+          test -s "$tmp/release-$TARGET.cms"
       - name: Retain encrypted transfer only
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: beta-encrypted-${{ matrix.target }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/beta-${{ matrix.target }}.cms
+          name: release-encrypted-${{ matrix.target }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-${{ matrix.target }}.cms
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 7
           compression-level: 0

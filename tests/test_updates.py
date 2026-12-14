@@ -256,6 +256,7 @@ def test_verified_download_and_checksum_mismatch(ctx, tmp_path, monkeypatch, sys
 
 @pytest.mark.parametrize(("current", "target"), [
     ("0.8.0", "0.8.1"), ("0.8.1", "0.9.0"), ("0.9.0", "1.0.0"),
+    ("0.8.0", "1.0.0"), ("0.8.1", "1.0.0"), ("0.8.2", "1.0.0"),
     ("0.8.1", "0.8.12"), ("0.8.12", "0.9.0"),
     ("0.9.0", "0.9.11"), ("0.9.11", "1.0.0"), ("1.0.0", "1.0.1"),
 ])
@@ -290,6 +291,7 @@ def test_platform_specific_release_packages(ctx, monkeypatch, system, selected):
     monkeypatch.setattr(appupdate.sys, "platform", system)
     names = {"linux": "PokeMMO-Companion-0.8.0-x86_64.AppImage",
              "windows": "PokeMMO-Companion-0.8.0-windows-x86_64.zip"}
+    ctx.settings.update({"app_updates.channel": "prerelease"})
     release = json.loads(_releases(("v0.8.0", True, False)))[0]
     release["assets"] = [{"name": name} for name in [
         *names.values(), "PokeMMO-Companion-0.8.0-arm64.AppImage",
@@ -303,15 +305,19 @@ def test_platform_specific_release_packages(ctx, monkeypatch, system, selected):
         checker.download(wrong, ctx.paths.root / "updates")
 
 
-def test_alpha_channel_default_preserves_explicit_preference(ctx):
+def test_stable_channel_default_preserves_explicit_preference(ctx):
     from companion.settings import Settings
+    from companion import __version__
+    from companion.release import release_channel
 
-    assert ctx.settings.get("app_updates.channel") == "prerelease"
-    assert ctx.settings.all()["app_updates.channel"] == "prerelease"
-    ctx.settings.update({"app_updates.channel": "stable"})
+    assert __version__ == "1.0.0"
+    assert release_channel(__version__) == "stable"
+    assert ctx.settings.get("app_updates.channel") == "stable"
+    assert ctx.settings.all()["app_updates.channel"] == "stable"
+    ctx.settings.update({"app_updates.channel": "prerelease"})
     reloaded = Settings(ctx.storage)
-    assert reloaded.get("app_updates.channel") == "stable"
-    assert reloaded.all()["app_updates.channel"] == "stable"
+    assert reloaded.get("app_updates.channel") == "prerelease"
+    assert reloaded.all()["app_updates.channel"] == "prerelease"
 
 
 def test_signed_seasonal_data_install_reopen_and_reject_new_schema(tmp_path):

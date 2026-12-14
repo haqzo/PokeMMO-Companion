@@ -20,6 +20,7 @@ SUITES = {
     "regression": [
         ("hub", "hub_native_check.py", [], {}),
         ("market-phenomena", "beta_market_phenomena_check.py", [], {}),
+        ("events-widget", "native_surface_audit.py", [], {"PMC_FULL_SHOWCASE": "0", "PMC_FIXED_PANELS_ONLY": "1", "PMC_EVENT_WIDGET_ONLY": "1"}),
     ],
     "surfaces": [
         ("all-surfaces", "native_surface_audit.py", [],
@@ -65,7 +66,7 @@ def run_workload(name, script, args, extra, out, env):
               ["-f", "x11grab", "-framerate", "12", "-video_size", "1600x1000",
                "-i", os.environ["DISPLAY"]])
     command = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-y", *source,
-               "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "26",
+               "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20",
                "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(video)]
     result = {"workload": name, "script": script, "status": "FAIL",
               "native_exit": None, "recording": "FAIL", "report": None}

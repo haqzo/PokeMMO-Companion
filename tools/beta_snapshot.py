@@ -16,7 +16,7 @@ def main():
         raise SystemExit('Public main advanced; stop')
     date='@'+git('show','-s','--format=%ct',a.source)+' +0000'
     os.environ.update(GIT_AUTHOR_NAME=git('show','-s','--format=%an',a.source),GIT_AUTHOR_EMAIL=git('show','-s','--format=%ae',a.source),GIT_COMMITTER_NAME=git('show','-s','--format=%cn',a.source),GIT_COMMITTER_EMAIL=git('show','-s','--format=%ce',a.source),GIT_AUTHOR_DATE=date,GIT_COMMITTER_DATE=date,GIT_CONFIG_COUNT='2',GIT_CONFIG_KEY_0='commit.gpgsign',GIT_CONFIG_VALUE_0='false',GIT_CONFIG_KEY_1='i18n.commitEncoding',GIT_CONFIG_VALUE_1='UTF-8')
-    sha=snapshot(a.source,BASE,'Release PokeMMO Companion 0.9.0 Beta',a.inventory)
+    sha=snapshot(a.source,BASE,'Release PokeMMO Companion 1.0.0',a.inventory)
     if git('rev-parse',sha+'^')!=BASE or git('show',sha+':RELEASE-SOURCE')!=a.source:
         raise SystemExit('Snapshot provenance mismatch')
     subprocess.run(['git','diff','--exit-code',a.source,sha,'--','companion','ui'],check=True)
