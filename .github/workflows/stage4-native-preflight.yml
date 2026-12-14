@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   native:
-    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage4-native]') || contains(github.event.head_commit.message, '[library-qa]') || contains(github.event.head_commit.message, '[event-widget-layout]') || contains(github.event.head_commit.message, '[workspace-qa]'))
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage4-native]') || contains(github.event.head_commit.message, '[library-qa]') || contains(github.event.head_commit.message, '[event-widget-layout]') || contains(github.event.head_commit.message, '[workspace-qa]') || contains(github.event.head_commit.message, '[qol-qa]'))
     strategy:
       fail-fast: false
       matrix:
@@ -101,6 +101,49 @@ jobs:
         env:
           QT_QPA_PLATFORM: windows
         run: python tools/native_surface_audit.py "$env:RUNNER_TEMP/stage4-surface"
+      - name: QoL regression test dependencies
+        if: contains(github.event.head_commit.message, '[qol-qa]')
+        run: |
+          python -m pip install playwright==1.65.2
+          python -m playwright install chromium
+      - name: Final QoL source and browser regression (isolated profiles)
+        if: contains(github.event.head_commit.message, '[qol-qa]')
+        env:
+          PYTHONUTF8: '1'
+        run: >-
+          python -m pytest -q -rs
+          tests/test_library.py tests/test_guides_batch.py tests/test_timers_news.py
+          tests/test_calcs.py tests/test_market.py tests/test_dashboard.py tests/test_storyline_progress.py
+          tests/ui/test_ui_item_timer_qol.py tests/ui/test_ui_tool_session.py
+          tests/ui/test_ui_market.py tests/ui/test_ui_storyline_progress.py
+          tests/ui/test_ui_maps_timers.py tests/ui/test_ui_home_order.py tests/ui/test_ui_builtin_maps.py
+          --junitxml="${{ runner.temp }}/qol/regression.xml"
+      - name: Linux focused real Qt final QoL
+        if: always() && !cancelled() && runner.os == 'Linux' && contains(github.event.head_commit.message, '[qol-qa]')
+        env:
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          PMC_AUDIT_VIDEO: '0'
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' bash -c 'set -e; openbox & picom --config /dev/null --backend xrender & sleep 1; python tools/native_qol_check.py "$1/items" items; python tools/native_qol_check.py "$1/tools" tools' _ "$RUNNER_TEMP/qol"
+      - name: Windows focused real Qt final QoL
+        if: always() && !cancelled() && runner.os == 'Windows' && contains(github.event.head_commit.message, '[qol-qa]')
+        env:
+          QT_QPA_PLATFORM: windows
+          PMC_AUDIT_VIDEO: '0'
+        run: |
+          python -X faulthandler -u tools/native_qol_check.py "$env:RUNNER_TEMP/qol/items" items
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -X faulthandler -u tools/native_qol_check.py "$env:RUNNER_TEMP/qol/tools" tools
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload final QoL reports and original captures
+        if: always() && !cancelled() && contains(github.event.head_commit.message, '[qol-qa]')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: stage4-qol-${{ matrix.os }}
+          path: ${{ runner.temp }}/qol
+          if-no-files-found: warn
+          retention-days: 7
       - name: Linux focused native Events widget geometry
         if: always() && !cancelled() && runner.os == 'Linux' && contains(github.event.head_commit.message, '[event-widget-layout]')
         env:
@@ -131,5 +174,6 @@ jobs:
             ${{ runner.temp }}/stage4-surface
             ${{ runner.temp }}/library-storyline
             ${{ runner.temp }}/event-widget
+            ${{ runner.temp }}/qol
           if-no-files-found: warn
           retention-days: 7

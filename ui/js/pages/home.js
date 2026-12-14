@@ -13,7 +13,7 @@ import { marketConnection } from '../market.js';
 import { homePhenomena } from './phenomena.js';
 import { personalCard, regionalHomeCard, stateText as boardStateText } from './profile.js';
 import { homeEventRows } from './events.js';
-import { fmt as timerFormat, timerStateLabel } from './timers.js';
+import { fmt as timerFormat, timerStateLabel, timerToggle } from './timers.js';
 import { homeMarketCard } from '../market-home.js';
 import { openItemSummary } from '../links.js';
 
@@ -140,7 +140,6 @@ async function renderHome(el, setup = false) {
   if(marketCard)unsub.push(marketCard.bind());
 
   unsub.push(on('news', () => { if (location.hash.startsWith('#/home')) { newsCache = null; rerender(); } }), on('shinyboard', rerender), on('guides', rerender));
-  if(on_('timers'))unsub.push(on('timers',rerender),on('timers.done',rerender));
   if(on_('notes'))unsub.push(on('notes',rerender));
 }
 
@@ -334,25 +333,45 @@ async function continueCard(runs, rerender) {
 }
 
 function timersHomeCard(data) {
-  const started=performance.now();
-  const timers=(data?.timers||[]).filter(t=>['running','paused','idle'].includes(t.state)).sort((a,b)=>
-    Number(b.state==='running')-Number(a.state==='running')||Number(b.state==='paused')-Number(a.state==='paused')||a.remaining-b.remaining);
-  const views=[];
-  const rows=timers.slice(0,4).map(t=>{
-    const value=h('strong',{class:'home-timer-value',role:'timer'},timerFormat(t.remaining));
-    views.push([t,value]);
-    return h('div',{class:'home-context-row',dataset:{homeTimer:t.id}},
-      icon('clock'),h('div',{class:'grow'},h('strong',{class:'ellipsis'},t.name),h('div',{class:'tiny muted'},timerStateLabel(t.state))),value);
-  });
-  const card=h('section',{class:'card home-timers'},h('div',{class:'card-head'},h('h2',null,translateUI('ui.timers')),
-    h('div',{class:'right row tight'},h('button',{class:'btn ghost small',onclick:()=>go('#/tools/timers')},translateUI('common.open'),icon('chev')),
-      h('button',{class:'icon-btn',title:translateUI('common.popout'),'aria-label':translateUI('common.popout'),onclick:()=>openPopout('timers')},icon('popout')))),
-    data?rows.length?rows:h('p',{class:'small muted'},translateUI('ui.b272_timer_empty')):notice('warn',translateUI('profile.error.unavailable')),
-    timers.length>4?h('div',{class:'tiny muted'},'+'+number(timers.length-4)):null);
-  if(views.some(([t])=>t.state==='running')){
-    const tick=setInterval(()=>{if(!card.isConnected)return;for(const [t,value] of views)if(t.state==='running')value.textContent=timerFormat(Math.max(0,t.remaining-(performance.now()-started)/1000));},1000);
-    unsub.push(()=>clearInterval(tick));
+  const card=h('section',{class:'card home-timers'});
+  let tick, revision=0;
+  function paint(data) {
+    clearInterval(tick);
+    const started=performance.now();
+    const timers=(data?.timers||[]).filter(t=>['running','paused','idle'].includes(t.state)).sort((a,b)=>
+      Number(b.state==='running')-Number(a.state==='running')||Number(b.state==='paused')-Number(a.state==='paused')||a.remaining-b.remaining);
+    const views=[];
+    const rows=timers.slice(0,4).map(t=>{
+      const value=h('strong',{class:'home-timer-value',role:'timer'},timerFormat(t.remaining));
+      views.push([t,value]);
+      const [label,action]=timerToggle(t);
+      const toggle=h('button',{class:'btn ghost small', 'aria-label':label+' · '+t.name, onclick:async ()=>{
+        toggle.disabled=true;
+        try { await post(`/api/timers/${t.id}/${action}`); }
+        catch(e){ toast(e.message,{kind:'warn'}); }
+        finally { toggle.disabled=false; }
+      }},label);
+      return h('div',{class:'home-context-row',dataset:{homeTimer:t.id}},
+        icon('clock'),h('div',{class:'grow'},h('strong',{class:'ellipsis',style:{display:'block'},title:t.name},t.name),h('div',{class:'tiny muted'},timerStateLabel(t.state))),value,toggle);
+    });
+    mount(card,h('div',{class:'card-head'},h('h2',null,translateUI('ui.timers')),
+      h('div',{class:'right row tight'},h('button',{class:'btn ghost small',onclick:()=>go('#/tools/timers')},translateUI(data&&!rows.length?'timerui.new_timer':'common.open'),icon('chev')),
+        h('button',{class:'icon-btn',title:translateUI('common.popout'),'aria-label':translateUI('common.popout'),onclick:()=>openPopout('timers')},icon('popout')))),
+      data?rows.length?rows:h('p',{class:'small muted'},translateUI('ui.b272_timer_empty')):notice('warn',translateUI('profile.error.unavailable')),
+      timers.length>4?h('div',{class:'tiny muted'},'+'+number(timers.length-4)):null);
+    if(views.some(([t])=>t.state==='running')){
+      tick=setInterval(()=>{if(!card.isConnected)return;for(const [t,value] of views)if(t.state==='running')value.textContent=timerFormat(Math.max(0,t.remaining-(performance.now()-started)/1000));},1000);
+    }
   }
+  // Update just this optional card, leaving the dashboard scroll and other modules intact.
+  async function refresh(event) {
+    if (event?.what==='presets') return;
+    const n=++revision;
+    const next=await get('/api/timers').catch(()=>null);
+    if(n===revision && card.isConnected) paint(next);
+  }
+  paint(data);
+  unsub.push(on('timers',refresh),on('timers.done',refresh),()=>clearInterval(tick));
   return card;
 }
 function notesHomeCard(data) {
@@ -361,7 +380,7 @@ function notesHomeCard(data) {
     h('div',{class:'right row tight'},h('button',{class:'btn ghost small',onclick:()=>go('#/tools/notes')},translateUI('common.open'),icon('chev')),
       h('button',{class:'icon-btn',title:translateUI('common.popout'),'aria-label':translateUI('common.popout'),onclick:()=>openPopout('notes')},icon('popout')))),
     data?rows.length?rows.map(n=>h('button',{class:'home-context-row',dataset:{homeNote:n.id},onclick:()=>go('#/tools/notes/'+encodeURIComponent(n.id))},
-      icon(n.pinned?'pin':'note'),h('div',{class:'grow'},h('strong',{class:'ellipsis'},n.title||translateUI('notes.untitled')),h('div',{class:'tiny muted'},relTime(n.updated_at))),icon('chev'))):h('p',{class:'small muted'},translateUI('common.empty')):notice('warn',translateUI('profile.error.unavailable')));
+      icon(n.pinned?'pin':'note'),h('div',{class:'grow'},h('strong',{class:'ellipsis'},n.title||translateUI('notes.untitled')),h('div',{class:'tiny muted'},relTime(n.updated_at))),icon('chev'))):h('button',{class:'btn small',onclick:()=>go('#/tools/notes/new')},icon('plus'),translateUI('notes.new')):notice('warn',translateUI('profile.error.unavailable')));
 }
 function quickCard() {
   const list = (setting('nav.quick_access') || []).map((it) => ({ it, info: qaInfo(it) })).filter((x) => x.info);

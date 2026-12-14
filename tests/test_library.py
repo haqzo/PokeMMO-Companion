@@ -1189,3 +1189,38 @@ def test_showcase_provider_references_are_account_scoped_and_recoverable(client,
         assert [x["id"] for x in ctx.showcases.get(sc["id"])["items"]] == keys[:3]
     finally:
         ctx.shinyboard.disconnect()
+
+
+def test_item_partial_edits_from_two_windows_preserve_both_fields(ctx, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    item_id = 1138  # bundled Leppa Berry
+    ctx.items.set_user(item_id, False, 37)
+    original_user = ctx.items._user
+    stale_reads = Barrier(2, timeout=5)
+
+    def synchronized_old_read():
+        rows = original_user()
+        stale_reads.wait()
+        return rows
+
+    # Force the old read-before-write implementation to share the same stale
+    # snapshot. The corrected transaction no longer uses this catalog read.
+    with monkeypatch.context() as patch:
+        patch.setattr(ctx.items, '_user', synchronized_old_read)
+        start = Barrier(2, timeout=5)
+
+        def write(**kwargs):
+            start.wait()
+            return ctx.items.set_user(item_id, **kwargs)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            favourite = pool.submit(write, favourite=True)
+            quantity = pool.submit(write, qty=88)
+            favourite.result(timeout=10)
+            quantity.result(timeout=10)
+    assert ctx.items.detail(item_id, ctx.dex)['fav'] is True
+    assert ctx.items.detail(item_id, ctx.dex)['qty'] == 88
+    # Explicitly clearing quantity must still work without touching favourite.
+    assert ctx.items.set_user(item_id, qty=None) == {'id': item_id, 'fav': True, 'qty': None}

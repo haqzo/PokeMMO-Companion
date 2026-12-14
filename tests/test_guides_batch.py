@@ -156,3 +156,21 @@ def test_cleanup_finished_keeps_running_and_current_cycle(env):
     assert svc.cleanup_finished("cg:g1", keep_cycle="c2") == 1
     ids = {t["id"] for t in svc.list()["timers"]}
     assert old_done["id"] not in ids and {old_running["id"], old_repeat["id"], cur_done["id"], other_guide["id"]} <= ids
+
+
+def test_preset_edit_rejects_stale_or_deleted_template(client, ctx):
+    p = ctx.timers.save_preset('Tea', 90, repeat=True, sound=False, notify=False)
+    timer = ctx.timers.create(p['label'], p['seconds'], p['repeat'], p['sound'], p['notify'], start=True)
+    path = '/api/timers/presets/' + p['id']
+    changed = dict(label='Coffee', seconds=120, repeat=True, sound=False, notify=False, expected=p)
+    code, saved = client.call('PUT', path, changed)
+    assert code == 200 and saved == dict(p, label='Coffee', seconds=120)
+    # Another editor still holds the original template; a successful earlier
+    # refresh is not proof that its write is current.
+    code, _ = client.call('PUT', path, dict(changed, label='Stale'))
+    assert code == 400 and ctx.timers.presets() == [saved]
+    assert client.call('DELETE', path)[0] == 200
+    code, _ = client.call('PUT', path, dict(changed, expected=saved))
+    assert code == 400 and ctx.timers.presets() == []
+    running = ctx.timers.view(ctx.timers.get(timer['id']))
+    assert (running['name'], running['duration'], running['state']) == ('Tea', 90, 'running')

@@ -149,6 +149,7 @@ const API_ERROR_KEYS = {
   "Quantity must be between 0 and 999999": "errorui.item_quantity",
   "Invalid timer owner": "errorui.timer_owner",
   "Timer not found": "errorui.timer_missing",
+  "This preset changed in another window. Close this dialog and check the preset list.": "timerui.preset_changed",
   "Duration must be a whole number of seconds": "errorui.timer_seconds",
   "Duration must be between 1 second and 99:59:59": "errorui.timer_range",
   "Unknown action": "errorui.timer_action",

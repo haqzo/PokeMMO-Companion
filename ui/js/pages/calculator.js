@@ -1,7 +1,7 @@
 // General-purpose calculator (Tools › Calculator and its popout). Not a Pokémon calculator.
-import { h, mount, icon, get, post, api, on, toast } from '../core.js';
+import { h, mount, icon, get, post, api, on, toast, SHELL } from '../core.js';
 import { t as translateUI } from '../i18n.js';
-import { createCalc, keyFor } from '../calcengine.js';
+import { createCalc, keyFor, plain } from '../calcengine.js';
 
 let keyHandler = null, savedUnsub = null;
 export function dispose() { if (keyHandler) document.removeEventListener('keydown', keyHandler); keyHandler = null; savedUnsub?.(); savedUnsub = null; }
@@ -42,12 +42,42 @@ export function renderCalculator(el, { compact = false } = {}) {
     try{drawSaved((await post('/api/calculator/saved',{expression:lastKey==='='?calc.state.expr:'',result:calc.display().replace(/ /g,'')})).saved);saved.open=true;}
     catch(e){toast(e.message,{kind:'warn'});}finally{busy=false;draw();}
   }},icon('star'),translateUI('calculator.save'));
+  async function copy(calculation) {
+    const result = plain(calc.display());
+    const expression = calc.state.expr.replace(/(\d) (?=\d)/g, '$1');
+    const text = calculation ? expression + ' ' + result : result;
+    try {
+      if (SHELL !== 'qt' && navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+      else {
+        // Qt exposes writeText but can leave its permission request pending.
+        const selection = h('textarea', { value: text, readonly: true });
+        const focus = document.activeElement;
+        box.append(selection);
+        try {
+          selection.select();
+          if (!document.execCommand('copy')) throw new Error();
+        } finally {
+          selection.remove();
+          focus?.focus({ preventScroll: true });
+        }
+      }
+      toast(translateUI('calculator.copied'), { timeout: 950 });
+    } catch {
+      toast(translateUI('calculator.copy_failed'), { kind: 'warn' });
+    }
+  }
+  const copyResult = h('button', { class: 'btn small ghost calc-copy-result', onclick: () => copy(false) },
+    translateUI('calculator.copy_result'));
+  const copyExpression = h('button', { class: 'btn small ghost calc-copy-expression', onclick: () => copy(true) },
+    translateUI('calculator.copy_expression'));
   const expr = h('div', { class: 'calc-expr', 'aria-hidden': 'true' });
   const out = h('output', { class: 'calc-out', 'aria-live': 'polite', 'aria-label': translateUI('ui.b272_calc_result') }, '0');
   const draw = () => {
     out.textContent = calc.state.error ? translateUI('ui.b272_calc_div0') : calc.display();
     out.classList.toggle('err', !!calc.state.error);
     expr.textContent = calc.state.expr || ' ';
+    copyResult.disabled = !!calc.state.error || !!calc.state.op;
+    copyExpression.disabled = copyResult.disabled || lastKey !== '=' || !calc.state.expr.endsWith('=');
     saveButton.disabled=busy||!!calc.state.error||!!calc.state.op;
     pad.querySelectorAll('[data-op]').forEach((b) => b.classList.toggle('pending', calc.state.op === b.dataset.op && calc.state.fresh));
   };
@@ -57,7 +87,7 @@ export function renderCalculator(el, { compact = false } = {}) {
       onclick: () => press(k) }, SHOW[k] || k)));
   const box = h('div', { class: 'calc' + (compact ? ' compact' : '') + (mainPage ? ' calc-main' : ''), tabindex: '-1' },
     h('div', { class: 'calc-screen' }, expr, out), pad,
-    h('div',{class:'calc-library'},saveButton,saved),
+    h('div',{class:'calc-library'},saveButton,h('div', { class: 'row wrap tight' }, copyResult, copyExpression),saved),
     compact ? null : h('div', { class: 'tiny muted' }, translateUI('ui.b272_calc_help')));
   mount(el, box);
   keyHandler = (e) => {

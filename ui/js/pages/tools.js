@@ -91,6 +91,8 @@ const statusBadge = (t) => (STATUS_BADGE[t.status] ? badge(...STATUS_BADGE[t.sta
 const ttl = (t) => (t.i18n ? tr(t.i18n) : uiLabel(t.title));
 const tdesc = (t) => (t.descKey ? tr(t.descKey) : uiLabel(t.desc));
 
+// One draft per tool in this window. Never written to settings or saved documents.
+const drafts = {};
 export async function render(el, route) {
   dispose();
   if (ownMod && ownMod.dispose) ownMod.dispose();
@@ -113,6 +115,8 @@ export async function render(el, route) {
     page.append(h('div', { class: 'page-head' }, h('button', { class: 'btn ghost', onclick: () => go('#/tools') }, icon('back'), translateUI('tools.title')),
       h('div', null, h('h1', null, ttl(t)), h('div', { class: 'sub' }, tdesc(t))),
       h('div', { class: 'actions' }, statusBadge(t),
+        ['stats', 'catch', 'ev'].includes(tool) ? h('button', { class: 'btn small ghost tool-reset',
+          onclick: () => { delete drafts[tool]; render(el, route); } }, icon('undo'), translateUI('ui.reset')) : null,
         pinButton({ kind: 'tool', id: tool }),
         ['typechart', 'natures', 'breeding', 'calculator'].includes(tool) ? popoutButton(tool) : null)));
     const body = h('div');
@@ -396,29 +400,47 @@ export async function renderNatures(el, route, { compact = false } = {}) {
 }
 
 // ------------------------------------------------------------ stat calc
+function calculatorSpecies(s, run) {
+  const picker = speciesPicker({ value: s.species, onChange: id => { s.species = id; run(); } });
+  // Clearing invalidates an in-flight response immediately, even before blur.
+  picker.querySelector('input').addEventListener('input', e => {
+    if (!e.target.value && s.species) { s.species = null; run(); }
+  });
+  return picker;
+}
+
 async function renderStats(el) {
   if (!state.boot.dex.imported) { el.append(needsImport()); return; }
-  const s = { species: null, level: 50, nature: null, ivs: Object.fromEntries(STATS.map(([k]) => [k, 31])), evs: Object.fromEntries(STATS.map(([k]) => [k, 0])) };
+  const s = drafts.stats ??= { species: null, level: 50, nature: null, ivs: Object.fromEntries(STATS.map(([k]) => [k, 31])), evs: Object.fromEntries(STATS.map(([k]) => [k, 0])) };
   const out = h('div');
+  let seq = 0;
   const run = async () => {
+    const current = ++seq;
     if (!s.species) { mount(out, h('div', { class: 'muted' }, translateUI('ui.choose_species'))); return; }
     try {
       const r = await post('/api/tools/stats', s);
+      if (current !== seq || !el.isConnected) return;
       const rowOf = (label, vals, strong) => h('tr', null, h('th', { class: 'small' }, label), STATS.map(([k]) => h('td', { style: strong ? { fontWeight: 700, fontSize: '1.15rem' } : null }, vals[k])));
       mount(out, h('div', { class: 'stack tight' }, h('table', { class: 'table' }, h('thead', null, h('tr', null, h('th'), STATS.map(([, l]) => h('th', null, statShort(l))))),
         h('tbody', null, rowOf(translateUI('ui.b272_stats_level', { level: number(r.level) }), r.stats, true), r.level !== 50 ? rowOf(translateUI('ui.b272_stats_level', { level: 50 }), r.at_50) : null, r.level !== 100 ? rowOf(translateUI('ui.b272_stats_level', { level: 100 }), r.at_100) : null, rowOf(translateUI('ui.b272_stats_base'), r.base))),
       h('div', { class: 'small muted' }, translateUI('ui.b272_stats_ev_total', { count: number(r.ev_total) })), h('div', { class: 'tiny muted' }, calcMessage(r.note))));
-    } catch (e) { mount(out, notice('bad', calcMessage(e.message))); }
+    } catch (e) {
+      if (current === seq && el.isConnected) mount(out, notice('bad', calcMessage(e.message)));
+    }
   };
   const evSum = h('span', { class: 'tiny muted' });
+  const updateTotal = () => {
+    evSum.textContent = translateUI('ui.b272_stats_ev_total', { count: number(STATS.reduce((a, [x]) => a + (s.evs[x] || 0), 0)) });
+  };
+  updateTotal();
   const numRow = (key, max) => h('div', { class: 'iv-grid', style: { gridTemplateColumns: '60px repeat(6, minmax(0,1fr))' } }, h('span', { class: 'label' }, translateUI(key === 'ivs' ? 'ui.team_ivs' : 'ui.team_evs')),
     STATS.map(([k, l]) => h('input', { class: 'input iv-input', type: 'number', min: 0, max, value: s[key][k], 'aria-label': translateUI('toolui.stat_input', { stat: statShort(l), kind: translateUI(key === 'ivs' ? 'ui.team_ivs' : 'ui.team_evs') }),
-      oninput: (e) => { s[key][k] = Math.max(0, Math.min(max, Number(e.target.value || 0))); evSum.textContent = translateUI('ui.b272_stats_ev_total', { count: number(STATS.reduce((a, [x]) => a + (s.evs[x] || 0), 0)) }); run(); } })));
+      oninput: (e) => { s[key][k] = Math.max(0, Math.min(max, Number(e.target.value || 0))); updateTotal(); run(); } })));
   el.append(h('div', { class: 'grid-2', style: { alignItems: 'start' } },
-    h('div', { class: 'card stack' }, speciesPicker({ onChange: (id) => { s.species = id; run(); } }),
+    h('div', { class: 'card stack' }, calculatorSpecies(s, run),
       h('div', { class: 'row' }, h('div', { class: 'field', style: { width: '110px' } }, h('label', null, translateUI('ui.level')),
-        h('input', { class: 'input', type: 'number', min: 1, max: 100, value: 50, oninput: (e) => { s.level = Math.max(1, Math.min(100, Number(e.target.value || 1))); run(); } })),
-      h('div', { class: 'field grow' }, h('label', null, translateUI('ui.nature')), natureSelect(null, (v) => { s.nature = v; run(); }))),
+        h('input', { class: 'input', type: 'number', min: 1, max: 100, value: s.level, oninput: (e) => { s.level = Math.max(1, Math.min(100, Number(e.target.value || 1))); run(); } })),
+      h('div', { class: 'field grow' }, h('label', null, translateUI('ui.nature')), natureSelect(s.nature, (v) => { s.nature = v; run(); }))),
       h('div', { class: 'iv-grid', style: { gridTemplateColumns: '60px repeat(6, minmax(0,1fr))' } }, h('span'), STATS.map(([, l]) => h('span', { class: 'label', style: { textAlign: 'center' } }, statShort(l)))),
       numRow('ivs', 31), numRow('evs', 252), evSum, h('div', { class: 'tiny muted' }, translateUI('ui.b272_stats_limits'))),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, translateUI('ui.b272_stats_result'))), out)));
@@ -428,7 +450,7 @@ async function renderStats(el) {
 // ------------------------------------------------------------- catch
 async function renderCatch(el) {
   if (!state.boot.dex.imported) { el.append(needsImport()); return; }
-  const s = { species: null, hp_percent: 100, max_hp: 100, status: 'none', turn: 1, time: 'day', cave: false, water: false, level: 30, caught_before: false };
+  const s = drafts.catch ??= { species: null, hp_percent: 100, max_hp: 100, status: 'none', turn: 1, time: 'day', cave: false, water: false, level: 30, caught_before: false };
   const out = h('div');
   const compare=gameplayMarketPanel({kind:'capture',openItem:openItemSummary});
   let seq=0;
@@ -441,7 +463,7 @@ async function renderCatch(el) {
       if(current!==seq||!el.isConnected)return;
       mount(out, h('div', { class: 'stack tight' },
         h('div', { class: 'small' }, translateUI('ui.catch_result', { species: speciesLabel(inputs.species, r.name), rate: number(r.catch_rate),
-          source: calcMessage(r.rate_source), current: number(r.cur_hp), maximum: number(r.max_hp),
+          source: calcMessage(r.rate_source), percent: number(inputs.hp_percent),
           status: ['sleep', 'freeze', 'paralysis', 'poison', 'burn', 'none'].includes(r.status) ? translateUI('ui.catch_' + r.status) : r.status })),
         h('table', { class: 'table compact' }, h('thead', null, h('tr', null, [translateUI('ui.catch_ball'), translateUI('ui.catch_condition'), translateUI('ui.catch_per_ball'), translateUI('ui.catch_90'), translateUI('ui.catch_99')].map((c) => h('th', null, c)))),
           h('tbody', null, r.rows.map((x) => h('tr', null, h('td', null, gameTerm('item', x.label)), h('td', { class: 'small' }, calcMessage(x.condition), x.confirmed ? null : h('span', { class: 'tiny', style: { color: 'var(--warn)' }, title: translateUI('ui.b272_catch_confirm') }, translateUI('ui.catch_unconfirmed'))),
@@ -453,19 +475,29 @@ async function renderCatch(el) {
       compare.setRows(ordered.map(x=>({key:x.ball,label:gameTerm('item',x.label),confirmed:x.confirmed,n90:x.balls_for_90,n99:x.balls_for_99})));
     } catch (e) { if(current===seq&&el.isConnected)mount(out, notice('bad', calcMessage(e.message))); }
   };
-  const hpLabel = h('span', { class: 'small' }, '100%');
+  const hpLabel = h('span', { class: 'small' }, s.hp_percent + '%');
+  const hp = h('input', { type: 'range', min: 1, max: 100, value: s.hp_percent,
+    'aria-label': translateUI('ui.catch_hp_label'), oninput: () => setHp(Number(hp.value)) });
+  const presets = [1, 10, 25, 50, 100].map(value => h('button', { class: 'btn small ghost', value,
+    'aria-pressed': String(value === s.hp_percent), onclick: () => setHp(value) }, value + '%'));
+  function setHp(value) {
+    hp.value = s.hp_percent = value;
+    hpLabel.textContent = value + '%';
+    for (const button of presets) button.setAttribute('aria-pressed', String(Number(button.value) === value));
+    run();
+  }
   const sel = (label, key, opts, conv = (v) => v) => h('div', { class: 'field grow' }, h('label', null, label), h('select', { class: 'input', onchange: (e) => { s[key] = conv(e.target.value); run(); } },
     opts.map(([v, l]) => h('option', { value: v, selected: String(s[key]) === String(v) ? 'selected' : null }, l))));
-  const chk = (label, key) => h('label', { class: 'row small' }, h('input', { type: 'checkbox', class: 'check', onchange: (e) => { s[key] = e.target.checked; run(); } }), label);
+  const chk = (label, key) => h('label', { class: 'row small' }, h('input', { type: 'checkbox', class: 'check', checked: s[key], onchange: (e) => { s[key] = e.target.checked; run(); } }), label);
   el.append(h('div', { class: 'grid-2', style: { alignItems: 'start' } },
     h('div', { class: 'card stack' },
-      speciesPicker({ onChange: (id) => { s.species = id; run(); } }),
-      h('div', { class: 'field' }, h('label', null, translateUI('ui.catch_hp')), h('div', { class: 'row' }, h('input', { type: 'range', min: 1, max: 100, value: 100, 'aria-label': translateUI('ui.catch_hp_label'),
-        oninput: (e) => { s.hp_percent = Number(e.target.value); hpLabel.textContent = e.target.value + '%'; run(); } }), hpLabel)),
+      calculatorSpecies(s, run),
+      h('div', { class: 'field' }, h('label', null, translateUI('ui.catch_hp')), h('div', { class: 'row' }, hp, hpLabel),
+        h('div', { class: 'row tight wrap catch-presets', role: 'group', 'aria-label': translateUI('ui.catch_hp') }, presets)),
       h('div', { class: 'row' }, sel(translateUI('ui.catch_status'), 'status', [['none', translateUI('ui.none')], ['sleep', (translateUI('ui.catch_sleep') + ' ×' + number(2))], ['freeze', (translateUI('ui.catch_freeze') + ' ×' + number(2))], ['paralysis', (translateUI('ui.catch_paralysis') + ' ×' + number(1.5))], ['poison', (translateUI('ui.catch_poison') + ' ×' + number(1.5))], ['burn', (translateUI('ui.catch_burn') + ' ×' + number(1.5))]]),
         sel(translateUI('ui.time'), 'time', [['day', translateUI('ui.catch_morning')], ['night', translateUI('ui.night')]])),
-      h('div', { class: 'row' }, h('div', { class: 'field', style: { width: '110px' } }, h('label', null, translateUI('ui.catch_turn')), h('input', { class: 'input', type: 'number', min: 1, max: 99, value: 1, oninput: (e) => { s.turn = Number(e.target.value || 1); run(); } })),
-        h('div', { class: 'field', style: { width: '120px' } }, h('label', null, translateUI('ui.catch_wild_level')), h('input', { class: 'input', type: 'number', min: 1, max: 100, value: 30, oninput: (e) => { s.level = Number(e.target.value || 1); run(); } }))),
+      h('div', { class: 'row' }, h('div', { class: 'field', style: { width: '110px' } }, h('label', null, translateUI('ui.catch_turn')), h('input', { class: 'input', type: 'number', min: 1, max: 99, value: s.turn, oninput: (e) => { s.turn = Number(e.target.value || 1); run(); } })),
+        h('div', { class: 'field', style: { width: '120px' } }, h('label', null, translateUI('ui.catch_wild_level')), h('input', { class: 'input', type: 'number', min: 1, max: 100, value: s.level, oninput: (e) => { s.level = Number(e.target.value || 1); run(); } }))),
       h('div', { class: 'row wrap' }, chk(translateUI('ui.catch_cave'), 'cave'), chk(translateUI('ui.catch_water'), 'water'), chk(translateUI('ui.catch_caught'), 'caught_before')),
       h('p', { class: 'tiny muted', style: { margin: 0 } }, translateUI('ui.catch_warning'))),
     h('div', { class: 'card' }, h('div', { class: 'card-head' }, h('h3', null, translateUI('ui.catch_ball_heading'))), out)));
@@ -477,10 +509,12 @@ async function renderCatch(el) {
 async function renderEv(el) {
   if (!state.boot.dex.imported) { el.append(needsImport()); return; }
   const idx = await speciesIndex();
-  let stat = 'speed', target = 252, horde = 5, region = '', current = 0, macho = false;
+  const draft = drafts.ev ??= { stat: 'speed', target: 252, horde: 5, region: '', current: 0, macho: false };
+  let { stat, target, horde, region, current, macho } = draft;
   const out = h('div');
   const compare=gameplayMarketPanel({kind:'training',openItem:openItemSummary});
   const draw = () => {
+    Object.assign(draft, { stat, target, horde, region, current, macho });
     const cands = idx.filter((s) => s.ev && s.ev[stat] && (horde === 1 || (horde === 5 ? s.horde5 : s.horde)) && (!region || (s.regions || []).includes(region)))
       .sort((a, b) => (b.ev[stat] - a.ev[stat]) || a.id - b.id).slice(0, 40);
     mount(out, h('div', { class: 'stack' }, h('div', { class: 'small muted' }, translateUI(cands.length ? 'ui.planner_top' : 'ui.planner_no_results', {
@@ -501,9 +535,9 @@ async function renderEv(el) {
     h('div', { class: 'field', style: { width: '110px' } }, h('label', null, translateUI('ui.planner_current_evs')), h('input', { class: 'input', type: 'number', min: 0, max: 252, value: current, oninput: (e) => { current = Math.max(0, Math.min(252, Number(e.target.value || 0))); draw(); } })),
     h('div', { class: 'field', style: { width: '110px' } }, h('label', null, translateUI('ui.planner_target_evs')), h('input', { class: 'input', type: 'number', min: 1, max: 252, value: target, oninput: (e) => { target = Math.max(1, Math.min(252, Number(e.target.value || 1))); draw(); } })),
     h('div', { class: 'field' }, h('label', null, translateUI('ui.planner_encounter')), seg([5, 3, 1].map(count => [count, count === 1 ? translateUI('ui.live_method_single') : translateUI('ui.loc_horde_count', { count })]), horde, (v) => { horde = v; draw(); })),
-    h('label', { class: 'row small', style: { alignSelf: 'end' } }, h('input', { type: 'checkbox', class: 'check', onchange: (e) => { macho = e.target.checked; draw(); } }), translateUI('ui.planner_macho')),
+    h('label', { class: 'row small', style: { alignSelf: 'end' } }, h('input', { type: 'checkbox', class: 'check', checked: macho, onchange: (e) => { macho = e.target.checked; draw(); } }), translateUI('ui.planner_macho')),
     h('div', { class: 'field' }, h('label', null, translateUI('ui.region')), h('select', { class: 'input', onchange: (e) => { region = e.target.value; draw(); } }, h('option', { value: '' }, translateUI('ui.planner_any')),
-      ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'].map((r) => h('option', { value: r }, gameTerm('region', cap(r))))))), out,compare.node));
+      ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'].map((r) => h('option', { value: r, selected: region === r }, gameTerm('region', cap(r))))))), out,compare.node));
   unsub.push(compare.bind());
   compare.setRows([{key:'macho_brace',label:gameTerm('item','Macho Brace')}]);
   draw();

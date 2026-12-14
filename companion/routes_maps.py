@@ -141,7 +141,7 @@ def register(r, ctx, ApiError, Request) -> None:
     def preset_save(req):
         b = req.body or {}
         return ctx.timers.save_preset(b.get("label", ""), b.get("seconds", 300), b.get("repeat", False), b.get("sound", True),
-                                      b.get("notify", True), req.params.get("pid"))
+                                      b.get("notify", True), req.params.get("pid"), expected=b.get("expected"))
     add("POST", "/api/timers/presets", guard(preset_save))
     add("PUT", "/api/timers/presets/<pid>", guard(preset_save))
     add("DELETE", "/api/timers/presets/<pid>", guard(lambda req: {"ok": ctx.timers.delete_preset(req.params["pid"])}))

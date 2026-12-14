@@ -21,8 +21,17 @@ document.addEventListener('keydown',e=>{
   }
 });
 on('reference',d=>{if(d?.reloaded)cache=null;});
+// The popout and a previously visited library can both hold a cached catalogue.
+on('items',()=>{cache=null;});
 const F0 = { q: '', cat: 'all', fav: false, held: false, evo: false, placeholders: false, sort: 'name' };
 let F = null;
+// Explicit History is a single click, never a saved startup route or a replay on reload.
+let historyIntent = null;
+function takeHistory(id) {
+  const requested = historyIntent === id;
+  historyIntent = null;
+  return requested;
+}
 let stopBatches = null;
 function cancelBatches() { if (stopBatches) stopBatches(); stopBatches = null; }
 export function dispose() { renderSeq++; cancelBatches(); unsub.forEach((u) => u()); unsub = []; marketOff.forEach(off=>off());marketOff=[]; summaryOff?.();summaryOff=null; }
@@ -64,7 +73,9 @@ async function load(force) {
   return cache;
 }
 function filters() { if (!F) F = { ...F0, ...(setting('items.filters') || {}), q: '' }; return F; }
-const persist = debounce(() => saveSettings({ 'items.filters': { ...F, q: '' } }).catch(() => {}), 600);
+// Search is local. Queue discrete filter changes immediately so reset cannot race
+// a delayed write from an earlier selection.
+const persist = () => saveSettings({ 'items.filters': { ...F, q: '' } }).catch(e => toast(e.message, { kind: 'warn' }));
 
 export function applyItemFilters(items, f) {
   const q = searchText(f.q);
@@ -81,12 +92,58 @@ export function applyItemFilters(items, f) {
   return out.sort(by[f.sort] || by.name);
 }
 
-export function itemTile(i, { selected, onOpen, compact } = {}) {
-  return h('button', { class: 'item-tile' + (selected ? ' selected' : '') + (compact ? ' compact' : ''), dataset: { id: i.id }, title: itemLabel(i) + (itemLabel(i) !== i.name ? ` (${i.name})` : ''),
-    'aria-label': itemLabel(i) + (i.fav ? translateUI('itemui.favourite_suffix') : '') + (i.qty != null ? translateUI('itemui.quantity_suffix', { count: i.qty }) : ''), onclick: () => onOpen(i.id) },
-  i.icon ? h('img', { class: 'pixel', src: i.icon, alt: '', width: 32, height: 32, loading: 'lazy' }) : h('span', { class: 'item-noicon', title: translateUI('ui.b272_item_no_icon') }, '?'),
-  compact?h('span',{class:'it-name ellipsis'},itemLabel(i)):h('span',{class:'it-info'},h('span',{class:'it-name ellipsis'},itemLabel(i)),marketPriceSlot(i.id)), i.fav ? h('span', { class: 'it-fav', 'aria-hidden': 'true' }, '★') : null,
-  i.qty != null ? h('span', { class: 'it-qty' }, '×' + i.qty) : null);
+function paintFavourite(button, active) {
+  button.classList.toggle('on', active);
+  button.setAttribute('aria-pressed', String(active));
+  button.querySelector('path').setAttribute('fill', active ? 'currentColor' : 'none');
+}
+
+function watchGrid(grid, items, draw) {
+  unsub.push(on('items', (saved, ev) => {
+    if (ev.origin === WINDOW_ID || !grid.isConnected) return;
+    const item = items.find(i => i.id === saved.id);
+    if (!item) return;
+    const regroup = item.qty !== saved.qty || (F.fav && item.fav !== saved.fav);
+    item.qty = saved.qty;
+    item.fav = saved.fav;
+    if (regroup) return draw();
+    const button = grid.querySelector(`.item-tile[data-id="${saved.id}"] + .it-fav`);
+    if (button) paintFavourite(button, saved.fav);
+  }));
+}
+
+function favouriteButton(item, className, changed) {
+  const label = t('common.favourite') + ' · ' + itemLabel(item);
+  const button = h('button', { type: 'button', class: className, title: label, 'aria-label': label,
+    onclick: async () => {
+      button.disabled = true;
+      try {
+        const saved = await api('PUT', `/api/items/${item.id}/user`, { favourite: !item.fav });
+        cache = null;
+        item.fav = saved.fav;
+        paintFavourite(button, item.fav);
+        if (button.isConnected) changed?.();
+      } catch (e) { toast(e.message, { kind: 'warn' }); }
+      finally { button.disabled = false; }
+    } }, icon('star'));
+  paintFavourite(button, item.fav);
+  return button;
+}
+
+export function itemTile(i, { selected, onOpen, compact, onFavourite } = {}) {
+  const label = itemLabel(i);
+  const qty = i.qty != null ? h('span', { class: 'it-qty' }, '×' + i.qty) : null;
+  const tile = h('button', { class: 'item-tile' + (selected ? ' selected' : '') + (compact ? ' compact' : ''), dataset: { id: i.id }, title: label + (label !== i.name ? ` (${i.name})` : ''),
+    'aria-label': label + (i.qty != null ? translateUI('itemui.quantity_suffix', { count: i.qty }) : ''), onclick: () => onOpen(i.id) },
+    i.icon ? h('img', { class: 'pixel', src: i.icon, alt: '', width: 32, height: 32, loading: 'lazy' }) : h('span', { class: 'item-noicon', title: translateUI('ui.b272_item_no_icon') }, '?'),
+    compact ? h('span',{class:'it-name ellipsis'},label) : h('span',{class:'it-info'},h('span',{class:'it-name ellipsis'},label),
+      h('span',{class:'row tight'},marketPriceSlot(i.id),qty)));
+  const history = t('market.history_tab') + ' · ' + label;
+  // Sibling buttons keep opening the summary and changing favourites independent.
+  return h('div', { class: 'item-card', role: 'listitem' }, tile,
+    favouriteButton(i, 'it-fav', onFavourite),
+    compact ? null : h('button', { type:'button', class:'it-history', title:history, 'aria-label':history,
+      onclick:()=>onOpen(i.id, 'history') }, icon('market')));
 }
 
 function catOptions(data) {
@@ -123,21 +180,48 @@ export async function render(el, route) {
   const grid = h('div', { class: 'item-grid', role: 'list', 'aria-label': t('items.title') });
   const scroll = h('div', { class: 'dex-scroll' }, grid);
   const marketHead=marketListHeader(grid,{connect:()=>go('#/settings/sources'),openMarket:()=>go('#/tools/market')});
+  const open = (id, tab) => {
+    savedScroll=scroll.scrollTop;
+    focusedItem=id;
+    historyIntent = tab === 'history' ? id : null;
+    go(`#/tools/items/${id}`);
+  };
+  const clearLabel=translateUI('ui.b272_item_clear_filter');
+  const reset = () => {
+    F = { ...F0 };
+    savedScroll = scroll.scrollTop = 0;
+    search.value = F.q;
+    category.value = F.cat;
+    sort.value = F.sort;
+    persist();
+    draw();
+    search.focus();
+  };
   const draw = () => {
+    for (const button of chips) {
+      const active = !!F[button.dataset.filter];
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    clearFilters.disabled = Object.keys(F0).every(key => F[key] === F0[key]);
     const list = applyItemFilters(data.items, F);
     count.textContent = translateUI('ui.item_counts', { count: number(list.length), total: number(data.items.filter((i) => i.category !== 'placeholder').length) });
-    renderItemBatches(grid, list, i => itemTile(i, { selected: i.id === sel, onOpen: id => {savedScroll=scroll.scrollTop;focusedItem=id;go(`#/tools/items/${id}`);} }), scroll, itemBatchSize());
-    if (!list.length) grid.append(h('div', { class: 'empty', style: { gridColumn: '1/-1' } }, h('h3', null, translateUI('ui.item_empty')), h('button', { class: 'btn small', onclick: () => { F = { ...F0 }; persist(); draw(); } }, translateUI('ui.b272_item_clear_filter'))));
+    renderItemBatches(grid, list, i => itemTile(i, { selected: i.id === sel, onOpen: open, onFavourite: () => { if (F.fav) draw(); } }), scroll, itemBatchSize());
+    if (!list.length) grid.append(h('div', { class: 'empty', style: { gridColumn: '1/-1' } }, h('h3', null, translateUI('ui.item_empty')), h('button', { class: 'btn small', onclick: reset }, clearLabel)));
   };
-  const chip = (label, key) => h('button', { class: 'chip btnlike' + (F[key] ? ' active' : ''), 'aria-pressed': String(!!F[key]), onclick: (e) => { F[key] = !F[key]; e.currentTarget.classList.toggle('active', F[key]); e.currentTarget.setAttribute('aria-pressed', String(F[key])); persist(); draw(); } }, label);
+  const change = () => { savedScroll=scroll.scrollTop=0; persist(); draw(); };
+  const chip = (label, key) => h('button', { class: 'chip btnlike', dataset:{filter:key},
+    onclick: () => { F[key] = !F[key]; change(); } }, label);
+  const chips = [chip('★ ' + t('common.favourite'), 'fav'), chip(t('items.held_by'), 'held'), chip(t('items.evolution'), 'evo')];
+  const search = h('input', { class: 'input', type: 'search', id: 'item-search', value:F.q, placeholder: translateUI('ui.item_search_detail'), 'aria-label': translateUI('ui.search_items'),
+    oninput: debounce(() => { if (!search.isConnected) return; F.q = search.value; savedScroll=scroll.scrollTop=0; draw(); }, 120) });
+  const category = h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('items.category'), onchange: () => { F.cat = category.value; change(); } },
+    catOptions(data).map(([v, l]) => h('option', { value: v, selected: F.cat === v ? 'selected' : null }, l)));
+  const sort = h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': translateUI('ui.sort'), onchange: () => { F.sort = sort.value; change(); } },
+    [['name', translateUI('ui.name_az')], ['id', translateUI('ui.item_id')], ['qty', translateUI('ui.item_quantity')]].map(([v, l]) => h('option', { value: v, selected: F.sort === v ? 'selected' : null }, l)));
+  const clearFilters = h('button', {class:'icon-btn item-reset', title:clearLabel, 'aria-label':clearLabel, onclick:reset}, icon('undo'));
   left.append(h('div', { class: 'dex-toolbar' },
-    h('div', { class: 'search' }, icon('search'), h('input', { class: 'input', type: 'search', id: 'item-search', value:F.q, placeholder: translateUI('ui.item_search_detail'), 'aria-label': translateUI('ui.search_items'),
-      oninput: debounce((e) => { F.q = e.target.value; savedScroll=0; draw(); }, 120) })),
-    h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('items.category'), onchange: (e) => { F.cat = e.target.value; persist(); draw(); } },
-      catOptions(data).map(([v, l]) => h('option', { value: v, selected: F.cat === v ? 'selected' : null }, l))),
-    chip('★ ' + t('common.favourite'), 'fav'), chip(t('items.held_by'), 'held'), chip(t('items.evolution'), 'evo'),
-    h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': translateUI('ui.sort'), onchange: (e) => { F.sort = e.target.value; persist(); draw(); } },
-      [['name', translateUI('ui.name_az')], ['id', translateUI('ui.item_id')], ['qty', translateUI('ui.item_quantity')]].map(([v, l]) => h('option', { value: v, selected: F.sort === v ? 'selected' : null }, l)))),
+    h('div', { class: 'search' }, icon('search'), search), category, chips, sort, clearFilters),
   h('div', { class: 'dex-info' }, h('div', { class: 'row wrap grow', style: { gap: '6px 14px' } }, count,
     h('span', { class: 'small muted' }, translateUI('ui.item_records', { records: number(data.stats.records), distinct: number(data.items.length), missing: number(data.stats.missing_icon) })),
     lang() !== 'en' ? h('span', { class: 'small muted' }, translateUI('ui.item_name_source')) : null,
@@ -153,7 +237,7 @@ export async function render(el, route) {
     const backdrop=h('div',{class:'dex-summary-back item-summary-back',onmousedown:e=>{if(e.target===backdrop)close();}},pane);
     page.inert=true;page.setAttribute('aria-hidden','true');
     el.append(backdrop);
-    await renderItemDetail(pane,sel,{back:close});
+    await renderItemDetail(pane,sel,{back:close, history:takeHistory(sel)});
     if(seq!==renderSeq||!pane.isConnected)return;
     pane.focus({preventScroll:true});
   }else if(focusedItem!==null){
@@ -162,11 +246,11 @@ export async function render(el, route) {
     else document.getElementById('item-search')?.focus({preventScroll:true});
     focusedItem=null;
   }
-  unsub.push(on('items', async (d, ev) => { if (ev.origin !== WINDOW_ID) { await load(true); render(el, route); } }));
+  if (!sel) watchGrid(grid, data.items, draw);
   unsub.push(on('import', async (d) => { if (d.state === 'done') { await load(true); render(el, route); } }));
 }
 
-export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
+export async function renderItemDetail(pane, id, { back, popout, mode, history=false } = {}) {
   let d;
   try { d = await get(`/api/items/${id}?lang=${lang()}`); } catch (e) { if(pane.isConnected)mount(pane, h('div', { class: 'detail-body' }, notice('bad', e.message))); return; }
   if(!pane.isConnected)return;
@@ -174,22 +258,13 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
   const marketCard=itemMarketCard(d,{popout:!!popout,compact:mode==='compact'});
   const historyCard=itemHistoryCard(d.id,{autoLoad:()=>view==='history',onAvailability:available=>{
     historyTabs.hidden=!available;
+    if(available && history){history=false;setView('history');}
     if(!available&&view==='history')setView('overview');
   }});
   const qty = h('input', { class: 'input', id: 'qty-'+d.id, type: 'number', min: 0, max: 999999, value: d.qty ?? '', style: { width: '110px' }, 'aria-label': t('items.owned_qty'),
     placeholder: '—', onchange: async (e) => { const v = e.target.value === '' ? null : Number(e.target.value);
       try { await api('PUT', `/api/items/${d.id}/user`, { qty: v }); cache = null; toast(t('common.saved')); } catch (err) { toast(err.message, { kind: 'warn' }); } } });
-  const fav = h('button', { class: 'fav-btn' + (d.fav ? ' on' : ''), title: t('common.favourite'), 'aria-pressed': String(d.fav), onclick: async () => {
-    const next=!d.fav;
-    fav.disabled=true;
-    try {
-      await api('PUT', `/api/items/${d.id}/user`, { favourite: next });
-      d.fav=next; cache=null;
-      fav.classList.toggle('on',next); fav.setAttribute('aria-pressed',String(next));
-      fav.querySelector('path').setAttribute('fill',next?'currentColor':'none');
-    } catch (e) { toast(e.message,{kind:'warn'}); }
-    finally { fav.disabled=false; } } }, icon('star'));
-  if (d.fav) fav.querySelector('path').setAttribute('fill', 'currentColor');
+  const fav = favouriteButton(d, 'fav-btn');
   const go_ = (r) => (popout ? openRoute(r) : go(r));
   const section=(key,label,...children)=>h('section',{class:'card stack tight summary-card',dataset:{summarySection:key}},h('h3',null,label),...children);
   const disclosure=(key,label,...children)=>h('details',{class:'card summary-disclosure',dataset:{summarySection:key}},h('summary',null,label),h('div',{class:'stack tight summary-disclosure-body'},...children));
@@ -247,7 +322,17 @@ export async function renderItemDetail(pane, id, { back, popout, mode } = {}) {
         h('div', { class: 'row wrap', style: { marginTop: '4px' } }, h('span', { class: 'chip' }, itemCategory(d.category, d.category_label)),
           h('span', { class: 'tiny muted', title: translateUI('ui.b272_item_cat_basis') }, itemSource(d.category_basis)),h('span',{class:'grow'}),historyTabs))),
     h('div', { class: 'detail-body stack summary-overview item-summary' },overviewPane,historyPane));
-  if(pane.isConnected){summaryOff?.();const off=[marketCard.bind(),historyCard.bind()];summaryOff=()=>off.forEach(fn=>fn());}
+  if(pane.isConnected){
+    summaryOff?.();
+    const update=on('items',(saved,ev)=>{
+      if(ev.origin===WINDOW_ID || saved.id!==d.id || !pane.isConnected)return;
+      d.fav=saved.fav;
+      paintFavourite(fav, d.fav);
+      if(document.activeElement!==qty)qty.value=saved.qty??'';
+    });
+    const off=[marketCard.bind(),historyCard.bind(),update];
+    summaryOff=()=>off.forEach(fn=>fn());
+  }
 }
 
 // ------------------------------------------------------------- popout
@@ -260,21 +345,27 @@ export async function renderItemsPopout(el, mode) {
   if (m) {
     const pane = h('div', { class: 'popout-detail' });
     mount(el, h('button', { class: 'btn ghost small', onclick: () => { location.hash = '#/'; } }, icon('back'), t('common.back')), pane);
-    await renderItemDetail(pane, Number(m[1]), { popout: true, mode });
+    await renderItemDetail(pane, Number(m[1]), { popout: true, mode, history: takeHistory(Number(m[1])) });
     return;
   }
-  const grid = h('div', { class: 'item-grid' + (mode === 'compact' ? ' compact' : '') });
+  const grid = h('div', { role:'list', class: 'item-grid' + (mode === 'compact' ? ' compact' : '') });
   const countEl = h('span', { class: 'tiny muted' });
   const marketHead=marketListHeader(grid,{compact:mode==='compact',openMarket:()=>openRoute('#/tools/market')});
   const draw = () => {
     const list = applyItemFilters(data.items, F);
     countEl.textContent = translateUI('itemui.count', { count: number(list.length), total: number(data.items.filter((i) => i.category !== 'placeholder').length) });
-    renderItemBatches(grid, list, i => itemTile(i, { compact: mode === 'compact', onOpen: id => { location.hash = `#/item/${id}`; } }), el, itemBatchSize(true));
+    renderItemBatches(grid, list, i => itemTile(i, { compact: mode === 'compact', onFavourite: () => { if (F.fav) draw(); }, onOpen: (id, tab) => {
+      historyIntent = tab === 'history' ? id : null;
+      location.hash = `#/item/${id}`;
+    } }), el, itemBatchSize(true));
+    if (!list.length) grid.append(h('button', { class: 'btn small item-reset', style: { gridColumn:'1/-1' },
+      onclick: () => { F = { ...F0 }; renderItemsPopout(el, mode); } }, translateUI('ui.b272_item_clear_filter')));
   };
   mount(el, h('div', { class: 'row', style: { marginBottom: '6px' } },
-    h('input', { class: 'input', type: 'search', placeholder: t('common.search'), 'aria-label': translateUI('ui.search_items'), value: F.q, oninput: debounce((e) => { F.q = e.target.value; draw(); }, 120) }),
+    h('input', { class: 'input', type: 'search', placeholder: t('common.search'), 'aria-label': translateUI('ui.search_items'), value: F.q, oninput: debounce((e) => { if (e.target.isConnected) { F.q = e.target.value; draw(); } }, 120) }),
     mode !== 'compact' ? h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('items.category'), onchange: (e) => { F.cat = e.target.value; draw(); } },
       catOptions(data).map(([v, l]) => h('option', { value: v, selected: F.cat === v ? 'selected' : null }, l))) : null), countEl, marketHead.node, grid);
   draw();
+  watchGrid(grid, data.items, draw);
   marketOff.push(marketHead.bind());
 }

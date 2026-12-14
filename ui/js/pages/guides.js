@@ -209,6 +209,9 @@ export async function render(el, route) {
   const currentChapter = chapters.find(c => c.steps.some(s => s.id === st.active_step_id));
   if (!views.has(scope)) views.set(scope, { mode: 'follow', chapterOnly: st.source === 'imported', search: '' });
   const view = views.get(scope);
+  const hideDone = h('input', { class: 'check story-hide-done', type: 'checkbox', checked: view.hideDone,
+    onchange: () => { view.hideDone = hideDone.checked; drawSteps(); } });
+  controls.append(h('label', { class: 'row small' }, hideDone, translateUI('ui.guide_hide_done')));
   const stepsBox = h('div', { class: 'stack tight story-steps' });
   const searchIn = h('input', { class: 'input', type: 'search', placeholder: translateUI('ui.guide_search_steps_in_region'),
     'aria-label': translateUI('ui.guide_search_steps'), value: view.search, oninput: (e) => {
@@ -244,11 +247,12 @@ export async function render(el, route) {
     const all = showAll();
     const list = q ? steps.filter(s => [s.text, displayStep(s), s.chapter, displayChapter(s.chapter)]
       .some(v => searchText(v).includes(q))) : all ? steps : selectedChapter()?.steps || [];
-    const out = storyChapters(list).flatMap(chapter => [
+    const shown = view.hideDone ? list.filter(s => !done.has(s.id)) : list;
+    const out = storyChapters(shown).flatMap(chapter => [
       (all || q) ? h('div', { class: 'step-chapter', dataset: { chapter: chapter.key } }, displayChapter(chapter.name)) : null,
       ...chapter.steps.map(stepRow)
     ]);
-    mount(stepsBox, out.length ? out : h('div', { class: 'empty' }, translateUI('ui.guide_no_steps')));
+    mount(stepsBox, out.length ? out : h('div', { class: 'empty' }, translateUI(list.length ? 'ui.guide_all_done' : 'ui.guide_no_steps')));
   };
   const stepRow = (s) => {
     const isDone = done.has(s.id);
@@ -295,6 +299,8 @@ export async function render(el, route) {
   }
 
   function jumpToCurrent() {
+    // A manually selected objective can itself be complete.
+    if (done.has(st.active_step_id)) view.hideDone = hideDone.checked = false;
     view.search = searchIn.value = '';
     view.mode = 'follow';
     view.chapterOnly = true;

@@ -154,21 +154,32 @@ class TimerService:
                         "sound": bool(d.get("sound", True)), "notify": bool(d.get("notify", True))})
         return sorted(out, key=lambda p: (p["seconds"], p["label"].lower()))
 
-    def save_preset(self, label, seconds, repeat=False, sound=True, notify=True, pid: str | None = None) -> dict:
-        if pid is None and len(self.store.list_documents(PRESET_KIND)) >= MAX_PRESETS:
-            raise TimerError(f"You can keep up to {MAX_PRESETS} presets")
-        pid = pid or uuid.uuid4().hex[:10]
-        doc = self.store.put_document(PRESET_KIND, pid, self._clean_name(label),
-                                      {"seconds": self._clean_duration(seconds), "repeat": bool(repeat), "sound": bool(sound), "notify": bool(notify)})
-        if self.bus:
-            self.bus.publish("timers", {"what": "presets"})
-        return {"id": doc["id"], "label": doc["name"], **doc["data"]}
+    def save_preset(self, label, seconds, repeat=False, sound=True, notify=True, pid: str | None = None,
+                    expected: dict | None = None) -> dict:
+        # The editor's live refresh is useful feedback, but only the service can
+        # reject a conflicting edit/delete that arrives immediately before Save.
+        with self._lock:
+            current = self.presets()
+            if pid is None:
+                if len(current) >= MAX_PRESETS:
+                    raise TimerError(f"You can keep up to {MAX_PRESETS} presets")
+                pid = uuid.uuid4().hex[:10]
+            else:
+                existing = next((p for p in current if p["id"] == pid), None)
+                if existing is None or (expected is not None and existing != expected):
+                    raise TimerError("This preset changed in another window. Close this dialog and check the preset list.")
+            doc = self.store.put_document(PRESET_KIND, pid, self._clean_name(label),
+                                          {"seconds": self._clean_duration(seconds), "repeat": bool(repeat), "sound": bool(sound), "notify": bool(notify)})
+            if self.bus:
+                self.bus.publish("timers", {"what": "presets"})
+            return {"id": doc["id"], "label": doc["name"], **doc["data"]}
 
     def delete_preset(self, pid: str) -> bool:
-        ok = self.store.delete_document(PRESET_KIND, pid)
-        if self.bus:
-            self.bus.publish("timers", {"what": "presets"})
-        return ok
+        with self._lock:
+            ok = self.store.delete_document(PRESET_KIND, pid)
+            if self.bus:
+                self.bus.publish("timers", {"what": "presets"})
+            return ok
 
     def get(self, tid: str) -> dict:
         t = self.timers.get(tid)

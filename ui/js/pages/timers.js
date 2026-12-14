@@ -2,7 +2,7 @@ import { t as translateUI } from '../i18n.js';
 // Tools › Timers — your own named countdowns. Completion is detected by the backend (the page does not need to
 // stay open) and delivered through your notification settings. These are NOT in-game spawn timers and are
 // separate from Live's estimates.
-import { h, mount, icon, get, post, api, on, toast, confirmDialog } from '../core.js';
+import { h, mount, icon, get, post, api, on, toast, confirmDialog, modal } from '../core.js';
 import { go, popoutButton, pinButton } from '../shell.js';
 import { openRoute } from '../links.js';
 
@@ -31,6 +31,8 @@ export function builtinPresetLabel(p) {
 }
 const STATE_LABEL = { idle: 'ui.b272_timer_state_ready', running: 'ui.b272_timer_state_running', paused: 'ui.b272_timer_state_paused', done: 'ui.b272_timer_state_finished' };
 export const timerStateLabel = (state) => translateUI(STATE_LABEL[state] || STATE_LABEL.idle);
+
+export const timerToggle = t => t.state === 'running' ? [translateUI('ui.pause'), 'pause'] : t.state === 'paused' ? [translateUI('ui.resume'), 'resume'] : [translateUI('ui.start'), 'start'];
 
 function ring(progress, size) {
   const r = size / 2 - 4, c = 2 * Math.PI * r;
@@ -71,7 +73,7 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
     const slim = workspace && (variant !== 'expanded'||widgetStack);
     const timeEl = h('div', { class: 'tm-time', role: 'timer', 'aria-label': translateUI('ui.b272_timer_remaining') }, fmt(t.remaining));
     const rg = compact && !slim ? null : ring(t.progress, slim ? 40 : variant === 'expanded' || variant === 'page' ? 92 : 64);
-    const toggle = t.state === 'running' ? [translateUI('ui.pause'), 'pause'] : t.state === 'paused' ? [translateUI('ui.resume'), 'resume'] : [translateUI('ui.start'), 'start'];
+    const toggle = timerToggle(t);
     const name = h('div', { class: 'tm-name' }, t.name);
     const rename = async () => {
       const inp = h('input', { class: 'input', value: t.name, 'aria-label': translateUI('ui.b272_timer_name'), maxlength: '60' });
@@ -188,6 +190,48 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
         translateUI('ui.b272_timer_help_manual'))) : null));
   data = await get('/api/timers');
   syncedAt = performance.now();
+  // Edit only the saved template. A launched timer is an independent record.
+  async function editPreset(p) {
+    const name = h('input', { class:'input', value:p.label, maxlength:60, required:true });
+    const hours = num(translateUI('ui.b272_timer_hours'),99,Math.floor(p.seconds/3600));
+    const minutes = num(translateUI('ui.minutes'),59,Math.floor(p.seconds/60)%60);
+    const seconds = num(translateUI('ui.seconds'),59,p.seconds%60);
+    const fields = [hours,minutes,seconds];
+    const flags = { repeat:'ui.repeat', sound:'ui.sound', notify:'ui.notifications' };
+    const options = Object.fromEntries(Object.keys(flags).map(key => [key, h('input', {type:'checkbox', checked:p[key]})]));
+    const error = h('div', {class:'small',role:'alert',style:{color:'var(--bad)'}});
+    const body = h('div', {class:'stack tm-edit-preset'},
+      h('label', {class:'stack tight'}, translateUI('ui.name'), name),
+      h('div', {class:'row wrap'}, fields.map(field => h('label', {class:'stack tight'},field.getAttribute('aria-label'),field))),
+      h('div', {class:'row wrap'}, Object.entries(flags).map(([key,label]) => h('label',{class:'row tight'},options[key],translateUI(label)))),
+      error);
+    let saving = false;
+    const saved = await modal({title:translateUI('timerui.edit_preset'), body, actions:[
+      {label:translateUI('ui.cancel'), kind:'ghost', value:null},
+      {label:translateUI('ui.save'), kind:'primary', handler:async () => {
+        if (saving || !name.reportValidity() || !fields.every(field => field.reportValidity())) return false;
+        const duration = hours.valueAsNumber*3600 + minutes.valueAsNumber*60 + seconds.valueAsNumber;
+        if (!name.value.trim() || !Number.isInteger(duration) || duration<1) {
+          error.textContent=translateUI('timerui.invalid_preset');
+          return false;
+        }
+        saving = true;
+        try {
+          const current = data.user_presets?.find(row => row.id===p.id);
+          if (!current || Object.keys(p).some(key => current[key]!==p[key])) {
+            error.textContent=translateUI('timerui.preset_changed');
+            return false;
+          }
+          return await api('PUT', '/api/timers/presets/'+p.id, {
+            label:name.value.trim(), seconds:duration, repeat:options.repeat.checked, sound:options.sound.checked, notify:options.notify.checked, expected:p
+          });
+        } catch (e) { error.textContent=e.message; return false; }
+        finally { saving=false; }
+      }}
+    ]});
+    if (saved) { toast(translateUI('ui.b272_timer_preset_saved')); await refresh(); }
+  }
+
   function drawPresets(list) {
     const up = list || data.user_presets || [];
     presetCount.textContent=String(data.presets.length+up.length);
@@ -195,6 +239,8 @@ export async function renderTimers(el, { variant = 'page' } = {}) {
       await post('/api/timers', { name: builtinPresetLabel(p), seconds: p.seconds, start: true }); refresh(); } }, builtinPresetLabel(p))),
     up.map((p) => h('span', { class: 'tm-upreset' }, h('button', { class: 'btn small', type: 'button', title: translateUI('ui.b272_timer_preset_start', { name: p.label, duration: fmt(p.seconds) }), onclick: async () => {
       await post('/api/timers', { name: p.label, seconds: p.seconds, repeat: p.repeat, sound: p.sound, notify: p.notify, start: true }); refresh(); } }, icon('star'), p.label),
+    variant === 'page' ? h('button', { class:'btn ghost small tm-edit', type:'button',
+      'aria-label':translateUI('timerui.edit_preset')+' · '+p.label, onclick:()=>editPreset(p) },translateUI('common.edit')) : null,
     variant === 'compact' ? null : h('button', { class: 'icon-btn tiny', 'aria-label': translateUI('ui.b272_timer_preset_delete_name', { name: p.label }), title: translateUI('ui.b272_timer_preset_delete_title'), onclick: async () => {
       if (await confirmDialog(translateUI('ui.b272_timer_preset_delete'), translateUI('ui.b272_timer_preset_delete_confirm', { name: p.label }), translateUI('common.delete'), true)) { await api('DELETE', `/api/timers/presets/${p.id}`); await refresh(); } } }, icon('close')))));
     if (!list) get('/api/timers/presets').then((r) => { data.user_presets = r.presets; drawPresets(r.presets); }).catch(() => {});

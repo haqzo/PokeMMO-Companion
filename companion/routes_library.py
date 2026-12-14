@@ -149,7 +149,8 @@ def register(r, ctx, ApiError, Request) -> None:
             res = ctx.items.set_user(int(req.params["iid"]), body.get("favourite"), body["qty"] if "qty" in body else "keep")
         except ValueError as exc:
             raise ApiError(400, str(exc))
-        bus.publish("items", {"id": res["id"]}, origin=req.q("origin"))
+        # Other views can update the affected card without reloading the library or market.
+        bus.publish("items", res, origin=req.q("origin"))
         return res
     add("PUT", "/api/items/<iid>/user", item_user)
 

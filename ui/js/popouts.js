@@ -70,9 +70,9 @@ export function startPopout(el) {
     if (POPOUT === 'storyline') refreshStoryWhenIdle(renderBody);
     else renderBody();
   }, 120);
-  for (const t of ({ notes: ['notes'], items: ['items'], showcase: ['showcase', 'box', 'shinyboard'], customguide: ['cguides'], box: ['box'], storyline: ['guides'], reports: ['live.report', 'live.source', 'legendaries'], phenomena: ['live.report'], pokedex: ['favourites', 'notes', 'dex.roster', 'dex.progress'], breeding: [], legendaries: ['legendaries', 'guides'], cave: ['cave'] })[POPOUT] || []) on(t, async (d, ev) => {
+  for (const t of ({ notes: ['notes'], showcase: ['showcase', 'box', 'shinyboard'], customguide: ['cguides'], box: ['box'], storyline: ['guides'], reports: ['live.report', 'live.source', 'legendaries'], phenomena: ['live.report'], pokedex: ['favourites', 'notes', 'dex.roster', 'dex.progress'], breeding: [], legendaries: ['legendaries', 'guides'], cave: ['cave'] })[POPOUT] || []) on(t, async (d, ev) => {
     if (POPOUT === 'phenomena' && d?.kind !== 'phenomena') return;
-    if (ev && ev.origin === WINDOW_ID && ['notes', 'items', 'showcase', 'customguide', 'box'].includes(POPOUT)) return;  // our own edit: don't redraw under the cursor
+    if (ev && ev.origin === WINDOW_ID && ['notes', 'showcase', 'customguide', 'box'].includes(POPOUT)) return;  // our own edit: don't redraw under the cursor
     if (POPOUT === 'pokedex') { state.dexCache = null; } refresh(); });
   on('reference',d=>{
     if(d?.reloaded&&['pokedex','locations','items'].includes(POPOUT)){
@@ -298,6 +298,7 @@ export async function loadPopoutExtras() {
 
 // ---------------------------------------------------------------- storyline
 let storyVersion = 0;
+const hiddenCompleted = new Set();
 let fitStory = null;
 async function storyline(el) {
   const version = ++storyVersion;
@@ -327,7 +328,9 @@ async function storyline(el) {
   const cur = steps[i];
   const chapterLabel = (name) => st.source === 'imported' ? name : walkthroughChapter(name);
   const counts = st.source === 'milestones' ? st.counts.mandatory : st.counts.unclassified;
-  const scope = `${run.id}:${region}:${st.source}:${mode}`;
+  const storyKey = `${run.id}:${region}:${st.source}`;
+  const hideDone = hiddenCompleted.has(storyKey);
+  const scope = `${storyKey}:${mode}`;
   const { gx, box: extrasBox, ready: extrasReady } = popoutExtras({ key: `story:${run.id}:${region}`, title: `${cap(region)} storyline · ${run.display}`, run: run.id,
     steps: Object.fromEntries(st.steps.map(s => [s.id, s.text.slice(0, 40)])) }, { preference: 'guides.popout_extras_open' });
   // Load local timer controls before measuring the objective: otherwise controls
@@ -369,14 +372,25 @@ async function storyline(el) {
       h('span', { class: 'tiny' }, `${counts.done}/${counts.total}`)));
 
   const scroller = h('div', { class: 'story-pop-scroll story-scroll', tabindex: '0',
-    'aria-label': translateUI('ui.storyline'), dataset: { scope, objective: cur?.id || '' } });
+    'aria-label': translateUI('ui.storyline'), dataset: { scope, hideDone: String(hideDone), objective: cur?.id || '' } });
   const revealCurrent = () => revealStoryStep(scroller, scroller.querySelector('.step.current'));
   const control = (label, symbol, click, disabled) => h('button', {
     class: 'btn small', onclick: click, title: label, 'aria-label': label, disabled, dataset: { storyControl: symbol } }, icon(symbol));
+  const toggleDone = () => {
+    if (hideDone) hiddenCompleted.delete(storyKey);
+    else hiddenCompleted.add(storyKey);
+    refresh();
+  };
+  const filter = control(translateUI('ui.guide_hide_done'), 'eye', toggleDone, false);
+  filter.setAttribute('aria-pressed', String(hideDone));
+  const previous = hideDone ? steps.slice(0, i).findLast(s => !done.has(s.id)) : steps[i - 1];
+  const next = hideDone ? steps.slice(i + 1).find(s => !done.has(s.id)) : steps[i + 1];
+  const move = (direction, target) => act(() => hideDone
+    ? moveStory(st, 'current', target.id) : moveStory(st, direction));
   const nav = h('div', { class: 'row wrap story-pop-nav' },
-    control(translateUI('ui.guide_popout_previous'), 'back', () => act(() => moveStory(st, 'prev')), i <= 0),
-    control(translateUI('ui.guide_popout_next'), 'chev', () => act(() => moveStory(st, 'next')), i < 0 || i === steps.length - 1),
-    control(translateUI('ui.guide_jump_current'), 'target', revealCurrent, !cur),
+    control(translateUI('ui.guide_popout_previous'), 'back', () => move('prev', previous), !cur || !previous),
+    control(translateUI('ui.guide_popout_next'), 'chev', () => move('next', next), !cur || !next),
+    control(translateUI('ui.guide_jump_current'), 'target', hideDone && done.has(cur?.id) ? toggleDone : revealCurrent, !cur), filter,
     h('span', { class: 'tiny muted grow' }, st.finished ? translateUI('ui.guide_finished') : cur
       ? translateUI('ui.guide_popout_position', { step: i + 1, total: steps.length }) : null));
   const character = mode !== 'compact' && runs.runs.length > 1
@@ -389,7 +403,9 @@ async function storyline(el) {
     const shown = mode === 'compact' ? [cur] : mode === 'standard' ? steps.slice(Math.max(0, i - 1), i + 6) : chapter.steps;
     scroller.append(extrasBox);
     if (mode === 'expanded') scroller.append(h('div', { class: 'step-chapter', dataset: { chapter: chapter.key } }, chapterLabel(chapter.name)));
-    scroller.append(h('div', { class: 'stack tight' }, shown.map(stepEl)));
+    const rows = hideDone ? shown.filter(s => !done.has(s.id)) : shown;
+    scroller.append(rows.length ? h('div', { class: 'stack tight' }, rows.map(stepEl))
+      : h('div', { class: 'muted small story-complete' }, translateUI('ui.guide_all_done')));
     if (mode === 'expanded') scroller.append(h('div', { class: 'tiny muted story-pop-source' },
       st.source === 'walkthrough' ? translateUI('ui.guide_popout_bundled') : st.source === 'imported'
         ? translateUI('ui.guide_popout_imported') : translateUI('ui.guide_popout_milestones'),
@@ -419,7 +435,7 @@ async function storyline(el) {
     ?.querySelector('input.check').focus({ preventScroll: true });
   if (focusControl) (nav.querySelector(`[data-story-control="${focusControl}"]:enabled`)
     || nav.querySelector('[data-story-control="target"]:enabled'))?.focus({ preventScroll: true });
-  if (!sameView || old.dataset.objective !== cur?.id || shortLayout !== oldShortLayout) revealCurrent();
+  if (!sameView || old.dataset.hideDone !== String(hideDone) || old.dataset.objective !== cur?.id || shortLayout !== oldShortLayout) revealCurrent();
 }
 
 // ---------------------------------------------------------------- pokédex

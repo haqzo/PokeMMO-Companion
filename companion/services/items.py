@@ -321,14 +321,18 @@ class ItemService:
         g = self.by_id.get(item_id)
         if not g:
             raise KeyError(item_id)
-        cur = self._user().get(g["id"]) or {"favourite": 0, "owned_qty": None}
-        fav = cur["favourite"] if favourite is None else int(bool(favourite))
-        q = cur["owned_qty"] if qty == "keep" else qty
-        if q is not None:
-            q = int(q)
-            if q < 0 or q > 999_999:
-                raise ValueError("Quantity must be between 0 and 999999")
-        self.storage.execute("INSERT INTO item_user(item_id, favourite, owned_qty, updated_at) VALUES(?,?,?,?) "
-                             "ON CONFLICT(item_id) DO UPDATE SET favourite=excluded.favourite, owned_qty=excluded.owned_qty, "
-                             "updated_at=excluded.updated_at", (g["id"], fav, q, utcnow()))
+        # A star click and a quantity edit can arrive from different windows at
+        # the same time. Read and merge under the same storage transaction so
+        # a partial update never restores the other field's previous value.
+        with self.storage.tx() as c:
+            cur = c.execute("SELECT favourite, owned_qty FROM item_user WHERE item_id=?", (g["id"],)).fetchone()
+            fav = (cur["favourite"] if cur else 0) if favourite is None else int(bool(favourite))
+            q = (cur["owned_qty"] if cur else None) if qty == "keep" else qty
+            if q is not None:
+                q = int(q)
+                if q < 0 or q > 999_999:
+                    raise ValueError("Quantity must be between 0 and 999999")
+            c.execute("INSERT INTO item_user(item_id, favourite, owned_qty, updated_at) VALUES(?,?,?,?) "
+                      "ON CONFLICT(item_id) DO UPDATE SET favourite=excluded.favourite, owned_qty=excluded.owned_qty, "
+                      "updated_at=excluded.updated_at", (g["id"], fav, q, utcnow()))
         return {"id": g["id"], "fav": bool(fav), "qty": q}
