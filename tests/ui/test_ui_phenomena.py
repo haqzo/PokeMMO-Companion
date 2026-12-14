@@ -11,6 +11,14 @@ from test_community import observation
 from test_phenomena import LOCAL, fixture_at, read, snapshot
 
 pytestmark = pytest.mark.ui
+
+@pytest.fixture(autouse=True)
+def no_real_phenomena_images(monkeypatch):
+    from companion.services import phenomena
+    def unavailable(_url):
+        raise OSError("Synthetic UI fixture; no real image request")
+    monkeypatch.setattr(phenomena, "fetch_image", unavailable)
+
 WEBSITE = "https://alpha.pokemmotools.org/"
 COMPANION_DISCORD = "https://discord.gg/5Wbh28M3gu"
 ALPHAPEDIA_DISCORD = "https://discord.gg/Qeuc9k4yMw"
@@ -78,6 +86,7 @@ def test_verified_provider_links_and_no_relay_setup(app, page):
     go(page, app, "#/settings/sources")
     page.get_by_text("Alpha/Swarm report feed", exact=True).wait_for()
     assert page.get_by_role("checkbox", name="Enable Phenomenon reports").count() == 0
+    pw.expect(page.get_by_text("Live callouts and pictures unavailable — relay not configured", exact=True)).to_be_visible()
     page.locator("[data-settings-group=system]").click()
     page.get_by_role("tab", name="Advanced", exact=True).click()
     page.get_by_role("heading", name="Advanced", exact=True).wait_for()

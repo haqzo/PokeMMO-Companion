@@ -458,3 +458,36 @@ def test_workbench_theme_and_language_widths(hub, page):
         assert page.locator(".hub-market-workbench").evaluate(
             "el=>[el,...el.children].every(e=>e.scrollWidth<=e.clientWidth+2)"), (locale,key)
     assert len(calls)==1 and not page.errors
+
+
+def test_history_retries_shared_demand_race_automatically(hub, page, monkeypatch):
+    app, _ = hub
+    history = app.ctx.market.history
+    observed = []
+    attempts = []
+    def fetch(pid, metric):
+        observed.append((pid, metric))
+        now = int(time.time())
+        return [{"x": now-86400, "y": 1200}, {"x": now-60, "y": 1250}]
+    history._fetcher = fetch
+    original = history.request
+    def race(catalog, local_id, visible=()):
+        attempts.append(local_id)
+        if len(attempts) == 1:
+            with app.ctx.market._lock:
+                history.next_allowed = int(time.time()) + 2
+        return original(catalog, local_id, visible)
+    monkeypatch.setattr(history, "request", race)
+    app.ctx.settings.update({"market.hub.enabled": True})
+    go(page, app, "#/tools/market/1138")
+    page.locator(".item-summary-history-tab").click()
+    card = page.locator(".hub-history")
+    pw.expect(card.locator(".hub-history-load")).to_be_hidden()
+    pw.expect(card.locator(".hub-history-price-plot")).to_be_visible(timeout=20000)
+    assert attempts == [1138, 1138], attempts
+    assert observed == [(5154, "min"), (5154, "quantity")]
+    pw.expect(card.locator(".hub-history-load")).to_be_hidden()
+    card.locator('[data-history-range="7d"]').click()
+    card.locator('[data-history-range="all"]').click()
+    assert len(observed) == 2
+    assert not page.errors

@@ -132,19 +132,37 @@ export function historyGraph(data){
   return {node,dispose:()=>{disposed=true;observer.disconnect();cancelAnimationFrame(frame);}};
 }
 
-export function itemHistoryCard(id,{onAvailability=()=>{},visible=()=>[],autoLoad=()=>false}={}){
+export function itemHistoryCard(id,{onAvailability=()=>{},visible=()=>[],autoLoad=()=>true}={}){
   const status=h('div',{class:'small muted hub-history-status','aria-live':'polite'});
   const content=h('div',{class:'stack tight hub-history-content'});
   const path='/api/market/hub/history/'+id;
-  let active=false,enabled=false,seq=0,graph=null,key=null,timer=null,autoAttempted=false,pending=false;
-  async function requestHistory(){
-    if(!active||!enabled||pending||!node.isConnected)return;
-    pending=true;load.disabled=true;
-    try{await post(path,{visible:visible()});await read();}
-    catch{if(active){status.textContent=t('market.state_unavailable');await read();}}
-    finally{pending=false;if(active)read();}
+  let active=false,enabled=false,seq=0,graph=null,key=null,timer=null,autoTimer=null,pending=false,readError=false,requestError=false;
+  const eligible=()=>active&&enabled&&node.isConnected&&!document.hidden&&autoLoad()&&node.getClientRects().length&&!node.closest('[inert]');
+  function clearTimers(){
+    if(timer!==null)clearTimeout(timer);timer=null;
+    if(autoTimer!==null)clearTimeout(autoTimer);autoTimer=null;
   }
-  const load=h('button',{class:'btn small hub-history-load',disabled:true,onclick:requestHistory},t('market.history_load'));
+  async function requestHistory(){
+    if(!eligible()||pending)return;
+    pending=true;seq++;load.hidden=true;load.disabled=true;
+    status.textContent=t('market.history_loading');
+    try{
+      const data=await post(path,{visible:visible()});
+      // Another window winning the shared gate is not a completed attempt.
+      requestError=!!data?.can_load&&data.state==='idle';
+    }catch{requestError=true;}
+    finally{
+      pending=false;
+      if(active&&enabled)await read();
+    }
+  }
+  async function retry(){
+    if(!eligible()||pending)return;
+    if(readError){readError=false;await read();return;}
+    requestError=false;
+    await requestHistory();
+  }
+  const load=h('button',{class:'btn small hub-history-load',hidden:true,disabled:true,onclick:retry},t('market.history_retry'));
   const node=h('section',{class:'card stack tight hub-history',hidden:true,dataset:{summarySection:'history'}},
     h('div',{class:'row wrap'},h('h3',{class:'grow'},t('market.history_title')),marketSourceLink()),status,load,content);
   function reset(){graph?.dispose();graph=null;key=null;mount(content);}
@@ -152,34 +170,52 @@ export function itemHistoryCard(id,{onAvailability=()=>{},visible=()=>[],autoLoa
     if(!active||!enabled||!node.isConnected)return;
     const state=data.state;
     node.hidden=['disabled','unmapped','not_tradable'].includes(state);
+    node.dataset.historyState=state;
     onAvailability(!node.hidden);
-    if(node.hidden){reset();return;}
-    load.hidden=!!data.fetched_at&&!data.can_load;
-    load.disabled=!data.can_load||pending;
-    load.textContent=t(data.fetched_at?'market.history_reload':'market.history_load');
-    status.textContent=t('market.history_'+state)+(data.fetched_at?' · '+t('market.last_check',{date:marketDate(data.fetched_at)}):'')+
-      (!data.can_load&&data.retry_at>Date.now()/1000&&state!=='loading'&&state!=='ready'?' · '+t('market.next_check',{date:marketDate(data.retry_at)}):'');
+    if(node.hidden){clearTimers();reset();return;}
+    if(state==='ready'||state==='loading')requestError=false;
+    const failed=requestError||state==='unavailable';
+    load.hidden=!failed;
+    load.disabled=pending||!data.can_load;
+    const waiting=state==='idle'&&!data.can_load;
+    const message=requestError?'market.history_unavailable':pending?'market.history_loading':waiting?'market.history_waiting':'market.history_'+state;
+    const now=Number.isFinite(data.now)?data.now:Date.now()/1000;
+    status.textContent=t(message)+(data.fetched_at?' · '+t('market.last_check',{date:marketDate(data.fetched_at)}):'')+
+      (!data.can_load&&data.retry_at>now&&state!=='loading'&&state!=='ready'?' · '+t('market.next_check',{date:marketDate(data.retry_at)}):'');
     const next=data.fetched_at||null;
     if(next!==key){reset();if(next){graph=historyGraph(data);mount(content,graph.node);key=next;}}
     if(timer!==null)clearTimeout(timer);timer=null;
-    if(!data.can_load&&data.retry_at>Date.now()/1000)timer=setTimeout(read,Math.min(2147480000,Math.max(500,data.retry_at*1000-Date.now()+250)));
-    if(data.can_load&&!autoAttempted&&!pending&&autoLoad()&&!document.hidden&&node.getClientRects().length&&!node.closest('[inert]')){autoAttempted=true;requestHistory();}
+    // Service clock and server-side cache/cooldown are authoritative.
+    if(state==='loading'&&eligible())timer=setTimeout(read,1500);
+    else if(!data.can_load&&data.retry_at>now)timer=setTimeout(read,Math.min(2147480000,Math.max(500,(data.retry_at-now)*1000+250)));
+    else if(!data.can_load&&['idle','cached','unavailable'].includes(state)&&eligible())timer=setTimeout(read,1500);
+    if(data.can_load&&!failed&&!pending&&eligible()){
+      if(autoTimer===null)autoTimer=setTimeout(()=>{autoTimer=null;requestHistory();},150);
+    }else if(autoTimer!==null){clearTimeout(autoTimer);autoTimer=null;}
   }
   async function read(){
     if(!active||!enabled||!node.isConnected)return;
     const request=++seq;
-    try{const data=await get(path);if(request===seq)paint(data);}
-    catch{if(request===seq&&active&&enabled)status.textContent=t('market.state_unavailable');}
+    try{
+      const data=await get(path);
+      if(request===seq){readError=false;paint(data);}
+    }catch{
+      if(request===seq&&active&&enabled){
+        readError=true;clearTimers();node.hidden=false;onAvailability(true);
+        status.textContent=t('market.state_unavailable');
+        load.hidden=false;load.disabled=pending;
+      }
+    }
   }
   return {node,activate:read,bind:()=>{
     active=true;
     const off=watchMarket(node,data=>{
       enabled=!!data.status.enabled;
-      if(!enabled){seq++;node.hidden=true;onAvailability(false);reset();if(timer!==null)clearTimeout(timer);}
+      if(!enabled){seq++;node.hidden=true;onAvailability(false);clearTimers();reset();readError=false;requestError=false;load.hidden=true;}
       else read();
     },{fetch:false});
     const event=on('market.hub.history',read);
     document.addEventListener('visibilitychange',read);
-    return ()=>{active=false;seq++;off();event();document.removeEventListener('visibilitychange',read);reset();if(timer!==null)clearTimeout(timer);};
+    return ()=>{active=false;seq++;off();event();document.removeEventListener('visibilitychange',read);reset();clearTimers();};
   }};
 }

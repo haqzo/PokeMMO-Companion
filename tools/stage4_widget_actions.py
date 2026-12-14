@@ -4,7 +4,7 @@ Use real rendered controls and the authoritative temporary profile. Test and
 restore every exposed per-widget appearance option; never activate live
 accounts or destructive controls. Capture real composited desktop evidence.
 """
-import json,time,traceback
+import json,time,traceback,os
 from companion.shell.qt_shell import TOOL_TITLES,_settings_set
 
 def audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out,stage=lambda label:None):
@@ -49,6 +49,11 @@ def audit_widgets(ctx,shell,js,ready,record,inventory,calculator_keys,out,stage=
                     filename=name+"-"+suffix+".png"
                     assert pane.screen().grabWindow(0).save(str(out/filename)),filename
                     entry.setdefault("screenshots",[]).append(filename)
+                    if os.getenv("PMC_FULL_PRODUCT_AUDIT") == "1":
+                        controls = yield from inventory(view,"body")
+                        route = yield from js(view,"location.hash")
+                        with (out/"runtime-controls.jsonl").open("a",encoding="utf-8") as log:
+                            log.write(json.dumps({"route":name+":"+str(route),"capture":filename,"controls":controls},ensure_ascii=False)+"\n")
                 def wait_setting(key,value):
                     deadline=time.monotonic()+10
                     while ctx.settings.get(key)!=value:

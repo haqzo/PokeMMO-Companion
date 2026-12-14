@@ -37,7 +37,8 @@ export function homePhenomena(open=go) {
       mount(recent, r ? h('div', { class: 'row wrap small' },
         h('button', { class: 'btn ghost small', onclick: () => open('#/live/phenomena/' + r.message_id) },
           [r.phenomenon_type ? phenomenonType(r.phenomenon_type) : r.type, where].filter(Boolean).join(' · ') || t('ui.phenomena')),
-        h('span', { class: 'tiny muted' }, r.publisher?t('phenomena.published_by',{name:r.publisher})+' · ':'','Alphapedia · ', relTime(r.reported_at), ' · ', t('community.no_phenomenon_timer'))) : null);
+        h('span', { class: 'tiny muted' }, r.publisher?t('phenomena.published_by',{name:r.publisher})+' · ':'','Alphapedia · ', relTime(r.reported_at), ' · ', t('community.no_phenomenon_timer'))) :
+        !data.source.configured?h('div',{class:'small muted'},t('phenomena.status.unconfigured')):null);
     } catch { if(requested===revision)mount(recent); }
   }
   refresh();
@@ -134,10 +135,12 @@ function photo(r,auto=false){
         dialog.onclose=()=>dialog.remove();
         dialog.showModal();
       };
-    }catch{button.textContent=t('phenomena.no_photo');}
+    }catch{
+      if(button.isConnected){button.disabled=false;button.textContent=t('phenomena.no_photo');button.title=t('phenomena.photo_retry');}
+    }
   }
   button.onclick=load;
-  if(auto)requestAnimationFrame(()=>{if(button.isConnected&&!button.disabled)load();});
+  if(auto)requestAnimationFrame(()=>{if(button.isConnected&&!button.disabled&&!document.hidden&&button.getClientRects().length)load();});
   return button;
 }
 
@@ -173,7 +176,7 @@ function copySpot(button,r){
   if(document.execCommand('copy')){text.remove();button.focus();}
 }
 
-function relayCard(r, observations, drawObservation, open, detail) {
+function relayCard(r, observations, drawObservation, open, detail, autoPhoto=detail) {
   const match = r.location_match;
   const region = r.resolved_region && gameTerm('region', cap(r.resolved_region));
   const where = match.status === 'verified' ? location(match.name) : r.location;
@@ -185,7 +188,7 @@ function relayCard(r, observations, drawObservation, open, detail) {
     h('div', { class: 'small muted' }, 'Alphapedia · ', t('phenomena.relay'),
       r.caught_up ? ' · ' + t('phenomena.replay') : ''),
     timing(r.reported_at, r.received_at),
-    r.withdrawn?h('strong',null,t('phenomena.removed')):photo(r,detail),
+    r.withdrawn?h('strong',null,t('phenomena.removed')):photo(r,autoPhoto),
     h('div', { class: 'small muted' }, r.spot_id ? spotLabel(r.spot_id) :
       t(match.status === 'ambiguous' ? 'ui.live_location_ambiguous' :
         match.status === 'verified' ? 'phenomena.area_only' : 'ui.live_location_unverified')),
@@ -219,8 +222,9 @@ async function refreshReports(view, selectedId, compact, open, saved) {
     if (revision !== view.revision || !reportsBox.isConnected) return;
     const { source, links } = data;
     mount(sourceBox, h('strong', null, t('phenomena.relay')),
-      h('div', { class: 'small muted' }, t('phenomena.status.' + source.status),
+      h('div', { class: 'small muted' }, t('phenomena.status.' + (source.configured?source.status:'unconfigured')),
         source.last_success_at ? ' · ' + t('phenomena.last_refresh', { at: fmtDate(source.last_success_at, true) }) : ''),
+      !source.configured?h('div',{class:'small muted'},t('phenomena.offline_explanation')):null,
       h('div', { class: 'small muted' }, t('phenomena.coverage')),
       h('div', { class: 'small' }, extLink(state.boot.alphapedia.phenomena_reporting, t('ui.live_report_via_alphapedia'))));
     const drawObservation = r => h('article', { class: 'card stack tight', dataset: { observation: r.id } },
@@ -245,8 +249,8 @@ async function refreshReports(view, selectedId, compact, open, saved) {
     const type=options(TYPES,'type',t('phenomena.all_types'),phenomenonType);
     const region=options([...new Set(data.history.map(r=>r.resolved_region).filter(Boolean))],'region',t('phenomena.regions'),v=>gameTerm('region',cap(v)));
     const recent=h('div',{class:'stack tight'}),older=h('div',{class:'stack tight'});
-    const renderRelay = r => relayCard(r, (links[r.message_id] || []).filter(id => id !== selected?.id).map(id => reports.get(id)).filter(Boolean),
-      drawObservation, open, r.message_id===relayId);
+    const renderRelay = (r,autoPhoto=false) => relayCard(r, (links[r.message_id] || []).filter(id => id !== selected?.id).map(id => reports.get(id)).filter(Boolean),
+      drawObservation, open, r.message_id===relayId, autoPhoto||r.message_id===relayId);
     function draw(){
       Object.assign(filters,{q:query.value,type:type.value,region:region.value});
       const match=r=>r.message_id!==relayId&&(!type.value||type.value===r.phenomenon_type)&&(!region.value||region.value===r.resolved_region)&&
@@ -254,7 +258,11 @@ async function refreshReports(view, selectedId, compact, open, saved) {
       const rows=data.recent.filter(match).slice(0,compact?1:6);
       const ids=new Set(rows.map(r=>r.message_id));
       const history=data.history.filter(r=>!ids.has(r.message_id)&&match(r));
-      mount(recent,rows.length?h('strong',null,t('phenomena.recent',{n:data.recent_minutes})):null,rows.map(renderRelay));
+      // Preview one recent authorized image; older and filtered reports
+      // remain demand-driven. The service bounds and caches bytes.
+      const preview=!relayId&&!query.value&&!type.value&&!region.value&&source.status==='connected'
+        ?rows.find(r=>r.image_url&&!r.withdrawn)?.message_id:null;
+      mount(recent,rows.length?h('strong',null,t('phenomena.recent',{n:data.recent_minutes})):null,rows.map(r=>renderRelay(r,r.message_id===preview)));
       if(!history.length){
         mount(older,!rows.length&&!data.selected?h('div',{class:'small muted'},t('community.no_phenomena')):null);
         return;
@@ -265,7 +273,7 @@ async function refreshReports(view, selectedId, compact, open, saved) {
       details.ontoggle=()=>{
         if(!details.isConnected)return;
         view.historyOpen=details.open;
-        if(details.open&&!list.childElementCount)mount(list,history.map(renderRelay));
+        if(details.open&&!list.childElementCount)mount(list,history.map(r=>renderRelay(r)));
       };
       mount(older,details);
     }

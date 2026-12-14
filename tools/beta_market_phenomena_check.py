@@ -98,6 +98,7 @@ def main():
             yield from ready(view,"document.querySelector('#main[data-render-status=ready]')",30)
             yield from navigate("#/tools/market",".hub-dashboard-search")
             yield from ready(view,"document.querySelector('.hub-dashboard-preview .hub-history-price-plot')?.width>100")
+            assert (yield from js(view,"document.querySelector('.hub-dashboard-preview .hub-history-load').hidden")) is True
             yield from capture(shell.main,'market')
             yield from click(view,'.hub-dashboard-item[data-id="4723"]')
             yield from ready(view,"document.querySelector('.hub-dashboard-preview [data-market-summary]')?.dataset.marketSummary==='4723' && document.querySelectorAll('.hub-dashboard-preview .hub-history-panel').length===4")
@@ -125,6 +126,9 @@ def main():
             yield from ready(view,"document.querySelector('.hub-holding-row')")
             yield from js(view,"document.querySelector('.hub-personal').scrollIntoView();true")
             yield from capture(shell.main,'holding')
+            yield from navigate('#/live/phenomena','.phenomenon-report-card')
+            yield from ready(view,"document.querySelector('.phenomenon-report-card .ph-photo img')?.naturalWidth>0")
+            yield from capture(shell.main,'recent-photo-automatic')
             yield from navigate('#/live/phenomena/'+mid,'.phenomenon-report-card')
             yield from ready(view,"document.querySelector('.ph-photo img')?.naturalWidth>0")
             yield from js(view,"document.querySelector('.phenomenon-report-card').scrollIntoView();true")

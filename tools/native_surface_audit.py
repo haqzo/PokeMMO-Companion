@@ -85,6 +85,11 @@ def main():
             while not r:
                 if time.monotonic()>deadline:raise RuntimeError("JS probe timeout")
                 yield 25
+            if any(token in expr for token in ('.click(', 'dispatchEvent(', '.requestSubmit(', 'location.hash=', '.focus(', '.value=', '.checked=')):
+                # Probe trace supplements, never substitutes for assertions.
+                with (out/"interaction-trace.jsonl").open("a",encoding="utf-8") as log:
+                    log.write(json.dumps({"elapsed_seconds":round(time.monotonic()-started,3),
+                        "expression":expr,"result":r[0]},ensure_ascii=False,default=str)+"\n")
             if video and ('.click()' in expr or 'dispatchEvent' in expr):yield 350
             return r[0]
         def ready(view,expr,seconds=15):
@@ -110,6 +115,15 @@ def main():
                     yield 250
                 yield from js(shell.main.view,"document.querySelectorAll('.toast .icon-btn').forEach(b=>b.click());true")
             yield 1800 if video else 250
+            if os.environ.get("PMC_FULL_PRODUCT_AUDIT")=="1":
+                probe=getattr(win,"view",None)
+                if probe is None:probe=getattr(win,"toolbar",None)
+                if probe is not None and hasattr(probe,"page"):
+                    controls=yield from inventory(probe,"body")
+                    route_now=yield from js(probe,"location.hash")
+                    with (out/"runtime-controls.jsonl").open("a",encoding="utf-8") as log:
+                        log.write(json.dumps({"capture":name+".png","route":route_now,
+                            "controls":controls},ensure_ascii=False)+"\n")
             if stage4 and win is not shell.main and hasattr(win,"separate") and not win.separate:
                 # The Windows native grab of this translucent attached window
                 # is unreliable; preserve the real composited desktop instead.
@@ -146,13 +160,13 @@ def main():
         def inventory(view,selector):
             # Bound each Qt IPC response; avoid innerText forcing repeated layout
             # over hundreds of Pokédex entries.
-            query=", ".join(selector+" "+x for x in ("button","input","select","textarea","[role=tab]","summary"))
+            query=", ".join(selector+" "+x for x in ("button","input","select","textarea","[role=tab]","[role=button]","[role=radio]","[role=checkbox]","[role=switch]","summary","a[href]","[contenteditable=true]"))
             n=int((yield from js(view,"String(document.querySelectorAll("+json.dumps(query)+").length)")))
             # QWebEngine transports JavaScript numbers as QVariant doubles; never
             # feed the raw numeric result into Python range().
             controls=[]
             for start in range(0,n,100):
-                expr="JSON.stringify(Array.from(document.querySelectorAll("+json.dumps(query)+")).slice("+str(start)+","+str(start+100)+").filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,label:(e.getAttribute('aria-label')||e.title||e.textContent||e.name||e.type||'').trim().slice(0,160),disabled:!!e.disabled})))"
+                expr="JSON.stringify(Array.from(document.querySelectorAll("+json.dumps(query)+")).slice("+str(start)+","+str(start+100)+").filter(e=>e.getClientRects().length).map(e=>({tag:e.tagName,label:(e.getAttribute('aria-label')||e.title||e.textContent||e.name||e.type||'').trim().slice(0,160),disabled:!!e.disabled||e.getAttribute('aria-disabled')==='true',id:e.id||null,role:e.getAttribute('role'),type:e.getAttribute('type'),name:e.getAttribute('name'),checked:e.matches('input[type=checkbox],input[type=radio]')?e.checked:e.getAttribute('aria-checked'),pressed:e.getAttribute('aria-pressed'),min:e.getAttribute('min'),max:e.getAttribute('max'),step:e.getAttribute('step'),options:e.tagName==='SELECT'?[...e.options].map(o=>({value:o.value,label:o.textContent,disabled:o.disabled})):null,href:e.tagName==='A'?e.getAttribute('href'):null})))"
                 controls.extend(json.loads((yield from js(view,expr))))
                 yield 25
             return controls
