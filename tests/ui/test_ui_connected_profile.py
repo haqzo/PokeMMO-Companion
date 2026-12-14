@@ -160,3 +160,45 @@ def test_showcase_picker_selects_provider_without_local_import(app, page, monkey
         assert picker.is_visible()
     finally:
         app.ctx.shinyboard.disconnect()
+
+
+@pytest.mark.parametrize("language", ["en", "es", "zh"])
+def test_existing_showcase_picker_hit_targets(app, page, monkeypatch, language):
+    from playwright.sync_api import expect
+
+    monkeypatch.setattr(sb, "request_json", provider)
+    app.ctx.shinyboard.connect("test-key-not-real")
+    original = app.ctx.settings.all()
+    sc = app.ctx.showcases.save({"name": "Picker QA", "entries": ["sb:8:1"]})
+    prefs = ("app.language", "appearance.sidebar", "appearance.text_scale")
+    try:
+        for sidebar, scale in (("icons", 100), ("full", 125)):
+            app.ctx.settings.update(dict(zip(prefs, (language, sidebar, scale))))
+            page.goto(app.url("#/collection/showcases/" + sc["id"]))
+            page.reload()
+            picker = page.locator(".showcase-picker")
+            search = picker.get_by_role("searchbox")
+            chosen = picker.locator('[data-showcase-board="sb:8:1"]')
+            expect(chosen).to_be_checked()
+            for width in (760, 780, 781, 800, 860, 900, 980, 1100, 1280):
+                page.set_viewport_size({"width": width, "height": 740})
+                search.click(timeout=3000)
+                expect(search).to_be_focused()
+                search.fill("Pika")
+                chosen.click(trial=True, timeout=3000)
+                assert picker.evaluate("""p => {
+                    const a = p.getBoundingClientRect(), b = p.nextElementSibling.getBoundingClientRect();
+                    return a.width >= 180 && (a.right <= b.left || a.bottom <= b.top);
+                }"""), (language, sidebar, width)
+            page.set_viewport_size({"width": 800, "height": 740})
+            toggle = page.locator('[aria-controls="showcase-collection-picker"]')
+            toggle.click()
+            expect(picker).to_be_hidden()
+            toggle.click()
+            chosen.uncheck()
+            expect(page.locator(".sc-preview .sc-item")).to_have_count(0)
+            chosen.check()
+            expect(page.locator(".sc-preview .sc-item")).to_have_count(1)
+    finally:
+        app.ctx.settings.update({key: original[key] for key in prefs})
+        app.ctx.shinyboard.disconnect()

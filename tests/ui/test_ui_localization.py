@@ -69,7 +69,7 @@ def capture_fallbacks(pg, language, scope):
 
 
 def test_live_switch_and_persistence(clean, pg):
-    clean.ctx.settings.update({"app.language": "en"})
+    clean.ctx.settings.update({"app.language": "en", "app.onboarded": True})
     pg.goto(clean.url("#/home"))
     select_language(pg, "Español", "es")
     pg.get_by_text("Personalizar inicio", exact=True).wait_for()

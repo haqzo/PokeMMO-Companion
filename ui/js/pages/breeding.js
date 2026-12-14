@@ -178,7 +178,9 @@ async function renderPreview(el, { popout, mode }) {
   const redrawCols = () => {
     const a=parentCard('a', translateUI('ui.b273_breeding_015'));
     const b=parentCard('b', translateUI('ui.b273_breeding_016'));
-    mount(cols, ...(compactParents ? [a,b,result] : [a,result,b]));
+    // A focused datalist can emit change on blur during removal. Replace the
+    // siblings atomically so a nested redraw cannot detach the same node twice.
+    cols.replaceChildren(...(compactParents ? [a,b,result] : [a,result,b]));
   };
   const drawResult = (p) => {
     const c = p.compatibility;

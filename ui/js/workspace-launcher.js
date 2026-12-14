@@ -58,7 +58,7 @@ export function startWorkspace(root){
       // item. That keeps neighbouring shortcuts and the live/clock targets
       // stationary even when a report or layout refresh runs during hover.
       button.classList.add('ws-reveal-outside');hoverSent=true;
-      sendHover({tool:button.dataset.tool,rect:[r.x,r.y,r.width,r.height]});
+      sendHover({tool:button===settingsButton?'settings':button.dataset.tool,rect:[r.x,r.y,r.width,r.height]});
     },130);
   }
   function bindHover(button){
@@ -293,7 +293,7 @@ export function startWorkspace(root){
     }
     shortcuts.forEach((b,i)=>{b.style.display=i<count?(labels()&&!compactLabels?'flex':'grid'):'none';});
     // Native labels and browser tooltips must not compete with one another.
-    for(const b of shortcuts){
+    for(const b of [...shortcuts,settingsButton]){
       if(toolReveal(b))b.removeAttribute('title');
       else b.title=b.getAttribute('aria-label')||'';
     }
@@ -391,8 +391,9 @@ export function startWorkspace(root){
   settingsButton.classList.add('ws-settings-button');
   const settingsLabel=h('span',{class:'ws-tool-label'},t('nav.settings'));
   settingsButton.append(settingsLabel);
+  bindHover(settingsButton);
   const bar=h('div',{class:'ws-bar',role:'toolbar','aria-label':t('workspace.title')},controls,pageButton,timerActivity,status,clockBox,settingsButton,collapse);
-  function updateOrientation(){settingsLabel.textContent=t('nav.settings');settingsButton.title=t('workspace.controls');settingsButton.setAttribute('aria-label',t('workspace.controls'));bar.style.setProperty("--ws-size",String((Number(setting("window.workspace.toolbar_scale"))||115)/100));bar.classList.toggle('ws-unified-live',independent());bar.classList.toggle('ws-fit-vertical',vertical()&&setting('window.workspace.vertical_auto_fit')!==false&&!Number(setting('window.workspace.live_divider')));bar.classList.toggle("ws-vertical",vertical());bar.classList.toggle("ws-labels",labels());bar.classList.toggle("ws-hover-labels",hoverLabels());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
+  function updateOrientation(){settingsLabel.textContent=t('nav.settings');settingsButton.setAttribute('aria-label',t('workspace.controls'));bar.style.setProperty("--ws-size",String((Number(setting("window.workspace.toolbar_scale"))||115)/100));bar.classList.toggle('ws-unified-live',independent());bar.classList.toggle('ws-fit-vertical',vertical()&&setting('window.workspace.vertical_auto_fit')!==false&&!Number(setting('window.workspace.live_divider')));bar.classList.toggle("ws-vertical",vertical());bar.classList.toggle("ws-labels",labels());bar.classList.toggle("ws-hover-labels",hoverLabels());bar.setAttribute("aria-orientation",vertical()?"vertical":"horizontal");}
   mount(root,bar);
   bar.addEventListener('pointerenter',()=>{pointerInside=true;syncGlance();tick();});
   bar.addEventListener('pointerleave',()=>{pointerInside=false;syncGlance();tick();});

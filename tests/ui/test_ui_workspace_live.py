@@ -147,3 +147,35 @@ def test_workspace_settings_label_follows_full_mode(app, page):
             expect(gear.locator(".ws-tool-label")).to_be_visible()
         else:
             expect(gear.locator(".ws-tool-label")).to_be_hidden()
+
+
+@pytest.mark.parametrize("language", ["en", "es", "zh"])
+@pytest.mark.parametrize("scale", [100, 115])
+def test_saved_narrow_bar_with_two_swarms(app, page, language, scale):
+    now = datetime.now(timezone.utc)
+    reports = [{"id": f"swarm-{i}", "kind": "swarm", "species_name": "Pikachu",
+                "status": {"state": "recent", "ends_at": (now + timedelta(minutes=18)).isoformat(),
+                           "duration_min": 20}} for i in range(2)]
+    app.ctx.settings.update({
+        "app.language": language, "window.workspace.launcher_width": 430,
+        "window.workspace.separate_tools": True, "window.workspace.orientation": "horizontal",
+        "window.workspace.live_show_reports": True, "window.workspace.live_filter": "swarm",
+        "window.workspace.toolbar_labels": "hover", "window.workspace.toolbar_scale": scale,
+        "window.workspace.live_glance": False,
+    })
+    page.set_viewport_size({"width": 430, "height": 36 if scale == 100 else 41})
+    page.route("**/api/live/current", lambda route: route.fulfill(json={
+        "current": reports, "now": now.isoformat(), "source": {"enabled": True, "status": "connected"},
+    }))
+    page.route("**/api/shell/command?**", lambda route: route.fulfill(json={}))
+    page.goto(app.url("#/workspace-launcher"))
+    expect(page.locator(".ws-rail-report:visible")).to_have_count(2)
+    expect(page.locator(".ws-tools [data-tool]:visible").nth(2)).to_be_visible()
+    assert page.locator(".ws-name").bounding_box()["width"] >= 42
+    assert page.locator(".ws-bar").evaluate("b => b.scrollWidth <= b.clientWidth + 1")
+    gear = page.locator(".ws-settings-button")
+    gear.hover()
+    expect(gear).to_have_class(re.compile("ws-reveal-outside"))
+    assert not gear.get_attribute("title")
+    page.locator(".ws-clock").hover()
+    expect(gear).not_to_have_class(re.compile("ws-reveal-outside"))

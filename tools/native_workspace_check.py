@@ -881,6 +881,13 @@ def main():
                                 yield from js(w.toolbar,"document.querySelector('.ws-reveal-outside').dispatchEvent(new PointerEvent('pointerleave'));true")
                                 yield 250
                                 assert not w.hover_label.isVisible()
+                                yield from js(w.toolbar,"document.querySelector('.ws-settings-button').dispatchEvent(new PointerEvent('pointerenter'));true")
+                                yield 500
+                                assert w.hover_label.isVisible() and w.hover_label.text()==shell.tr_ui("Settings"),(language,orientation,mode)
+                                assert not w.hover_label.frameGeometry().intersects(w.frameGeometry())
+                                yield from js(w.toolbar,"document.querySelector('.ws-settings-button').dispatchEvent(new PointerEvent('pointerleave'));true")
+                                yield 250
+                                assert not w.hover_label.isVisible()
                         assert w.geometry()==geometry and all(p.geometry()==panel_geometry[t] for t,p in shell.popouts.items())
                         yield from capture("owner-width-"+language+"-"+orientation+"-"+mode)
             _settings_set(ctx,{"app.language":"en","window.workspace.orientation":"horizontal","window.workspace.toolbar_labels":"icons",

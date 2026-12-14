@@ -46,6 +46,7 @@ def test_every_page_reachable_without_sideways_scroll(clean, pg, w, h):  # noqa:
 
 
 def test_sidebar_collapses_by_width_and_preference_without_reload(clean, pg):  # noqa: F811
+    clean.ctx.settings.update({"app.onboarded": True})
     original = clean.ctx.settings.get("appearance.sidebar")
     try:
         pg.goto(clean.url("#/home"))
@@ -71,6 +72,7 @@ def test_sidebar_collapses_by_width_and_preference_without_reload(clean, pg):  #
 
 
 def test_short_window_sidebar_scrolls_to_settings(clean, pg):  # noqa: F811
+    clean.ctx.settings.update({"app.onboarded": True})
     pg.set_viewport_size({"width": 1200, "height": 360})
     pg.goto(clean.url("#/home"))
     pg.wait_for_selector(".sidebar")

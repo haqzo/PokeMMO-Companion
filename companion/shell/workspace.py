@@ -208,9 +208,13 @@ class WidgetDragSurface(QWidget):
         self.setAttribute(Qt.WA_NoSystemBackground)
         self.setCursor(Qt.SizeAllCursor)
         self.setFocusPolicy(Qt.StrongFocus)
-        self.setAccessibleName(pane.workspace.shell.tr_ui("Move widget"))
-        self.setToolTip(pane.workspace.shell.tr_ui("Drag to move; right-click to return to toolbar"))
+        self.translate()
         self.hide()
+
+    def translate(self):
+        tr = self.pane.workspace.shell.tr_ui
+        self.setAccessibleName(tr("Move widget"))
+        self.setToolTip(tr("Drag to move; right-click to return to toolbar"))
 
     def mousePressEvent(self,e):
         p=self.pane
@@ -454,7 +458,7 @@ class Workspace(QMainWindow):
         if shell.caps["window_opacity"]:
             self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setObjectName("companion-workspace")
-        self.setWindowTitle("PokeMMO Companion — Workspace")
+        self.setWindowTitle("PokeMMO Companion — " + shell.tr_ui("Workspace"))
         self.setDockOptions(QMainWindow.AllowNestedDocks | QMainWindow.AllowTabbedDocks |
                             QMainWindow.AnimatedDocks)
         self.setTabPosition(Qt.AllDockWidgetAreas, __import__("PySide6.QtWidgets", fromlist=["QTabWidget"]).QTabWidget.North)
@@ -693,7 +697,9 @@ class Workspace(QMainWindow):
         # Full labels may need a passive reveal when the actual web layout
         # falls back to compact icons or elides a translated rail label.
         reveal = self.pref("toolbar_labels") in ("hover","full") or self.vertical_toolbar()
-        if tool not in TOOL_TITLES or (not live and not reveal) or not self.isVisible():
+        # Settings has a hover label but is not a launchable tool.
+        title = "Settings" if tool == "settings" else TOOL_TITLES.get(tool)
+        if not title or (not live and not reveal) or not self.isVisible():
             self.hide_hover_label()
             return
         if not isinstance(rect,list) or len(rect)!=4:
@@ -708,7 +714,7 @@ class Workspace(QMainWindow):
         if bounds.isEmpty() or not self.toolbar.rect().contains(bounds):
             self.hide_hover_label()
             return
-        label="".join(c for c in report_label if c.isprintable())[:220] if live else self.shell.tr_ui(TOOL_TITLES[tool])
+        label="".join(c for c in report_label if c.isprintable())[:220] if live else self.shell.tr_ui(title)
         if not self.shell.caps["position"] or self.screen() is None:
             from html import escape
             QToolTip.showText(QCursor.pos(),"<span>"+escape(label)+"</span>",self.toolbar,bounds,2500)
@@ -741,6 +747,18 @@ class Workspace(QMainWindow):
             self.hover_animation.setEndValue(end)
             self.hover_animation.start()
         self.hover_label.raise_()
+
+    def refresh_language(self):
+        tr = self.shell.tr_ui
+        self.hide_hover_label()
+        self.setWindowTitle("PokeMMO Companion — " + tr("Workspace"))
+        self.clock_drag.setToolTip(tr("Move workspace"))
+        for pane in self.shell.popouts.values():
+            pane.setWindowTitle(tr(TOOL_TITLES[pane.tool]))
+            pane.drag_handle.translate()
+            title = pane.titleBarWidget()
+            if title and (close := title.findChild(QToolButton)):
+                close.setAccessibleName(tr("Close"))
 
     def apply_prefs(self):
         self.hide_hover_label()
@@ -1433,7 +1451,7 @@ class Workspace(QMainWindow):
             if tool=="legendaries":
                 data=ctx.live.legendaries(ctx.settings.get("guides.active_run"))
                 for region in ("kanto","johto"):
-                    info(f"{region.title()} · {data['current'][region]['name']}")
+                    info(f"{tr(region.title())} · {data['current'][region]['name']}")
                 info(tr("Community rotation estimate"))
             elif tool=="cave":
                 data=ctx.live.cave()
@@ -1453,7 +1471,7 @@ class Workspace(QMainWindow):
             elif tool=="reports":
                 rows=[r for r in ctx.live.current(datetime.now(timezone.utc))["current"] if r["kind"] in ("alpha","swarm") and r["status"]["state"]=="recent" and not r.get("is_test")]
                 for r in rows[:8]:
-                    label=f"{r['kind'].title()} · {r.get('species_name') or r.get('title') or '?'} · {r.get('location') or '—'}"
+                    label=f"{tr(r['kind'].title())} · {r.get('species_name') or r.get('title') or '?'} · {r.get('location') or '—'}"
                     action=menu.addAction(label.replace("&","&&"))
                     action.triggered.connect(lambda _=False,rid=r["id"]:open_widget("#/report/"+rid))
                 if not rows:info(tr("No recent reports"))
@@ -1506,7 +1524,7 @@ class Workspace(QMainWindow):
             rows=[]
         for r in rows:
             name=r.get("species_name") or r.get("title") or "?"
-            label=f'{r["kind"].title()} · {name} · {r.get("location") or "—"}'
+            label=f'{self.shell.tr_ui(r["kind"].title())} · {name} · {r.get("location") or "—"}'
             menu.addAction(label,lambda _=False,rid=r["id"]:self.shell.open_popout("reports","standard","#/report/"+rid))
         menu.addAction(self.shell.tr_ui("Alpha & Swarm reports"),lambda:self.shell.open_popout("reports","standard","#/"))
         menu.exec(self.menu_position(menu))

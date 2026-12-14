@@ -2579,6 +2579,14 @@ html.workspace-glass body.workspace-fixed-panel:not(.showcase-display) .popout-b
 html.workspace-glass body.workspace-fixed-panel:not(.showcase-display) .popout-root {color:var(--text-primary)}
 html.workspace-glass body.workspace-fixed-panel .ws-live-overview>section {border-color:var(--border-subtle)}
 
+/* Keep space for shortcuts and simultaneous report rings on saved narrow bars.
+   Retain the full countdown, icon scale and measured ticker minimum. */
+@media (max-width: 500px) {
+  .ws-bar.ws-unified-live:not(.ws-vertical) {padding-inline:3px;gap:1px}
+  .ws-bar.ws-unified-live:not(.ws-vertical) .ws-live {padding-inline:0;gap:1px}
+  .ws-bar.ws-unified-live:not(.ws-vertical) .ws-clock {padding-inline:2px;min-width:0}
+}
+
 /* Owner 1440p defaults: adjustable physical toolbar thickness and artwork. */
 .ws-unified-live {--ws-size:1.15;--ws-button:calc(26px * var(--ws-size));--ws-sprite:calc(26px * var(--ws-size))}
 .ws-unified-live .ws-btn {height:min(var(--ws-button),calc(100vh - 4px));width:var(--ws-button)}
@@ -2636,8 +2644,8 @@ html.workspace-glass body.workspace-fixed-panel .ws-live-overview>section {borde
 .collection-pager[hidden],.showcase-picker[hidden] {display:none!important}
 .showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(180px,250px) minmax(260px,380px) minmax(0,1fr)}
 .showcase-picker .sc-pick {max-height:58vh;overflow:auto;min-width:0}
-@media(max-width:1150px){.showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(180px,250px) minmax(0,1fr)} .showcase-with-picker:has(.showcase-picker:not([hidden]))>.stack:last-child{grid-column:2}}
-@media(max-width:780px){.showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(0,1fr)} .showcase-with-picker:has(.showcase-picker:not([hidden]))>.stack:last-child{grid-column:1}}
+@container page (max-width:1050px){.showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(180px,250px) minmax(0,1fr)} .showcase-with-picker:has(.showcase-picker:not([hidden]))>.stack:last-child{grid-column:2}}
+@container page (max-width:820px){.showcase-with-picker:has(.showcase-picker:not([hidden])) {grid-template-columns:minmax(0,1fr)} .showcase-with-picker:has(.showcase-picker:not([hidden]))>.stack:last-child{grid-column:auto}}
 
 .sidebar-utility-row {display:flex;align-items:center;justify-content:space-between;gap:4px}
 .nav-collapsed .sidebar-utility-row {flex-direction:column}

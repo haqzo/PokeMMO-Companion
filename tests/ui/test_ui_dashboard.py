@@ -330,6 +330,7 @@ def test_live_timer_counts_down_and_reclassifies(app, page):
 
 
 def test_websites_utility_navigation_preserves_route(app, page):
+    from playwright.sync_api import expect
     app.ctx.settings.update({"appearance.nav":"vertical","appearance.sidebar":"full"})
     go(page,app,"#/home")
     utility=page.locator('.sidebar-footer [data-nav="links"]')
@@ -337,11 +338,15 @@ def test_websites_utility_navigation_preserves_route(app, page):
     assert utility.locator(".label").inner_text()=="Websites & links"
     utility.click()
     page.wait_for_function("location.hash === '#/tools/links'")
-    assert utility.get_attribute("aria-current")=="page"
+    expect(utility).to_have_attribute("aria-current", "page")
     go(page,app,"#/tools")
-    assert page.locator('.tool-cards').get_by_text("Websites & links",exact=True).count()==0
+    expect(page.locator(".tool-cards").first).to_be_visible()
+    expect(page.locator(".tool-cards").get_by_text("Websites & links", exact=True)).to_have_count(0)
     app.ctx.settings.update({"appearance.nav":"horizontal"})
     go(page,app,"#/home")
-    page.locator('.topbar [data-action="links"]').click()
+    # A hash-only navigation does not bootstrap externally changed settings.
+    page.reload()
+    top_links = page.locator('.topbar [data-action="links"]')
+    top_links.click()
     page.wait_for_function("location.hash === '#/tools/links'")
-    assert page.locator('.topbar [data-action="links"]').get_attribute("aria-current")=="page"
+    expect(top_links).to_have_attribute("aria-current", "page")

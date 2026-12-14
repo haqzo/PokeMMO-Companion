@@ -159,7 +159,7 @@ def test_current_api(client, ctx):
 
 # ---------------------------------------------------------------- defaults
 def test_home_and_quick_access_defaults(ctx):
-    assert ctx.settings.get("home.sections") == ["personal", "live", "roamers", "update", "news", "events", "quick"]
+    assert ctx.settings.get("home.sections") == ["personal", "roamers", "live", "update", "news", "quick", "events"]
     assert ctx.settings.get("nav.quick_access") == [
         {"kind": "tool", "id": "typechart"}, {"kind": "tool", "id": "notes"},
         {"kind": "tool", "id": "breeding"}, {"kind": "guide", "id": "current"},

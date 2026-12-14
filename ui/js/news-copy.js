@@ -2,6 +2,9 @@ import { t } from './i18n.js';
 
 // The snapshot summaries are authored by Companion. Exact source matching prevents stale translations when a news item is revised.
 const SNAPSHOT_KEYS = new Map([
+  ["Automated OverUsed tournament. Signup opens 15 minutes before the start.", "newsui.ou_signup"],
+  ["Show off your performance, my disciples!", "newsui.disciples"],
+  ["A perfect bouquet", "newsui.bouquet"],
   ["Our future king of the seas!", "newsui.king_title"],
   ["One hour of catching, then ten minutes to submit. Score combines IV total, species bonus and nature bonus.", "newsui.king_score"],
   ["Catch on any channel. Submit one entry per player. Highest three scores win the first three places. Lowest score wins fourth.", "newsui.king_entry"],

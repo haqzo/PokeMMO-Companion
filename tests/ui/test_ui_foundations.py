@@ -575,7 +575,20 @@ def test_formatted_mixed_table_sprite_and_picture_preserve_source(app, page):
     assert app.ctx.notes.get(note["id"])["body"] == "路线 " + body
 
 
-def test_library_html_folder_import_preview_and_filter(app, page, tmp_path):
+@pytest.fixture
+def folder_import_app(tmp_path):
+    # The ZIP test populates Routes/Kanto on the shared module profile.
+    from tests.ui.test_ui_flows import Running
+    isolated = Running(tmp_path / "folder-profile")
+    isolated.ctx.settings.update({"app.onboarded": True})
+    try:
+        yield isolated
+    finally:
+        isolated.stop()
+
+
+def test_library_html_folder_import_preview_and_filter(folder_import_app, page, tmp_path):
+    app = folder_import_app
     from playwright.sync_api import expect
 
     root = tmp_path / "Routes"
