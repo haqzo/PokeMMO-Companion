@@ -1,0 +1,80 @@
+name: 1.0 isolated Windows sidebar verification
+on:
+  push:
+    branches: ['qa/1.0-sidebar-0700c8a']
+    paths: ['.github/workflows/release-sidebar-qa.yml']
+permissions:
+  contents: read
+jobs:
+  sidebar:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      COMPANION_NO_SPAWN: '1'
+      PMC_REAL_ALPHAPEDIA: '0'
+      PYTHONUTF8: '1'
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu --disable-dev-shm-usage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 0700c8ac0036592b1be3829597dee1f8454dec47
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+          architecture: x64
+      - name: Verify source and install original test dependencies
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '0700c8ac0036592b1be3829597dee1f8454dec47') { throw 'Wrong candidate' }
+          if (git status --porcelain) { throw 'Dirty candidate' }
+          python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography playwright==1.65.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Repeat only the failed Windows test with passive focus diagnostics
+        shell: pwsh
+        run: |
+          @'
+          import pytest
+
+          @pytest.fixture(autouse=True)
+          def observe_sidebar(page):
+              page.add_init_script("""
+              (() => {
+                let previous = null;
+                function label(e) {
+                  return e?.closest?.('.qa-item')?.querySelector('.label')?.textContent || e?.tagName || '';
+                }
+                function record(kind, detail) {
+                  console.log('SIDEBAR_QA ' + JSON.stringify({kind, detail, active:label(document.activeElement), ms:Math.round(performance.now())}));
+                }
+                document.addEventListener('focusin', e => {
+                  if (e.target.closest?.('.qa-item')) record('focusin', label(e.target));
+                }, true);
+                document.addEventListener('focusout', e => {
+                  if (e.target.closest?.('.qa-item')) record('focusout', label(e.target));
+                }, true);
+                document.addEventListener('keydown', e => {
+                  if (e.altKey || e.key === 'Delete') record('key', e.key);
+                }, true);
+                new MutationObserver(() => {
+                  const nodes = [...document.querySelectorAll('.quick .qa-item')];
+                  if (nodes.length && (!previous || nodes.length !== previous.length || nodes.some((n,i)=>n!==previous[i]))) {
+                    previous=nodes;
+                    record('render', nodes.map(label));
+                  }
+                }).observe(document, {childList:true,subtree:true});
+              })();
+              """)
+              page.on("console", lambda m: print(m.text, flush=True) if m.text.startswith("SIDEBAR_QA ") else None)
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/sidebar_diagnostic.py"
+          $env:PYTHONPATH = "$env:RUNNER_TEMP;$pwd"
+          $failures = 0
+          foreach ($attempt in 1..3) {
+            Write-Host "Focused exact-source attempt $attempt"
+            python -m pytest -q -rs -s -p sidebar_diagnostic tests/ui/test_ui_flows.py::test_quick_access_pin_reorder_unpin_and_persist
+            if ($LASTEXITCODE -ne 0) { $failures++ }
+          }
+          Write-Host "Focused failures: $failures/3"
+          if ($failures -ne 0) { exit 1 }
