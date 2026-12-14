@@ -15,6 +15,11 @@ def main():
     app=QApplication([]);app.setQuitOnLastWindowClosed(False);app.setStyleSheet(QSS)
     video=os.environ.get('PMC_AUDIT_VIDEO')=='1'
     result={"status":"incomplete","checks":[]}
+    def checkpoint(stage):
+        result["stage"]=stage
+        print("Workspace QA:",stage,"status:",result["status"],flush=True)
+        (out/"report.json").write_text(json.dumps(result,indent=2))
+
     with tempfile.TemporaryDirectory(prefix="workspace-qa-") as tmp:
         ctx=AppContext(tmp)
         ctx.settings.update({"market.hub.enabled":False})
@@ -973,15 +978,46 @@ def main():
                     print("Failure screenshot unavailable:",repr(capture_error),flush=True)
             else:
                 QTimer.singleShot(delay,advance);return
-            if os.environ.get("PMC_STAGE4_SCREENSHOTS")=="1":
-                from stage4_extended_check import image_quality
-                result["screenshot_quality"]=image_quality(out)
-                result["source_commit"]=os.environ.get("GITHUB_SHA","local")
-                result["qt_platform"]=app.platformName()
-                if result["screenshot_quality"]["invalid"]:result["status"]="failed"
-            (out/"report.json").write_text(json.dumps(result,indent=2))
-            shell.quit()
+            try:
+                if os.environ.get("PMC_STAGE4_SCREENSHOTS")=="1":
+                    from stage4_extended_check import image_quality
+                    result["screenshot_quality"]=image_quality(out)
+                    result["source_commit"]=os.environ.get("GITHUB_SHA","local")
+                    result["qt_platform"]=app.platformName()
+                    if result["screenshot_quality"]["invalid"]:result["status"]="failed"
+                # A completed workload is not yet a successful shutdown.
+                result["checks_status"]=result["status"]
+                if result["status"]=="passed":
+                    result["status"]="incomplete"
+                checkpoint("requesting shell quit")
+                shell.quit()
+                checkpoint("shell quit returned")
+            except Exception:
+                result["status"]="failed"
+                result["finalization_error"]=traceback.format_exc()
+                print(result["finalization_error"],file=sys.stderr,flush=True)
+                app.exit(1)
         QTimer.singleShot(0,advance)
-        app.exec();server.stop();ctx.shutdown()
-    if result["status"]!="passed":raise SystemExit(1)
-if __name__=="__main__":main()
+        qt_exit=app.exec()
+        result["qt_exit"]=qt_exit
+        checkpoint(f"Qt loop returned {qt_exit}, stopping HTTP server")
+        try:
+            result["server_drained"]=server.stop()
+        finally:
+            try:
+                checkpoint("shutting down application context")
+            finally:
+                ctx.shutdown()
+        checkpoint("removing temporary profile")
+    passed=(result.get("checks_status")=="passed" and "finalization_error" not in result
+            and qt_exit==0 and result["server_drained"])
+    result["status"]="passed" if passed else "failed"
+    checkpoint("temporary profile closed")
+    if qt_exit:raise SystemExit(qt_exit)
+    if not passed:raise SystemExit(1)
+
+if __name__=="__main__":
+    import atexit
+    atexit.register(print,"Workspace QA: Python atexit reached",flush=True)
+    main()
+    print("Workspace QA: main returned",flush=True)

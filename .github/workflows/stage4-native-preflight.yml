@@ -55,7 +55,16 @@ jobs:
         run: |
           python -c "from PySide6.QtWidgets import QApplication; a=QApplication([]); assert a.platformName()=='windows'; print(a.primaryScreen().geometry())"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python tools/native_workspace_check.py "$env:RUNNER_TEMP/stage4-workspace"
+          $workspaceOut = "$env:RUNNER_TEMP/stage4-workspace"
+          New-Item -ItemType Directory -Force -Path $workspaceOut | Out-Null
+          python -X faulthandler -u tools/native_workspace_check.py $workspaceOut
+          $workspaceExit = $LASTEXITCODE
+          Write-Host "Workspace Python process exit code $workspaceExit"
+          try {
+            Set-Content -Path "$workspaceOut/process-exit.txt" -Value $workspaceExit
+          } finally {
+            if ($workspaceExit -ne 0) { exit $workspaceExit }
+          }
       - name: Linux native Library recovery and regional walkthrough checkpoints
         if: always() && !cancelled() && runner.os == 'Linux' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage4-native]') || contains(github.event.head_commit.message, '[library-qa]'))
         env:

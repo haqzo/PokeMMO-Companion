@@ -390,10 +390,18 @@ def main():
                                 if time.monotonic()>deadline:raise RuntimeError("Home setting did not persist: "+key)
                                 yield 100
                             yield from ready(view,"document.querySelector("+json.dumps(selector)+")?.checked && !document.querySelector('.home-order[aria-busy=true]')")
-                        assert ctx.settings.get("home.sections_schema")==2
+                        # Explicit UI saves use schema 3 to preserve the chosen order across migrations.
+                        schema=ctx.settings.get("home.sections_schema")
+                        sections=ctx.settings.get("home.sections")
+                        entry["home_saved"]={"schema":schema,"sections":sections}
+                        assert schema==3, ("Home UI save expected schema 3",entry["home_saved"])
+                        expected_sections=[*original,"progress","timers","notes"]
+                        assert sections==expected_sections, ("Home module order",expected_sections,sections)
                         yield from js(view,"location.hash='#/home';true")
                         yield from ready(view,"document.querySelectorAll('.home-region-row').length===5 && document.querySelector('.home-timers [data-home-timer]') && document.querySelector('.home-notes [data-home-note]')",30)
-                        assert (yield from js(view,"document.querySelector('[data-home-region=kanto]').dataset.earned==='1' && document.querySelector('[data-home-region=johto]').dataset.league==='true'"))
+                        progress=json.loads((yield from js(view,"JSON.stringify(Array.from(document.querySelectorAll('.home-region-row'),e=>[e.dataset.homeRegion,e.dataset.earned,e.dataset.league]))")))
+                        entry["home_progress"]=progress
+                        assert ["kanto","1","false"] in progress and ["johto","0","true"] in progress, ("Home regional progress",progress)
                         yield from js(view,"document.querySelector('.home-progression').scrollIntoView({block:'start'});true")
                         yield from capture(shell.main,"home-custom-progression-timers-notes")
                         yield from js(view,"location.hash='#/settings/home';true")
@@ -406,7 +414,9 @@ def main():
                                 if time.monotonic()>deadline:raise RuntimeError("Home setting not removed: "+key)
                                 yield 100
                             yield from ready(view,"!document.querySelector("+json.dumps(selector)+")?.checked && !document.querySelector('.home-order[aria-busy=true]')")
-                        assert ctx.settings.get("home.sections")==original
+                        restored=ctx.settings.get("home.sections")
+                        entry["home_restored"]=restored
+                        assert restored==original, ("Home order after removing optional modules",original,restored)
                         yield from js(view,"location.hash='#/profile';true")
                         yield from ready(view,"document.querySelectorAll('.profile-badge').length===8")
                         entry["actions"].append("optional Home modules render persisted badge/league, existing timer and note; restore original dashboard")
