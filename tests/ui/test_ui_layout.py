@@ -167,16 +167,30 @@ def test_large_text_keeps_controls_reachable(clean, pg):  # noqa: F811
         clean.ctx.settings.update({"appearance.text_scale": 100})
 
 
-def test_local_universal_search_opens_canonical_routes(clean, pg):
-    clean.ctx.settings.update({"app.onboarded": True})
-    pg.goto(clean.url("#/home"))
-    pg.locator('[data-action="universal-search"]').click()
-    field = pg.locator('.modal input[type=search]')
-    field.fill("Pikachu")
-    pg.locator('.modal [role=option]').filter(has_text="Pikachu").first.click()
-    _until(pg, "location.hash === '#/pokedex/25'")
-    pg.locator('[data-action="universal-search"]').click()
-    field.fill("Market Hub")
-    pg.locator('.modal [role=option]').filter(has_text="Market Hub").first.click()
-    _until(pg, "location.hash === '#/tools/market'")
-    assert not pg.errors
+@pytest.mark.parametrize("orientation", ["vertical", "horizontal"])
+def test_local_universal_search_opens_canonical_routes(clean, pg, orientation):
+    previous = clean.ctx.settings.get("appearance.nav")
+    clean.ctx.settings.update({"app.onboarded": True, "appearance.nav": orientation})
+    try:
+        pg.goto(clean.url("#/home"))
+        pg.locator('[data-action="universal-search"]').click()
+        field = pg.locator('.modal input[type=search]')
+        field.fill("Pikachu")
+        # Inspect the result immediately after input, not after a timed wait.
+        refs = pg.locator('.modal [role=option]').evaluate_all(
+            "rows => rows.map(row => [row.dataset.kind, row.dataset.ref])")
+        assert refs[0] == ["species", "25"], refs
+        pg.locator('.modal [role=option][data-kind=species][data-ref="25"]').click()
+        _until(pg, "location.hash === '#/pokedex/25'")
+        pg.locator('[data-action="universal-search"]').click()
+        field.fill("Market Hub")
+        field.press("Enter")
+        _until(pg, "location.hash === '#/tools/market'")
+        pg.locator('[data-action="universal-search"]').click()
+        field.fill("Pikachu")
+        field.press("Escape")
+        pg.wait_for_selector(".modal", state="detached")
+        assert pg.url.endswith("#/tools/market")
+        assert not pg.errors
+    finally:
+        clean.ctx.settings.update({"appearance.nav": previous})

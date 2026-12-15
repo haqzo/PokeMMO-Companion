@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   gameplay:
-    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[gameplay-checks]'))
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[gameplay-checks]') || contains(github.event.head_commit.message, '[search-fix-checks]'))
     strategy:
       fail-fast: false
       matrix:
@@ -29,8 +29,19 @@ jobs:
           python -m pip install -r requirements-dev.txt playwright==1.65.2 cryptography keyring==25.7.0
           python -m playwright install chromium
       - name: Shared game clock and report rotation checks
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[gameplay-checks]')
         run: node --experimental-default-type=module tools/workspace_time_check.mjs
       - name: Guide, timer, storyline and library regressions
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[gameplay-checks]')
         run: python -m pytest -q -rs tests/test_guides_batch.py tests/test_storyline_progress.py tests/test_timers_news.py tests/test_library.py tests/ui/test_ui_guides_batch.py tests/test_shinyboard.py tests/ui/test_ui_connected_profile.py tests/ui/test_ui_home_order.py tests/ui/test_ui_eventhub.py tests/ui/test_ui_foundations.py::test_library_html_folder_import_preview_and_filter
       - name: Stage 5 workspace settings, navigation and sprite regressions
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[gameplay-checks]')
         run: python -m pytest -q -rs tests/test_workspace_settings.py tests/ui/test_ui_layout.py tests/ui/test_ui_dashboard.py tests/ui/test_ui_sprites.py
+      - name: Search and navigation correction qualification
+        if: contains(github.event.head_commit.message, '[search-fix-checks]')
+        run: >-
+          python -m pytest -q -rs
+          tests/ui/test_ui_layout.py::test_local_universal_search_opens_canonical_routes
+          tests/ui/test_ui_layout.py::test_short_window_sidebar_scrolls_to_settings
+          tests/ui/test_ui_dashboard.py::test_main_navigation_entries_and_active_state
+          tests/ui/test_ui_dashboard.py::test_horizontal_navigation_never_overflows

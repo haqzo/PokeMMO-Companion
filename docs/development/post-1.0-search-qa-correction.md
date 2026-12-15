@@ -1,0 +1,5 @@
+# Search QA correction — 15 December 2026
+
+Baseline: 7e230c6f891f38b92b77e0350f70f929942a5fa7. Original run 49648405626: both operating systems passed 176 guide/timer/storyline/library tests (2 skips, 7 subtests). Final stage Linux 65 passed / 2 failed / 8 skipped; Windows 66 passed / 1 failed / 8 skipped. Both failed the primary navigation contract after insertion of Search; Linux also failed initial Pikachu click while still on Home. Code inspection identified the debounced result update as a plausible race. Search now draws synchronously and exposes stable result identities; the original seven navigation routes and their ordering are preserved. No historical evidence removed.
+
+Targeted Windows/Linux rerun covers both orientations, keyboard selection, cancellation, route identity, short sidebar reachability and horizontal layout. No rerun of already successful updater, reference or gameplay backend suites. The packaged updater fixture transition passed Windows and Linux on run 49647696639; reference/backend passed both on 49647696610. Public 1.0.0 manual transition, native search QA and production trust gates remain open.

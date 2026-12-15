@@ -77,8 +77,9 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
   const draw = () => {
     if (drawnQuery === input.value && drawnKind === kindF) return;
     drawnQuery = input.value; drawnKind = kindF;
+    chosen = null;
     const res = index.search(input.value,{kind:kindF,limit:80});
-    mount(list, res.length ? res.map((p) => h('button', { class: 'list-row', role: 'option', onclick: () => {
+    mount(list, res.length ? res.map((p) => h('button', { class: 'list-row', role: 'option', dataset: { kind: p.kind, ref: p.ref }, onclick: () => {
       if (drawnQuery !== input.value || drawnKind !== kindF) { draw(); return; }
       chosen = p; list.closest('.modal')?.querySelector('.m-foot .btn.primary')?.click();
     } },
@@ -86,7 +87,9 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
       h('span', { class: 'grow' }, p.display || p.label, h('span', { class: 'tiny muted' }, ` · ${uiLabel(meta[p.kind].label)}${p.sub ? ' · ' + p.sub : ''}`)))) :
       h('div', { class: 'small muted', style: { padding: '8px' } }, pool.length ? t('personal.link_none') : t('personal.link_nothing')));
   };
-  input.addEventListener('input', debounce(draw, 100));
+  // Universal results are bounded and indexed locally. Render on input so
+  // no previously visible result can consume a click during a debounce window.
+  input.addEventListener('input', universal ? draw : debounce(draw, 100));
   input.addEventListener('keydown', (e) => {
     if (e.isComposing || (e.key !== 'ArrowDown' && !(universal && e.key === 'Enter'))) return;
     draw();
@@ -104,7 +107,6 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
   const kindSel = h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('personal.link_kind'), onchange: (e) => { kindF = e.target.value; draw(); } },
     h('option', { value: 'all' }, t('common.all')), kinds.map((k) => h('option', { value: k }, uiLabel(meta[k].label))));
   draw();
-  setTimeout(() => input.focus(), 30);
   const ok = await modal({ title: t(universal ? 'common.search' : 'notes.link_add'), body: h('div', { class: 'stack tight' }, h('div', { class: 'row' }, input, kindSel), list),
     actions: [{ label: t('common.cancel'), kind: 'ghost', value: false }, { label: t(universal ? 'common.open' : 'personal.link_link'), kind: 'primary', value: true, handler: () => !!chosen || (toast(t('personal.link_choose')), false) }] });
   return ok && chosen ? { kind: chosen.kind, ref: chosen.ref, label: chosen.label } : null;
