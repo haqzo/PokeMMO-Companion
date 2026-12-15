@@ -1,0 +1,85 @@
+name: 1.0 published Windows package smoke correction
+on:
+  push:
+    branches: ['qa/1.0-post-release-20261215']
+    paths: ['.github/workflows/post-release-windows-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  published-smoke:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      COMPANION_NO_SPAWN: '1'
+      PMC_REAL_ALPHAPEDIA: '0'
+      PYTHONUTF8: '1'
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 88219f501fe4ff4b50fc7640155dfa3611a873ea
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+      - name: Verify release snapshot and install signature verifier
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = '88219f501fe4ff4b50fc7640155dfa3611a873ea'
+          python -m pip install cryptography==50.0.2 Pillow==12.3.0 truststore==0.10.5
+      - name: Download exact signed public package and isolated offline self-check
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, os, pathlib, shutil, subprocess, sys, tempfile, urllib.request, zipfile
+          from companion.services.appupdate import APP_UPDATE_PUBLIC_KEY
+          from companion.services.update_stage import signed_digest
+          windows = sys.platform == 'win32'
+          name = 'PokeMMO-Companion-1.0.0-windows-x86_64.zip' if windows else 'PokeMMO-Companion-1.0.0-x86_64.AppImage'
+          expected = 'cf95a3beaefb39c8207e10c824e0419cfa61f39904b1c1643b96287c45537a9d' if windows else '05536d458479cb7b979efbcdd4f7278197d8e78b11ad3ee8f43a21cc6c54f528'
+          size = 269995952 if windows else 267934200
+          base = 'https://github.com/haqzo/PokeMMO-Companion/releases/download/v1.0.0/'
+          def download(n, limit):
+              req = urllib.request.Request(base + n, headers={'User-Agent':'PokeMMO-Companion-PostRelease-QA/1.0.0'})
+              with urllib.request.urlopen(req, timeout=60) as response:
+                  data = response.read(limit+1)
+              assert len(data) <= limit, n
+              return data
+          sums = download('SHA256SUMS', 215)
+          sig = download('SHA256SUMS.sig', 88)
+          assert hashlib.sha256(sums).hexdigest() == 'e9c8741f41fbfb7f35b74bb45bc1240e2facad385ac4a9068c81bcfa2728452d'
+          assert hashlib.sha256(sig).hexdigest() == '1bd6416a653d85453160efda3f1b4a53924f6661a7f8da0d4e353aab23d8f6b9'
+          assert signed_digest(sums, sig, APP_UPDATE_PUBLIC_KEY, name) == expected
+          print('Pinned public-key signature and checksum proof verified', flush=True)
+          with tempfile.TemporaryDirectory(prefix='pmc-public-smoke-') as td:
+              root = pathlib.Path(td).resolve()
+              package = root / name
+              req = urllib.request.Request(base+name, headers={'User-Agent':'PokeMMO-Companion-PostRelease-QA/1.0.0'})
+              h = hashlib.sha256(); count = 0
+              with urllib.request.urlopen(req, timeout=120) as response, package.open('wb') as out:
+                  while chunk := response.read(1024*1024):
+                      count += len(chunk)
+                      assert count <= size
+                      h.update(chunk); out.write(chunk)
+              assert count == size and h.hexdigest() == expected
+              print('Verified exact published package bytes:', name, count, h.hexdigest(), flush=True)
+              profile = root / 'isolated-profile'
+              if windows:
+                  from companion.services.update_stage import _extract_windows
+                  (root / 'extracted').mkdir()
+                  exe = _extract_windows(package, root / 'extracted') / 'pokemmo-companion.exe'
+                  exe = exe.resolve(strict=True)
+                  rule = 'Companion public smoke isolated '+str(os.getpid())
+                  subprocess.run(['netsh','advfirewall','firewall','add','rule','name='+rule,'dir=out','action=block','profile=any','protocol=TCP','remoteport=80,443','program='+str(exe)],check=True,timeout=30)
+                  try:
+                      subprocess.run([str(exe),'--check','--data-dir',str(profile)],check=True,timeout=120)
+                  finally:
+                      subprocess.run(['netsh','advfirewall','firewall','delete','rule','name='+rule,'program='+str(exe)],check=True,timeout=30)
+              else:
+                  package.chmod(0o700)
+                  # Hosted runner only: isolate network, enable loopback, drop privileges before running package.
+                  subprocess.run(['sudo','unshare','--net','bash','-ec','ip link set lo up; exec runuser -u "$1" -- env COMPANION_NO_SPAWN=1 PMC_REAL_ALPHAPEDIA=0 APPIMAGE_EXTRACT_AND_RUN=1 "$2" --check --data-dir "$3"','_',os.environ['USER'],str(package),str(profile)],check=True,timeout=180)
+              assert (profile/'companion.sqlite3').is_file()
+              assert 'PokeMMO Companion 1.0.0' in (profile/'logs'/'companion.log').read_text(encoding='utf-8')
+              print('Exact public 1.0.0 isolated fresh-profile self-check PASS',flush=True)
+          PY
