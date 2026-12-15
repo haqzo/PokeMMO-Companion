@@ -354,10 +354,18 @@ def test_startup_prompt_is_once_per_compatible_version_and_honors_opt_out(ctx, m
     assert checker.claim_prompt() is None
 
 def test_reference_review_distinguishes_documented_and_unreviewed(ctx):
-    review=ctx.news.reference_review("2026-11-16")
-    assert all(r["published"][:10]>"2026-11-16" or r["edited"] for r in review["records"])
-    assert all(r["status"]=="needs_review" for r in review["records"] if r["edited"] or not r["impact"])
-    assert review["needs_review"]<=review["total"]
+    cutoff = "2026-11-16"
+    review = ctx.news.reference_review(cutoff)
+    records = review["records"]
+    game = [r for r in records if r.get("kind") != "competitive"]
+    competitive = [r for r in records if r.get("kind") == "competitive"]
+    # The reference dump cutoff applies to ordinary game changes, not
+    # competitive announcements, whose tier changes always require review.
+    assert all(r["published"][:10] > cutoff or r["edited"] for r in game)
+    assert any(r["published"][:10] <= cutoff and not r["edited"] for r in competitive)
+    assert all(r["status"] == "needs_review" for r in competitive)
+    assert all(r["status"] == "needs_review" for r in records if r["edited"] or not r["impact"])
+    assert review["needs_review"] <= review["total"]
 
 def test_reference_reader_does_not_destroy_writer_staging(tmp_path):
     root=tmp_path/"ref"
