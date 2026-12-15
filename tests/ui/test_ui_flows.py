@@ -644,3 +644,30 @@ def test_pokedex_summary_close_keeps_new_sidebar_focus(app, page):
     }""")
     pw.expect(page.locator('.dex-summary-back')).to_have_count(0)
     pw.expect(page.locator('.quick .qa-item')).to_be_focused()
+
+
+def test_quick_access_focus_survives_settings_redraw(app, page):
+    """Deterministic redraw reproducer, independent of OS scheduling."""
+    app.ctx.settings.update({"nav.quick_access": [
+        {"kind": "tool", "id": "natures"}, {"kind": "tool", "id": "typechart"}],
+        "appearance.nav": "vertical", "appearance.sidebar": "full"})
+    go(page, app, "#/tools/typechart")
+    target = page.locator(".quick .qa-item", has_text="Type matchups")
+    target.wait_for()
+    assert page.evaluate("""async () => {
+      const {renderQuick} = await import('/js/shell.js');
+      document.querySelectorAll('.quick .qa-item')[1].focus();
+      renderQuick();
+      return document.activeElement?.textContent.includes('Type matchups');
+    }"""), "Quick Access redraw removed keyboard focus"
+    page.keyboard.press("Alt+ArrowUp")
+    pw.expect(page.locator(".quick .qa-item .label")).to_have_text(["Type matchups", "Natures"])
+    pw.expect(target).to_be_focused()
+    assert page.evaluate("""async () => {
+      const {renderQuick} = await import('/js/shell.js');
+      const outside = document.querySelector('.main button:not([disabled])');
+      outside.focus();
+      renderQuick();
+      return document.activeElement === outside;
+    }""")
+    assert app.ctx.settings.get("nav.quick_access")[0]["id"] == "typechart"

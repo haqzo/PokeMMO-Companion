@@ -420,6 +420,13 @@ export function renderQuick() {
   if (!quickEl || !quickEl.isConnected) return;
   const list = setting('nav.quick_access') || [];
   const vertical = quickEl.classList.contains('quick');
+  // Settings events can redraw these rows just after pin/reorder persistence.
+  // Keep the focused control by stable item identity, not its old list index.
+  // Never move focus into Quick Access from another part of the window.
+  const active = document.activeElement;
+  const focusedRow = quickEl.contains(active) ? active.closest('.qa-row') : null;
+  const focusedKey = focusedRow?.dataset.qaKey;
+  const focusedControl = ['qa-item', 'qa-pop', 'qa-more'].find(cls => active?.classList.contains(cls));
   const items = list.map((it, idx) => {
     const info = qaInfo(it);
     if (!info) return null;
@@ -435,13 +442,17 @@ export function renderQuick() {
       } },
     info.sprite ? h('img', { class: 'pixel qa-sprite', src: info.sprite, alt: '' }) : icon(info.icon), vertical ? h('span', { class: 'label ellipsis' }, info.label) : null);
     main.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-pmc-qa', String(idx)); e.dataTransfer.effectAllowed = 'move'; });
-    const row = h('div', { class: 'qa-row', role: 'listitem', dataset: { idx } }, main,
+    const row = h('div', { class: 'qa-row', role: 'listitem', dataset: { idx, qaKey: qaKey(it) } }, main,
       vertical && info.popout && !info.disabled ? h('button', { class: 'icon-btn sm qa-pop', title: translateUI('ui.shell_open_popout', { label: info.label }), 'aria-label': translateUI('ui.shell_popout_aria', { label: info.label }),
         onclick: () => openPopout(info.popout, info.popoutHash || '') }, icon('popout')) : null,
       vertical ? h('button', { class: 'icon-btn sm qa-more', title: translateUI('ui.shell_options'), 'aria-label': translateUI('ui.shell_options_aria', { label: info.label }), onclick: (e) => qaMenu(it, idx, e.currentTarget) }, icon('dots')) : null);
     return row;
   });
   mount(quickEl, items.length ? items : (vertical ? h('div', { class: 'qa-empty' }, t('nav.quick_empty')) : null));
+  if (focusedKey && focusedControl) {
+    const row = Array.from(quickEl.querySelectorAll('.qa-row')).find(el => el.dataset.qaKey === focusedKey);
+    row?.querySelector('.' + focusedControl)?.focus({ preventScroll: true });
+  }
 }
 
 function quickDropTarget(e) { return e.target.closest && e.target.closest('.quick, .quick-strip'); }

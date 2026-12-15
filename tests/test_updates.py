@@ -406,3 +406,62 @@ def test_bundled_seasonal_coverage_and_downloaded_manifest(ctx):
     assert ds["seasonal"] and len(ds["species"])==649
     assert ds["manifest"].get("bundled") is True
     assert refdata.coverage(ds)["location_rows"]>=33405
+
+
+@pytest.mark.parametrize("entries", [None, {}, [None], [{"schema": "bad"}],
+    [{"schema": 1, "dump_date": "invalid", "dataset_revision": 2, "url": "https://data.example.invalid/r2.zip"}]])
+def test_signed_malformed_reference_index_fails_closed(tmp_path, entries):
+    key, pub = _keys()
+    u = _updater(tmp_path, {INDEX_URL: _index(key, entries)}, pub)
+    result = u.check()
+    assert result["ok"] is False
+    assert "wrong format" in result["error"]
+    assert u.status()["last_error"]
+    assert not u.active.exists()
+
+
+def test_reference_index_rejects_duplicate_and_invalid_package_metadata(tmp_path):
+    key, pub = _keys()
+    pkg, entry = build_package(_bundled_dir(tmp_path), revision=2)
+    entry["url"] = "https://data.example.invalid/r2.zip"
+    files = {INDEX_URL: _index(key, [entry, entry])}
+    u = _updater(tmp_path, files, pub)
+    assert not u.check()["ok"]
+    for patch in ({"bytes": 0}, {"sha256": "z" * 64}, {"dataset_revision": True}):
+        files[INDEX_URL] = _index(key, [{**entry, **patch}])
+        assert not u.check()["ok"]
+    files[INDEX_URL] = _index(key, [entry])
+    assert u.check()["available"] == entry
+
+
+def test_signed_changed_record_reloads_and_rolls_back(ctx, client, tmp_path):
+    """Synthetic changes in disposable fixtures only; no actual game facts are asserted."""
+    key, pub = _keys()
+    original = ctx.dex.species[1]["catch_rate"]
+    changed = 1 if original != 1 else 2
+    source = _bundled_dir(tmp_path)
+    (source / "seasonal.json").write_bytes((BUNDLED_DATA_DIR / "reference" / "seasonal.json").read_bytes())
+    p2, e2 = build_package(source, revision=20)
+    species_path = source / "species.json.gz"
+    species = json.loads(gzip.decompress(species_path.read_bytes()))
+    species["1"]["catch_rate"] = changed
+    species_path.write_bytes(gzip.compress(json.dumps(species).encode()))
+    p3, e3 = build_package(source, revision=21)
+    e2["url"], e3["url"] = "https://data.example.invalid/r20.zip", "https://data.example.invalid/r21.zip"
+    files = {INDEX_URL: _index(key, [e2]), e2["url"]: p2, e3["url"]: p3}
+    ctx.refdata.index_url, ctx.refdata.public_key = INDEX_URL, pub
+    ctx.refdata.opener = lambda url, timeout: _Resp(files[url])
+    assert client.call("POST", "/api/reference/install")[0] == 200
+    assert ctx.dex.species[1]["catch_rate"] == original
+    files[INDEX_URL] = _index(key, [e3])
+    assert client.call("POST", "/api/reference/install")[0] == 200
+    assert ctx.dex.species[1]["catch_rate"] == changed
+    assert ctx.dex.manifest["dataset_revision"] == 21
+    assert ctx.items.available
+    files[INDEX_URL] = b"invalid"
+    assert client.call("POST", "/api/reference/install")[0] == 400
+    assert ctx.dex.species[1]["catch_rate"] == changed
+    assert ReferenceUpdater(ctx.refdata.root, recover=False).load_current()["species"][1]["catch_rate"] == changed
+    assert client.call("POST", "/api/reference/rollback")[0] == 200
+    assert ctx.dex.species[1]["catch_rate"] == original
+    assert ctx.dex.manifest["dataset_revision"] == 20

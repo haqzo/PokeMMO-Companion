@@ -29,6 +29,7 @@ import threading
 import time
 import urllib.request
 import zipfile
+from datetime import date
 from pathlib import Path
 from typing import Callable
 
@@ -272,8 +273,11 @@ class ReferenceUpdater:
             raise RefDataError("data index has the wrong format")
         if not _verify_signature(body, sig, self.public_key):
             raise RefDataError("data index signature is not valid — ignored")
-        index = json.loads(body)
-        if index.get("format") != "pokemmo-companion-reference-index":
+        try:
+            index = json.loads(body)
+        except (ValueError, TypeError) as exc:
+            raise RefDataError("data index has the wrong format") from exc
+        if not isinstance(index, dict) or index.get("format") != "pokemmo-companion-reference-index":
             raise RefDataError("not a Companion data index")
         return index
 
@@ -281,13 +285,42 @@ class ReferenceUpdater:
         """Look for a newer compatible dataset. Never installs by itself."""
         try:
             index = self.fetch_index()
+            cur = self.current_key()
+            entries = index.get("datasets")
+            if not isinstance(entries, list):
+                raise RefDataError("data index has the wrong format")
+            cands = []
+            seen = set()
+            for entry in entries:
+                if not isinstance(entry, dict) or type(entry.get("schema")) is not int:
+                    raise RefDataError("data index has the wrong format")
+                if entry["schema"] != SUPPORTED_SCHEMA:
+                    continue
+                try:
+                    snapshot = entry["dump_date"]
+                    revision = entry["dataset_revision"]
+                    if (not isinstance(snapshot, str) or date.fromisoformat(snapshot).isoformat() != snapshot
+                            or type(revision) is not int or revision < 1):
+                        raise ValueError("invalid dataset identity")
+                    key = (snapshot, revision)
+                    if key in seen:
+                        raise ValueError("duplicate dataset identity")
+                    seen.add(key)
+                    if not isinstance(entry.get("url"), str) or not entry["url"].startswith("https://"):
+                        raise ValueError("invalid dataset URL")
+                    length, digest = entry.get("bytes"), entry.get("sha256")
+                    if (type(length) is not int or not 0 < length <= MAX_PACKAGE_BYTES
+                            or not isinstance(digest, str) or len(digest) != 64
+                            or any(c not in "0123456789abcdef" for c in digest)):
+                        raise ValueError("invalid package metadata")
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise RefDataError("data index has the wrong format") from exc
+                if key > cur:
+                    cands.append(entry)
+            best = max(cands, key=dataset_key) if cands else None
         except Exception as exc:
             self._save_state(last_check_at=_now(), last_error=str(exc)[:200])
             return {"ok": False, "error": str(exc), "configured": self.configured}
-        cur = self.current_key()
-        cands = [e for e in index.get("datasets", []) if int(e.get("schema", 0)) == SUPPORTED_SCHEMA
-                 and str(e.get("url", "")).startswith("https://") and dataset_key(e) > cur]
-        best = max(cands, key=dataset_key) if cands else None
         self._save_state(last_check_at=_now(), last_error=None)
         return {"ok": True, "available": best, "current": {"dump_date": cur[0], "revision": cur[1]}}
 
