@@ -1,0 +1,260 @@
+name: 1.0 post-release isolated QA
+on:
+  push:
+    branches: ['qa/1.0-post-release-20261215']
+    paths: ['.github/workflows/post-release-qa.yml']
+permissions:
+  contents: read
+concurrency:
+  group: post-release-qa-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+        suite: [regression, surfaces, widgets-horizontal, widgets-vertical, domains]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 330
+    env:
+      COMPANION_NO_SPAWN: '1'
+      PMC_REAL_ALPHAPEDIA: '0'
+      PYTHONUTF8: '1'
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu --disable-dev-shm-usage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 0700c8ac0036592b1be3829597dee1f8454dec47
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+      - name: Linux native system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg dbus-x11 gnome-keyring xvfb xauth openbox picom wmctrl xdotool libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1 libpulse0 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libxcb-xfixes0 libxcb-sync1 libxcb-render0 libxcb-shm0 libxcb-xkb1 libxcb-util1 libx11-xcb1 libxcb-glx0 libxkbcommon0 libfontconfig1
+      - name: Windows native desktop and recorder
+        if: runner.os == 'Windows'
+        run: |
+          python tools/stage4_windows_display.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) -or (-not (Get-Command ffprobe -ErrorAction SilentlyContinue))) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $env:Path += ";C:\ProgramData\chocolatey\bin"
+            "C:\ProgramData\chocolatey\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+          ffmpeg -version
+          ffprobe -version
+      - name: Verify exact tested source
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = '0700c8ac0036592b1be3829597dee1f8454dec47'
+          test -z "$(git status --porcelain)"
+      - name: Native test dependencies
+        id: native_deps
+        run: python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography playwright==1.65.2
+      - name: Syntax verification
+        run: |
+          python -m py_compile tools/full_product_audit.py tools/native_surface_audit.py tools/beta_market_phenomena_check.py tests/ui/test_ui_market.py tests/ui/test_ui_phenomena.py
+          node --input-type=module --check < ui/js/market-history.js
+          node --input-type=module --check < ui/js/pages/phenomena.js
+          node --input-type=module --check < ui/js/ui-strings.js
+        shell: bash
+      - name: Install Chromium for supplementary regression
+        if: matrix.suite == 'regression' || matrix.suite == 'connected-only'
+        run: python -m playwright install chromium
+      - name: Focused learnset and update regression for final candidate
+        if: matrix.suite == 'connected-only'
+        run: python -m pytest -q -rs tests/ui/test_ui_foundations.py::test_expanded_summary_learnset_is_in_visible_pane tests/ui/test_ui_localization.py::test_live_switch_and_persistence tests/ui/test_ui_localization.py::test_catalog_placeholders_and_game_names tests/test_updates.py tests/test_update_coordinator.py tests/test_update_launch.py tests/test_update_stage.py tests/test_update_swap.py tests/test_update_transaction.py tests/test_discord_release.py --junitxml="${{ runner.temp }}/regression.xml"
+      - name: Full existing backend and browser regression (isolated fixtures)
+        if: matrix.suite == 'regression'
+        run: python -m pytest -q -rs --junitxml="${{ runner.temp }}/regression.xml"
+      - name: Workbench calculation tests
+        if: always() && !cancelled() && matrix.suite == 'regression'
+        run: node --test tests/market-workbench.test.mjs
+      - name: Independent offline bundled-data and signed reference checks
+        if: always() && !cancelled() && matrix.suite == 'regression' && steps.native_deps.outcome == 'success'
+        shell: bash
+        run: |
+          python tools/clean_install_check.py
+          python tools/reference_readiness_check.py
+          node --experimental-default-type=module tools/workspace_time_check.mjs
+      - name: Linux native scenarios and original desktop recording
+        if: always() && !cancelled() && runner.os == 'Linux' && steps.native_deps.outcome == 'success'
+        env:
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' bash -c 'set -e; openbox & picom --config /dev/null --backend xrender & sleep 1; python -u tools/full_product_audit.py "$1" "$2"' _ "${{ matrix.suite }}" "$RUNNER_TEMP/full-audit"
+      - name: Windows native scenarios and original desktop recording
+        if: always() && !cancelled() && runner.os == 'Windows' && steps.native_deps.outcome == 'success'
+        env:
+          QT_QPA_PLATFORM: windows
+        run: python -u tools/full_product_audit.py "${{ matrix.suite }}" "$env:RUNNER_TEMP/full-audit"
+      - name: Upload original native recordings, screenshots, logs and inventory
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: full-audit-${{ matrix.os }}-${{ matrix.suite }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/full-audit
+            ${{ runner.temp }}/regression.xml
+          if-no-files-found: warn
+          retention-days: 30
+          compression-level: 0
+  sidebar:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    env:
+      COMPANION_NO_SPAWN: '1'
+      PMC_REAL_ALPHAPEDIA: '0'
+      PYTHONUTF8: '1'
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu --disable-dev-shm-usage
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 0700c8ac0036592b1be3829597dee1f8454dec47
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+          architecture: x64
+      - name: Verify source and install original test dependencies
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD) -ne '0700c8ac0036592b1be3829597dee1f8454dec47') { throw 'Wrong candidate' }
+          if (git status --porcelain) { throw 'Dirty candidate' }
+          python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography playwright==1.65.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Repeat only the failed Windows test with passive focus diagnostics
+        shell: pwsh
+        run: |
+          @'
+          import pytest
+
+          @pytest.fixture(autouse=True)
+          def observe_sidebar(page):
+              page.add_init_script("""
+              (() => {
+                let previous = null;
+                function label(e) {
+                  return e?.closest?.('.qa-item')?.querySelector('.label')?.textContent || e?.tagName || '';
+                }
+                function record(kind, detail) {
+                  console.log('SIDEBAR_QA ' + JSON.stringify({kind, detail, active:label(document.activeElement), ms:Math.round(performance.now())}));
+                }
+                document.addEventListener('focusin', e => {
+                  if (e.target.closest?.('.qa-item')) record('focusin', label(e.target));
+                }, true);
+                document.addEventListener('focusout', e => {
+                  if (e.target.closest?.('.qa-item')) record('focusout', label(e.target));
+                }, true);
+                document.addEventListener('keydown', e => {
+                  if (e.altKey || e.key === 'Delete') record('key', e.key);
+                }, true);
+                new MutationObserver(() => {
+                  const nodes = [...document.querySelectorAll('.quick .qa-item')];
+                  if (nodes.length && (!previous || nodes.length !== previous.length || nodes.some((n,i)=>n!==previous[i]))) {
+                    previous=nodes;
+                    record('render', nodes.map(label));
+                  }
+                }).observe(document, {childList:true,subtree:true});
+              })();
+              """)
+              page.on("console", lambda m: print(m.text, flush=True) if m.text.startswith("SIDEBAR_QA ") else None)
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/sidebar_diagnostic.py"
+          $env:PYTHONPATH = "$env:RUNNER_TEMP;$pwd"
+          $failures = 0
+          foreach ($attempt in 1..15) {
+            Write-Host "Focused exact-source attempt $attempt"
+            python -m pytest -q -rs -s -p sidebar_diagnostic tests/ui/test_ui_flows.py::test_quick_access_pin_reorder_unpin_and_persist
+            if ($LASTEXITCODE -ne 0) { $failures++ }
+          }
+          Write-Host "Focused failures: $failures/15"
+          if ($failures -ne 0) { exit 1 }
+
+  published-smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      COMPANION_NO_SPAWN: '1'
+      PMC_REAL_ALPHAPEDIA: '0'
+      PYTHONUTF8: '1'
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 88219f501fe4ff4b50fc7640155dfa3611a873ea
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+      - name: Verify release snapshot and install signature verifier
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = '88219f501fe4ff4b50fc7640155dfa3611a873ea'
+          python -m pip install cryptography==50.0.2 Pillow==12.3.0
+      - name: Download exact signed public package and isolated offline self-check
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, os, pathlib, shutil, subprocess, sys, tempfile, urllib.request, zipfile
+          from companion.services.appupdate import APP_UPDATE_PUBLIC_KEY
+          from companion.services.update_stage import signed_digest
+          windows = sys.platform == 'win32'
+          name = 'PokeMMO-Companion-1.0.0-windows-x86_64.zip' if windows else 'PokeMMO-Companion-1.0.0-x86_64.AppImage'
+          expected = 'cf95a3beaefb39c8207e10c824e0419cfa61f39904b1c1643b96287c45537a9d' if windows else '05536d458479cb7b979efbcdd4f7278197d8e78b11ad3ee8f43a21cc6c54f528'
+          size = 269995952 if windows else 267934200
+          base = 'https://github.com/haqzo/PokeMMO-Companion/releases/download/v1.0.0/'
+          def download(n, limit):
+              req = urllib.request.Request(base + n, headers={'User-Agent':'PokeMMO-Companion-PostRelease-QA/1.0.0'})
+              with urllib.request.urlopen(req, timeout=60) as response:
+                  data = response.read(limit+1)
+              assert len(data) <= limit, n
+              return data
+          sums = download('SHA256SUMS', 215)
+          sig = download('SHA256SUMS.sig', 88)
+          assert hashlib.sha256(sums).hexdigest() == 'e9c8741f41fbfb7f35b74bb45bc1240e2facad385ac4a9068c81bcfa2728452d'
+          assert hashlib.sha256(sig).hexdigest() == '1bd6416a653d85453160efda3f1b4a53924f6661a7f8da0d4e353aab23d8f6b9'
+          assert signed_digest(sums, sig, APP_UPDATE_PUBLIC_KEY, name) == expected
+          print('Pinned public-key signature and checksum proof verified', flush=True)
+          with tempfile.TemporaryDirectory(prefix='pmc-public-smoke-') as td:
+              root = pathlib.Path(td).resolve()
+              package = root / name
+              req = urllib.request.Request(base+name, headers={'User-Agent':'PokeMMO-Companion-PostRelease-QA/1.0.0'})
+              h = hashlib.sha256(); count = 0
+              with urllib.request.urlopen(req, timeout=120) as response, package.open('wb') as out:
+                  while chunk := response.read(1024*1024):
+                      count += len(chunk)
+                      assert count <= size
+                      h.update(chunk); out.write(chunk)
+              assert count == size and h.hexdigest() == expected
+              print('Verified exact published package bytes:', name, count, h.hexdigest(), flush=True)
+              profile = root / 'isolated-profile'
+              if windows:
+                  from companion.services.update_stage import _extract_windows
+                  exe = _extract_windows(package, root / 'extracted') / 'pokemmo-companion.exe'
+                  exe = exe.resolve(strict=True)
+                  rule = 'Companion public smoke isolated '+str(os.getpid())
+                  subprocess.run(['netsh','advfirewall','firewall','add','rule','name='+rule,'dir=out','action=block','profile=any','protocol=TCP','remoteport=80,443','program='+str(exe)],check=True,timeout=30)
+                  try:
+                      subprocess.run([str(exe),'--check','--data-dir',str(profile)],check=True,timeout=120)
+                  finally:
+                      subprocess.run(['netsh','advfirewall','firewall','delete','rule','name='+rule,'program='+str(exe)],check=True,timeout=30)
+              else:
+                  package.chmod(0o700)
+                  # Hosted runner only: isolate network, enable loopback, drop privileges before running package.
+                  subprocess.run(['sudo','unshare','--net','bash','-ec','ip link set lo up; exec runuser -u "$1" -- env COMPANION_NO_SPAWN=1 PMC_REAL_ALPHAPEDIA=0 APPIMAGE_EXTRACT_AND_RUN=1 "$2" --check --data-dir "$3"','_',os.environ['USER'],str(package),str(profile)],check=True,timeout=180)
+              assert (profile/'companion.sqlite3').is_file()
+              assert 'PokeMMO Companion 1.0.0' in (profile/'logs'/'companion.log').read_text(encoding='utf-8')
+              print('Exact public 1.0.0 isolated fresh-profile self-check PASS',flush=True)
+          PY
