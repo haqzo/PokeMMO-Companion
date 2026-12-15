@@ -10,12 +10,12 @@ concurrency:
   cancel-in-progress: false
 jobs:
   native:
-    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-product-audit]') || contains(github.event.head_commit.message, '[beta-final]') || contains(github.event.head_commit.message, '[release-final]'))
+    if: github.ref == 'refs/heads/develop' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[full-product-audit]') || contains(github.event.head_commit.message, '[surface-audit-only]') || contains(github.event.head_commit.message, '[beta-final]') || contains(github.event.head_commit.message, '[release-final]'))
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025]
-        suite: ${{ fromJSON(contains(github.event.head_commit.message || '', '[beta-final]') && '["connected-only"]' || '["regression","surfaces","widgets-horizontal","widgets-vertical","domains"]') }}
+        suite: ${{ fromJSON(contains(github.event.head_commit.message || '', '[surface-audit-only]') && '["surfaces"]' || contains(github.event.head_commit.message || '', '[beta-final]') && '["connected-only"]' || '["regression","surfaces","widgets-horizontal","widgets-vertical","domains"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 330
     env:

@@ -8,7 +8,7 @@ import json,sys,tempfile,time,os
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from PySide6.QtCore import QCoreApplication,QTimer,Qt
+from PySide6.QtCore import QCoreApplication,QPoint,QTimer,Qt
 from PySide6.QtWidgets import QApplication,QLabel
 from companion.app import AppContext
 from companion.server import CompanionServer
@@ -841,7 +841,18 @@ def main():
                     yield from ready(pane.view,"document.querySelector('.popout-body[data-render-status=ready]')",25)
                     yield 350
                     assert shell.main.isMinimized(), 'main window restored during widget showcase'
-                    assert pane.isFloating() and pane.minimumSize()==pane.maximumSize()==pane.size()
+                    # Presets are initial footprints, not fixed constraints.
+                    assert pane.isFloating() and not w.pref("locked"), tool
+                    minimum, maximum, _ = w.panel_bounds(pane)
+                    _, expected_size = w.panel_size(pane)
+                    assert (pane.width(), pane.height()) == expected_size, (tool, "preset", expected_size, pane.size())
+                    assert (pane.minimumWidth(), pane.minimumHeight()) == minimum, (tool, "minimum", minimum, pane.minimumSize())
+                    assert (pane.maximumWidth(), pane.maximumHeight()) == maximum, (tool, "maximum", maximum, pane.maximumSize())
+                    assert pane.minimumWidth() < pane.maximumWidth() and pane.minimumHeight() < pane.maximumHeight(), (tool, "resize range")
+                    assert len(pane.resize_surfaces) == 8 and all(
+                        grip.isVisible() and not grip.geometry().isEmpty()
+                        for grip in pane.resize_surfaces.values()), (tool, "resize handles")
+                    entry["resize_bounds"] = {"minimum": list(minimum), "maximum": list(maximum), "handles": 8}
                     expected_height=round(36*w.toolbar.zoomFactor()*max(1,(ctx.settings.get("appearance.text_scale") or 100)/100)*(w.pref("toolbar_scale") or 100)/100)
                     assert w.toolbar.height()==expected_height and w.height()==expected_height,(tool,w.height(),w.toolbar.height(),expected_height)
                     assert w.width()==pane.width(),(tool,w.width(),pane.width())
@@ -858,7 +869,29 @@ def main():
                         deadline=time.monotonic()+3
                         while pane.mask().isEmpty() and time.monotonic()<deadline:yield 100
                         assert not pane.mask().isEmpty(),tool+" widget region missing"
-                        assert not pane.mask().contains(pane.rect().bottomLeft()),tool+" empty outer footprint not masked"
+                        # Unlocked stacked widgets reserve a narrow resize perimeter.
+                        # Check both that the edge can be grabbed and that any
+                        # genuine interior gaps between rendered rows stay clear.
+                        grip = pane.resize_surfaces["bottom"]
+                        assert pane.mask().contains(grip.geometry().center()), (tool, "bottom resize target excluded")
+                        gaps=json.loads((yield from js(pane.view,"""(()=> {
+                            const b=document.querySelector('.popout-body');
+                            if(!b || b.scrollHeight>b.clientHeight+2 || document.querySelector('[role=dialog],.modal'))return '[]';
+                            const rows=[...b.querySelectorAll('.tm-card,.tm-quick-actions,.tm-list>.empty,.eventhub-compact-row,.eventhub-widget-meta,.eventhub-widget-empty,.ws-roamer-widget > *, .ws-cave-widget'),document.querySelector('.popout-foot')].filter(Boolean).map(e=>e.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
+                            if(!rows.length)return '[]';
+                            const x=innerWidth/2, ys=[];
+                            for(let y=16;y<innerHeight-16;y+=4)
+                                if(!rows.some(r=>x>=r.left-3&&x<=r.right+3&&y>=r.top-3&&y<=r.bottom+3))ys.push([x,y]);
+                            return JSON.stringify(ys);
+                        })()""")))
+                        origin=pane.view.mapTo(pane,QPoint(0,0))
+                        zoom=pane.view.zoomFactor()
+                        interior=pane.rect().adjusted(12,12,-12,-12)
+                        samples=[origin+QPoint(round(x*zoom),round(y*zoom)) for x,y in gaps]
+                        samples=[point for point in samples if interior.contains(point)]
+                        for point in samples:
+                            assert not pane.mask().contains(point), (tool, "interior gap intercepted", point)
+                        entry["stack_gap_samples"]=len(samples)
                     if tool=="typechart":
                         yield from ready(pane.view,"document.querySelector('.typechart')")
                     viewport=json.loads((yield from js(pane.view,"(()=>{const b=document.querySelector('.popout-body');return JSON.stringify({width:b.clientWidth,height:b.clientHeight,contentHeight:b.scrollHeight,contentWidth:b.scrollWidth});})()")))
@@ -890,7 +923,7 @@ def main():
                         assert (yield from js(pane.view,"(()=>{const c=document.querySelector('.breed-widget-flow').children;return c[0].classList.contains('parent-card')&&c[1].classList.contains('parent-card')&&!!c[2].querySelector('.offspring-card')})()"))
                         entry["actions"].append("both parent forms precede offspring result in fixed panel")
                     entry["controls"]=yield from inventory(pane.view,".popout-root")
-                    entry["actions"].append("default fixed independent panel; toolbar width matches; measure viewport")
+                    entry["actions"].append("default independent panel preset; resize bounds and eight handles; toolbar width matches; measure viewport")
                     entry['main_minimized']=shell.main.isMinimized()
                     if full_showcase:
                         # Show the existing per-tool footer options without navigating away or changing footprint.
@@ -949,7 +982,7 @@ def main():
                         if tool=="events":assert viewport["contentHeight"]<=viewport["height"]+2,(tool,viewport)
                         entry["opening_viewport"]=viewport
                         entry["opening_size"]={"w":pane.width(),"h":pane.height()}
-                        entry["actions"].append("open fixed widget next to vertical launcher; unchanged size and no horizontal overflow")
+                        entry["actions"].append("open independent widget next to vertical launcher; unchanged preset size and no horizontal overflow")
                         yield from capture(pane,name)
                         if video:
                             w.screen().grabWindow(0).save(str(out/(name+"-composited.png")))
