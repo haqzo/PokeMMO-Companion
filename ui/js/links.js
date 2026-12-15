@@ -39,17 +39,21 @@ export function linkChip(l, onRemove) {
 }
 
 /** Search-and-pick dialog for any linkable entity. Resolves {kind, ref, label} or null. */
-export async function pickLink(kinds = ['species', 'item', 'location', 'custom_guide', 'owned'], { excludeNote, destinations = null } = {}) {
+export async function pickLink(kinds = ['species', 'item', 'location', 'custom_guide', 'owned'], { excludeNote, destinations = null, canOpen = null } = {}) {
   const universal = Array.isArray(destinations);
   const meta = universal ? { ...LINK_META, destination: { label: 'All Tools', icon: 'tools' } } : LINK_META;
-  const optional = promise => universal ? promise.catch(() => []) : promise;
+  const unavailable = new Set();
+  const optional = (promise, kind, fallback = [], always = false) => (universal || always)
+    ? promise.catch(error => { if (!universal) return fallback; unavailable.add(kind); return fallback; }) : promise;
+  const array = (value) => { if (!Array.isArray(value)) throw Error('Invalid local search response'); return value; };
   const [dex, items, locs, guides, box, notes] = await Promise.all([
-    kinds.includes('species') ? (universal ? get('/api/dex/species?run=none').catch(() => ({species: [], forms: []})) : get('/api/dex/species?run=none')) : { species: [], forms: [] },
-    kinds.includes('item') ? get('/api/items?lang=' + lang()).then((r) => r.items).catch(() => []) : [],
-    kinds.includes('location') ? get('/api/locations').then((r) => r.locations).catch(() => []) : [],
-    kinds.includes('custom_guide') ? optional(get('/api/cguides').then((r) => r.guides)) : [],
-    kinds.includes('owned') ? optional(get('/api/box').then((r) => r.entries)) : [],
-    kinds.includes('note') ? optional(get('/api/notes').then((r) => r.notes)) : []]);
+    kinds.includes('species') ? optional(get('/api/dex/species?run=none').then(r=>({...r,species:array(r.species)})), 'species', {species: [], forms: []}) : { species: [], forms: [] },
+    kinds.includes('item') ? optional(get('/api/items?lang=' + lang()).then(r=>array(r.items)), 'item', [], true) : [],
+    kinds.includes('location') ? optional(get('/api/locations').then(r=>array(r.locations)), 'location', [], true) : [],
+    kinds.includes('custom_guide') ? optional(get('/api/cguides').then(r=>array(r.guides)), 'custom_guide') : [],
+    kinds.includes('owned') ? optional(get('/api/box').then(r=>array(r.entries)), 'owned') : [],
+    kinds.includes('note') ? optional(get('/api/notes').then(r=>array(r.notes)), 'note') : []]);
+  if (canOpen && !canOpen()) return null;
   // Match alternate form terms to the same parent species link as the Pokédex.
   // Notes store species IDs, not form-specific routes or acquisition claims.
   const formAliases = new Map();
@@ -84,7 +88,7 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
       chosen = p; list.closest('.modal')?.querySelector('.m-foot .btn.primary')?.click();
     } },
       p.icon ? h('img', { class: 'pixel', src: p.icon, width: 28, height: 28, alt: '', loading: 'lazy' }) : icon(meta[p.kind].icon),
-      h('span', { class: 'grow' }, p.display || p.label, h('span', { class: 'tiny muted' }, ` · ${uiLabel(meta[p.kind].label)}${p.sub ? ' · ' + p.sub : ''}`)))) :
+      h('span', { class: 'grow' }, p.display || p.label, h('span', { class: 'tiny muted' }, ` · ${kindLabel(p.kind)}${p.sub ? ' · ' + p.sub : ''}`)))) :
       h('div', { class: 'small muted', style: { padding: '8px' } }, pool.length ? t('personal.link_none') : t('personal.link_nothing')));
   };
   // Universal results are bounded and indexed locally. Render on input so
@@ -104,17 +108,19 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
     const next = e.key === 'ArrowDown' ? row.nextElementSibling : row.previousElementSibling || input;
     next?.focus();
   });
+  const kindLabel = k => universal && k === 'destination' ? t('search.pages') : uiLabel(meta[k].label);
   const kindSel = h('select', { class: 'input', style: { width: 'auto' }, 'aria-label': t('personal.link_kind'), onchange: (e) => { kindF = e.target.value; draw(); } },
-    h('option', { value: 'all' }, t('common.all')), kinds.map((k) => h('option', { value: k }, uiLabel(meta[k].label))));
+    h('option', { value: 'all' }, t('common.all')), kinds.map((k) => h('option', { value: k }, kindLabel(k))));
   draw();
-  const ok = await modal({ title: t(universal ? 'common.search' : 'notes.link_add'), body: h('div', { class: 'stack tight' }, h('div', { class: 'row' }, input, kindSel), list),
+  const ok = await modal({ title: t(universal ? 'common.search' : 'notes.link_add'), body: h('div', { class: 'stack tight' }, h('div', { class: 'row' }, input, kindSel),
+    unavailable.size ? h('div', {class:'small muted',role:'status',dataset:{searchPartial:'1'}}, t('search.partial') + ' ' + kinds.filter(k=>unavailable.has(k)).map(kindLabel).join(', ')) : null, list),
     actions: [{ label: t('common.cancel'), kind: 'ghost', value: false }, { label: t(universal ? 'common.open' : 'personal.link_link'), kind: 'primary', value: true, handler: () => !!chosen || (toast(t('personal.link_choose')), false) }] });
   return ok && chosen ? { kind: chosen.kind, ref: chosen.ref, label: chosen.label } : null;
 }
 
 /** Local search uses the same identities as entity linking; never writes links or calls providers. */
-export async function openUniversalSearch(destinations) {
-  const hit = await pickLink(['destination', 'species', 'item', 'location', 'custom_guide', 'owned', 'note'], { destinations });
+export async function openUniversalSearch(destinations, canOpen) {
+  const hit = await pickLink(['destination', 'species', 'item', 'location', 'custom_guide', 'owned', 'note'], { destinations, canOpen });
   if (!hit) return;
   if (hit.kind === 'destination') {
     if (destinations.some(d => d.route === hit.ref)) openRoute(hit.ref);

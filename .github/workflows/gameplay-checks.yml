@@ -43,6 +43,8 @@ jobs:
         run: >-
           python -m pytest -q -rs
           tests/ui/test_ui_layout.py::test_local_universal_search_opens_canonical_routes
+          tests/ui/test_ui_layout.py::test_search_partial_sources_and_review_destination
+          tests/ui/test_ui_guides_batch.py::test_existing_note_link_picker_form_alias_keyboard_and_canonical_ref
           tests/ui/test_ui_layout.py::test_short_window_sidebar_scrolls_to_settings
           tests/ui/test_ui_dashboard.py::test_main_navigation_entries_and_active_state
           tests/ui/test_ui_dashboard.py::test_horizontal_navigation_never_overflows

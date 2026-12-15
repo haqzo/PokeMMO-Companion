@@ -197,3 +197,31 @@ def test_local_universal_search_opens_canonical_routes(clean, pg, orientation):
         assert not pg.errors
     finally:
         clean.ctx.settings.update({"appearance.nav": previous})
+
+
+def test_search_partial_sources_and_review_destination(clean, pg):
+    clean.ctx.settings.update({"app.onboarded": True})
+    pg.goto(clean.url("#/home"))
+    pg.route("**/api/items?lang=*", lambda route: route.abort())
+    pg.locator('[data-action="universal-search"]').click()
+    field = pg.locator('.modal input[type=search]')
+    field.fill("Storyline")
+    pg.locator('.modal [data-search-partial]').wait_for()
+    pg.locator('.modal [data-ref="#/guides/storyline"]').click()
+    _until(pg, "location.hash === '#/guides/storyline'")
+    pg.locator('[data-action="universal-search"]').click()
+    field.fill("settings Backup")
+    pg.locator('.modal [data-ref="#/settings/backup"]').click()
+    _until(pg, "location.hash === '#/settings/backup'")
+    pg.locator('[data-action="universal-search"]').click()
+    field.fill("PvP tier changes")
+    pg.locator('.modal [data-ref="#/news/review"]').click()
+    _until(pg, "location.hash === '#/news/review'")
+    pg.locator('[data-review-filter="competitive"]').click()
+    row = pg.locator('[data-review-id="pvp-review-201327"]')
+    row.wait_for()
+    assert "current tier not confirmed" in row.inner_text()
+    assert "NU → UU" in row.inner_text()
+    row.get_by_role("button", name="Toxicroak").click()
+    _until(pg, "location.hash === '#/pokedex/454'")
+    assert not pg.errors

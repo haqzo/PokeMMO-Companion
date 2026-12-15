@@ -439,6 +439,7 @@ export function applyAppearance(s = state.settings) {
   const storyTimerLabel = translateUI(storyTimersVisible ? 'ui.guide_hide_timers' : 'ui.guide_show_timers');
   for (const button of document.querySelectorAll('[data-story-timers-toggle]')) {
     button.setAttribute('aria-label', storyTimerLabel);
+    button.setAttribute('aria-pressed', String(storyTimersVisible));
     button.title = storyTimerLabel;
     const label = button.querySelector('.story-timer-label');
     if (label) label.textContent = storyTimerLabel;

@@ -18,6 +18,7 @@ import { homeMarketCard } from '../market-home.js';
 import { openItemSummary } from '../links.js';
 
 import { newsText } from '../news-copy.js';
+import { renderUpdateReview } from '../update-review.js';
 export { newsText };
 
 let unsub = [];
@@ -30,6 +31,7 @@ export function dispose() { homeEpoch++; unsub.forEach((u) => u()); unsub = []; 
 
 export async function render(el, route) {
   dispose();
+  if (route.page === 'news' && route.parts[0] === 'review') return renderUpdateReview(el);
   if (route.page === 'news' && route.parts[0]) return renderArticle(el, route.parts[0]);
   if (route.page === 'news') return renderNewsList(el, route);
   if (route.page === 'events' && route.parts[0]) return renderEvent(el, route.parts[0]);
@@ -514,7 +516,8 @@ async function renderNewsList(el, route, initial) {
         h('div', null, h('h1', null, translateUI('ui.b272_updates_events')), h('div', { class: 'sub' }, n.feed && n.feed.last_ok_at ? translateUI('ui.b272_news_forum_checked', { age: relTime(n.feed.last_ok_at) }) : translateUI('ui.b272_summary_date', { date: fmtDate(n.snapshot_checked_at) })))),
       h('div', { class: 'row wrap', style: { marginBottom: '14px' } },
         ['all', 'changelog', 'announcement', 'pts', 'events'].map((f) => h('button', { class: 'chip btnlike' + (listFilter === f ? ' active' : ''), onclick: () => { listFilter = f; draw(); } },
-          { all: translateUI('common.all'), changelog: translateUI('ui.b272_changelogs'), announcement: translateUI('ui.b272_announcements'), pts: translateUI('ui.b272_test_server'), events: translateUI('ui.events') }[f]))),
+          { all: translateUI('common.all'), changelog: translateUI('ui.b272_changelogs'), announcement: translateUI('ui.b272_announcements'), pts: translateUI('ui.b272_test_server'), events: translateUI('ui.events') }[f])),
+        h('button', {class:'btn small', onclick:()=>go('#/news/review')}, icon('book'), translateUI('search.game_intelligence'))),
       h('div', { class: 'news-list-layout' },
         listFilter === 'events' || listFilter === 'all' ? h('section', { class: 'card' }, h('div', { class: 'card-head' }, h('h2', null, translateUI('ui.events'))),
           n.upcoming.length ? null : h('p', { class: 'muted', style: { marginTop: 0 } }, translateUI('ui.b272_snapshot_events')),

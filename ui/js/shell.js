@@ -5,6 +5,7 @@ import { t as translateUI } from './i18n.js';
 import { installTimerSound } from './timer-sound.js';
 import { h, mount, icon, logo, state, setting, saveSettings, on, reportToast, post, SHELL, TOKEN, toast, debounce, get, pad3 } from './core.js';
 import { t, LANGS, lang } from './i18n.js';
+import { SETTINGS_SECTIONS, SETTINGS_ALIASES } from './settings-sections.js';
 
 // Load route modules only when requested, not in every floating tool.
 const home = () => import('./pages/home.js');
@@ -198,6 +199,9 @@ let searchPending = false;
 async function showUniversalSearch() {
   if (searchPending || document.querySelector('.modal')) return;
   searchPending = true;
+  const startRoute = location.hash, startSequence = routeSequence;
+  const origin = document.querySelector('[data-action="universal-search"]');
+  origin?.setAttribute('aria-busy', 'true');
   try {
     const {openUniversalSearch} = await import('./links.js');
     const routes = new Map();
@@ -207,11 +211,18 @@ async function showUniversalSearch() {
     for (const n of NAV) {
       if (!routes.has(navRoute(n))) routes.set(navRoute(n), {route:navRoute(n), label:n.label, display:t('nav.'+n.id)});
     }
+    routes.set('#/guides', {route:'#/guides', label:'Guides', display:t('nav.guides')});
+    routes.set('#/guides/storyline', {route:'#/guides/storyline', label:'Storyline', display:t('ui.storyline'), aliases:['walkthrough','story guide','regional progress']});
+    routes.set('#/collection/hunts', {route:'#/collection/hunts', label:'Shiny hunts', display:t('search.shiny_hunts'), aliases:['ShinyBoard','shiny collection']});
+    routes.set('#/news/review', {route:'#/news/review', label:'Game Update Intelligence', display:t('search.game_intelligence'), aliases:['PvP tier changes','OU UU NU','usage movements','reference review']});
     routes.set('#/settings', {route:'#/settings', label:'Settings', display:t('nav.settings')});
+    for (const [id,label] of SETTINGS_SECTIONS) {
+      routes.set('#/settings/'+id, {route:'#/settings/'+id, label, display:uiLabel(label), aliases:['settings '+label, t('nav.settings')+' '+uiLabel(label), ...Object.keys(SETTINGS_ALIASES).filter(k=>SETTINGS_ALIASES[k]===id)]});
+    }
     routes.set('#/profile', {route:'#/profile', label:'Profile', display:t('nav.profile')});
-    await openUniversalSearch([...routes.values()]);
+    await openUniversalSearch([...routes.values()], () => location.hash === startRoute && routeSequence === startSequence && origin?.isConnected && !document.querySelector('.modal-back'));
   } catch (e) { toast(e.message, {kind:'warn'}); }
-  finally { searchPending = false; }
+  finally { origin?.removeAttribute('aria-busy'); searchPending = false; }
 }
 function searchButton(vertical) {
   return h('button', {class:vertical?'nav-item':'icon-btn', dataset:{action:'universal-search'}, title:t('common.search'), 'aria-label':t('common.search'), onclick:showUniversalSearch}, icon('search'), vertical?h('span',{class:'label'},t('common.search')):null);

@@ -63,6 +63,7 @@ export function storyTimerToggle(compact = false) {
   const label = t(setting('guides.show_timers') !== false ? 'ui.guide_hide_timers' : 'ui.guide_show_timers');
   const button = h('button', { class: 'btn small ghost story-timer-toggle', type: 'button',
     dataset: { storyTimersToggle: '1' }, title: label, 'aria-label': label,
+    'aria-pressed': String(setting('guides.show_timers') !== false),
     onclick: async () => {
       button.disabled = true;
       try { await saveSettings({ 'guides.show_timers': setting('guides.show_timers') === false }); }

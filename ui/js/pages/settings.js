@@ -14,10 +14,7 @@ import { LANGS, t } from '../i18n.js';
 import { marketConnection } from '../market.js';
 import { comboFromEvent, displayCombo, setRecording, loadShortcuts } from '../shortcuts.js';
 
-const SECTIONS = [['appearance', 'Appearance & themes'], ['layout', 'Layout & scaling'], ['sprites', 'Pokémon & sprites'], ['performance', 'Performance'], ['home', 'Home'], ['language', 'Language'],
-  ['startup', 'Startup & game'], ['windows', 'Windows & popouts'], ['shortcuts', 'Shortcuts'], ['notifications', 'Notifications'], ['sources', 'Live sources & news'],
-  ['guides', 'Guides & characters'], ['updates', 'Updates'], ['backup', 'Backup & recovery'], ['data', 'Advanced'], ['about', 'About & credits']];
-const ALIASES = { advanced: 'data', themes: 'appearance', scaling: 'layout', general:'startup', personalization:'home', workspace:'windows', connections:'sources', system:'shortcuts' };
+import { SETTINGS_SECTIONS as SECTIONS, SETTINGS_ALIASES as ALIASES } from '../settings-sections.js';
 const GROUPS = [
   ['general','gear',['startup','language','performance']],
   ['appearance','eye',['appearance','layout','sprites']],
@@ -753,6 +750,7 @@ async function updatesSec(b) {
         ref.downloaded ? h('button', { class: 'btn small ghost', onclick: async () => { await post('/api/reference/reset'); toast(translateUI('system.builtin_active')); redraw(); } }, translateUI('system.use_builtin')) : null)]
       : h('div', { class: 'small muted' }, translateUI('system.no_data_updates')),
     reviewBox,
+    h('button', {class:'btn small',onclick:()=>go('#/news/review')}, icon('book'), t('search.game_intelligence')),
     h('h3', null, 'PokeMMO Companion'),
     row(translateUI('ui.b272_settings_089'), translateUI('system.app_version', { version: app.current, check: app.checked_at ? translateUI('system.last_check_suffix', { date: relTime(app.checked_at) }) : '' }),
       switchEl(!!s['app_updates.auto_check'], (v) => saveSettings({ 'app_updates.auto_check': v }))),
