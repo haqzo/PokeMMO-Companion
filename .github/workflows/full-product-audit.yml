@@ -57,6 +57,8 @@ jobs:
           node --input-type=module --check < ui/js/market-history.js
           node --input-type=module --check < ui/js/pages/phenomena.js
           node --input-type=module --check < ui/js/ui-strings.js
+          python -m py_compile tools/native_library_storyline_check.py companion/services/refdata.py companion/services/news.py
+          for f in ui/js/links.js ui/js/entity-search.js ui/js/settings-sections.js ui/js/shell.js ui/js/storyline.js ui/js/core.js ui/js/popouts.js ui/js/update-review.js ui/js/pages/home.js ui/js/pages/settings.js ui/js/pages/guides.js ui/js/pages/pokedex.js; do node --input-type=module --check < "$f" || exit 1; done
         shell: bash
       - name: Install Chromium for supplementary regression
         if: matrix.suite == 'regression' || matrix.suite == 'connected-only'

@@ -15,7 +15,7 @@ from companion.server import CompanionServer
 from companion.shell.qt_shell import QtShell,QSS,TOOL_TITLES
 
 MAIN_ROUTES=[
-"#/home","#/news","#/events","#/profile","#/pokedex","#/pokedex/25",
+"#/home","#/news","#/news/review","#/events","#/profile","#/pokedex","#/pokedex/25",
 "#/collection","#/collection/showcases","#/collection/shinies","#/collection/hunts",
 "#/tools","#/tools/typechart","#/tools/natures","#/tools/stats","#/tools/damage",
 "#/tools/breeding","#/tools/team","#/tools/ev","#/tools/catch","#/tools/calculator",

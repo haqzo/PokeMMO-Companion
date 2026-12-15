@@ -512,6 +512,24 @@ def main():
                                    focus_ring=ring)
                 assert (yield from js(view, "Boolean(" + state + ")"))
 
+            # Exercise the new main-window search in actual Qt WebEngine, including
+            # keyboard activation and the review-only page reached via its canonical route.
+            for orientation in ("vertical", "horizontal"):
+                _settings_set(ctx, {"appearance.nav": orientation})
+                yield from ready(view, "document.querySelector('.app.nav-" + orientation + "') && document.querySelector('[data-action=universal-search]')")
+                yield from click(view, "[data-action=universal-search]")
+                yield from ready(view, "document.querySelector('.modal input[type=search]') === document.activeElement")
+                QTest.keyClicks(view.focusProxy() or view, "PvP tier changes")
+                yield from ready(view, "document.querySelector('.modal [role=option]')?.dataset.ref==='#/news/review'")
+                yield from capture(shell.main, "universal-search-" + orientation)
+                QTest.keyClick(view.focusProxy() or view, Qt.Key_Return)
+                yield from ready(view, "location.hash==='#/news/review' && document.querySelector('[data-review-filter=competitive]')")
+                yield from click(view, "[data-review-filter=competitive]")
+                yield from ready(view, "document.querySelector('[data-review-id=pvp-review-201327]')?.textContent.includes('current tier not confirmed')")
+                yield from capture(shell.main, "game-update-intelligence-" + orientation)
+            _settings_set(ctx, {"appearance.nav": "vertical"})
+            yield from ready(view, "document.querySelector('.app.nav-vertical')")
+
             run = ctx.guides.create_run("Native walkthrough QA")["id"]
             ctx.settings.update({"guides.active_run": run})
             pane = None
@@ -532,6 +550,23 @@ def main():
                 else:
                     pane.view.reload()
                 yield from objective(pane.view, ".story-pop-scroll", steps[1])
+                if region == REGIONS[0]:
+                    # Verify display-only preference in both actual native windows.
+                    done_before = ctx.guides.state(run, region)["done"]
+                    yield from ready(view, "document.querySelector('.step.current .gx-add-step')?.checkVisibility()")
+                    yield from capture(shell.main, "storyline-timers-visible")
+                    yield from click(view, "[data-story-timers-toggle]")
+                    yield from ready(view, "document.querySelector('[data-story-timers-toggle]')?.getAttribute('aria-pressed')==='false' && !document.querySelector('.step.current .gx-add-step')?.checkVisibility()")
+                    yield from ready(pane.view, "document.querySelector('[data-story-timers-toggle]')?.getAttribute('aria-pressed')==='false' && !document.querySelector('.story-pop-timers')?.checkVisibility()")
+                    assert ctx.settings.get("guides.show_timers") is False
+                    yield from capture(shell.main, "storyline-timers-hidden")
+                    yield from capture(pane, "storyline-floating-timers-hidden")
+                    yield from click(pane.view, "[data-story-timers-toggle]")
+                    yield from ready(view, "document.querySelector('[data-story-timers-toggle]')?.getAttribute('aria-pressed')==='true' && document.querySelector('.step.current .gx-add-step')?.checkVisibility()")
+                    yield from ready(pane.view, "document.querySelector('[data-story-timers-toggle]')?.getAttribute('aria-pressed')==='true'")
+                    assert ctx.settings.get("guides.show_timers") is True
+                    assert ctx.guides.state(run, region)["done"] == done_before
+                    yield from capture(pane, "storyline-floating-timers-restored")
                 yield from click(pane.view, ".pop-step:has(.step.current) input.check")
                 yield from objective(pane.view, ".story-pop-scroll", steps[2])
                 assert set(steps[:2]).issubset(ctx.guides.state(run, region)["done"])
