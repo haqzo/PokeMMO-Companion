@@ -165,3 +165,18 @@ def test_large_text_keeps_controls_reachable(clean, pg):  # noqa: F811
         assert pg.evaluate("document.querySelector('.app').classList.contains('nav-collapsed')")  # 1024 < 900 × 1.4
     finally:
         clean.ctx.settings.update({"appearance.text_scale": 100})
+
+
+def test_local_universal_search_opens_canonical_routes(clean, pg):
+    clean.ctx.settings.update({"app.onboarded": True})
+    pg.goto(clean.url("#/home"))
+    pg.locator('[data-action="universal-search"]').click()
+    field = pg.locator('.modal input[type=search]')
+    field.fill("Pikachu")
+    pg.locator('.modal [role=option]').filter(has_text="Pikachu").first.click()
+    _until(pg, "location.hash === '#/pokedex/25'")
+    pg.locator('[data-action="universal-search"]').click()
+    field.fill("Market Hub")
+    pg.locator('.modal [role=option]').filter(has_text="Market Hub").first.click()
+    _until(pg, "location.hash === '#/tools/market'")
+    assert not pg.errors

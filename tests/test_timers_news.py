@@ -603,3 +603,22 @@ def test_official_feed_postponement_overrides_bundled_schedule(ctx):
     assert record["source_postponed"] and record["starts"] is None
     assert record["status"]["code"] == "unknown"
     assert sum(e["id"] == record["id"] for e in svc.listing()["events"]) == 1
+
+
+def test_pvp_review_is_not_live_tier_authority(ctx, monkeypatch):
+    svc = NewsService(ctx.storage)
+    source = {"id": "forum-987654", "topic_id": "987654", "kind": "announcement",
+              "channel": "live", "title": "December-2026 Usage Movements",
+              "published": "2026-11-28", "source_url": "https://forums.pokemmo.com/index.php?/topic/987654/"}
+    monkeypatch.setattr(svc, "records", lambda *a: [source, {**source, "id": "pts", "topic_id": "987655", "channel": "pts"}])
+    review = svc.reference_review("2026-12-15")
+    candidate = next(r for r in review["records"] if r["id"] == source["id"])
+    assert candidate["kind"] == "competitive" and candidate["status"] == "needs_review"
+    assert candidate["effective_date"] is None and not candidate.get("candidate_changes")
+    seed = next(r for r in review["records"] if r["id"] == "pvp-review-201327")
+    assert seed["status"] == "needs_review" and seed["effective_date"] is None
+    assert seed["candidate_changes"][0]["species_id"] == 454
+    assert all(r["id"] != "pts" for r in review["records"])
+    monkeypatch.setattr(svc, "records", lambda *a: [{**source, "topic_id": "201327", "edited": True}])
+    records = svc.reference_review(None)["records"]
+    assert len(records) == 1 and not records[0].get("candidate_changes")

@@ -194,6 +194,28 @@ function languageMenu(anchor) {
     if (ev.key === 'ArrowUp') { ev.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
   });
 }
+let searchPending = false;
+async function showUniversalSearch() {
+  if (searchPending || document.querySelector('.modal')) return;
+  searchPending = true;
+  try {
+    const {openUniversalSearch} = await import('./links.js');
+    const routes = new Map();
+    for (const n of [...Object.values(QA_TOOLS), ...Object.values(QA_PAGES)]) {
+      routes.set(n.route, {route:n.route, label:n.label, display:n.i18n ? t(n.i18n) : uiLabel(n.label)});
+    }
+    for (const n of NAV) {
+      if (!routes.has(navRoute(n))) routes.set(navRoute(n), {route:navRoute(n), label:n.label, display:t('nav.'+n.id)});
+    }
+    routes.set('#/settings', {route:'#/settings', label:'Settings', display:t('nav.settings')});
+    routes.set('#/profile', {route:'#/profile', label:'Profile', display:t('nav.profile')});
+    await openUniversalSearch([...routes.values()]);
+  } catch (e) { toast(e.message, {kind:'warn'}); }
+  finally { searchPending = false; }
+}
+function searchButton(vertical) {
+  return h('button', {class:vertical?'nav-item':'icon-btn', dataset:{action:'universal-search'}, title:t('common.search'), 'aria-label':t('common.search'), onclick:showUniversalSearch}, icon('search'), vertical?h('span',{class:'label'},t('common.search')):null);
+}
 function toolbarExtras(compact) {
   const tb = setting('app.toolbar') || ['language'];
   return [tb.includes('notes') ? h('button', { class: 'icon-btn', title: t('notes.new'), 'aria-label': t('notes.new'),
@@ -219,7 +241,7 @@ export function renderChrome() {
     shell = h('div', { class: 'app nav-vertical' },
       h('aside', { class: 'sidebar connected-sidebar' }, brand, profileButton(activeId === 'profile'),
         h('div', { class: 'sidebar-middle' },
-          h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, primaryNav.map(n => navButton(n, n.id === activeId))),
+          h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, [searchButton(true), ...primaryNav.map(n => navButton(n, n.id === activeId))]),
           h('div', { class: 'quick-head' }, h('span', { class: 'label-text' }, t('nav.quick'))),
           quickEl),
         h('div', { class: 'sidebar-footer' },
@@ -232,7 +254,7 @@ export function renderChrome() {
   } else {
     shell = h('div', { class: 'app nav-horizontal' },
       h('header', { class: 'topbar' }, brand, h('nav', { 'aria-label': translateUI('ui.shell_main_navigation') }, [profileButton(activeId === 'profile'), ...primaryNav.map(n => navButton(n, n.id === activeId))]),
-        h('span', { class: 'grow' }), quickEl, toolbarExtras(false), websites, SHELL==='qt'?h('button',{class:'icon-btn',title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout')):null, gear),
+        h('span', { class: 'grow' }), quickEl, searchButton(false), toolbarExtras(false), websites, SHELL==='qt'?h('button',{class:'icon-btn',title:t('workspace.title'),'aria-label':t('workspace.title'),onclick:()=>post('/api/shell/command',{action:'open_workspace'})},icon('layout')):null, gear),
       mainEl);
   }
   shell.dataset.nav = vertical ? 'vertical' : 'horizontal';

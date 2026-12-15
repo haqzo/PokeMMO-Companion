@@ -1,0 +1,5 @@
+# Post-1.0 development batch: game update review and local search
+
+- Reuses the existing entity index, link picker and route catalog; main-window search is available through both navigation layouts. No external provider calls or writes are added by search. Floating-toolbar search, deep content search and form-specific results remain future work.
+- Competitive notices enter the existing reference review queue even if older than the reference dump. PTS notices are excluded. The November usage thread (topic 201327, moderator Munya, October 28) was located in official search results. The Toxicroak movement is a candidate announcement, not a confirmed current tier or effective date. December leads require direct source confirmation; no live tier data or rule changes are made. Do not configure production sources or signing in this batch.
+- Test: existing gameplay-checks workflow, both OS. UI checks use Chromium; native Qt search qualification is not implied. Stable updater and reference delivery qualification remain separate on the preceding checkpoint.

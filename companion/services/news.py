@@ -33,6 +33,18 @@ AUTO_MIN_HOURS = 1                # never poll more often than hourly
 RETRY_MINUTES = (5, 15, 60)       # back-off after failed automatic checks (then the normal interval)
 log = logging.getLogger("companion.news")
 _TOPIC_RX = re.compile(r"topic/(\d+)")
+# Competitive notices are review inputs, never a current tier list. The
+# directly located official thread is retained even without a verified feed.
+_PVP_NOTICE_RX = re.compile(r"\busage movements\b|\btier (?:changes|movements)\b", re.I)
+_PVP_REVIEW_SEED = {
+    "id": "pvp-review-201327", "topic_id": "201327",
+    "title": "November-2026 Usage Movements", "published": "2026-10-28",
+    "source_url": "https://forums.pokemmo.com/index.php?%2Ftopic%2F201327-november-2026-usage-movements%2F=&comment=2248559&do=findComment",
+    "author": "Munya", "period": "2026-11", "effective_date": None,
+    "provenance": "official-thread-search-excerpt", "kind": "competitive",
+    "changes": [{"species_id": 454, "species": "Toxicroak", "from": "NU", "to": "UU", "usage_percent": 8.99}],
+}
+
 
 
 def _parse_dt(value: str) -> datetime:
@@ -229,19 +241,37 @@ class NewsService:
     def reference_review(self, dump_date: str | None) -> dict:
         """Review queue, not automated changes to game facts or formulas."""
         records = []
+        competitive_topics = set()
         for record in self.records():
-            if record["kind"] not in ("changelog", "hotfix") or record["channel"] != "live":
+            if record["channel"] != "live":
+                continue
+            competitive = bool(_PVP_NOTICE_RX.search(record.get("title") or ""))
+            if not competitive and record["kind"] not in ("changelog", "hotfix"):
                 continue
             published = record.get("published") or ""
             edited = bool(record.get("edited") or record.get("edited_upstream"))
-            if not edited and dump_date and published[:10] <= dump_date:
+            if not competitive and not edited and dump_date and published[:10] <= dump_date:
                 continue
             article = self.article(record["id"])
-            impact = list((article or {}).get("companion_impact") or [])
-            records.append({"id": record["id"], "title": record["title"], "published": published,
-                            "source_url": record["source_url"], "edited": edited,
-                            "status": "needs_review" if edited or not impact else "documented",
-                            "impact": impact})
+            impact = [] if competitive else list((article or {}).get("companion_impact") or [])
+            row = {"id": record["id"], "title": record["title"], "published": published,
+                   "source_url": record["source_url"], "edited": edited,
+                   "status": "needs_review" if competitive or edited or not impact else "documented",
+                   "impact": impact}
+            if competitive:
+                tid = record.get("topic_id")
+                competitive_topics.add(tid)
+                row.update(kind="competitive", effective_date=None)
+                if tid == _PVP_REVIEW_SEED["topic_id"] and not edited:
+                    row["candidate_changes"] = _PVP_REVIEW_SEED["changes"]
+                    row["impact"] = ["Toxicroak: NU → UU (8.99% usage; announcement only)"]
+            records.append(row)
+        if _PVP_REVIEW_SEED["topic_id"] not in competitive_topics:
+            seed = _PVP_REVIEW_SEED
+            records.append({**seed, "edited": False, "status": "needs_review",
+                            "candidate_changes": seed["changes"],
+                            "impact": ["Toxicroak: NU → UU (8.99% usage; announcement only)"]})
+        records.sort(key=lambda r: r["published"], reverse=True)
         return {"dump_date": dump_date, "records": records[:50],
                 "needs_review": sum(r["status"] == "needs_review" for r in records),
                 "total": len(records)}
