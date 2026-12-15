@@ -28,6 +28,7 @@ import shutil
 import threading
 import time
 import urllib.request
+from urllib.parse import urlsplit
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -37,6 +38,7 @@ from .. import __version__
 from ..config import BUNDLED_DATA_DIR
 from ..storage import StorageClosedError
 from ..seasonal import validate_catalog
+from ..tls import live_https_context
 
 log = logging.getLogger("companion.refdata")
 
@@ -59,6 +61,34 @@ _ROOT_LOCKS_GUARD = threading.Lock()
 
 class RefDataError(Exception):
     pass
+
+
+def _https_origin(url: str) -> tuple[str, int]:
+    """Accept only credential-free HTTPS on the standard port."""
+    try:
+        parsed = urlsplit(url)
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                or parsed.password is not None or parsed.port not in (None, 443)
+                or parsed.fragment or any(c.isspace() for c in url)):
+            raise ValueError("invalid HTTPS URL")
+        return parsed.hostname, 443
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise RefDataError("only approved HTTPS sources are accepted") from exc
+
+
+class _ReferenceRedirect(urllib.request.HTTPRedirectHandler):
+    """Do not contact a different host or downgrade TLS on a redirect."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if _https_origin(req.full_url) != _https_origin(newurl):
+            raise RefDataError("reference response redirected outside approved HTTPS origin")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _open_reference(url: str, timeout: float):
+    opener = urllib.request.build_opener(
+        _ReferenceRedirect(), urllib.request.HTTPSHandler(context=live_https_context()))
+    return opener.open(urllib.request.Request(url, headers={
+        "User-Agent": f"PokeMMO-Companion/{__version__} (reference data)"}), timeout=timeout)
 
 
 def _verify_signature(body: bytes, sig_b64: str, pub_b64: str) -> bool:
@@ -153,8 +183,7 @@ class ReferenceUpdater:
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.settings, self.bus = settings, bus
-        self.opener = opener or (lambda url, timeout: urllib.request.urlopen(
-            urllib.request.Request(url, headers={"User-Agent": f"PokeMMO-Companion/{__version__} (reference data)"}), timeout=timeout))
+        self.opener = opener or _open_reference
         self.index_url = REFERENCE_INDEX_URL if index_url is None else index_url
         self.public_key = REFERENCE_PUBLIC_KEY if public_key is None else public_key
         with _ROOT_LOCKS_GUARD:
@@ -253,9 +282,10 @@ class ReferenceUpdater:
 
     # ---------------------------------------------------------------- network
     def _get(self, url: str, limit: int, timeout: float = 20.0) -> bytes:
-        if not url.startswith("https://"):
-            raise RefDataError("only https sources are accepted")
+        origin = _https_origin(url)
         with self.opener(url, timeout) as resp:
+            if hasattr(resp, "geturl") and _https_origin(resp.geturl()) != origin:
+                raise RefDataError("reference response redirected outside approved HTTPS origin")
             body = resp.read(limit + 1)
         if len(body) > limit:
             raise RefDataError("download is larger than allowed")
@@ -306,8 +336,12 @@ class ReferenceUpdater:
                     if key in seen:
                         raise ValueError("duplicate dataset identity")
                     seen.add(key)
-                    if not isinstance(entry.get("url"), str) or not entry["url"].startswith("https://"):
+                    if not isinstance(entry.get("url"), str):
                         raise ValueError("invalid dataset URL")
+                    try:
+                        _https_origin(entry["url"])
+                    except RefDataError as exc:
+                        raise ValueError("invalid dataset URL") from exc
                     length, digest = entry.get("bytes"), entry.get("sha256")
                     if (type(length) is not int or not 0 < length <= MAX_PACKAGE_BYTES
                             or not isinstance(digest, str) or len(digest) != 64
@@ -335,6 +369,8 @@ class ReferenceUpdater:
                 raise RefDataError("package is larger than allowed")
             if hashlib.sha256(package).hexdigest() != entry.get("sha256"):
                 raise RefDataError("package checksum does not match the signed index")
+            if type(entry.get("bytes")) is not int or len(package) != entry["bytes"]:
+                raise RefDataError("package length does not match the signed index")
             shutil.rmtree(self.staging, ignore_errors=True)
             self.staging.mkdir(parents=True)
             try:
@@ -367,7 +403,17 @@ class ReferenceUpdater:
             shutil.rmtree(self.previous, ignore_errors=True)
             if self.active.exists():
                 self.active.replace(self.previous)
-            self.staging.replace(self.active)
+            try:
+                self.staging.replace(self.active)
+            except OSError as exc:
+                # Restore the known-good active dataset immediately, if possible.
+                # If the filesystem is still unavailable, startup recovery retains
+                # the previous directory and never activates unfinished staging.
+                try:
+                    self.recover()
+                except OSError:
+                    log.exception("Reference activation recovery deferred to next startup")
+                raise RefDataError("reference activation failed; previous data retained") from exc
             st = self._save_state(installed_at=_now(), last_error=None, installed=dataset_key(m))
             log.info("Reference data %s r%s activated", m.get("dump_date"), m.get("dataset_revision"))
             if self.bus:

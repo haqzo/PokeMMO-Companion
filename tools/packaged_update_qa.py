@@ -15,7 +15,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-OLD, NEW, WRONG = "0.8.2", "0.9.0", "0.9.1"
+# Disposable stable-channel identities, not chosen public release versions.
+# Both builds use the current source; this is not a test of the public 1.0.0 bytes.
+OLD, NEW, WRONG = "1.0.1", "1.0.2", "1.0.3"
 PLATFORM = "windows" if sys.platform == "win32" else "linux"
 
 
@@ -168,7 +170,7 @@ def exercise(work, sha, evidence):
 
     def verified(package, target, floor, root):
         return Path(prepare_downloaded_package(package, root, public_key=pub, current=floor,
-                     target=target, platform=PLATFORM, channel="prerelease")["payload"])
+                     target=target, platform=PLATFORM, channel="stable")["payload"])
 
     def executable(path):
         return path if PLATFORM == "linux" else path / "pokemmo-companion.exe"
@@ -190,7 +192,7 @@ def exercise(work, sha, evidence):
     def helper_args(helper, install, profile, package=new, target=NEW):
         return [str(executable(helper)), "--internal-update-helper", "--profile", str(profile),
                 "--install", str(install), "--old-package", str(old), "--new-package", str(package),
-                "--target", target, "--channel", "prerelease", "--confirm-offline-update"]
+                "--target", target, "--channel", "stable", "--confirm-offline-update"]
 
     def setup_case(root, old_payload):
         install = root / ("Companion installation.AppImage" if PLATFORM == "linux" else "Companion installation")
@@ -285,7 +287,7 @@ def exercise(work, sha, evidence):
             try:
                 co.run_offline(profile=profile, install=install, helper=old_payload,
                                old_package=old, new_package=wrong, current=OLD, target=WRONG,
-                               platform=PLATFORM, channel="prerelease", public_key=pub)
+                               platform=PLATFORM, channel="stable", public_key=pub)
             except ValueError as exc:
                 require("native startup probe" in str(exc), f"Unexpected failure: {exc}")
             else:
@@ -307,7 +309,7 @@ def exercise(work, sha, evidence):
                 settings = {"app.onboarded": True, "app.last_route": "#/home",
                             "app.language": "en", "app.restore_popouts": False,
                             "app.start_minimized": False, "app_updates.auto_check": False,
-                            "app_updates.channel": "prerelease", "live.ntfy.enabled": False,
+                            "app_updates.channel": "stable", "live.ntfy.enabled": False,
                             "live.phenomena.enabled": False, "reference.auto_update": False,
                             "updates.auto_check": False, "backup.auto_hours": 0, "game.watch": False}
                 storage.set_settings({k: v for k, v in settings.items() if k in DEFAULTS})
@@ -345,15 +347,15 @@ def exercise(work, sha, evidence):
                 (root / "installation-lock-checked").touch()
                 report["checks"]["native_runtime_holds_installation_lock"] = "pass"
                 require(parent.wait(timeout=540) == 0, "Old native GUI did not close normally")
-                previous = json.loads((gui_evidence / "gui-0.8.2.json").read_text(encoding="utf-8"))
+                previous = json.loads((gui_evidence / "gui-1.0.1.json").read_text(encoding="utf-8"))
                 expected = {"signed_download_via_real_checker", "decline_initial_no_unused_helper",
                             "cancel_preparation_no_unused_helper", "decline_restart_no_unused_helper",
                             "restart_consent_confirmed"}
                 require(previous["result"] == "pass" and set(previous["checks"]) == expected,
                         "Native consent sequence failed")
                 report["checks"]["native_consent_and_cancel"] = "pass"
-                await_file(gui_evidence / "gui-0.9.0.json", 480)
-                restarted = json.loads((gui_evidence / "gui-0.9.0.json").read_text(encoding="utf-8"))
+                await_file(gui_evidence / "gui-1.0.2.json", 480)
+                restarted = json.loads((gui_evidence / "gui-1.0.2.json").read_text(encoding="utf-8"))
                 require(restarted["result"] == "pass" and restarted["checks"] == ["new_native_home_loaded"],
                         "New native GUI did not reopen")
                 deadline = time.monotonic() + 90

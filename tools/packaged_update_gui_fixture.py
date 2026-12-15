@@ -24,7 +24,7 @@ def _packaged_gui_qa(shell):
     packages = Path(config["packages"]).resolve()
     if (not evidence.is_relative_to(temp) or not packages.is_relative_to(temp)
             or shell.ctx.paths.root.resolve() != Path(config["profile"]).resolve()
-            or __version__ not in ("0.8.2", "0.9.0")):
+            or __version__ not in ("1.0.1", "1.0.2")):
         raise RuntimeError("Unexpected GUI fixture paths or version")
 
     def record(name, value):
@@ -64,14 +64,14 @@ def _packaged_gui_qa(shell):
                           and shell.main.view.page().renderProcessPid() > 0
                           and shell.app.platformName() not in ("offscreen", "minimal"))
 
-    if __version__ == "0.8.2":
+    if __version__ == "1.0.1":
         # The real checker reads and verifies the actual signed package bytes.
         # Only its network transport is substituted; no signature/health bypass.
         checker = shell.ctx.app_updates
         suffix = "windows-x86_64.zip" if sys.platform == "win32" else "x86_64.AppImage"
         files = {}
         releases = {}
-        for version in ("0.8.2", "0.9.0"):
+        for version in ("1.0.1", "1.0.2"):
             name = "PokeMMO-Companion-" + version + "-" + suffix
             package = packages / name
             prefix = APPROVED_DOWNLOAD_PREFIXES[0] + "v" + version + "/"
@@ -87,15 +87,15 @@ def _packaged_gui_qa(shell):
 
         def opener(url, timeout):
             if url == RELEASES_URL:
-                return io.BytesIO(json.dumps([releases["0.9.0"], releases["0.8.2"]]).encode())
-            if url == API + "v0.8.2":
+                return io.BytesIO(json.dumps([releases["1.0.2"], releases["1.0.1"]]).encode())
+            if url == API + "v1.0.1":
                 if state["phase"] == 1:
                     # Make the real Cancel control exercisable without racing fast local IO.
                     deadline = time.monotonic() + 10
                     while (time.monotonic() < deadline and shell.install_cancel is not None
                            and not shell.install_cancel.is_set()):
                         time.sleep(0.1)
-                return io.BytesIO(json.dumps(releases["0.8.2"]).encode())
+                return io.BytesIO(json.dumps(releases["1.0.1"]).encode())
             return files[url].open("rb")
 
         checker.opener = opener
@@ -118,7 +118,7 @@ def _packaged_gui_qa(shell):
                         " && [...document.querySelectorAll('.home-roamers img')].every(i => i.complete && i.naturalWidth > 0))",
                         ready)
                 return
-            if __version__ == "0.9.0":
+            if __version__ == "1.0.2":
                 capture(shell.main, "restarted-native-home.png")
                 checks.append("new_native_home_loaded")
                 finish(True)
@@ -153,7 +153,7 @@ def _packaged_gui_qa(shell):
                         # Old process exits through production shutdown; only the
                         # newly started target can produce the restart receipt.
                         checks.append("restart_consent_confirmed")
-                        record("gui-0.8.2.json", {"version": __version__, "result": "pass",
+                        record("gui-1.0.1.json", {"version": __version__, "result": "pass",
                                "checks": checks, "qt_platform": shell.app.platformName()})
                         timer.stop()
                     button = modal.button(QMessageBox.StandardButton.Yes if phase == 3 else QMessageBox.StandardButton.No)

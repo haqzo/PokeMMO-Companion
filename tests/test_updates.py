@@ -121,7 +121,7 @@ def test_bad_signature_wrong_checksum_and_bad_contents_are_refused(tmp_path):
         dst.writestr("run_me.py", "print('no')")
     evil = buf.getvalue()
     with pytest.raises(RefDataError, match="unexpected"):
-        u.install({**entry, "sha256": hashlib.sha256(evil).hexdigest()}, package=evil)
+        u.install({**entry, "sha256": hashlib.sha256(evil).hexdigest(), "bytes": len(evil)}, package=evil)
     # a truncated (interrupted) download is refused; nothing half-installed remains
     cut = pkg[: len(pkg) // 2]
     with pytest.raises(RefDataError):
@@ -465,3 +465,71 @@ def test_signed_changed_record_reloads_and_rolls_back(ctx, client, tmp_path):
     assert client.call("POST", "/api/reference/rollback")[0] == 200
     assert ctx.dex.species[1]["catch_rate"] == original
     assert ctx.dex.manifest["dataset_revision"] == 20
+
+
+@pytest.mark.parametrize("url", [
+    "http://data.example.invalid/reference.zip",
+    "https://user@data.example.invalid/reference.zip",
+    "https://data.example.invalid:444/reference.zip",
+    "https://data.example.invalid/reference.zip#fragment",
+])
+def test_reference_refuses_unsafe_url_before_transport(tmp_path, url):
+    u = ReferenceUpdater(tmp_path / "ref", opener=lambda *a: pytest.fail("network used"))
+    with pytest.raises(RefDataError, match="HTTPS"):
+        u._get(url, 100)
+
+
+def test_reference_redirect_policy_before_follow_and_after_response(tmp_path):
+    import urllib.request
+    req = urllib.request.Request(INDEX_URL)
+    handler = refdata._ReferenceRedirect()
+    for target in ("https://other.example.invalid/index.json", "http://data.example.invalid/index.json"):
+        with pytest.raises(RefDataError):
+            handler.redirect_request(req, None, 302, "Found", {}, target)
+    allowed = handler.redirect_request(req, None, 302, "Found", {},
+                                       "https://data.example.invalid/index-new.json")
+    assert allowed.full_url == "https://data.example.invalid/index-new.json"
+
+    class Redirected(_Resp):
+        def geturl(self):
+            return "https://other.example.invalid/index.json"
+
+        def read(self, *args):
+            pytest.fail("unapproved response body was read")
+
+    u = ReferenceUpdater(tmp_path / "ref", opener=lambda *a: Redirected(b"{}"))
+    with pytest.raises(RefDataError, match="redirected"):
+        u._get(INDEX_URL, 100)
+
+
+def test_signed_reference_length_mismatch_refused(tmp_path):
+    key, pub = _keys()
+    pkg, entry = build_package(_bundled_dir(tmp_path), revision=2)
+    entry.update(url="https://data.example.invalid/r2.zip", bytes=len(pkg) + 1)
+    u = _updater(tmp_path, {INDEX_URL: _index(key, [entry]), entry["url"]: pkg}, pub)
+    assert u.check()["available"] == entry
+    with pytest.raises(RefDataError, match="length"):
+        u.install(entry)
+    assert not u.active.exists() and not u.staging.exists()
+
+
+def test_reference_failed_activation_restores_current(tmp_path, monkeypatch):
+    from pathlib import Path
+    _, pub = _keys()
+    source = _bundled_dir(tmp_path)
+    p2, e2 = build_package(source, revision=2)
+    p3, e3 = build_package(source, revision=3)
+    u = _updater(tmp_path, {}, pub)
+    u.install(e2, package=p2)
+    original_replace = Path.replace
+
+    def fail_staging_replace(self, target):
+        if self == u.staging and target == u.active:
+            raise OSError("simulated activation failure")
+        return original_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", fail_staging_replace)
+    with pytest.raises(RefDataError, match="activation failed"):
+        u.install(e3, package=p3)
+    assert u.load_current()["manifest"]["dataset_revision"] == 2
+    assert not u.staging.exists()
