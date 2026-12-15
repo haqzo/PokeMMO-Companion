@@ -170,6 +170,7 @@ DEFAULTS: dict[str, Any] = {
 for _tool in TOOLS:
     DEFAULTS[f"window.{_tool}.mode"] = "standard"
     DEFAULTS[f"window.{_tool}.panel_size"] = "inherit"
+    DEFAULTS[f"window.{_tool}.panel_dimensions"] = {}     # independent panel only; saved manual size
     if _tool in ("timers","events","legendaries","cave","reports"):
         DEFAULTS[f"window.{_tool}.toolbar_action"] = "preview" if _tool in ("legendaries","cave") else "widget"
     DEFAULTS[f"window.{_tool}.pinned"] = False
@@ -296,6 +297,15 @@ def validate(key: str, value: Any) -> Any:
     if key.endswith(".geometry") and value is not None:
         if not (isinstance(value, dict) and all(k in value for k in ("w", "h"))):
             raise SettingsError("geometry must be {x?, y?, w, h}")
+    if key.startswith("window.") and key.endswith(".panel_dimensions"):
+        if value == {}:
+            return {}
+        if (not isinstance(value, dict) or set(value) != {"preset", "w", "h"}
+                or value["preset"] not in ("small", "medium", "large")
+                or type(value["w"]) is not int or type(value["h"]) is not int
+                or not 220 <= value["w"] <= 4000 or not 120 <= value["h"] <= 3000):
+            raise SettingsError("invalid independent panel dimensions")
+        return dict(value)
     if key == "calculator.saved":
         if not isinstance(value, list) or len(value) > 100:
             raise SettingsError("invalid saved calculations")
@@ -490,6 +500,12 @@ class Settings:
 
     def update(self, patch: dict[str, Any]) -> dict[str, Any]:
         clean = {k: validate(k, v) for k, v in patch.items()}
+        # An explicit preset resets a manual size. Full backups can supply both.
+        for tool in TOOLS:
+            key = f"window.{tool}.panel_size"
+            if key in clean or ("window.workspace.panel_size" in clean
+                               and clean.get(key, self.get(key)) == "inherit"):
+                clean.setdefault(f"window.{tool}.panel_dimensions", {})
         for key, manual in _AUTO_WIDTH_KEYS.items():
             if key not in clean and any(k in clean for k in manual):
                 clean[key] = False

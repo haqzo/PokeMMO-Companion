@@ -32,6 +32,17 @@ def fit_window(win: Rect, screens: list[Rect], min_visible: int = 120) -> Rect:
     return (nx, ny, w2, h2)
 
 
+def resize_panel_rect(win: Rect, delta: tuple[int, int], edges: tuple[bool, bool, bool, bool],
+                      minimum: tuple[int, int], maximum: tuple[int, int]) -> Rect:
+    """Resize selected edges while keeping the opposite edge anchored (logical pixels)."""
+    x, y, w, h = win
+    dx, dy = delta
+    left, top, right, bottom = edges
+    nw = max(minimum[0], min(maximum[0], w + (dx if right else -dx if left else 0)))
+    nh = max(minimum[1], min(maximum[1], h + (dy if bottom else -dy if top else 0)))
+    return x + (w - nw if left else 0), y + (h - nh if top else 0), nw, nh
+
+
 def anchored_tool(anchor: Rect, size: tuple[int, int], screen: Rect,
                   occupied: list[Rect] | None = None, gap: int = 8,
                   orientation: str = "horizontal") -> Rect:

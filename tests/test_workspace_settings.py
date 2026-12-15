@@ -250,3 +250,38 @@ def test_recommended_width_preserves_legacy_manual_values(ctx):
     assert settings.get(prefix + "horizontal_auto_width") is False
     settings.update({prefix + "horizontal_auto_width": True})
     assert settings.get(prefix + "follow_panel_width") is False
+
+
+def test_independent_panel_resize_keeps_opposite_edges_and_bounds():
+    from companion.shell.geometry import resize_panel_rect
+    rect = (-500, 60, 400, 320)
+    minimum, maximum = (380, 280), (700, 600)
+    assert resize_panel_rect(rect, (0, 60), (False, False, False, True), minimum, maximum) == (-500, 60, 400, 380)
+    assert resize_panel_rect(rect, (-60, 0), (True, False, False, False), minimum, maximum) == (-560, 60, 460, 320)
+    assert resize_panel_rect(rect, (0, -50), (False, True, False, False), minimum, maximum) == (-500, 10, 400, 370)
+    assert resize_panel_rect(rect, (60, 0), (False, False, True, False), minimum, maximum) == (-500, 60, 460, 320)
+    assert resize_panel_rect(rect, (999, 999), (True, True, False, False), minimum, maximum) == (-480, 100, 380, 280)
+    assert resize_panel_rect(rect, (999, 999), (False, False, True, True), minimum, maximum) == (-500, 60, 700, 600)
+
+
+def test_independent_panel_dimensions_validation_and_reset(ctx):
+    from companion.settings import DEFAULTS, Settings
+    key = "window.storyline.panel_dimensions"
+    value = {"preset": "medium", "w": 510, "h": 520}
+    assert DEFAULTS[key] == {}
+    assert validate(key, value) == value
+    assert validate(key, {}) == {}
+    for bad in (None, [], {"preset": "medium", "w": True, "h": 520},
+                dict(value, w=0), dict(value, h=99999), dict(value, preset="inherit"),
+                dict(value, unknown=1)):
+        with pytest.raises(SettingsError):
+            validate(key, bad)
+    ctx.settings.update({key: value})
+    assert Settings(ctx.storage).get(key) == value
+    ctx.settings.update({"window.workspace.panel_size": "large"})
+    assert ctx.settings.get(key) == {}
+    ctx.settings.update({"window.storyline.panel_size": "medium", key: value})
+    ctx.settings.update({"window.workspace.panel_size": "small"})
+    assert ctx.settings.get(key) == value
+    ctx.settings.update({"window.storyline.panel_size": "medium"})
+    assert ctx.settings.get(key) == {}

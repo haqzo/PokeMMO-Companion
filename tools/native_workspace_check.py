@@ -500,7 +500,7 @@ def main():
                 assert w.pos()==anchor and independent.size()==fixed
                 w.reanchor_widget(independent)
                 assert w.pos()==anchor and independent.size()==fixed
-                result["checks"].append("move fixed widget independently and return to toolbar")
+                result["checks"].append("move widget independently and return to toolbar")
                 # Actual X11 pointer input, not just keyboard movement or
                 # directly invoking the widget's drag handler.
                 if QApplication.platformName()=="xcb" and shutil.which("xdotool"):
@@ -533,7 +533,7 @@ def main():
                     w.reanchor_widget(independent)
                     yield 300
                     assert w.pos()==anchor and independent.size()==fixed
-                    result["checks"].append("X11 pointer drag moves only the fixed widget")
+                    result["checks"].append("X11 pointer drag moves only the independent widget")
                 else:
                     assert not os.environ.get("PMC_REQUIRE_NATIVE_POINTER"), "native pointer test requires xcb and xdotool"
                     result["checks"].append("X11 pointer drag not exercised on this backend")
@@ -626,17 +626,106 @@ def main():
             assert w.width()==independent.width()
             result["checks"].append("actual toolbar preview opens, dismisses and opens a persistent widget only on request")
             before_size=independent.size()
-            assert independent.minimumSize()==before_size==independent.maximumSize()
-            independent.resize(900,900)
-            assert independent.size()==before_size
+            assert independent.minimumWidth()<=before_size.width()<independent.maximumWidth()
+            independent.resize(before_size.width()+42,before_size.height()+32)
+            yield 600
+            assert independent.width()==before_size.width()+42 and independent.height()==before_size.height()+32
+            assert w.width()==independent.width()
+            assert ctx.settings.get("window.calculator.panel_dimensions")["w"]==independent.width()
             _settings_set(ctx,{"window.calculator.panel_size":"large"})
             yield 400
             assert independent.width()>before_size.width()
             assert w.width()==independent.width()
-            assert independent.minimumSize()==independent.maximumSize()
+            assert ctx.settings.get("window.calculator.panel_dimensions")=={}
             _settings_set(ctx,{"window.calculator.panel_size":"inherit"})
             yield 400
             assert independent.size()==before_size
+            # Reproduce the reported Storyline bug using real desktop pointer
+            # events on both runner platforms, not direct resize() calls.
+            from PySide6.QtGui import QCursor
+            assert "storyline" not in shell.popouts
+            _settings_set(ctx,{"window.workspace.follow_panel_width":False})
+            yield 400
+            story=shell.open_popout("storyline","standard","#/")
+            yield from ready(story.view,"document.querySelector('.popout-body[data-render-status=ready]')")
+            area=story.screen().availableGeometry()
+            story.move(area.center()-story.rect().center())
+            story.raise_()
+            story.activateWindow()
+            yield 400
+            launcher=w.geometry()
+            other_geometry={key:p.geometry() for key,p in shell.popouts.items() if p is not story}
+
+            def pointer_move(pos):
+                if QApplication.platformName()=="xcb":
+                    subprocess.run(["xdotool","mousemove",str(pos.x()),str(pos.y())],check=True,timeout=5)
+                elif QApplication.platformName()=="windows":
+                    QCursor.setPos(pos)
+                else:
+                    raise RuntimeError("native pointer resize requires Windows or X11")
+
+            def pointer_button(down):
+                if QApplication.platformName()=="xcb":
+                    subprocess.run(["xdotool","mousedown" if down else "mouseup","1"],check=True,timeout=5)
+                else:
+                    import ctypes
+                    ctypes.windll.user32.mouse_event(0x0002 if down else 0x0004,0,0,0,0)
+
+            def drag(start,dx,dy):
+                pointer_move(start)
+                yield 120
+                pointer_button(True)
+                try:
+                    yield 120
+                    pointer_move(start+QPoint(dx,dy))
+                    yield 220
+                finally:
+                    pointer_button(False)
+                yield 650
+
+            for name,dx,dy in (("bottom",0,28),("right",28,0),("top",0,-18),("left",-18,0),
+                               ("top-left",-18,-18),("top-right",18,-18),
+                               ("bottom-left",-18,18),("bottom-right",18,18)):
+                grip=story.resize_surfaces[name]
+                assert grip.isVisible(),name
+                old=story.geometry()
+                yield from drag(grip.mapToGlobal(grip.rect().center()),dx,dy)
+                new=story.geometry()
+                assert abs(new.width()-old.width()-abs(dx))<=2,(name,old,new)
+                assert abs(new.height()-old.height()-abs(dy))<=2,(name,old,new)
+                assert abs((new.right()-old.right()) if dx<0 else (new.left()-old.left()))<=2,(name,old,new)
+                assert abs((new.bottom()-old.bottom()) if dy<0 else (new.top()-old.top()))<=2,(name,old,new)
+            assert w.geometry()==launcher
+            assert all(shell.popouts[key].geometry()==geo for key,geo in other_geometry.items())
+            remembered=story.size()
+            assert ctx.settings.get("window.storyline.panel_dimensions") == {
+                "preset":"medium","w":remembered.width(),"h":remembered.height()}
+            if video:
+                story.screen().grabWindow(0).save(str(out/"21a-storyline-manual-resize.png"))
+            _settings_set(ctx,{"window.workspace.locked":True})
+            yield 400
+            assert story.minimumSize()==remembered==story.maximumSize()
+            assert not any(grip.isVisible() for grip in story.resize_surfaces.values())
+            yield from drag(story.mapToGlobal(QPoint(story.width()-4,story.height()-4)),26,26)
+            assert story.size()==remembered
+            _settings_set(ctx,{"window.workspace.locked":False})
+            yield 400
+            story.close()
+            yield 400
+            story=shell.open_popout("storyline","standard","#/")
+            yield from ready(story.view,"document.querySelector('.popout-body[data-render-status=ready]')")
+            assert story.size()==remembered
+            _settings_set(ctx,{"window.storyline.panel_size":"inherit"})
+            yield 400
+            assert ctx.settings.get("window.storyline.panel_dimensions")=={}
+            assert story.size()!=remembered
+            story.close()
+            yield 300
+            shell.open_popout("calculator","standard","#/")
+            _settings_set(ctx,{"window.workspace.follow_panel_width":True})
+            yield 400
+            assert independent.size()==before_size and w.width()==independent.width()
+            result["checks"].append("actual desktop pointer resizes Storyline on all edges and corners; independent geometry, lock, reopen and preset reset")
             assert w.height()<=36,(w.width(),w.height())
             if video:
                 yield 1800

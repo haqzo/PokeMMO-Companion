@@ -1,4 +1,4 @@
-"""Native workspace with fixed independent panels and connected compatibility."""
+"""Native workspace with independently resizable panels and connected compatibility."""
 from __future__ import annotations
 
 import base64
@@ -14,7 +14,7 @@ from PySide6.QtGui import QCursor, QGuiApplication, QPixmap, QPainterPath, QRegi
 from PySide6.QtWidgets import QDockWidget, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QSizePolicy, QWidget, QVBoxLayout, QToolButton, QInputDialog, QMessageBox, QToolTip
 
 from .qt_shell import TOOL_TITLES, _make_view, _settings_set, _ui_zoom
-from .geometry import fit_window, anchored_tool, hover_label_rect
+from .geometry import fit_window, anchored_tool, hover_label_rect, resize_panel_rect
 from .hover_art import resolve_hover_art_list
 from ..config import BUNDLED_DATA_DIR
 from PySide6.QtGui import QImageReader
@@ -231,7 +231,7 @@ class ActivityLabel(QLabel):
 
 
 class WidgetDragSurface(QWidget):
-    """Move a fixed widget independently; never move or resize its launcher."""
+    """Move a widget independently; never move or resize its launcher."""
     def __init__(self,pane):
         super().__init__(pane)
         self.pane=pane
@@ -293,6 +293,68 @@ class WidgetDragSurface(QWidget):
         super().keyPressEvent(e)
 
 
+class WidgetResizeSurface(QWidget):
+    """Narrow native input target at a panel edge; no global event filter."""
+
+    def __init__(self, pane, name, edges, cursor):
+        super().__init__(pane)
+        self.pane, self.edges = pane, edges
+        self.setObjectName("panel-resize-" + name)
+        self.setAttribute(Qt.WA_NoSystemBackground)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setCursor(cursor)
+        self.origin = None
+        self.hide()
+
+    def paintEvent(self, e):
+        # A nonzero alpha lets Windows layered windows receive edge input
+        # even where a stacked widget has no visible content.
+        if self.pane.tool in WIDGET_STACKS:
+            painter = QPainter(self)
+            painter.fillRect(self.rect(), QColor(0, 0, 0, 2))
+
+    def mousePressEvent(self, e):
+        p = self.pane
+        w = p.workspace
+        if e.button() != Qt.LeftButton or not w.separate or w.pref("locked"):
+            return super().mousePressEvent(e)
+        if w.shell.caps["position"]:
+            g = p.geometry()
+            self.origin = ((g.x(), g.y(), g.width(), g.height()), e.globalPosition().toPoint())
+        else:
+            # Native Wayland must let the compositor resize the window.
+            flags = [flag for on, flag in zip(self.edges, (Qt.LeftEdge, Qt.TopEdge,
+                                                          Qt.RightEdge, Qt.BottomEdge)) if on]
+            edges = flags[0]
+            for flag in flags[1:]:
+                edges |= flag
+            handle = p.windowHandle()
+            if handle is not None:
+                handle.startSystemResize(edges)
+        e.accept()
+
+    def mouseMoveEvent(self, e):
+        p = self.pane
+        if (self.origin is not None and e.buttons() & Qt.LeftButton
+                and p.workspace.separate and not p.workspace.pref("locked")):
+            initial, start = self.origin
+            delta = e.globalPosition().toPoint() - start
+            p.setGeometry(*resize_panel_rect(initial, (delta.x(), delta.y()), self.edges,
+                                             (p.minimumWidth(), p.minimumHeight()),
+                                             (p.maximumWidth(), p.maximumHeight())))
+            e.accept()
+            return
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        if self.origin is not None:
+            self.origin = None
+            self.pane.flush_panel_size()
+            e.accept()
+            return
+        super().mouseReleaseEvent(e)
+
+
 class ToolPane(QDockWidget):
     def __init__(self, workspace, tool, mode, route):
         super().__init__(workspace.shell.tr_ui(TOOL_TITLES[tool]), workspace)
@@ -307,6 +369,11 @@ class ToolPane(QDockWidget):
         self.fit_id = uuid.uuid4().hex
         self.floating_geometry = None
         self.panel_size_key = None
+        self.panel_locked = None
+        self._applying_panel_size = False
+        self.panel_resize_timer = QTimer(self)
+        self.panel_resize_timer.setSingleShot(True)
+        self.panel_resize_timer.timeout.connect(self.remember_panel_size)
         self.widget_mask_timer = QTimer(self)
         self.widget_mask_timer.setSingleShot(True)
         self.widget_mask_timer.timeout.connect(self.update_widget_mask)
@@ -317,10 +384,72 @@ class ToolPane(QDockWidget):
         self.drag_handle=WidgetDragSurface(self)
         self.panel_edge=GlassEdge(workspace,self)
         self.panel_edge.hide()
+        edges = {
+            "left": ((True, False, False, False), Qt.SizeHorCursor),
+            "top": ((False, True, False, False), Qt.SizeVerCursor),
+            "right": ((False, False, True, False), Qt.SizeHorCursor),
+            "bottom": ((False, False, False, True), Qt.SizeVerCursor),
+            "top-left": ((True, True, False, False), Qt.SizeFDiagCursor),
+            "top-right": ((False, True, True, False), Qt.SizeBDiagCursor),
+            "bottom-left": ((True, False, False, True), Qt.SizeBDiagCursor),
+            "bottom-right": ((False, False, True, True), Qt.SizeFDiagCursor),
+        }
+        self.resize_surfaces = {name: WidgetResizeSurface(self, name, sides, cursor)
+                                for name, (sides, cursor) in edges.items()}
         self.view.titleChanged.connect(self.update_title)
         self.topLevelChanged.connect(self.prevent_float)
         self.dockLocationChanged.connect(lambda *_: workspace.schedule_save())
         self.view.urlChanged.connect(self.remember_route)
+
+    def update_resize_surfaces(self):
+        """Reserve a thin perimeter; interior transparent gaps remain click-through."""
+        enabled = self.workspace.separate and self.isFloating() and not self.workspace.pref("locked")
+        width, height = self.width(), self.height()
+        edge, corner = 6, 10
+        rects = {
+            "left": (0, corner, edge, max(0, height-2*corner)),
+            "right": (width-edge, corner, edge, max(0, height-2*corner)),
+            "top": (corner, 0, max(0, width-2*corner), edge),
+            "bottom": (corner, height-edge, max(0, width-2*corner), edge),
+            "top-left": (0, 0, corner, corner),
+            "top-right": (width-corner, 0, corner, corner),
+            "bottom-left": (0, height-corner, corner, corner),
+            "bottom-right": (width-corner, height-corner, corner, corner),
+        }
+        region = QRegion()
+        for name, handle in self.resize_surfaces.items():
+            handle.setGeometry(*rects[name])
+            handle.setVisible(enabled)
+            if enabled:
+                handle.raise_()
+                region = region.united(QRegion(handle.geometry()))
+            else:
+                handle.origin = None
+        return region
+
+    def remember_panel_size(self):
+        w = self.workspace
+        if (not w.separate or not self.isFloating() or self._applying_panel_size
+                or self.panel_size_key is None or w.shell.popouts.get(self.tool) is not self):
+            return
+        # A delayed resize must not overwrite a newer explicit preset.
+        if w.panel_size(self) != self.panel_size_key:
+            return
+        choice, old_size = self.panel_size_key
+        size = (self.width(), self.height())
+        if size == old_size:
+            return
+        self.panel_size_key = (choice, size)
+        _settings_set(w.shell.ctx, {f"window.{self.tool}.panel_dimensions":
+                                  {"preset": choice, "w": size[0], "h": size[1]}})
+        if w.active_panel_tool == self.tool:
+            w.sync_panel_width(self)
+        w.schedule_save()
+
+    def flush_panel_size(self):
+        if self.panel_resize_timer.isActive():
+            self.panel_resize_timer.stop()
+            self.remember_panel_size()
 
     def panel_radius(self):
         return min(7, self.width()/2, self.height()/2)
@@ -340,18 +469,20 @@ class ToolPane(QDockWidget):
         if self.panel_edge.isVisible():
             self.panel_edge.raise_()
             self.panel_edge.update()
+        self.update_resize_surfaces()
 
     def update_widget_mask(self):
         w=self.workspace
         if not w.separate:
             self.drag_handle.hide()
             self.panel_edge.hide()
+            self.update_resize_surfaces()
             if not self.mask().isEmpty(): self.clearMask()
             return
         if not self.isVisible() or w.shell.popouts.get(self.tool) is not self:
             return
-        # The fixed native size is unchanged. Only the visible widget rows
-        # receive input; the empty part and the gaps expose the game below.
+        # Visible rows receive input; interior gaps expose the game below.
+        # An unlocked panel reserves a narrow perimeter for manual resize.
         expr="""(()=>{const b=document.querySelector('.popout-body[data-render-status=ready]');
         const d=document.querySelector('.ws-widget-drag-area');
         const rect=d?.getBoundingClientRect();
@@ -395,7 +526,8 @@ class ToolPane(QDockWidget):
                 path.addRoundedRect(QRectF(origin.x()+x,origin.y()+y,max(1,r-x),max(1,b-y)),radius,radius)
                 mask=mask.united(QRegion(path.toFillPolygon().toPolygon()))
             mask=mask.intersected(QRegion(self.rect()))
-            if not mask.isEmpty(): self.setMask(mask)
+            if not mask.isEmpty():
+                self.setMask(mask.united(self.update_resize_surfaces()))
             else: self.apply_full_panel_shape()
         self.view.page().runJavaScript("JSON.stringify("+expr+")",measured)
 
@@ -441,6 +573,7 @@ class ToolPane(QDockWidget):
             self.widget_mask_timer.stop()
             self.drag_handle.hide()
             self.panel_edge.hide()
+            self.update_resize_surfaces()
             if self.workspace.shell.caps["window_opacity"]:self.setWindowOpacity(1.0)
             self.clearMask()
 
@@ -464,15 +597,20 @@ class ToolPane(QDockWidget):
         super().resizeEvent(e)
         if hasattr(self,"workspace") and self.workspace.separate and self.isFloating():
             self.workspace.schedule_save()
-            if hasattr(self,"widget_mask_timer"):
-                if self.tool not in WIDGET_STACKS and hasattr(self,"panel_edge"):self.apply_full_panel_shape()
+            if hasattr(self,"resize_surfaces"):
+                if self.tool not in WIDGET_STACKS:self.apply_full_panel_shape()
+                else:self.update_resize_surfaces()
                 self.widget_mask_timer.start(100)
+                if (self.panel_size_key is not None and not self._applying_panel_size
+                        and not self.workspace.pref("locked")):
+                    self.panel_resize_timer.start(250)
 
     def update_title(self, title):
         if title.endswith(" — PokeMMO Companion"):
             self.setWindowTitle(title.removesuffix(" — PokeMMO Companion"))
 
     def closeEvent(self, e):
+        self.flush_panel_size()
         self.workspace.shell.popouts.pop(self.tool, None)
         super().closeEvent(e)
         if not self.workspace.shell.quitting:
@@ -1099,23 +1237,51 @@ class Workspace(QMainWindow):
             self.position_floating(pane,(pane.width(),pane.height()))
             self.schedule_save()
 
-    def panel_size(self,pane,screen=None):
-        choice=self.shell.ctx.settings.get(f"window.{pane.tool}.panel_size")
-        if choice not in ("small","medium","large"):
-            choice=self.pref("panel_size") or "medium"
+    def panel_bounds(self,pane,screen=None):
         screen=screen or pane.screen() or self.screen()
         available=None
         if screen:
             a=screen.availableGeometry()
             available=(a.width(),a.height())
-        return choice,fixed_panel_size(pane.tool,choice,available)
+        maximum=(min(4000,max(220,available[0]-16)), min(3000,max(120,available[1]-16))) if available else (4000,3000)
+        minimum=fixed_panel_size(pane.tool,"small",available)
+        return minimum,maximum,available
+
+    def panel_size(self,pane,screen=None):
+        choice=self.shell.ctx.settings.get(f"window.{pane.tool}.panel_size")
+        if choice not in ("small","medium","large"):
+            choice=self.pref("panel_size") or "medium"
+        minimum,maximum,available=self.panel_bounds(pane,screen)
+        size=fixed_panel_size(pane.tool,choice,available)
+        custom=self.shell.ctx.settings.get(f"window.{pane.tool}.panel_dimensions")
+        if isinstance(custom,dict) and custom.get("preset")==choice and all(type(custom.get(k)) is int for k in ("w","h")):
+            size=tuple(max(lo,min(hi,custom[k])) for k,lo,hi in zip(("w","h"),minimum,maximum))
+        return choice,size
+
+    def configure_panel_size(self,pane,choice,size,screen=None):
+        minimum,maximum,_=self.panel_bounds(pane,screen)
+        pane.panel_resize_timer.stop()
+        pane._applying_panel_size=True
+        try:
+            pane.setMinimumSize(0,0)
+            pane.setMaximumSize(*maximum)
+            pane.setMinimumSize(*minimum)
+            pane.resize(*size)
+            if self.pref("locked"):
+                pane.setFixedSize(*size)
+            pane.panel_size_key=(choice,size)
+            pane.panel_locked=bool(self.pref("locked"))
+        finally:
+            pane._applying_panel_size=False
+        pane.update_resize_surfaces()
 
     def apply_panel_size(self,pane):
+        pane.flush_panel_size()
         key,size=self.panel_size(pane)
-        if pane.panel_size_key!=(key,size):
-            pane.setFixedSize(*size)
-            pane.panel_size_key=(key,size)
-            if self.shell.caps["position"] and pane.screen():
+        changed=pane.panel_size_key!=(key,size)
+        if changed or pane.panel_locked!=bool(self.pref("locked")):
+            self.configure_panel_size(pane,key,size)
+            if changed and self.shell.caps["position"] and pane.screen():
                 a=pane.screen().availableGeometry()
                 pane.move(min(max(pane.x(),a.left()),max(a.left(),a.right()-pane.width()+1)),
                           min(max(pane.y(),a.top()),max(a.top(),a.bottom()-pane.height()+1)))
@@ -1124,7 +1290,8 @@ class Workspace(QMainWindow):
             self.schedule_save()
 
     def float_tool(self,pane,restored=None):
-        pane.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
+        pane.setFeatures(QDockWidget.DockWidgetClosable | QDockWidget.DockWidgetFloatable |
+                         (QDockWidget.NoDockWidgetFeatures if self.pref("locked") else QDockWidget.DockWidgetMovable))
         pane.use_panel_chrome(True)
         pane.setFloating(True)
         pane.setAllowedAreas(Qt.NoDockWidgetArea)
@@ -1133,16 +1300,21 @@ class Workspace(QMainWindow):
         if restored and self.shell.caps["position"]:
             screen=QGuiApplication.screenAt(QPoint(restored["x"],restored["y"])) or screen
         key,size=self.panel_size(pane,screen)
+        self.configure_panel_size(pane,key,size,screen)
         self.sync_panel_width(pane,size[0])
-        self.position_floating(pane,size,restored)
-        pane.setFixedSize(*size)
-        pane.panel_size_key=(key,size)
+        pane._applying_panel_size=True
+        try:
+            self.position_floating(pane,size,restored)
+        finally:
+            pane._applying_panel_size=False
         pane.widget_mask_timer.start(250)
 
     def switch_presentation(self,separate):
         """Switch existing views, not their data; retain the connected dock arrangement."""
         self.stop_auto_fit()
         panes=list(self.shell.popouts.values())
+        for pane in panes:
+            pane.flush_panel_size()
         if separate and not self.collapsed:
             self.expanded_size=(self.width(),self.height())
             self.saved_docks=self.saveState(1)
@@ -1160,6 +1332,8 @@ class Workspace(QMainWindow):
             self.setMaximumHeight(16777215)
             for pane in panes:
                 pane.panel_size_key=None
+                pane.panel_locked=None
+                pane.panel_resize_timer.stop()
                 pane.setMinimumSize(0,0)
                 pane.setMaximumSize(16777215,16777215)
                 pane.use_panel_chrome(False)
@@ -1213,7 +1387,7 @@ class Workspace(QMainWindow):
             pane=self.shell.popouts.get(tool)
             if pane is not None and pane.fit_id==fit_id:
                 pane.widget_mask_timer.start(100)
-            return  # fixed panels never resize on content changes
+            return  # independent panels never resize on content changes
         pane = self._fit_pane
         if pane is not None and pane.tool == tool and pane.fit_id == fit_id:
             self._fit_timer.start(150)
@@ -1236,7 +1410,7 @@ class Workspace(QMainWindow):
             return
         pane = next(iter(self.shell.popouts.values()))
         if self.separate:
-            return  # choose a panel size in Settings instead
+            return  # independent panels use manual edges or Settings presets
         self.stop_auto_fit()
         self.expand()
         self.resize(*self.natural_size(pane.tool, pane.mode, use_saved=False))
@@ -1749,6 +1923,7 @@ class Workspace(QMainWindow):
                 self.saved_docks=self.saveState(1)
             tools=[]
             for t,p in self.shell.popouts.items():
+                p.flush_panel_size()
                 row={"tool":t,"mode":p.mode,"route":p.saved_route}
                 if self.separate and p.isFloating() and self.shell.caps["position"]:
                     g=p.geometry()
