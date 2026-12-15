@@ -1,0 +1,87 @@
+name: Post-1.0 Maintenance A isolated qualification
+on:
+  push:
+    branches: ['qa/post-1.0-maintenance-a']
+    paths: ['.github/workflows/post-1-maintenance-a.yml']
+permissions:
+  contents: read
+jobs:
+  qualification:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      COMPANION_NO_SPAWN: '1'
+      PMC_REAL_ALPHAPEDIA: '0'
+      PYTHONUTF8: '1'
+      QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu --disable-dev-shm-usage
+      PMC_FULL_SHOWCASE: '1'
+      PMC_STAGE4_SCREENSHOTS: '1'
+      PMC_AUDIT_FOCUS_ROUTES: '["#/tools/typechart","#/tools/natures","#/settings/data","#/settings/updates"]'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 37d72a320f080664cabf50052aed9e77fa84b957
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13.14'
+      - name: Confirm exact candidate and clean checkout
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "37d72a320f080664cabf50052aed9e77fa84b957"
+          test -z "$(git status --porcelain)"
+          git rev-parse HEAD HEAD^{tree}
+      - name: Native Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg dbus-x11 gnome-keyring xvfb xauth openbox picom wmctrl xdotool libxcb-cursor0 libxkbcommon-x11-0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libasound2t64 libgbm1 libgl1 libegl1 libpulse0 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libxcb-xfixes0 libxcb-sync1 libxcb-render0 libxcb-shm0 libxcb-xkb1 libxcb-util1 libx11-xcb1 libxcb-glx0 libxkbcommon0 libfontconfig1
+      - name: Windows native desktop
+        if: runner.os == 'Windows'
+        run: python tools/stage4_windows_display.py
+      - name: Install source test dependencies
+        id: deps
+        run: |
+          python -m pip install -r requirements-native.txt -r requirements-dev.txt PySide6==6.10.2 psutil cryptography==50.0.2 playwright==1.65.2
+          python -m playwright install chromium
+      - name: Syntax and affected updater and UI regression
+        shell: bash
+        run: |
+          python -m py_compile companion/services/refdata.py tests/test_updates.py
+          node --input-type=module --check < ui/js/shell.js
+          python -m pytest -q -rs tests/test_updates.py tests/test_update_stage.py tests/test_update_transaction.py tests/test_update_swap.py tests/test_update_coordinator.py tests/test_update_launch.py tests/test_cli.py tests/ui/test_ui_flows.py --junitxml="$RUNNER_TEMP/maintenance-regression.xml"
+      - name: Reference package fixture and offline reference data
+        if: always() && !cancelled() && steps.deps.outcome == 'success'
+        shell: bash
+        run: |
+          python tools/reference_readiness_check.py
+          python tools/clean_install_check.py
+      - name: Real Linux Qt focused routes
+        if: always() && !cancelled() && runner.os == 'Linux' && steps.deps.outcome == 'success'
+        env:
+          QT_QPA_PLATFORM: xcb
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          xvfb-run -a -s '-screen 0 1600x1000x24' bash -c 'set -e; openbox & picom --config /dev/null --backend xrender & sleep 1; python -u tools/native_surface_audit.py "$1"' _ "$RUNNER_TEMP/maintenance-native"
+      - name: Real Windows Qt focused routes
+        if: always() && !cancelled() && runner.os == 'Windows' && steps.deps.outcome == 'success'
+        env:
+          QT_QPA_PLATFORM: windows
+        run: |
+          $env:GITHUB_SHA = (git rev-parse HEAD)
+          python -u tools/native_surface_audit.py "$env:RUNNER_TEMP/maintenance-native"
+      - name: Preserve regression and native evidence
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: maintenance-a-${{ matrix.os }}-37d72a320f080664cabf50052aed9e77fa84b957
+          path: |
+            ${{ runner.temp }}/maintenance-regression.xml
+            ${{ runner.temp }}/maintenance-native
+          if-no-files-found: warn
+          retention-days: 30
