@@ -93,6 +93,7 @@ DEFAULTS: dict[str, Any] = {
     "guides.active_run": None,
     "guides.extras_open": False,
     "guides.popout_extras_open": False,
+    "guides.show_timers": True,
     # Live / notifications
     "live.community.enabled": False,         # local structured observations
     "live.community.receive": False,         # optional loopback test feed

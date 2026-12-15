@@ -1,4 +1,4 @@
-import { api, h, post, saveSettings, setting, toast } from './core.js';
+import { api, h, icon, post, saveSettings, setting, toast } from './core.js';
 import { t } from './i18n.js';
 
 export const REGIONS = ['kanto', 'johto', 'hoenn', 'sinnoh', 'unova'];
@@ -55,4 +55,24 @@ export function storyExtrasDetails(key, className, summary, panel) {
   const details = h('details', { class: className, open: setting(key) === true ? '' : null }, summary, panel);
   summary.addEventListener('click', () => saveSettings({ [key]: !details.open }).catch(() => {}));
   return details;
+}
+
+// The preference is shared by the main storyline and all its floating presets.
+// It is visual only: no timer, template, team or progress writes occur here.
+export function storyTimerToggle(compact = false) {
+  const label = t(setting('guides.show_timers') !== false ? 'ui.guide_hide_timers' : 'ui.guide_show_timers');
+  const button = h('button', { class: 'btn small ghost story-timer-toggle', type: 'button',
+    dataset: { storyTimersToggle: '1' }, title: label, 'aria-label': label,
+    onclick: async () => {
+      button.disabled = true;
+      try { await saveSettings({ 'guides.show_timers': setting('guides.show_timers') === false }); }
+      catch (error) { toast(error.message, { kind: 'warn' }); }
+      finally { button.disabled = false; }
+    } }, icon('clock'), compact ? null : h('span', { class: 'story-timer-label' }, label));
+  return button;
+}
+
+export function storyTimerSummary(key) {
+  return h('span', { dataset: { storyTimersSummary: key } },
+    t(setting('guides.show_timers') !== false ? key : 'ui.team'));
 }

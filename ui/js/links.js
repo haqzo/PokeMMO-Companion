@@ -94,7 +94,7 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
     if (e.isComposing || (e.key !== 'ArrowDown' && !(universal && e.key === 'Enter'))) return;
     draw();
     const first = list.querySelector('.list-row');
-    if (first) { e.preventDefault(); if (e.key === 'Enter') first.click(); else first.focus(); }
+    if (first) { e.preventDefault(); e.stopPropagation(); if (e.key === 'Enter') first.click(); else first.focus(); }
   });
   list.addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;

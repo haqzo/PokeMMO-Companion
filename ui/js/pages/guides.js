@@ -9,7 +9,7 @@ import { go, openPopout } from '../shell.js';
 import { downloadJson } from '../components.js';
 import { guideExtras } from '../guide-extras.js';
 import { REGIONS, storyChapters, visibleStorySteps, changeStory, refreshStoryWhenIdle,
-  patchStory, checkStory, moveStory, revealStoryStep, storyExtrasDetails } from '../storyline.js';
+  patchStory, checkStory, moveStory, revealStoryStep, storyExtrasDetails, storyTimerToggle, storyTimerSummary } from '../storyline.js';
 
 let unsub = [];
 let renderVersion = 0;
@@ -190,13 +190,14 @@ export async function render(el, route) {
     }) }, icon('undo'), translateUI('ui.b274_guides_003')),
     h('button', { class: 'btn ghost small', onclick: () => bulkMark().catch(error => toast(error.message, { kind: 'warn' })),
       disabled: !st.active_step_id }, translateUI('ui.guide_check_current')),
+    storyTimerToggle(),
     st.finished ? h('strong', { class: 'small' }, translateUI('ui.guide_finished')) : null);
   page.append(header, controls);
   const gx = guideExtras({ key: `story:${run.id}:${region}`, title: `${cap(region)} storyline · ${run.display}`, run: run.id,
     steps: Object.fromEntries(st.steps.map((s) => [s.id, s.text.slice(0, 40)])) });
   unsub.push(gx.dispose);
   page.append(storyExtrasDetails('guides.extras_open', 'gx-story',
-    h('summary', { class: 'small' }, translateUI('ui.b274_guides_006')), gx.panel()));
+    h('summary', { class: 'small' }, storyTimerSummary('ui.b274_guides_006')), gx.panel()));
   gx.load().catch((e) => console.warn(e));
 
   if (st.changed.length) {

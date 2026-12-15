@@ -162,7 +162,9 @@ async function openSummary(el, sel, selForm) {
   pane.dataset.id = String(sel);
   await renderDetail(pane, sel, { back: () => go('#/pokedex'), form: selForm });
   pane.scrollTop = keepScroll;
-  if (!pane.contains(document.activeElement)) pane.focus({ preventScroll: true });
+  // Detail rendering may finish after a search or other modal has opened.
+  // Never steal keyboard focus from that foreground dialog.
+  if (!document.querySelector('.modal-back') && !pane.contains(document.activeElement)) pane.focus({ preventScroll: true });
   gridEl && gridEl.querySelectorAll('.dex-card.selected').forEach((c) => c.classList.remove('selected'));
   const card = gridEl && gridEl.querySelector(`[data-entry="${sel}"]`);
   if (card) card.classList.add('selected');

@@ -184,8 +184,11 @@ def test_local_universal_search_opens_canonical_routes(clean, pg, orientation):
         _until(pg, "location.hash === '#/pokedex/25'")
         pg.locator('[data-action="universal-search"]').click()
         field.fill("Market Hub")
+        refs = pg.locator('.modal [role=option]').evaluate_all(
+            "rows => rows.map(row => [row.dataset.kind, row.dataset.ref])")
+        assert refs[0] == ["destination", "#/tools/market"], refs
         field.press("Enter")
-        _until(pg, "location.hash === '#/tools/market'")
+        pg.wait_for_function("location.hash === '#/tools/market'", timeout=10000)
         pg.locator('[data-action="universal-search"]').click()
         field.fill("Pikachu")
         field.press("Escape")

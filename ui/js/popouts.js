@@ -12,7 +12,7 @@ import { t } from './i18n.js';
 import { guideContext } from './shortcuts.js';
  import { communityActions, communityBar, communitySavedRoute } from './pages/community.js';
 import { REGIONS, storyChapters, visibleStorySteps, changeStory, refreshStoryWhenIdle,
-  patchStory, checkStory, moveStory, revealStoryStep, storyExtrasDetails } from './storyline.js';
+  patchStory, checkStory, moveStory, revealStoryStep, storyExtrasDetails, storyTimerToggle, storyTimerSummary } from './storyline.js';
 
 let root, bodyEl, mode, savedMode;
 const MODES = [['compact', 'C', 'Compact'], ['standard', 'S', 'Standard'], ['expanded', 'E', 'Expanded']];
@@ -288,7 +288,7 @@ export async function loadPopoutExtras() {
     if (popGx) popGx.dispose();
     popGx = guideExtras({ ...ctx, nav: openInMain });
     const ready = popGx.load().catch((e) => console.warn(e));
-    const summary = h('summary', { class: 'small' }, icon('clock'), translateUI('ui.guide_popout_timer_team'));
+    const summary = h('summary', { class: 'small' }, preference ? storyTimerSummary('ui.guide_popout_timer_team') : [icon('clock'), translateUI('ui.guide_popout_timer_team')]);
     const panel = popGx.panel();
     const box = preference ? storyExtrasDetails(preference, 'gx-pop', summary, panel)
       : h('details', { class: 'gx-pop', open: open ? '' : null }, summary, panel);
@@ -391,6 +391,7 @@ async function storyline(el) {
     control(translateUI('ui.guide_popout_previous'), 'back', () => move('prev', previous), !cur || !previous),
     control(translateUI('ui.guide_popout_next'), 'chev', () => move('next', next), !cur || !next),
     control(translateUI('ui.guide_jump_current'), 'target', hideDone && done.has(cur?.id) ? toggleDone : revealCurrent, !cur), filter,
+    storyTimerToggle(true),
     h('span', { class: 'tiny muted grow' }, st.finished ? translateUI('ui.guide_finished') : cur
       ? translateUI('ui.guide_popout_position', { step: i + 1, total: steps.length }) : null));
   const character = mode !== 'compact' && runs.runs.length > 1

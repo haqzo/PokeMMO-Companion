@@ -2715,3 +2715,9 @@ html.workspace-glass body.workspace-fixed-panel .ws-live-overview>section {borde
 .market-hub-page [data-view][aria-pressed=true]{color:var(--accent);border-color:currentColor}
 .ph-filters .input{width:auto;flex:1 1 140px}
 .ph-filters input.input{flex:2 1 190px}
+
+/* Storyline-only display preference; custom guides and standalone timers are unaffected. */
+.story-timers-hidden .story-page .gx-step,
+.story-timers-hidden .story-page .gx-timers,
+.story-timers-hidden .story-popout-body .story-pop-timers,
+.story-timers-hidden .story-popout-body .gx-timers { display: none !important; }

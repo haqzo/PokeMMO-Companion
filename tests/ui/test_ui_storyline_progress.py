@@ -259,3 +259,51 @@ def test_native_minimum_viewport_keeps_navigation_and_objective(story, page):
     pw.expect(scroller.locator(".popout-foot")).to_have_count(0)
     pw.expect(page.locator(".popout-root > .popout-foot")).to_be_visible()
     assert not page.errors
+
+
+def test_storyline_timer_visibility_shared_and_non_destructive(story, page, browser):
+    run, steps = create_hoenn(story)
+    region = "hoenn"
+    key = f"story:{run['id']}:{region}"
+    step = story.ctx.guides.state(run["id"], region)["active_step_id"]
+    story.ctx.guide_extras.put(key, {
+        "timers": [{"name": "Region timer", "seconds": 900}],
+        "step_timers": {step: [{"name": "Step timer", "seconds": 900}]},
+    })
+    story.ctx.settings.update({"guides.extras_open": True, "guides.popout_extras_open": True})
+    go(page, story, "#/guides/storyline")
+    pw.expect(page.locator(".step.current .gx-step-timer")).to_be_visible()
+    pw.expect(page.locator(".gx-story .gx-timers")).to_be_visible()
+    page.locator(".step.current .gx-step-timer").get_by_role("button", name="Start").click()
+    pw.expect(page.locator(".step.current .gx-step-timer")).to_contain_text("Running")
+    before = story.ctx.guide_extras.get(key)
+    progress = story.ctx.guides.state(run["id"], region)["done"]
+    timer_id = story.ctx.timers.list(key)["timers"][0]["id"]
+    pop = browser.new_page(viewport={"width": 555, "height": 475})
+    try:
+        pop.goto(story.srv.url("", popout="storyline", mode="standard"))
+        pw.expect(pop.locator(".pop-step .gx-step-timer").first).to_be_visible()
+        page.get_by_role("button", name="Hide timers", exact=True).click()
+        pw.expect(page.get_by_role("button", name="Show timers", exact=True)).to_be_visible()
+        pw.expect(page.locator(".step.current .gx-step")).to_be_hidden()
+        pw.expect(page.locator(".gx-story .gx-timers")).to_be_hidden()
+        pw.expect(page.locator(".gx-story .gx-team")).to_be_visible()
+        pw.expect(pop.get_by_role("button", name="Show timers", exact=True)).to_be_visible()
+        pw.expect(pop.locator(".story-pop-timers").first).to_be_hidden()
+        pw.expect(pop.locator(".gx-pop .gx-timers")).to_be_hidden()
+        pw.expect(pop.locator(".gx-pop .gx-team")).to_be_visible()
+        assert story.ctx.settings.get("guides.show_timers") is False
+        page.reload()
+        pw.expect(page.get_by_role("button", name="Show timers", exact=True)).to_be_visible()
+        pw.expect(page.locator(".step.current .gx-step")).to_be_hidden()
+        pop.get_by_role("button", name="Show timers", exact=True).click()
+        pw.expect(page.locator(".step.current .gx-step-timer")).to_be_visible()
+        pw.expect(pop.locator(".gx-pop .gx-timers")).to_be_visible()
+        assert story.ctx.settings.get("guides.show_timers") is True
+        assert story.ctx.guide_extras.get(key) == before
+        assert story.ctx.guides.state(run["id"], region)["done"] == progress
+        assert story.ctx.timers.get(timer_id)["state"] == "running"
+        assert not page.errors
+    finally:
+        pop.close()
+        story.ctx.timers.delete(timer_id)

@@ -434,6 +434,18 @@ export function applyAppearance(s = state.settings) {
   if (POPOUT) scale *= (s[`window.${POPOUT}.text_scale`] || 100) / 100;
   root.style.setProperty('--scale', String(scale));
   root.classList.toggle('high-contrast', !!s['appearance.high_contrast']);
+  const storyTimersVisible = s['guides.show_timers'] !== false;
+  root.classList.toggle('story-timers-hidden', !storyTimersVisible);
+  const storyTimerLabel = translateUI(storyTimersVisible ? 'ui.guide_hide_timers' : 'ui.guide_show_timers');
+  for (const button of document.querySelectorAll('[data-story-timers-toggle]')) {
+    button.setAttribute('aria-label', storyTimerLabel);
+    button.title = storyTimerLabel;
+    const label = button.querySelector('.story-timer-label');
+    if (label) label.textContent = storyTimerLabel;
+  }
+  for (const label of document.querySelectorAll('[data-story-timers-summary]')) {
+    label.textContent = translateUI(storyTimersVisible ? label.dataset.storyTimersSummary : 'ui.team');
+  }
   root.classList.toggle('workspace-glass', s['window.workspace.glass'] !== false && !s['appearance.high_contrast']);
   root.classList.toggle('workspace-square', s['window.workspace.rounded'] === false);
   applyTheme(s['appearance.theme'], root, { highContrast: !!s['appearance.high_contrast'] });

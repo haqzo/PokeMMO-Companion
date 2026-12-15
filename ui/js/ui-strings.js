@@ -1536,6 +1536,8 @@ export const UI_STRINGS = {
   'ui.guide_extra_start_again': ["Start again", "Iniciar de nuevo", "重新开始"],
   'ui.guide_extra_remove_step_timer': ["Remove this timer from the step (a running timer keeps running in Timers)", "Quitar el temporizador del paso. Si está en marcha, seguirá contando en Temporizadores.", "从此步骤移除计时器。正在运行的计时器会在“计时器”中继续计时。"],
   'ui.guide_extra_add_step_timer': ["Add a timer to this step", "Añadir un temporizador a este paso", "为此步骤添加计时器"],
+  'ui.guide_hide_timers': ["Hide timers", "Ocultar temporizadores", "隐藏计时器"],
+  'ui.guide_show_timers': ["Show timers", "Mostrar temporizadores", "显示计时器"],
   'ui.guide_extra_plus_timer': ["+ timer", "+ temporizador", "+ 计时器"],
   'ui.guide_extra_attach_timer_hint': ["Attach a timer you already made in Tools › Timers", "Vincular un temporizador creado en Herramientas › Temporizadores", "关联在“工具 › 计时器”中创建的计时器"],
   'ui.guide_extra_attach_existing': ["Attach existing", "Vincular existente", "关联已有计时器"],
