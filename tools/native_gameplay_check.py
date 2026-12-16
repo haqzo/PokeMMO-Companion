@@ -19,6 +19,7 @@ from companion.app import AppContext
 from companion.server import CompanionServer
 from companion.shell.qt_shell import QtShell,QSS
 from companion.services import shinyboard as sb
+from native_capture_evidence import capture_distinct
 
 
 def main():
@@ -71,10 +72,8 @@ def main():
             raise RuntimeError("Content not ready: "+expr)
 
         def capture(name, desktop=False):
-            yield 400
-            pix=shell.main.screen().grabWindow(0 if desktop else int(shell.main.winId()))
-            if pix.isNull() or not pix.save(str(out/(name+".png"))):
-                raise RuntimeError("Native capture failed: "+name)
+            route_now=yield from js("location.hash")
+            yield from capture_distinct(shell.main,out,name,report,route_now,desktop=desktop)
             report["checks"].append(name)
             print("Native capture:",name,flush=True)
 

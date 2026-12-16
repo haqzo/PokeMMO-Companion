@@ -22,6 +22,7 @@ from companion.app import AppContext
 from companion.server import CompanionServer
 from companion.shell.qt_shell import QtShell,QSS
 from companion.services import shinyboard
+from native_capture_evidence import capture_distinct
 
 def main():
     out=Path(sys.argv[1]).resolve()
@@ -74,11 +75,9 @@ def main():
                 yield 150
             raise RuntimeError("Content not ready: "+expr)
 
-        def capture(name):
-            yield 400
-            pix=shell.main.screen().grabWindow(int(shell.main.winId()))
-            if pix.isNull() or not pix.save(str(out/(name+".png"))):
-                raise RuntimeError("Native capture failed: "+name)
+        def capture(name, desktop=False):
+            route_now=yield from js("location.hash")
+            yield from capture_distinct(shell.main,out,name,result,route_now,desktop=desktop)
             result["checks"].append(name)
             print("Native capture:",name,flush=True)
 
@@ -263,14 +262,46 @@ def main():
             ctx.storage.set_settings({"app_updates.cache":{"channel":"prerelease","ok":True,"latest":{"version":version,"name":"Synthetic QA release","prerelease":False,"url":"https://github.com/haqzo/PokeMMO-Companion/releases/tag/v"+version,"assets":assets,"notes":"Synthetic test only"}}})
             shell.offer_app_update()
             assert shell.update_dialog is not None and shell.update_dialog.isVisible()
+            yield from capture("18-native-update-prompt",desktop=True)
             shell.update_dialog.reject()
             yield 100
             shell.offer_app_update()
             assert shell.update_dialog is None
             yield from route("#/settings/updates",".reference-review")
             yield from ready("document.querySelector('.update-downloads')?.innerText.includes('No compatible signed package')")
+            yield from capture("19-update-settings-unsigned")
             result["checks"].append("Native once-per-session update prompt and unsigned-package fallback; reference review")
             ctx.settings.update({"app_updates.auto_check":False})
+
+            # Native user-facing proof of the approved contextual QoL flows.
+            # Browser regressions independently cover the state/retry edge cases.
+            shell.main.resize(1440,940)
+            yield from route("#/home","[data-action=universal-search]")
+            yield from js("document.querySelector('[data-action=universal-search]').click();true")
+            yield from ready("document.querySelector('.modal input[type=search]') && document.querySelector('.pick-list')")
+            yield from js("(()=>{const e=document.querySelector('.modal input[type=search]');e.value='Pikachu';e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()")
+            yield from ready("document.querySelector('.pick-list [data-kind=species][data-ref=\\'25\\']')")
+            yield from js("document.querySelector('.pick-list [data-kind=species][data-ref=\\'25\\']').click();true")
+            yield from ready("location.hash==='#/pokedex/25' && document.querySelector('.summary-quick-actions')")
+            yield from ready("document.querySelector('#main')?.dataset.renderedRoute==='#/pokedex/25'")
+            yield from js("document.querySelector('[data-action=universal-search]').click();true")
+            yield from ready("document.querySelector('.search-recent [data-recent-query]') && document.querySelector('.search-recent [data-recent-route=\\'#/pokedex/25\\']')")
+            yield from capture("20-recent-search-and-viewed")
+            yield from js("document.querySelector('[data-recent-route=\\'#/pokedex/25\\']').click();true")
+            yield from ready("!document.querySelector('.modal-back') && document.querySelector('.summary-quick-actions')")
+
+            for tool,label in (("stats","21-contextual-stats"),("catch","22-contextual-catch"),("team","23-contextual-team")):
+                yield from js("document.querySelector('.summary-quick-actions [data-qol-action="+tool+"]').click();true")
+                target="#/tools/"+tool+"?species=25"
+                yield from ready("location.hash==="+json.dumps(target)+" && document.querySelector('#main')?.dataset.renderedRoute==="+json.dumps(target))
+                yield from ready("[...document.querySelectorAll('#main input[list^=species-dl-]')].some(e=>e.value.includes('Pikachu'))")
+                yield from capture(label)
+                if tool!="team":
+                    yield from route("#/pokedex/25?tab=summary",".summary-quick-actions")
+            yield from route("#/tools/locations?region=all&species=25",".loc-poke")
+            yield from ready("document.querySelector('.loc-filters input[list]')?.value.includes('Pikachu')")
+            yield from capture("24-contextual-location-directory")
+            result["checks"].append("Native recent search and contextual stat/catch/team/location handoffs")
             result["status"]="passed"
 
         steps=workload()
