@@ -13,7 +13,7 @@ from companion.config import BUNDLED_DATA_DIR
 from companion.services.sprite_library import SpriteLibrary, image_info
 
 from gifgen import make_gif, make_png
-from showcase_media import approved_showcase_media
+from showcase_media import approved_showcase_media, showcase_digest
 
 ART = json.loads((BUNDLED_DATA_DIR / "form_art.json").read_text(encoding="utf-8"))
 FORMS = json.loads((BUNDLED_DATA_DIR / "forms.json").read_text(encoding="utf-8"))
@@ -61,6 +61,16 @@ def test_artwork_only_in_the_prepared_builtin_library():
     sprites = "companion/data/sprites/"
     assert any(p.as_posix().startswith(sprites) for p in gifs)
     assert not [p for p in gifs if not p.as_posix().startswith(sprites) and p.as_posix() not in approved]
+
+
+def test_approved_showcase_readme_line_endings_are_portable():
+    name = "showcase/1.0.0/README.md"
+    lf = b"# Approved showcase\n\nText.\n"
+    crlf = lf.replace(b"\n", b"\r\n")
+    assert showcase_digest(name, lf) == showcase_digest(name, crlf)
+    assert showcase_digest(name, lf) != showcase_digest(name, b"# Modified showcase\n\nText.\n")
+    for binary in ("showcase/1.0.0/00-header.png", "showcase/1.0.0/00-companion-in-action.gif"):
+        assert showcase_digest(binary, lf) != showcase_digest(binary, crlf)
 
 
 # ---------------------------------------------------------------- real dump
