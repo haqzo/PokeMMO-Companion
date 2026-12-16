@@ -33,7 +33,8 @@
       "docs/releases/0.8.0.md",
       "docs/releases/0.8.1.md",
       "docs/releases/0.8.2.md",
-      "docs/releases/1.0.0.md"
+      "docs/releases/1.0.0.md",
+      "docs/releases/1.1.0.md"
     ],
     "Public showcase media": [
       "showcase/"
@@ -52,7 +53,8 @@
       "docs/reviews/",
       "docs/roadmap/",
       "packaging/release-source.json",
-      "docs/releases/0.9.0.md"
+      "docs/releases/0.9.0.md",
+      "docs/development/"
     ],
     "Tests, development dependencies and maintenance tools": [
       ".github/workflows/windows-regression.yml",

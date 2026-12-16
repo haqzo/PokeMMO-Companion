@@ -4,6 +4,6 @@ PokeMMO Companion is an unofficial desktop tool. It never reads game memory, inj
 code, automates input or counts encounters.
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 APP_NAME = "PokeMMO Companion"
 APP_ID = "pokemmo-companion"

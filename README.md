@@ -14,7 +14,7 @@ Personal Library keeps notes, custom guides and pictures in your local profile. 
 
 > **v1.0.0 release** · [Release notes and downloads](https://github.com/haqzo/PokeMMO-Companion/releases/tag/v1.0.0).
 
-![Companion home dashboard](showcase/after-home.png)
+![Companion home dashboard](showcase/1.0.0/01-home.png)
 
 ## Features
 
@@ -37,19 +37,17 @@ Hosted native Windows testing is not a guarantee of compatibility with every con
 
 ## Showcase
 
-The floating Type Chart adjusts the 17-type matrix as you resize, with scrolling when space is tight. It keeps the selected Full Chart or Focus view as you change modes. Home and Live use the same estimated-time indicators. Active encounter sprites and the current roaming Legendaries follow your motion preferences.
+**[Explore the complete 1.0 showcase →](showcase/1.0.0/)**
 
-![Floating Pokédex alongside PokeMMO gameplay](showcase/screenshots/12-floating-pokedex-in-gameplay.png)
+![Companion in action](showcase/1.0.0/00-companion-in-action.gif)
 
-| Pokédex | Theme customization |
+| Community integrations | Dynamic Workspace |
 | --- | --- |
-| ![Pokédex](showcase/screenshots/02-pokedex.png) | ![Themes](showcase/gifs/themes.gif) |
+| [Alphapedia live reports](showcase/1.0.0/02-alpha-swarm-detail.png) · [ShinyBoard collection](showcase/1.0.0/04-shinyboard.png) | [Horizontal workspace](showcase/1.0.0/07-workspace-horizontal.png) · [Vertical workspace](showcase/1.0.0/08-workspace-vertical.png) |
 
-[Explore more screenshots and demonstrations →](showcase/)
+![Market Hub — Amulet Coin historical observations](showcase/1.0.0/06-market-amulet-coin.png)
 
-| Horizontal Type Chart | Compact Alpha and Swarm window |
-| --- | --- |
-| ![Horizontal column headers and an active matchup](showcase/type-chart-horizontal.png) | ![Compact floating window with Alpha and Swarm history and the Alphapedia reporting link](showcase/reports-compact.png) |
+The market capture shows historical cached observations from the owner-approved UI, not a current quotation. Other 1.0 screenshots use demonstration profiles and reports. [Original showcase archive](showcase/).
 
 ## Installation
 

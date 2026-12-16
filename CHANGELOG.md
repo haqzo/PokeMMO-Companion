@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.0 — candidate
+
+- Refine signed application updates, recovery and signed reference-data delivery.
+- Add local universal search, recent activity, contextual reference navigation and game-update review, including competitive notices with uncertainty preserved.
+- Improve Storyline timer controls, workspace position locking, navigation state and item/move/encounter cross-links.
+- Refresh December 16 encounter records and alternate-form artwork while retaining existing PokeMMO Hub price and history mappings.
+- Correct news localization and rapid navigation behavior on Windows and Linux.
+
+[Candidate installation and compatibility notes](docs/releases/1.1.0.md)
+
 ## v1.0.0
 
 - Edit notes offline with formatting, tables, local pictures and species artwork. Recover drafts and preview portable Library copies.

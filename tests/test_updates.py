@@ -269,7 +269,7 @@ def test_verified_download_and_checksum_mismatch(ctx, tmp_path, monkeypatch, sys
     ("0.8.0", "0.8.1"), ("0.8.1", "0.9.0"), ("0.9.0", "1.0.0"),
     ("0.8.0", "1.0.0"), ("0.8.1", "1.0.0"), ("0.8.2", "1.0.0"),
     ("0.8.1", "0.8.12"), ("0.8.12", "0.9.0"),
-    ("0.9.0", "0.9.11"), ("0.9.11", "1.0.0"), ("1.0.0", "1.0.1"),
+    ("0.9.0", "0.9.11"), ("0.9.11", "1.0.0"), ("1.0.0", "1.0.1"), ("1.0.0", "1.1.0"),
 ])
 def test_release_series_progression(ctx, current, target):
     checker = AppUpdateChecker(ctx.storage, ctx.settings, current=current, public_key="",
@@ -321,7 +321,7 @@ def test_stable_channel_default_preserves_explicit_preference(ctx):
     from companion import __version__
     from companion.release import release_channel
 
-    assert __version__ == "1.0.0"
+    assert __version__ == "1.1.0"
     assert release_channel(__version__) == "stable"
     assert ctx.settings.get("app_updates.channel") == "stable"
     assert ctx.settings.all()["app_updates.channel"] == "stable"
