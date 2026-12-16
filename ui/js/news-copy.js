@@ -2,6 +2,18 @@ import { t } from './i18n.js';
 
 // The snapshot summaries are authored by Companion. Exact source matching prevents stale translations when a news item is revised.
 const SNAPSHOT_KEYS = new Map([
+  ["Independently written summaries of official PokeMMO posts. Full forum posts are not reproduced. 'provenance' says how each summary was checked: 'official-direct' = read from the official post, 'official-via-research' = official URL recorded in the project's Phase 3 research (docs/research/phase-3), 'secondary-crosscheck' = official URL plus details confirmed through an independent community news site (PikaMMO). The official forum blocked automated access during this build, so no item is marked official-direct. The December 16 article was independently summarized using the indexed official changelog; original article provenance is retained.","newsui.dec16_00"],
+  ["Changelog — December 16th, 2026","newsui.dec16_01"],
+  ["The official update expands theme support and refines the game interface, fixes incorrect Sweet Scent horde encounter behavior, and restores missing alternate-form artwork in client exports.","newsui.dec16_02"],
+  ["Gameplay reference","newsui.dec16_03"],
+  ["Sweet Scent encounter behavior was corrected.","newsui.dec16_04"],
+  ["Client exports","newsui.dec16_05"],
+  ["Missing alternate-form battle artwork is available in the new export.","newsui.dec16_06"],
+  ["Desktop and mobile theme support changed; earlier full theme mods may need an update.","newsui.dec16_07"],
+  ["The December 16 reference refresh changes 48 Sweet Scent rows across 26 species and retains explicit client form sprite identities.","newsui.dec16_08"],
+  ["The private importer accepts the updated dump names. Existing PokeMMO Hub price and history mappings remain unchanged.","newsui.dec16_09"],
+  ["Other battle, Alpha Dex and costume changes require individual verification before changing Companion formulas or availability.","newsui.dec16_10"],
+  ["HM Defog can now be found as a field item in four more regions, newly created GTL listings start private to the seller as Pending with a countdown, and a batch of Android, UI-scaling, audio and battle fixes landed.","newsui.dec16_11"],
   ["Automated OverUsed tournament. Signup opens 15 minutes before the start.", "newsui.ou_signup"],
   ["Show off your performance, my disciples!", "newsui.disciples"],
   ["A perfect bouquet", "newsui.bouquet"],

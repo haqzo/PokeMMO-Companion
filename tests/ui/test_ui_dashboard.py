@@ -341,7 +341,9 @@ def test_websites_utility_navigation_preserves_route(app, page):
     utility.click()
     page.wait_for_function("location.hash === '#/tools/links'")
     expect(utility).to_have_attribute("aria-current", "page")
-    go(page,app,"#/tools")
+    expect(page.locator(".bm-card").first).to_be_visible()
+    page.locator('.sidebar [data-nav="tools"]').click()
+    page.wait_for_function("location.hash === '#/tools'")
     expect(page.locator(".tool-cards").first).to_be_visible()
     expect(page.locator(".tool-cards").get_by_text("Websites & links", exact=True)).to_have_count(0)
     app.ctx.settings.update({"appearance.nav":"horizontal"})
@@ -352,3 +354,31 @@ def test_websites_utility_navigation_preserves_route(app, page):
     top_links.click()
     page.wait_for_function("location.hash === '#/tools/links'")
     expect(top_links).to_have_attribute("aria-current", "page")
+
+
+def test_late_websites_response_cannot_replace_tools_hub(app, page):
+    from playwright.sync_api import expect
+    app.ctx.settings.update({"appearance.nav": "vertical", "appearance.sidebar": "full"})
+    go(page, app, "#/home")
+    pending = []
+    page.route("**/api/bookmarks*", lambda route: pending.append(route))
+    try:
+        with page.expect_request(lambda request: "/api/bookmarks" in request.url):
+            page.locator('.sidebar-footer [data-nav="links"]').click()
+        page.wait_for_function("location.hash === '#/tools/links'")
+        page.locator('.sidebar [data-nav="tools"]').click()
+        expect(page.locator(".tool-cards").first).to_be_visible()
+        assert pending, "Expected the bookmark request to remain intercepted"
+        with page.expect_response(lambda response: "/api/bookmarks" in response.url) as received:
+            pending.pop(0).continue_()
+        received.value.finished()
+        # Allow the completed response's async render to settle before asserting.
+        page.wait_for_timeout(250)
+        assert page.url.endswith("#/tools")
+        expect(page.locator(".tool-cards").first).to_be_visible()
+        expect(page.locator(".bm-card")).to_have_count(0)
+        assert not page.errors
+    finally:
+        for route in pending:
+            route.abort()
+        page.unroute("**/api/bookmarks*")

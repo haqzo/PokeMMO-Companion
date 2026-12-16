@@ -58,9 +58,9 @@ export function bookmarkDescription(b) {
   const entry = DEFAULT_DESCRIPTIONS[b.seed_key];
   return entry && entry[0] === b.description ? translateUI(entry[1]) : b.description;
 }
-let unsub = [];
+let unsub = [], renderGeneration = 0;
 const f = { q: '', cat: '', fav: false };
-export function dispose() { unsub.forEach((u) => u()); unsub = []; }
+export function dispose() { renderGeneration++; unsub.forEach((u) => u()); unsub = []; }
 
 export async function openBookmark(b) {
   try {
@@ -88,7 +88,10 @@ async function editDialog(b, categories) {
 
 export async function render(el, route) {
   dispose();
+  const generation = renderGeneration;
+  const active = () => generation === renderGeneration && el.isConnected && location.hash === route.hash;
   let data = await get('/api/bookmarks');
+  if (!active()) return;
   const page = h('div', { class: 'page' });
   mount(el, page);
   page.append(h('div', { class: 'page-head' }, h('button', { class: 'btn ghost', onclick: () => go('#/tools') }, icon('back'), t('tools.title')),
@@ -99,6 +102,7 @@ export async function render(el, route) {
   page.append(body);
   const draw = async (reload) => {
     if (reload) data = await get('/api/bookmarks');
+    if (!active() || !page.isConnected) return;
     const q = f.q.toLowerCase();
     const list = data.bookmarks.filter((b) => (!f.cat || b.category === f.cat) && (!f.fav || b.favourite) &&
       (!q || b.title.toLowerCase().includes(q) || b.url.toLowerCase().includes(q) || b.description.toLowerCase().includes(q) || bookmarkDescription(b).toLowerCase().includes(q) || b.category.toLowerCase().includes(q) || bookmarkCategory(b.category).toLowerCase().includes(q)));
@@ -134,5 +138,5 @@ export async function render(el, route) {
       h('p', { class: 'tiny muted' }, translateUI('ui.b272_web_scope')));
   };
   await draw();
-  unsub.push(on('bookmarks', (d, ev) => { if (ev.origin !== WINDOW_ID) draw(true); }));
+  if (active() && page.isConnected) unsub.push(on('bookmarks', (d, ev) => { if (ev.origin !== WINDOW_ID) draw(true); }));
 }

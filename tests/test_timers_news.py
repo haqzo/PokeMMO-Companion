@@ -257,6 +257,8 @@ class _Resp:
 def test_discovered_changelog_becomes_latest_and_pts_never_does(ctx, monkeypatch):
     import urllib.request
     svc = NewsService(ctx.storage)
+    # Model the November baseline independently of future bundled snapshots.
+    monkeypatch.setitem(svc.snapshot, "articles", [a for a in svc.snapshot["articles"] if a["published"] <= "2026-11-19"])
     monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=0: _Resp(RSS.format(t1="Changelog - December 3rd, 2026", d1="a", d2="b").encode()))
     r = svc.check_feed(manual=False)
     assert r["ok"] and r["count"] == 3
@@ -268,6 +270,19 @@ def test_discovered_changelog_becomes_latest_and_pts_never_does(ctx, monkeypatch
     # the bundled November article is merged with its feed copy (same topic id), not listed twice
     assert sum(1 for x in n["records"] if x["topic_id"] == "201822") == 1
     assert next(x for x in n["records"] if x["topic_id"] == "201822")["has_summary"]
+
+
+def test_older_discovered_update_never_replaces_newer_bundled_update(ctx, monkeypatch):
+    import urllib.request
+    svc = NewsService(ctx.storage)
+    latest = next(a for a in svc.snapshot["articles"] if a["id"] == "changelog-2026-12-16")
+    monkeypatch.setitem(svc.snapshot, "articles", [latest])
+    monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=0: _Resp(RSS.format(t1="Changelog - December 3rd, 2026", d1="a", d2="b").encode()))
+    assert svc.check_feed(manual=False)["ok"]
+    result = svc.listing(now=datetime(2026, 12, 16, 23, tzinfo=timezone.utc))
+    assert result["latest"]["id"] == latest["id"]
+    older = next(r for r in result["records"] if r["topic_id"] == "990100")
+    assert older["discovered"] and older["summary"] is None
 
 
 def test_feed_edits_are_detected_by_title_and_content(ctx, monkeypatch):
@@ -287,6 +302,7 @@ def test_failed_check_backs_off_then_keeps_cache(ctx, monkeypatch):
     import time as _t
     import urllib.request
     svc = NewsService(ctx.storage)
+    monkeypatch.setitem(svc.snapshot, "articles", [a for a in svc.snapshot["articles"] if a["published"] <= "2026-11-19"])
     monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=0: _Resp(RSS.format(t1="Changelog - December 3rd, 2026", d1="a", d2="b").encode()))
     svc.check_feed(manual=False)
 

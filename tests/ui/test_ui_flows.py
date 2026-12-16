@@ -115,7 +115,9 @@ def test_home_reads_official_update_in_app(app, page, monkeypatch):
     page.get_by_role("button", name="Read details").click()
     page.wait_for_selector("article")
     text = page.locator("article").inner_text()
-    assert "Defog" in text and "Original post" in text
+    latest = app.ctx.news.listing()["latest"]
+    assert latest["title"] in text and latest["summary"] in text and "Original post" in text
+    assert page.url.endswith("#/news/" + latest["id"])
     page.get_by_role("button", name="Back").click()
     page.wait_for_selector(".headline")
     assert "No ongoing or upcoming official events" in page.locator(".main").inner_text()

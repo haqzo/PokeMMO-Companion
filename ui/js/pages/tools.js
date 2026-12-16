@@ -60,8 +60,8 @@ export function calcMessage(value) {
 }
 const statShort = (label) => translateUI('boxui.stat_' + label.toLowerCase());
 
-let unsub = [];
-export function dispose() { unsub.forEach((u) => u()); unsub = []; breeding.dispose && breeding.dispose(); calcPage.dispose();  if (typeof ownMod !== 'undefined' && ownMod && ownMod.dispose) ownMod.dispose(); }
+let unsub = [], renderGeneration = 0;
+export function dispose() { renderGeneration++; unsub.forEach((u) => u()); unsub = []; breeding.dispose && breeding.dispose(); calcPage.dispose(); if (typeof ownMod !== 'undefined' && ownMod && ownMod.dispose) ownMod.dispose(); }
 
 const TOOLS = {
   typechart: { title: 'Type matchups', icon: 'shield', group: 'battle', status: 'CORROBORATED', desc: '17-type chart (no Fairy), defensive checker and a two-Pokémon comparison', descKey: 'ui.b272_tool_desc_typechart', render: (el, route) => renderTypeChart(el, route, { compare: true }) },
@@ -105,7 +105,7 @@ function consumeSpecies(route) {
 }
 export async function render(el, route) {
   dispose();
-  if (ownMod && ownMod.dispose) ownMod.dispose();
+  const generation = renderGeneration;
   ownMod = null;
   const tool = route.parts[0];
   if (tool === 'guides') { go('#/guides'); return; }
@@ -114,8 +114,10 @@ export async function render(el, route) {
   }
   if (tool === 'damage') { toast(translateUI('ui.b272_tools_removed'), { kind: 'warn', timeout: 5000 }); go('#/tools'); return; }
   if (tool && TOOLS[tool] && TOOLS[tool].own) {
-    ownMod = await TOOLS[tool].own();
-    await ownMod.render(el, route);
+    const mod = await TOOLS[tool].own();
+    if (generation !== renderGeneration || !el.isConnected || location.hash !== route.hash) return;
+    ownMod = mod;
+    await mod.render(el, route);
     return;
   }
   if (tool && TOOLS[tool]) {
@@ -134,7 +136,7 @@ export async function render(el, route) {
     await t.render(body, route);
     return;
   }
-  renderHub(el);
+  await renderHub(el);
 }
 
 async function renderHub(el) {
