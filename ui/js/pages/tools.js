@@ -93,6 +93,7 @@ const tdesc = (t) => (t.descKey ? tr(t.descKey) : uiLabel(t.desc));
 
 // One draft per tool in this window. Never written to settings or saved documents.
 const drafts = {};
+function routeSpecies(route){const id=Number(route?.query?.get('species'));return Number.isInteger(id)&&id>=1&&id<=649?id:null;}
 export async function render(el, route) {
   dispose();
   if (ownMod && ownMod.dispose) ownMod.dispose();
@@ -116,7 +117,7 @@ export async function render(el, route) {
       h('div', null, h('h1', null, ttl(t)), h('div', { class: 'sub' }, tdesc(t))),
       h('div', { class: 'actions' }, statusBadge(t),
         ['stats', 'catch', 'ev'].includes(tool) ? h('button', { class: 'btn small ghost tool-reset',
-          onclick: () => { delete drafts[tool]; render(el, route); } }, icon('undo'), translateUI('ui.reset')) : null,
+          onclick: () => { delete drafts[tool]; if(route.query.has('species'))go('#/tools/'+tool);else render(el, route); } }, icon('undo'), translateUI('ui.reset')) : null,
         pinButton({ kind: 'tool', id: tool }),
         ['typechart', 'natures', 'breeding', 'calculator'].includes(tool) ? popoutButton(tool) : null)));
     const body = h('div');
@@ -409,9 +410,10 @@ function calculatorSpecies(s, run) {
   return picker;
 }
 
-async function renderStats(el) {
+async function renderStats(el, route) {
   if (!state.boot.dex.imported) { el.append(needsImport()); return; }
   const s = drafts.stats ??= { species: null, level: 50, nature: null, ivs: Object.fromEntries(STATS.map(([k]) => [k, 31])), evs: Object.fromEntries(STATS.map(([k]) => [k, 0])) };
+  if(routeSpecies(route))s.species=routeSpecies(route);
   const out = h('div');
   let seq = 0;
   const run = async () => {
@@ -448,9 +450,10 @@ async function renderStats(el) {
 }
 
 // ------------------------------------------------------------- catch
-async function renderCatch(el) {
+async function renderCatch(el, route) {
   if (!state.boot.dex.imported) { el.append(needsImport()); return; }
   const s = drafts.catch ??= { species: null, hp_percent: 100, max_hp: 100, status: 'none', turn: 1, time: 'day', cave: false, water: false, level: 30, caught_before: false };
+  if(routeSpecies(route))s.species=routeSpecies(route);
   const out = h('div');
   const compare=gameplayMarketPanel({kind:'capture',openItem:openItemSummary});
   let seq=0;
@@ -553,7 +556,11 @@ async function renderTeam(el, route) {
     h('div', { class: 'field' }, h('label', null, translateUI('ui.planner_saved_teams')), h('select', { class: 'input', onchange: (e) => go(e.target.value ? `#/tools/team?team=${e.target.value}` : '#/tools/team') },
       h('option', { value: '' }, translateUI('ui.planner_new_team')), teams.map((x) => h('option', { value: x.id, selected: doc && x.id === doc.id ? 'selected' : null }, x.name + (x.data && x.data.purpose ? ` · ${purposeLabel(x.data.purpose)}` : ''))))),
     used.length ? h('span', { class: 'small muted' }, translateUI('ui.planner_team_links', { count: number(used.length) })) : null);
-  const editor = await teamEditor(doc, { onSaved: (res) => go('#/tools/team?team=' + res.id), onDeleted: () => go('#/tools/team') });
+  const draft=doc?null:(drafts.team??={});
+  const editor=await teamEditor(doc,{draft,seedSpecies:doc?null:routeSpecies(route),onSaved:res=>{if(!doc)delete drafts.team;go('#/tools/team?team='+res.id);},onDeleted:()=>go('#/tools/team')});
+  if(!doc)picker.append(h('button',{class:'btn ghost small',dataset:{clearTeamDraft:'1'},onclick:async()=>{
+    if(await confirmDialog(translateUI('qol.clear_team_draft'),translateUI('qol.clear_team_confirm'),translateUI('ui.reset'))){delete drafts.team;go('#/tools/team');}
+  }},translateUI('qol.clear_team_draft')));
   mount(el, h('div', { class: 'stack' }, picker, editor));
 }
 

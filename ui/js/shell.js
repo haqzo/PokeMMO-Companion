@@ -6,6 +6,7 @@ import { installTimerSound } from './timer-sound.js';
 import { h, mount, icon, logo, state, setting, saveSettings, on, reportToast, post, SHELL, TOKEN, toast, debounce, get, pad3 } from './core.js';
 import { t, LANGS, lang } from './i18n.js';
 import { SETTINGS_SECTIONS, SETTINGS_ALIASES } from './settings-sections.js';
+import { recordViewedResource } from './entity-search.js';
 
 // Load route modules only when requested, not in every floating tool.
 const home = () => import('./pages/home.js');
@@ -304,7 +305,7 @@ async function renderRoute() {
     // Start the route render now; retain its existing same-page and async data behavior.
     const pending = mod.render(host, r, { samePage });
     Promise.resolve(pending).then(()=>{
-      if(seq===routeSequence&&host===mainEl){host.dataset.renderStatus='ready';host.dataset.renderedRoute=r.hash;}
+      if(seq===routeSequence&&host===mainEl){host.dataset.renderStatus='ready';host.dataset.renderedRoute=r.hash;recordViewedResource(location.hash);}
     }).catch(e => {
       if (seq !== routeSequence || host !== mainEl) return;
       host.dataset.renderStatus='error';

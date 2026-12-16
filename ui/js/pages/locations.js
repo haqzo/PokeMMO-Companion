@@ -18,6 +18,7 @@ export const CATEGORIES = [['all', 'ui.loc_all_locations'], ['routes', 'ui.loc_r
   ['islands', 'ui.loc_islands'], ['special', 'ui.loc_special_areas']];
 const f = { q: '', species: null, type: '', method: '', horde: false, time: '', season: '' };
 const ui = { cat: 'all', sub: 'all' };
+let rememberedRegion=null, rememberedScroll=0;
 function resetContextFilters(species=null) {
   Object.assign(f,{q:'',species,type:'',method:'',horde:false,time:'',season:''});
   ui.cat='all';ui.sub='all';
@@ -106,11 +107,11 @@ const KIND_LABEL = { town: 'ui.loc_kind_town', route: 'ui.loc_kind_route', sea: 
 export async function render(el, route) {
   dispose();
   const q = route.query || new URLSearchParams();
-  let region = q.get('region') || setting('locations.region') || 'kanto';
+  let region = q.get('region') || rememberedRegion || setting('locations.region') || 'kanto';
   if (region !== 'all' && !REGIONS.includes(region)) region = 'kanto';
   let sel = route.parts[1] ? decodeURIComponent(route.parts[1]) : null;
   if (sel && REGIONS.includes(sel.split(':')[0])) region = sel.split(':')[0];
-  if (q.has('species') || sel) resetContextFilters(contextSpecies(q));
+  if (q.has('species') || sel || q.has('region')) {rememberedScroll=0;if(q.has('species')||sel)resetContextFilters(contextSpecies(q));}
   const page = h('div', { class: 'page flush loc-page' });
   mount(el, page);
   page.append(h('div', { class: 'page-head', style: { padding: '14px 18px 4px' } },
@@ -184,7 +185,7 @@ export async function explorer(host, { region, sel, variant = 'page', nav = go }
   const searchBox = h('div', { class: 'search loc-search', role: 'search' }, icon('search'), searchIn);
   const clearFilters = () => {
     resetContextFilters();
-    searchIn.value = '';
+    searchIn.value = '';savedScroll=0;listScroller().scrollTop=0;
     explorer(host, { region, sel: null, variant, nav });
   };
   const filters = h('div', { class: 'loc-filters' },
@@ -267,7 +268,8 @@ export async function explorer(host, { region, sel, variant = 'page', nav = go }
   // ---- detail
   // Who scrolls the directory: its own pane on wide windows, the whole explorer when narrow.
   const listScroller = () => (wrap.classList.contains('narrow') ? wrap : listPane);
-  let savedScroll = 0;
+  let savedScroll=variant==='page'?rememberedScroll:0;
+  if(variant==='page')unsub.push(()=>{rememberedRegion=region;rememberedScroll=selected?savedScroll:listScroller().scrollTop;});
   function closeDetail() {
     const key = selected && selected.key;
     selected = null;
@@ -325,6 +327,7 @@ export async function explorer(host, { region, sel, variant = 'page', nav = go }
   ro.observe(wrap);
   unsub.push(() => ro.disconnect());
   draw();
+  if(variant==='page'&&!sel&&savedScroll)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(wrap.isConnected&&!selected)listScroller().scrollTop=savedScroll;}));
   if (sel) {
     const key = sel.startsWith('place:') ? sel.slice(6) : null;
     const e = key ? entries.find((x) => x.key === key) : entries.find((x) => x.location_ids.includes(sel));

@@ -1,5 +1,18 @@
 // Application UI messages, with English source and translated values kept together.
 export const UI_STRINGS = {
+  'search.recent': ["Recent activity (this session)","Actividad reciente (esta sesión)","近期活动（本次会话）"],
+  'search.recent_queries': ["Searches","Búsquedas","搜索"],
+  'search.recent_views': ["Viewed","Vistos","最近浏览"],
+  'search.clear_history': ["Clear history","Borrar historial","清除历史"],
+  'qol.wild_locations': ["Wild locations","Ubicaciones salvajes","野生分布"],
+  'qol.new_team_species': ["Prepare team with this Pokémon","Preparar equipo con este Pokémon","使用此宝可梦准备队伍"],
+  'qol.team_draft_full': ["The unsaved team has no free slots. No Pokémon was replaced.","El equipo sin guardar no tiene espacios libres. No se sustituyó ningún Pokémon.","未保存的队伍没有空位，未替换任何宝可梦。"],
+  'qol.clear_team_draft': ["Clear unsaved team","Borrar equipo sin guardar","清除未保存的队伍"],
+  'qol.clear_team_confirm': ["Discard the unsaved team draft? Saved teams will not be changed.","¿Descartar el borrador sin guardar? No se modificarán los equipos guardados.","是否丢弃未保存的队伍草稿？已保存的队伍不会更改。"],
+  'qol.workspace_locked': ["Position locked","Posición bloqueada","位置已锁定"],
+  'qol.workspace_unlocked': ["Position unlocked","Posición desbloqueada","位置已解锁"],
+  'qol.update_install_help': ["The verified package is ready. Installation requires your confirmation and the update process protects your current installation and profile.","El paquete verificado está listo. La instalación requiere tu confirmación y protege la instalación actual y tu perfil.","已验证的软件包已就绪。安装需要你的确认，更新流程将保护当前安装和个人资料。"],
+  'qol.update_checking': ["Checking for updates…","Buscando actualizaciones…","正在检查更新…"],
   'search.pages': ["Pages & tools","Páginas y herramientas","页面和工具"],
   'search.partial': ["Some local sources are unavailable:","Algunas fuentes locales no están disponibles:","部分本地来源不可用："],
   'search.shiny_hunts': ["Shiny hunts","Cazas variocolor","闪光狩猎"],

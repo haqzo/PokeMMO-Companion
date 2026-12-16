@@ -706,10 +706,12 @@ def main():
             yield 400
             assert story.minimumSize()==remembered==story.maximumSize()
             assert not any(grip.isVisible() for grip in story.resize_surfaces.values())
+            assert (yield from js(w.toolbar,"document.querySelector('.ws-settings-button').dataset.locked"))=="true"
             yield from drag(story.mapToGlobal(QPoint(story.width()-4,story.height()-4)),26,26)
             assert story.size()==remembered
             _settings_set(ctx,{"window.workspace.locked":False})
             yield 400
+            assert (yield from js(w.toolbar,"document.querySelector('.ws-settings-button').dataset.locked"))=="false"
             story.close()
             yield 400
             story=shell.open_popout("storyline","standard","#/")

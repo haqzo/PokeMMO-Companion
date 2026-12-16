@@ -35,3 +35,21 @@ export function createEntityIndex(pool){
     return hits.slice(0,Math.max(0,Math.min(100,Number.isInteger(limit)?limit:80))).map(x=>x.p);
   }};
 }
+
+// Session-local history, bounded and never sent to providers or written to disk.
+const recentRoutes=[], recentQueries=[];
+function remember(list,value,limit){
+  const at=list.indexOf(value);if(at!==-1)list.splice(at,1);
+  list.unshift(value);list.splice(limit);
+}
+export function recordViewedResource(route){
+  if(typeof route!=='string')return;
+  const path=route.split('?')[0];
+  if(path.startsWith('#/')&&path.length<=512)remember(recentRoutes,path,12);
+}
+export function recordSearchQuery(query){
+  const value=typeof query==='string'?query.trim().slice(0,120):'';
+  if(value)remember(recentQueries,value,8);
+}
+export function recentSearchHistory(){return {routes:[...recentRoutes],queries:[...recentQueries]};}
+export function clearSearchHistory(){recentRoutes.length=0;recentQueries.length=0;}

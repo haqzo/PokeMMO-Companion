@@ -1,6 +1,6 @@
 import { lang, t, uiLabel } from './i18n.js';
 import { formLabel, gameTerm, itemCategory, itemLabel, speciesLabel } from './game-locale.js';
-import { createEntityIndex } from './entity-search.js';
+import { createEntityIndex, recentSearchHistory, recordSearchQuery, clearSearchHistory } from './entity-search.js';
 // Shared entity links between the connected tools (Notes ↔ Pokédex, Items, Locations, Box, Guides).
 import { h, mount, icon, get, api, post, modal, toast, debounce, relTime, pad3, spriteOrFallback, POPOUT, SHELL } from './core.js';
 
@@ -77,6 +77,24 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
   const list = h('div', { class: 'list-rows pick-list', role: 'listbox', 'aria-label': t('ui.results') });
   let kindF = 'all';
   const input = h('input', { class: 'input', type: 'search', placeholder: t(universal ? 'common.search' : 'personal.link_search'), 'aria-label': t(universal ? 'common.search' : 'personal.link_search_aria') });
+  const recent=h('div',{class:'stack tight search-recent',hidden:true});
+  const routeOf=p=>p.kind==='destination'?p.ref:LINK_META[p.kind]?.route(p.ref);
+  const recentIndex=new Map(pool.map(p=>[routeOf(p),p]));
+  const choose=p=>{chosen=p;list.closest('.modal')?.querySelector('.m-foot .btn.primary')?.click();};
+  function drawRecent(){
+    if(!universal)return;
+    const history=recentSearchHistory();
+    const viewed=history.routes.map(r=>recentIndex.get(r)).filter(Boolean);
+    recent.hidden=!!input.value.trim()||(!viewed.length&&!history.queries.length);
+    if(recent.hidden){mount(recent);return;}
+    mount(recent,
+      h('div',{class:'row wrap'},h('strong',{class:'small grow'},t('search.recent')),
+        h('button',{class:'btn ghost small',dataset:{clearSearchHistory:'1'},onclick:()=>{clearSearchHistory();drawRecent();input.focus();}},t('search.clear_history'))),
+      history.queries.length?h('div',{class:'row wrap'},h('span',{class:'tiny muted'},t('search.recent_queries')),
+        history.queries.map(q=>h('button',{class:'chip btnlike',dataset:{recentQuery:'1'},onclick:()=>{input.value=q;draw();input.focus();}},q))):null,
+      viewed.length?h('div',{class:'row wrap'},h('span',{class:'tiny muted'},t('search.recent_views')),
+        viewed.slice(0,8).map(p=>h('button',{class:'chip btnlike',dataset:{recentRoute:routeOf(p)},onclick:()=>choose(p)},p.display||p.label))):null);
+  }
   let drawnQuery, drawnKind;
   const draw = () => {
     if (drawnQuery === input.value && drawnKind === kindF) return;
@@ -85,11 +103,12 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
     const res = index.search(input.value,{kind:kindF,limit:80});
     mount(list, res.length ? res.map((p) => h('button', { class: 'list-row', role: 'option', dataset: { kind: p.kind, ref: p.ref }, onclick: () => {
       if (drawnQuery !== input.value || drawnKind !== kindF) { draw(); return; }
-      chosen = p; list.closest('.modal')?.querySelector('.m-foot .btn.primary')?.click();
+      choose(p);
     } },
       p.icon ? h('img', { class: 'pixel', src: p.icon, width: 28, height: 28, alt: '', loading: 'lazy' }) : icon(meta[p.kind].icon),
       h('span', { class: 'grow' }, p.display || p.label, h('span', { class: 'tiny muted' }, ` · ${kindLabel(p.kind)}${p.sub ? ' · ' + p.sub : ''}`)))) :
       h('div', { class: 'small muted', style: { padding: '8px' } }, pool.length ? t('personal.link_none') : t('personal.link_nothing')));
+    drawRecent();
   };
   // Universal results are bounded and indexed locally. Render on input so
   // no previously visible result can consume a click during a debounce window.
@@ -113,8 +132,9 @@ export async function pickLink(kinds = ['species', 'item', 'location', 'custom_g
     h('option', { value: 'all' }, t('common.all')), kinds.map((k) => h('option', { value: k }, kindLabel(k))));
   draw();
   const ok = await modal({ title: t(universal ? 'common.search' : 'notes.link_add'), body: h('div', { class: 'stack tight' }, h('div', { class: 'row' }, input, kindSel),
-    unavailable.size ? h('div', {class:'small muted',role:'status',dataset:{searchPartial:'1'}}, t('search.partial') + ' ' + kinds.filter(k=>unavailable.has(k)).map(kindLabel).join(', ')) : null, list),
+    unavailable.size ? h('div', {class:'small muted',role:'status',dataset:{searchPartial:'1'}}, t('search.partial') + ' ' + kinds.filter(k=>unavailable.has(k)).map(kindLabel).join(', ')) : null, universal?recent:null, list),
     actions: [{ label: t('common.cancel'), kind: 'ghost', value: false }, { label: t(universal ? 'common.open' : 'personal.link_link'), kind: 'primary', value: true, handler: () => !!chosen || (toast(t('personal.link_choose')), false) }] });
+  if(ok&&chosen&&universal)recordSearchQuery(input.value);
   return ok && chosen ? { kind: chosen.kind, ref: chosen.ref, label: chosen.label } : null;
 }
 

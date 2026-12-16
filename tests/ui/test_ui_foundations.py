@@ -649,3 +649,47 @@ def test_library_html_folder_import_preview_and_filter(folder_import_app, page, 
     expect(page.locator(".notes-side .note-list .note-row")).to_contain_text("Walk")
     page.locator(".notes-side").get_by_label("Folder", exact=True).select_option("")
     expect(page.locator(".notes-side .note-list .note-row")).to_have_count(before + 2)
+
+
+def test_universal_search_recent_activity_and_clear(app, page):
+    go(page, app, "#/home")
+    page.locator('[data-action="universal-search"]').click()
+    page.locator('.modal input[type=search]').fill("Pikachu")
+    page.locator('.pick-list [data-kind=species][data-ref="25"]').click()
+    page.wait_for_selector('#main[data-rendered-route="#/pokedex/25"]')
+    page.locator('[data-action="universal-search"]').click()
+    page.wait_for_selector('.search-recent [data-recent-query]')
+    assert "Pikachu" in page.locator('.search-recent').inner_text()
+    assert page.locator('[data-recent-route="#/pokedex/25"]').count() == 1
+    page.locator('[data-clear-search-history]').click()
+    assert not page.locator('.search-recent').is_visible()
+    assert page.locator('.pick-list .list-row').count() > 0
+
+
+def test_summary_contextual_team_draft_survives_navigation(app, page):
+    go(page, app, "#/pokedex/25")
+    page.locator(".summary-quick-actions [data-qol-action=team]").click()
+    page.wait_for_selector(".team-editor .team-slot")
+    page.wait_for_function("""() => [...document.querySelectorAll('.team-slot input[list]')].some(e=>e.value.includes('Pikachu'))""")
+    page.locator('.team-editor input[maxlength="60"]').first.fill("QA draft")
+    page.evaluate("location.hash='#/home'")
+    page.wait_for_selector('#main[data-rendered-route="#/home"]')
+    page.evaluate("location.hash='#/tools/team'")
+    page.wait_for_selector('#main[data-rendered-route="#/tools/team"]')
+    assert page.locator('.team-editor input[maxlength="60"]').first.input_value() == "QA draft"
+    page.wait_for_function("""() => [...document.querySelectorAll('.team-slot input[list]')].some(e=>e.value.includes('Pikachu'))""")
+
+
+def test_held_item_shortcut_opens_species_location_context(app, page):
+    go(page, app, "#/tools/items")
+    item = page.evaluate("""async()=>{const {get}=await import('/js/core.js');const data=await get('/api/items?lang=en');return data.items.find(x=>x.held>0&&x.category!=='placeholder')?.id||null;}""")
+    if item is None:
+        pytest.skip("No held-item mapping in isolated reference fixture")
+    page.evaluate("(id)=>location.hash='#/tools/items/'+id",item)
+    shortcut=page.locator('[data-held-locations]').first
+    shortcut.wait_for()
+    species=shortcut.get_attribute('data-held-locations')
+    shortcut.click()
+    page.wait_for_selector('.loc-dir')
+    assert page.evaluate("location.hash") == "#/tools/locations?region=all&species="+species
+    assert page.locator('.loc-poke').inner_text().strip()

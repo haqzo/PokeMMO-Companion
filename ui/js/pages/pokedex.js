@@ -808,12 +808,21 @@ function summaryInfo(d) {
         h('dt', null, translateUI('ui.forms')), h('dd', null, d.forms.filter((f) => f.name && f.name !== 'Egg').map((f) => formLabel(d.id, f.name) + (f.costume ? translateUI('dex.costume_suffix') : '')).join(', ') || '—'),
         overlay ? [h('dt', null, translateUI('ui.patch_note')), h('dd', null, uiLabel(overlay.note))] : null);
 }
+function contextualActions(d){
+  if(d.form)return null;
+  const target=tool=>openRoute('#/tools/'+tool+'?species='+d.id);
+  return h('div',{class:'row wrap summary-quick-actions'},
+    h('button',{class:'btn ghost small',dataset:{qolAction:'stats'},onclick:()=>target('stats')},icon('calc'),uiLabel('Stat calculator')),
+    h('button',{class:'btn ghost small',dataset:{qolAction:'catch'},onclick:()=>target('catch')},icon('target'),uiLabel('Catch calculator')),
+    h('button',{class:'btn ghost small',dataset:{qolAction:'team'},onclick:()=>target('team')},icon('team'),translateUI('qol.new_team_species')));
+}
 function summary(d) {
   return h('div', { class: 'stack' },
     h('div', { class: 'grid-2', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' } },
       h('div', null, h('div', { class: 'label', style: { marginBottom: '6px' } }, translateUI('ui.abilities')), summaryAbilities(d)),
       summaryInfo(d)),
     availabilityBlock(d),
+    contextualActions(d),
     !d.form && d.boardContext ? boardSummary(d.boardContext,d.name,openRoute) : null,
     h('div', { class: 'tiny muted' }, translateUI('dex.summary_data', { flag: d.obtainable_flag }), d.types_raw_duplicated ? translateUI('dex.duplicate_type') : ''));
 }
@@ -928,6 +937,7 @@ function summaryOverview(d,focusKey) {
         summaryCard('moves-preview',translateUI('dex.detail_moves'),preview))),
     summaryDisclosure('info',translateUI('dex.pokemon_information'),()=>h('div',{class:'stack'},summaryFacts(d),summaryInfo(d),availabilityBlock(d),
       h('div',{class:'tiny muted'},translateUI('dex.summary_data',{flag:d.obtainable_flag}),d.types_raw_duplicated?translateUI('dex.duplicate_type'):''))),
+    contextualActions(d),
     h('div',{class:'summary-personal-actions'},SIDE_TABS.map(k=>summaryDisclosure(k,translateUI('dex.detail_'+k),
       ()=>({registration,breeding,notes:notesSection})[k](d),focusKey===k))));
 }
@@ -1017,10 +1027,16 @@ function methodBadge(m) {
     : m.code === 'level' ? translateUI('dex.level_learned', { level: m.level })
     : m.code === 'machine' && m.note ? machineNote(m)
     : translateUI('dex.move_raw_method', { method: m.raw });
-  const item = (m.machine_items || [])[0];
-  const badge = h(item ? 'a' : 'span', { class: `mv-badge mv-${m.code}`, title, 'aria-label': `${label}${lvl}. ${title}`, href: item ? `#/tools/items/${item.item_id}` : null }, label + lvl);
-  if (m.code === 'machine') badge.append(h('sup', { class: 'mv-q', 'aria-hidden': 'true' }, '?'));
-  return badge;
+  const items=[...new Map((m.machine_items||[]).filter(i=>Number.isSafeInteger(i.item_id)&&i.item_id>0).map(i=>[i.item_id,i])).values()];
+  const makeBadge=(item=null)=>{
+    const route=item?`#/tools/items/${item.item_id}`:null;
+    const name=item&&items.length>1?gameTerm('item',item.name):label+lvl;
+    const badge=h(item?'a':'span',{class:`mv-badge mv-${m.code}`,title,'aria-label':`${name}. ${title}`,
+      href:route,onclick:item?e=>{e.preventDefault();e.stopPropagation();openRoute(route);}:null},name);
+    if(m.code==='machine')badge.append(h('sup',{class:'mv-q','aria-hidden':'true'},'?'));
+    return badge;
+  };
+  return items.length>1?h('span',{class:'row wrap tight'},items.map(makeBadge)):makeBadge(items[0]||null);
 }
 function moves(d, { preview = false } = {}) {
   const rows = d.move_rows || [];

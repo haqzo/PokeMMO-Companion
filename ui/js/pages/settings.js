@@ -679,7 +679,8 @@ async function startupSec(b) {
 async function updatesSec(b) {
   const [ref, app, n, review] = await Promise.all([get('/api/reference/status'), get('/api/app-update/status'), get('/api/news'), get('/api/reference/review')]);
   if(!b.isConnected)return;
-  const redraw = () => { b.innerHTML = ''; updatesSec(b); };
+  let stopProgress=null;
+  const redraw = () => { stopProgress?.(); b.innerHTML = ''; updatesSec(b); };
   const s = state.settings;
   const f = n.feed;
   const refUsing = ref.using === 'downloaded' ? translateUI('system.updated_data', { date: fmtDate(ref.downloaded.dump_date), revision: ref.downloaded.revision })
@@ -692,39 +693,44 @@ async function updatesSec(b) {
   folder.hidden=true;
   const install=h('button',{class:'btn primary small',hidden:true,onclick:()=>post('/api/shell/command',{action:'prepare_app_install'})},icon('refresh'),t('update.install_restart'));
   const controls=h('div',{class:'row wrap'});
+  const installHelp=h('div',{class:'tiny muted'});
   let active=app.download?.state==='downloading';
   function drawProgress(d){
+    folder.hidden=true;install.hidden=true;installHelp.hidden=true;progress.hidden=true;result.textContent='';
     if(d?.state==='verified'){
-      progress.hidden=true;result.textContent=t('update.verified_saved')+' '+(d.path||'');folder.hidden=SHELL!=='qt';install.hidden=SHELL!=='qt'||!app.install_supported;return;
+      result.textContent=t('update.verified_saved')+' '+(d.path||'');folder.hidden=SHELL!=='qt';install.hidden=SHELL!=='qt'||!app.install_supported;
+      installHelp.textContent=t(install.hidden?'update.manual_install':'qol.update_install_help');installHelp.hidden=false;return;
     }
-    install.hidden=true;
-    if(d?.state==='failed'){progress.hidden=true;result.textContent=t('update.download_failed');return;}
+    if(d?.state==='failed'){result.textContent=t('update.download_failed');return;}
     if(d?.state==='downloading'){
       progress.hidden=false;
-      if(d.total>0)progress.value=Math.min(100,d.bytes/d.total*100);else progress.removeAttribute('value');
-      result.textContent=t('update.download_progress')+' · '+(d.bytes/1048576).toFixed(1)+' MB';
+      const bytes=Math.max(0,Number(d.bytes)||0),total=Number(d.total)||0;
+      const percent=total>0?Math.min(100,bytes/total*100):null;
+      if(percent!==null)progress.value=percent;else progress.removeAttribute('value');
+      result.textContent=t('update.download_progress')+' · '+(bytes/1048576).toFixed(1)+' MB'+(percent===null?'':' / '+(total/1048576).toFixed(1)+' MB · '+Math.floor(percent)+'%');
     }
   }
   async function downloadPackage(p){
-    if(active)return;active=true;folder.hidden=true;progress.hidden=false;progress.removeAttribute('value');result.textContent=t('update.verifying');
+    if(active)return;active=true;drawProgress({state:'downloading'});result.textContent=t('update.verifying');
     controls.querySelectorAll('button').forEach(e=>e.disabled=true);
     try {
       const out=await post('/api/app-update/download',{asset:p.name});
       if(!out.verified)throw Error(t('update.download_failed'));
       drawProgress({state:'verified',path:out.path});
-    }catch(e){progress.hidden=true;result.textContent=e.message;}
+    }catch(e){drawProgress({state:'failed'});result.textContent=e.message||t('update.download_failed');}
     finally{active=false;controls.querySelectorAll('button').forEach(e=>e.disabled=false);}
   }
   if(app.available&&latest){
     if(app.download_ready){
       mount(controls,latest.packages.map(p=>h('button',{class:'btn primary small',disabled:active,dataset:{updateAsset:p.name},onclick:()=>downloadPackage(p)},icon('download'),t('update.download_verified')+(p.bytes?' · '+(p.bytes/1048576).toFixed(1)+' MB':''))));
-      downloadBox.append(controls,progress,result,folder,install,h('div',{class:'tiny muted'},t('update.manual_install')));
+      downloadBox.append(controls,progress,result,folder,install,installHelp);
       drawProgress(app.download);
-      unsub.push(on('app_update',d=>{
-        if(!b.isConnected)return;
+      stopProgress=on('app_update',d=>{
+        if(!downloadBox.isConnected)return;
         if(typeof d?.progress==='number'){active=true;controls.querySelectorAll('button').forEach(e=>e.disabled=true);drawProgress({state:'downloading',bytes:d.progress,total:d.total});}
-        if(d?.download_state)get('/api/app-update/status').then(s=>{if(!b.isConnected)return;active=false;controls.querySelectorAll('button').forEach(e=>e.disabled=false);drawProgress(s.download);}).catch(()=>{});
-      }));
+        if(d?.download_state)get('/api/app-update/status').then(s=>{if(!downloadBox.isConnected)return;active=s.download?.state==='downloading';controls.querySelectorAll('button').forEach(e=>e.disabled=active);drawProgress(s.download);}).catch(()=>{});
+      });
+      unsub.push(stopProgress);
     }else downloadBox.append(notice('info',t('update.no_verified_package')));
   }
   const reviewBox=h('details',{class:'card inset stack tight reference-review'},h('summary',null,t('update.reference_review')+' · '+review.needs_review+' / '+review.total),
@@ -732,8 +738,29 @@ async function updatesSec(b) {
     review.records.map(r=>h('div',{class:'stack tight'},h('div',{class:'row wrap'},h('strong',{class:'grow'},r.title),h('span',{class:'tiny muted'},fmtDate(r.published)),h('span',{class:'chip'},t(r.status==='documented'?'update.documented':'update.needs_review'))),
       r.impact.length?h('ul',{class:'small'},r.impact.map(x=>h('li',null,x))):null,extLink(r.source_url,t('system.release_page')))),
     !review.records.length?h('p',{class:'small muted'},t('common.empty')):null);
+  const applicationSection=h('section',{class:'card inset stack tight',dataset:{updateSection:'application'}},
+    h('h3', null, 'PokeMMO Companion'),
+    row(translateUI('ui.b272_settings_089'), translateUI('system.app_version', { version: app.current, check: app.checked_at ? translateUI('system.last_check_suffix', { date: relTime(app.checked_at) }) : '' }),
+      switchEl(!!s['app_updates.auto_check'], (v) => saveSettings({ 'app_updates.auto_check': v }))),
+    row(translateUI('ui.b272_settings_090'), translateUI('ui.b272_settings_091'),
+      seg([['stable', translateUI('system.stable')], ['prerelease', translateUI('system.beta_pre')]], s['app_updates.channel'] || 'stable', async (v) => {
+        if (v === 'prerelease' && !await confirmDialog(translateUI('system.beta'), translateUI('system.beta_help'), translateUI('system.use_beta'))) { redraw(); return; }
+        await saveSettings({ 'app_updates.channel': v });
+        redraw();
+      }, translateUI('ui.b272_settings_090'))),
+    h('div', { class: 'row wrap' }, h('button', { class: 'btn small', onclick: async (e) => { const button=e.currentTarget;button.disabled=true;button.textContent=t('qol.update_checking');try{await post('/api/app-update/check');}catch(err){toast(err.message,{kind:'warn'});}finally{if(button.isConnected)redraw();} } }, icon('refresh'), translateUI('system.check_updates'))),
+    app.ok === false ? notice('warn', translateUI('system.check_error', { error: apiErrorText(app.error) })) : null,
+    app.ok && !latest ? h('div', { class: 'small muted' }, translateUI('system.no_release')) : null,
+    latest ? h('div', { class: 'card inset stack tight' },
+      h('div', null, h('strong', null, app.available ? translateUI('system.version_available', { version: latest.version }) : (latest.prerelease ? translateUI('system.latest_pre', { version: latest.version }) : translateUI('system.latest_release', { version: latest.version }))),
+        h('span', { class: 'tiny muted' }, latest.published_at ? ` · ${fmtDate(latest.published_at)}` : '')),
+      app.available && latest.notes ? h('details', null, h('summary', { class: 'small' }, translateUI('system.whats_new')), h('pre', { class: 'small', style: { whiteSpace: 'pre-wrap', margin: 0 } }, latest.notes)) : null,
+      app.available ? h('div', { class: 'row wrap' }, extLink(latest.url, translateUI('system.release_page')),
+        app.download_ready ? h('span', { class: 'tiny muted' }, translateUI('system.verified_download')) : null) : null,
+      app.available?downloadBox:null) : null );
   b.append(h('div', null, h('h2', { style: { marginTop: 0 } }, translateUI('ui.updates')),
     h('p', { class: 'small muted', style: { marginTop: 0 } }, translateUI('system.updates_intro')),
+    applicationSection,
     h('h3', null, translateUI('system.official_news')),
     row(translateUI('ui.b272_settings_087'), f ? translateUI('system.last_success', { date: f.last_ok_at ? relTime(f.last_ok_at) : translateUI('system.never'), failure: f.ok === false ? translateUI('system.last_failure', { error: apiErrorText(f.error) }) : '' }) : translateUI('system.not_checked'),
       switchEl(!!s['updates.auto_check'], (v) => saveSettings({ 'updates.auto_check': v }))),
@@ -750,26 +777,8 @@ async function updatesSec(b) {
         ref.downloaded ? h('button', { class: 'btn small ghost', onclick: async () => { await post('/api/reference/reset'); toast(translateUI('system.builtin_active')); redraw(); } }, translateUI('system.use_builtin')) : null)]
       : h('div', { class: 'small muted' }, translateUI('system.no_data_updates')),
     reviewBox,
-    h('button', {class:'btn small',onclick:()=>go('#/news/review')}, icon('book'), t('search.game_intelligence')),
-    h('h3', null, 'PokeMMO Companion'),
-    row(translateUI('ui.b272_settings_089'), translateUI('system.app_version', { version: app.current, check: app.checked_at ? translateUI('system.last_check_suffix', { date: relTime(app.checked_at) }) : '' }),
-      switchEl(!!s['app_updates.auto_check'], (v) => saveSettings({ 'app_updates.auto_check': v }))),
-    row(translateUI('ui.b272_settings_090'), translateUI('ui.b272_settings_091'),
-      seg([['stable', translateUI('system.stable')], ['prerelease', translateUI('system.beta_pre')]], s['app_updates.channel'] || 'stable', async (v) => {
-        if (v === 'prerelease' && !await confirmDialog(translateUI('system.beta'), translateUI('system.beta_help'), translateUI('system.use_beta'))) { redraw(); return; }
-        await saveSettings({ 'app_updates.channel': v });
-        redraw();
-      }, translateUI('ui.b272_settings_090'))),
-    h('div', { class: 'row wrap' }, h('button', { class: 'btn small', onclick: async (e) => { e.currentTarget.disabled = true; await post('/api/app-update/check'); redraw(); } }, icon('refresh'), translateUI('system.check_updates'))),
-    app.ok === false ? notice('warn', translateUI('system.check_error', { error: apiErrorText(app.error) })) : null,
-    app.ok && !latest ? h('div', { class: 'small muted' }, translateUI('system.no_release')) : null,
-    latest ? h('div', { class: 'card inset stack tight' },
-      h('div', null, h('strong', null, app.available ? translateUI('system.version_available', { version: latest.version }) : (latest.prerelease ? translateUI('system.latest_pre', { version: latest.version }) : translateUI('system.latest_release', { version: latest.version }))),
-        h('span', { class: 'tiny muted' }, latest.published_at ? ` · ${fmtDate(latest.published_at)}` : '')),
-      app.available && latest.notes ? h('details', null, h('summary', { class: 'small' }, translateUI('system.whats_new')), h('pre', { class: 'small', style: { whiteSpace: 'pre-wrap', margin: 0 } }, latest.notes)) : null,
-      app.available ? h('div', { class: 'row wrap' }, extLink(latest.url, translateUI('system.release_page')),
-        app.download_ready ? h('span', { class: 'tiny muted' }, translateUI('system.verified_download')) : null) : null,
-      app.available?downloadBox:null) : null));
+    h('button', {class:'btn small',onclick:()=>go('#/news/review')}, icon('book'), t('search.game_intelligence'))));
+
 }
 
 // --------------------------------------------------------------- backup & recovery

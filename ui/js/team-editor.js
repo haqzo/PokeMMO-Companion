@@ -69,10 +69,18 @@ export function analyseTeam(t, { tc, idx, moves }) {
  * Editable team. `doc` = saved team document or null for a new team.
  * Returns an element; `onSaved(doc)` is called after every save.
  */
-export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = {}) {
-  const d = await deps();
-  const t = normTeam(doc ? doc.data : null);
-  let name = doc ? doc.name : translateUI('ui.team_new_team');
+export async function teamEditor(doc, { onSaved, onDeleted, compact = false, draft = null, seedSpecies = null } = {}) {
+  const d=await deps();
+  const t=normTeam(doc?doc.data:draft?.data);
+  let name=doc?doc.name:(draft?.name??translateUI('ui.team_new_team'));
+  if(!doc&&draft){
+    if(seedSpecies&&d.idx.some(s=>s.id===seedSpecies)&&!t.slots.some(s=>s?.species===seedSpecies)){
+      const free=t.slots.findIndex(s=>!s);
+      if(free!==-1)t.slots[free]={species:seedSpecies};
+      else toast(translateUI('qol.team_draft_full'),{kind:'warn'});
+    }
+    draft.data=t;draft.name=name;
+  }
   const out = h('div');
   const moveAliases = new Map(d.moves.map((m) => [searchText(gameTerm('move', m.name)), m.name]));
   const moveDl = h('datalist', { id: 'team-moves-dl' }, d.moves.map((m) => h('option', { value: gameTerm('move', m.name) })));
@@ -131,7 +139,7 @@ export async function teamEditor(doc, { onSaved, onDeleted, compact = false } = 
   };
   const el = h('div', { class: 'stack team-editor' + (compact ? ' compact' : '') },
     h('div', { class: 'card row wrap' },
-      h('div', { class: 'field grow' }, h('label', null, translateUI('ui.team_name')), h('input', { class: 'input', value: name, maxlength: 60, oninput: (e) => { name = e.target.value; } })),
+      h('div', { class: 'field grow' }, h('label', null, translateUI('ui.team_name')), h('input', { class: 'input', value: name, maxlength: 60, oninput: (e) => { name = e.target.value; if(draft)draft.name=name; } })),
       h('div', { class: 'field' }, h('label', null, translateUI('ui.team_purpose')), h('select', { class: 'input', onchange: (e) => { t.purpose = e.target.value; } },
         PURPOSES.map(([v, l]) => h('option', { value: v, selected: t.purpose === v ? 'selected' : null }, uiLabel(l))))),
       saveButton,
