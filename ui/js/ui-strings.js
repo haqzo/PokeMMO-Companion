@@ -12,6 +12,7 @@ export const UI_STRINGS = {
   'qol.workspace_locked': ["Position locked","Posición bloqueada","位置已锁定"],
   'qol.workspace_unlocked': ["Position unlocked","Posición desbloqueada","位置已解锁"],
   'qol.update_install_help': ["The verified package is ready. Installation requires your confirmation and the update process protects your current installation and profile.","El paquete verificado está listo. La instalación requiere tu confirmación y protege la instalación actual y tu perfil.","已验证的软件包已就绪。安装需要你的确认，更新流程将保护当前安装和个人资料。"],
+  'qol.update_retry': ["Retry verified download","Reintentar descarga verificada","重试已验证下载"],
   'qol.update_checking': ["Checking for updates…","Buscando actualizaciones…","正在检查更新…"],
   'search.pages': ["Pages & tools","Páginas y herramientas","页面和工具"],
   'search.partial': ["Some local sources are unavailable:","Algunas fuentes locales no están disponibles:","部分本地来源不可用："],

@@ -385,8 +385,15 @@ class QtShell:
         from ..services.install_guard import packaged_location
         if self.quitting or self.install_cancel is not None or not install_supported():
             return
+        status = self.ctx.app_updates.status()
+        if (not status.get("available") or not status.get("download_ready")
+                or (status.get("download") or {}).get("state") != "verified"):
+            QMessageBox.warning(self.main, APP_NAME, self.tr_ui("Download the verified package for the selected release first."))
+            return
+        versions = (self.tr_ui("Installed version") + ": " + status["current"] + "\n" +
+                    self.tr_ui("Available version") + ": " + status["latest"]["version"])
         answer = QMessageBox.question(self.main, APP_NAME,
-            self.tr_ui("Prepare the signed update? Companion may download the current release for recovery. Nothing is installed until you confirm restart."),
+            self.tr_ui("Prepare the signed update? Companion may download the current release for recovery. Nothing is installed until you confirm restart.") + "\n\n" + versions,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -394,6 +401,8 @@ class QtShell:
         self.install_cancel = cancel
         dialog = QProgressDialog(self.tr_ui("Preparing verified update…"), self.tr_ui("Cancel"), 0, 0, self.main)
         dialog.setWindowTitle(APP_NAME)
+        dialog.setObjectName("app-update-preparation")
+        dialog.setMinimumWidth(420)
         dialog.setWindowModality(Qt.WindowModality.NonModal)
         dialog.setMinimumDuration(0)
         dialog.setAutoClose(False)
@@ -410,6 +419,8 @@ class QtShell:
                     plan = None
                 self.ctx.shell.queue.put({"action": "_update_install_ready", "plan": plan})
             except Exception:
+                if not cancel.is_set():
+                    log.exception("Verified update preparation failed")
                 self.ctx.shell.queue.put({"action": "_update_install_ready", "plan": None})
         threading.Thread(target=worker, name="update-helper-prepare", daemon=True).start()
 
@@ -435,9 +446,12 @@ class QtShell:
         status = self.ctx.app_updates.status()
         if status["channel"] != plan["channel"] or (status.get("latest") or {}).get("version") != plan["target"]:
             discard()
+            QMessageBox.warning(self.main, APP_NAME, self.tr_ui("The selected release changed. Review the update again. Your installation is unchanged."))
             return
+        versions = (self.tr_ui("Installed version") + ": " + status["current"] + "\n" +
+                    self.tr_ui("Available version") + ": " + plan["target"])
         answer = QMessageBox.question(self.main, APP_NAME,
-            self.tr_ui("Install and restart Companion now? Your current package and database will be backed up. PokeMMO will not be closed."),
+            self.tr_ui("Install and restart Companion now? Your current package and database will be backed up. PokeMMO will not be closed.") + "\n\n" + versions,
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes or self.quitting:
             discard()
@@ -590,7 +604,12 @@ class QtShell:
             self.begin_update_install()
         elif a == "_update_install_progress":
             if self.install_progress is not None:
-                self.install_progress.setLabelText(self.tr_ui("Preparing verified update…") + f" {cmd.get('bytes', 0) / 1048576:.1f} MB")
+                got, total = max(0, cmd.get("bytes", 0)), max(0, cmd.get("total", 0))
+                amount = f"{got / 1048576:.1f} MB"
+                if total:
+                    amount += f" / {total / 1048576:.1f} MB ({min(100, got * 100 // total)}%)"
+                # This percentage is the recovery transfer, not the entire preparation.
+                self.install_progress.setLabelText(self.tr_ui("Downloading recovery package…") + "\n" + amount)
         elif a == "_update_install_ready":
             self.finish_update_install(cmd.get("plan"))
         elif a == "open_update_folder":

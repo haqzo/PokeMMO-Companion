@@ -69,8 +69,10 @@ export function analyseTeam(t, { tc, idx, moves }) {
  * Editable team. `doc` = saved team document or null for a new team.
  * Returns an element; `onSaved(doc)` is called after every save.
  */
-export async function teamEditor(doc, { onSaved, onDeleted, compact = false, draft = null, seedSpecies = null } = {}) {
+export async function teamEditor(doc, { onSaved, onDeleted, compact = false, draft = null, seedSpecies = null, isCurrent = () => true } = {}) {
   const d=await deps();
+  if (!isCurrent()) return null;
+  if (typeof seedSpecies === 'function') seedSpecies = seedSpecies();
   const t=normTeam(doc?doc.data:draft?.data);
   let name=doc?doc.name:(draft?.name??translateUI('ui.team_new_team'));
   if(!doc&&draft){

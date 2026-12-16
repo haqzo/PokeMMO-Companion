@@ -89,13 +89,21 @@ class AppUpdateChecker:
             latest = {**latest, "packages": platform_assets(latest["assets"], platform, latest["version"])}
         names = {a["name"] for a in latest["assets"]} if latest else set()
         ready = bool(self.public_key and latest and latest["packages"] and {"SHA256SUMS", "SHA256SUMS.sig"} <= names)
+        available = bool(latest and newer(latest["version"], self.current))
+        download = dict(self.progress) if self.progress else None
+        # Terminal success is specific to the selected release and channel.
+        # Never delete the saved package or its signed proofs when selection changes.
+        if download and download.get("state") == "verified" and not (
+                available and ready and download.get("channel") == channel
+                and download.get("version") == latest["version"]
+                and download.get("asset") in {a["name"] for a in latest["packages"]}):
+            download = None
         from .update_launch import install_supported
         return {"current": self.current, "channel": channel, "download_ready": ready,
                 "install_supported": install_supported(),
                 "auto": bool(self.settings.get("app_updates.auto_check")), "verified_downloads": bool(self.public_key),
                 **{k: v for k, v in st.items() if not k.startswith("_")},
-                "latest": latest, "available": bool(latest and newer(latest["version"], self.current)),
-                "download": dict(self.progress) if self.progress else None}
+                "latest": latest, "available": available, "download": download}
 
     def claim_prompt(self) -> dict | None:
         """One applicable published version per process, shared across native surfaces."""
@@ -180,6 +188,10 @@ class AppUpdateChecker:
         for x in (a, sums, sig):
             if not str(x["url"]).startswith(APPROVED_DOWNLOAD_PREFIXES):
                 raise ValueError("Download is not from the approved release location")
+        self.progress = {"asset": asset_name, "channel": status["channel"], "version": latest["version"],
+                         "bytes": 0, "total": int(a.get("bytes") or 0), "state": "verifying"}
+        if self.bus:
+            self.bus.publish("app_update", {"download_state": "verifying"})
         sums_body = self._get(sums["url"], 1_000_000, timeout)
         sig_body = self._get(sig["url"], 10_000, timeout)
         from .update_stage import signed_digest
@@ -190,7 +202,9 @@ class AppUpdateChecker:
         h = hashlib.sha256()
         total = int(a.get("bytes") or 0)
         got = 0
-        self.progress = {"asset": asset_name, "bytes": 0, "total": total, "state": "downloading"}
+        self.progress.update(bytes=0, total=total, state="downloading")
+        if self.bus:
+            self.bus.publish("app_update", {"download_state": "downloading"})
         try:
             with self.opener(a["url"], timeout) as resp, open(part, "wb") as f:
                 validate_response_url(resp)

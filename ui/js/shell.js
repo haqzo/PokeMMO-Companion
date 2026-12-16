@@ -70,6 +70,8 @@ export function navIdFor(r) {
 
 let root, mainEl, quickEl, current = { page: null, mod: null };
 let routeSequence = 0;
+// A navigation visit differs from an appearance/reference redraw of the same view.
+let navigationVisit = 0;
 
 export function parseRoute(hash = location.hash) {
   const raw = (hash || '#/home').replace(/^#\/?/, '');
@@ -77,7 +79,7 @@ export function parseRoute(hash = location.hash) {
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
   return { page: parts[0] || 'home', parts: parts.slice(1), query: new URLSearchParams(qs || ''), hash: '#/' + raw };
 }
-export function go(hash) { if (location.hash !== hash) location.hash = hash; else renderRoute(); }
+export function go(hash) { if (location.hash !== hash) location.hash = hash; else { navigationVisit++; renderRoute(); } }
 
 const saveRoute = debounce((hash) => { saveSettings({ 'app.last_route': hash }).catch(() => {}); }, 600);
 
@@ -89,7 +91,7 @@ export function startApp(el) {
   }
   // remove token from the visible URL; it stays in sessionStorage for this window
   renderChrome();
-  window.addEventListener('hashchange', renderRoute);
+  window.addEventListener('hashchange', () => { navigationVisit++; renderRoute(); });
   let lastNav = setting('appearance.nav');
   let lastLanguage = lang(), lastProfileRun = setting('guides.active_run');
   document.addEventListener('settings-changed', () => {
@@ -303,6 +305,7 @@ async function renderRoute() {
     const samePage = current.mod === mod && current.page === r.page;
     current = { page: r.page, mod };
     // Start the route render now; retain its existing same-page and async data behavior.
+    r.visit = navigationVisit;
     const pending = mod.render(host, r, { samePage });
     Promise.resolve(pending).then(()=>{
       if(seq===routeSequence&&host===mainEl){host.dataset.renderStatus='ready';host.dataset.renderedRoute=r.hash;recordViewedResource(location.hash);}

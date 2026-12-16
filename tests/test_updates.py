@@ -238,6 +238,17 @@ def test_verified_download_and_checksum_mismatch(ctx, tmp_path, monkeypatch, sys
     c.check()
     out = c.download(name, tmp_path / "updates")
     assert out["verified"] and (tmp_path / "updates" / name).read_bytes() == payload
+    assert c.status()["download"]["state"] == "verified"
+    original_release = files["releases"]
+    files["releases"] = original_release.replace(b"0.1.1", b"0.1.2")
+    newer_release = c.check()
+    assert newer_release["available"] and newer_release["latest"]["version"] == "0.1.2"
+    assert newer_release["download"] is None
+    # Changing release selection must not erase the already verified file or proof.
+    assert (tmp_path / "updates" / name).read_bytes() == payload
+    assert (tmp_path / "updates" / (name + ".SHA256SUMS.sig")).is_file()
+    files["releases"] = original_release
+    assert c.check()["download"]["state"] == "verified"
     files[base + name] = b"TAMPERED"
     with pytest.raises(ValueError, match="checksum"):
         c.download(name, tmp_path / "updates2")

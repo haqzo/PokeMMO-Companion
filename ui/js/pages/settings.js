@@ -679,8 +679,13 @@ async function startupSec(b) {
 async function updatesSec(b) {
   const [ref, app, n, review] = await Promise.all([get('/api/reference/status'), get('/api/app-update/status'), get('/api/news'), get('/api/reference/review')]);
   if(!b.isConnected)return;
-  let stopProgress=null;
-  const redraw = () => { stopProgress?.(); b.innerHTML = ''; updatesSec(b); };
+  let stopProgress=null, retired=false;
+  const redraw = () => {
+    if (retired || !b.isConnected) return;
+    retired=true;
+    if (stopProgress) { stopProgress(); unsub=unsub.filter(fn=>fn!==stopProgress); }
+    b.innerHTML = ''; updatesSec(b).catch(e=>{if(b.isConnected)mount(b,notice('warn',apiErrorText(e.message)));});
+  };
   const s = state.settings;
   const f = n.feed;
   const refUsing = ref.using === 'downloaded' ? translateUI('system.updated_data', { date: fmtDate(ref.downloaded.dump_date), revision: ref.downloaded.revision })
@@ -694,14 +699,29 @@ async function updatesSec(b) {
   const install=h('button',{class:'btn primary small',hidden:true,onclick:()=>post('/api/shell/command',{action:'prepare_app_install'})},icon('refresh'),t('update.install_restart'));
   const controls=h('div',{class:'row wrap'});
   const installHelp=h('div',{class:'tiny muted'});
-  let active=app.download?.state==='downloading';
+  const busy=d=>['verifying','downloading'].includes(d?.state);
+  let active=busy(app.download), syncSequence=0;
+  const packageLabel=(p,retry=false)=>t(retry?'qol.update_retry':'update.download_verified')+(p.bytes?' · '+(p.bytes/1048576).toFixed(1)+' MB':'');
+  function syncControls(d) {
+    active=busy(d);
+    controls.querySelectorAll('button').forEach(e=>{
+      e.disabled=active;
+      const p=latest?.packages.find(x=>x.name===e.dataset.updateAsset);
+      if(p){
+        const label=packageLabel(p,d?.state==='failed'&&(!d.asset||d.asset===p.name));
+        if(e.dataset.updateLabel!==label){e.dataset.updateLabel=label;mount(e,icon('download'),label);}
+      }
+    });
+  }
   function drawProgress(d){
     folder.hidden=true;install.hidden=true;installHelp.hidden=true;progress.hidden=true;result.textContent='';
     if(d?.state==='verified'){
+      if(!latest?.packages.some(p=>p.name===d.asset))return;
       result.textContent=t('update.verified_saved')+' '+(d.path||'');folder.hidden=SHELL!=='qt';install.hidden=SHELL!=='qt'||!app.install_supported;
       installHelp.textContent=t(install.hidden?'update.manual_install':'qol.update_install_help');installHelp.hidden=false;return;
     }
     if(d?.state==='failed'){result.textContent=t('update.download_failed');return;}
+    if(d?.state==='verifying'){progress.hidden=false;progress.removeAttribute('value');result.textContent=t('update.verifying');return;}
     if(d?.state==='downloading'){
       progress.hidden=false;
       const bytes=Math.max(0,Number(d.bytes)||0),total=Number(d.total)||0;
@@ -710,29 +730,41 @@ async function updatesSec(b) {
       result.textContent=t('update.download_progress')+' · '+(bytes/1048576).toFixed(1)+' MB'+(percent===null?'':' / '+(total/1048576).toFixed(1)+' MB · '+Math.floor(percent)+'%');
     }
   }
+  async function syncDownload(){
+    const seq=++syncSequence;
+    const s=await get('/api/app-update/status');
+    if(retired||!b.isConnected||seq!==syncSequence)return;
+    if(s.latest?.version!==latest?.version||s.channel!==app.channel||s.download_ready!==app.download_ready||s.available!==app.available){redraw();return;}
+    if(!downloadBox.isConnected)return;
+    syncControls(s.download);drawProgress(s.download);
+  }
   async function downloadPackage(p){
-    if(active)return;active=true;drawProgress({state:'downloading'});result.textContent=t('update.verifying');
-    controls.querySelectorAll('button').forEach(e=>e.disabled=true);
+    if(active||retired)return;
+    const initial={state:'verifying',asset:p.name};syncControls(initial);drawProgress(initial);
     try {
       const out=await post('/api/app-update/download',{asset:p.name});
       if(!out.verified)throw Error(t('update.download_failed'));
-      drawProgress({state:'verified',path:out.path});
-    }catch(e){drawProgress({state:'failed'});result.textContent=e.message||t('update.download_failed');}
-    finally{active=false;controls.querySelectorAll('button').forEach(e=>e.disabled=false);}
+      await syncDownload();
+    }catch(e){
+      if(retired||!downloadBox.isConnected)return;
+      try{await syncDownload();}catch(_){const failed={state:'failed',asset:p.name};syncControls(failed);drawProgress(failed);}
+      if(!retired)toast(apiErrorText(e.message),{kind:'warn'});
+    }
   }
   if(app.available&&latest){
     if(app.download_ready){
-      mount(controls,latest.packages.map(p=>h('button',{class:'btn primary small',disabled:active,dataset:{updateAsset:p.name},onclick:()=>downloadPackage(p)},icon('download'),t('update.download_verified')+(p.bytes?' · '+(p.bytes/1048576).toFixed(1)+' MB':''))));
+      mount(controls,latest.packages.map(p=>h('button',{class:'btn primary small',disabled:active,dataset:{updateAsset:p.name},onclick:()=>downloadPackage(p)},icon('download'),packageLabel(p))));
       downloadBox.append(controls,progress,result,folder,install,installHelp);
-      drawProgress(app.download);
-      stopProgress=on('app_update',d=>{
-        if(!downloadBox.isConnected)return;
-        if(typeof d?.progress==='number'){active=true;controls.querySelectorAll('button').forEach(e=>e.disabled=true);drawProgress({state:'downloading',bytes:d.progress,total:d.total});}
-        if(d?.download_state)get('/api/app-update/status').then(s=>{if(!downloadBox.isConnected)return;active=s.download?.state==='downloading';controls.querySelectorAll('button').forEach(e=>e.disabled=active);drawProgress(s.download);}).catch(()=>{});
-      });
-      unsub.push(stopProgress);
+      syncControls(app.download);drawProgress(app.download);
     }else downloadBox.append(notice('info',t('update.no_verified_package')));
   }
+  stopProgress=on('app_update',d=>{
+    if(retired||!b.isConnected)return;
+    if(d?.version&&d.version!==latest?.version){redraw();return;}
+    if(typeof d?.progress==='number'&&downloadBox.isConnected){syncSequence++;const value={state:'downloading',bytes:d.progress,total:d.total};syncControls(value);drawProgress(value);}
+    if(d?.download_state||d?.version)syncDownload().catch(()=>{});
+  });
+  unsub.push(stopProgress);
   const reviewBox=h('details',{class:'card inset stack tight reference-review'},h('summary',null,t('update.reference_review')+' · '+review.needs_review+' / '+review.total),
     h('p',{class:'small muted'},t('update.review_help')),
     review.records.map(r=>h('div',{class:'stack tight'},h('div',{class:'row wrap'},h('strong',{class:'grow'},r.title),h('span',{class:'tiny muted'},fmtDate(r.published)),h('span',{class:'chip'},t(r.status==='documented'?'update.documented':'update.needs_review'))),

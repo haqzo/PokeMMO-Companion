@@ -18,7 +18,7 @@ export const CATEGORIES = [['all', 'ui.loc_all_locations'], ['routes', 'ui.loc_r
   ['islands', 'ui.loc_islands'], ['special', 'ui.loc_special_areas']];
 const f = { q: '', species: null, type: '', method: '', horde: false, time: '', season: '' };
 const ui = { cat: 'all', sub: 'all' };
-let rememberedRegion=null, rememberedScroll=0;
+let rememberedRegion=null, rememberedScroll=0, lastPageVisit=null;
 function resetContextFilters(species=null) {
   Object.assign(f,{q:'',species,type:'',method:'',horde:false,time:'',season:''});
   ui.cat='all';ui.sub='all';
@@ -107,11 +107,17 @@ const KIND_LABEL = { town: 'ui.loc_kind_town', route: 'ui.loc_kind_route', sea: 
 export async function render(el, route) {
   dispose();
   const q = route.query || new URLSearchParams();
-  let region = q.get('region') || rememberedRegion || setting('locations.region') || 'kanto';
+  const sameVisit = route.visit != null && route.visit === lastPageVisit;
+  lastPageVisit = route.visit;
+  let region = (sameVisit ? rememberedRegion : q.get('region')) || rememberedRegion || setting('locations.region') || 'kanto';
   if (region !== 'all' && !REGIONS.includes(region)) region = 'kanto';
   let sel = route.parts[1] ? decodeURIComponent(route.parts[1]) : null;
-  if (sel && REGIONS.includes(sel.split(':')[0])) region = sel.split(':')[0];
-  if (q.has('species') || sel || q.has('region')) {rememberedScroll=0;if(q.has('species')||sel)resetContextFilters(contextSpecies(q));}
+  if (!sameVisit && sel && REGIONS.includes(sel.split(':')[0])) region = sel.split(':')[0];
+  if (!sameVisit && (q.has('species') || sel || q.has('region'))) {
+    rememberedScroll = 0;
+    if (q.has('species') || sel) resetContextFilters(contextSpecies(q));
+  }
+  rememberedRegion = region;
   const page = h('div', { class: 'page flush loc-page' });
   mount(el, page);
   page.append(h('div', { class: 'page-head', style: { padding: '14px 18px 4px' } },
@@ -132,6 +138,7 @@ export async function explorer(host, { region, sel, variant = 'page', nav = go }
   const [species, built] = await Promise.all([loadSpecies().catch(() => ({})), loadBuiltin()]);
   const regionsNeeded = region === 'all' || f.species ? REGIONS : [region];
   await Promise.all(regionsNeeded.map(loadEnc));
+  if (variant === 'page' && !host.isConnected) return;
   const entries = buildEntries(data.locations, built);
   const locById = Object.fromEntries(data.locations.map((l) => [l.id, l]));
   const wrap = h('div', { class: `loc-dir v-${variant}` });
@@ -282,8 +289,8 @@ export async function explorer(host, { region, sel, variant = 'page', nav = go }
     const cardEl = key && listEl.querySelector(`.loc-card[data-key="${CSS.escape(key)}"]`);
     if (cardEl) cardEl.focus({ preventScroll: true });
   }
-  async function openEntry(e, focusLoc) {
-    if (!wrap.classList.contains('has-sel') || !wrap.classList.contains('narrow')) savedScroll = listScroller().scrollTop;
+  async function openEntry(e, focusLoc, preserveScroll = false) {
+    if (!preserveScroll && (!wrap.classList.contains('has-sel') || !wrap.classList.contains('narrow'))) savedScroll = listScroller().scrollTop;
     selected = e;
     wrap.classList.add('has-sel');
     for (const b of listEl.querySelectorAll('.loc-card')) b.classList.toggle('selected', b.dataset.key === e.key);
@@ -331,7 +338,7 @@ export async function explorer(host, { region, sel, variant = 'page', nav = go }
   if (sel) {
     const key = sel.startsWith('place:') ? sel.slice(6) : null;
     const e = key ? entries.find((x) => x.key === key) : entries.find((x) => x.location_ids.includes(sel));
-    if (e) { if (region !== 'all' && e.region !== region) { region = e.region; draw(); } await openEntry(e, key ? null : sel); }
+    if (e) { if (region !== 'all' && e.region !== region) { region = e.region; draw(); } await openEntry(e, key ? null : sel, true); }
   }
 }
 

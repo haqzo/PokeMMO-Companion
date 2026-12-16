@@ -693,3 +693,157 @@ def test_held_item_shortcut_opens_species_location_context(app, page):
     page.wait_for_selector('.loc-dir')
     assert page.evaluate("location.hash") == "#/tools/locations?region=all&species="+species
     assert page.locator('.loc-poke').inner_text().strip()
+
+
+
+def _redraw_shell_preserving_route(page):
+    # Rebuild the native-equivalent UI without initiating another navigation.
+    page.evaluate("""async () => {
+      const {state}=await import('/js/core.js');
+      // Keep this test change session-local; module fixtures share saved settings.
+      state.settings['appearance.nav']=state.settings['appearance.nav']==='vertical'?'horizontal':'vertical';
+      document.dispatchEvent(new CustomEvent('settings-changed'));
+    }""")
+    page.wait_for_function("""() => {
+      const main=document.querySelector('#main');
+      return main?.dataset.renderStatus==='ready' && main.dataset.renderedRoute===location.hash;
+    }""")
+
+
+@pytest.mark.parametrize("tool", ["stats", "catch"])
+def test_contextual_calculator_seed_is_once_per_navigation(app, page, tool):
+    route = "#/tools/" + tool + "?species=25"
+    go(page, app, route)
+    picker = page.locator('.main input[list^="species-dl-"]').first
+    page.wait_for_function("""() => document.querySelector('.main input[list^="species-dl-"]')?.value.includes('Pikachu')""")
+    picker.fill("Bulbasaur")
+    picker.dispatch_event("change")
+    # The change handler resolves against the datalist; verify the selected ID
+    # rather than merely the text typed into the field.
+    page.wait_for_function("""() => document.querySelector('.main input[list^="species-dl-"]')?.parentElement.textContent.includes('#001')""")
+    _redraw_shell_preserving_route(page)
+    page.wait_for_function("""() => document.querySelector('.main input[list^="species-dl-"]')?.value.includes('Bulbasaur')""")
+    page.evaluate("location.hash='#/home'")
+    page.wait_for_selector('#main[data-rendered-route="#/home"]')
+    page.evaluate("(route)=>location.hash=route", route)
+    page.wait_for_function("""() => document.querySelector('.main input[list^="species-dl-"]')?.value.includes('Pikachu')""")
+
+
+def test_contextual_team_removal_survives_shell_redraw(app, page):
+    go(page, app, "#/tools/team?species=25")
+    picker = page.locator('.team-slot input[list^="species-dl-"]').first
+    page.wait_for_function("""() => document.querySelector('.team-slot input[list^="species-dl-"]')?.value.includes('Pikachu')""")
+    picker.fill("")
+    picker.dispatch_event("change")
+    page.wait_for_function("""() => document.querySelector('.team-slot .team-slot-details')===null""")
+    _redraw_shell_preserving_route(page)
+    assert picker.input_value() == ""
+    assert all(not value for value in page.locator('.team-slot input[list^="species-dl-"]').evaluate_all("els=>els.map(e=>e.value)"))
+    page.evaluate("location.hash='#/home'")
+    page.wait_for_selector('#main[data-rendered-route="#/home"]')
+    page.evaluate("location.hash='#/tools/team?species=25'")
+    page.wait_for_function("""() => document.querySelector('.team-slot input[list^="species-dl-"]')?.value.includes('Pikachu')""")
+
+
+def test_contextual_location_filters_survive_shell_redraw(app, page):
+    go(page, app, "#/tools/locations?region=all&species=25")
+    page.locator('.loc-tabs [data-region="hoenn"]').click()
+    page.wait_for_selector('.loc-tabs [data-region="hoenn"][aria-selected="true"]')
+    search = page.locator('.loc-search input')
+    search.fill("Route")
+    page.wait_for_timeout(300)
+    _redraw_shell_preserving_route(page)
+    page.wait_for_selector('.loc-tabs [data-region="hoenn"][aria-selected="true"]')
+    assert search.input_value() == "Route"
+    assert "Pikachu" in page.locator('.loc-filters input[list]').input_value()
+
+
+def test_location_directory_scroll_survives_shell_redraw(app, page):
+    page.set_viewport_size({"width": 1800, "height": 1000})
+    go(page, app, "#/tools/locations?region=all")
+    page.wait_for_function("""() => {
+      const e=document.querySelector('.loc-dir:not(.narrow) .loc-listpane');
+      return e && e.scrollHeight-e.clientHeight>200;
+    }""")
+    page.locator('.loc-listpane').evaluate("e=>e.scrollTop=160")
+    _redraw_shell_preserving_route(page)
+    page.wait_for_function("""() => Math.abs(document.querySelector('.loc-listpane')?.scrollTop-160)<=1""")
+
+
+def test_multiple_machine_mappings_remain_distinct_and_uncertain(app, page):
+    go(page, app, "#/home")
+    items = page.evaluate("""async()=>{
+      const {get}=await import('/js/core.js');
+      return (await get('/api/items?lang=en')).items.filter(x=>x.id>0&&x.category!=='placeholder').slice(0,2).map(x=>({item_id:x.id,name:x.name}));
+    }""")
+    assert len(items) == 2 and items[0]["item_id"] != items[1]["item_id"]
+
+    def inject_machine_mapping(route):
+        response = route.fetch()
+        data = response.json()
+        assert data["move_rows"]
+        data["move_rows"][0] = {**data["move_rows"][0], "name": "QA machine mapping",
+            "methods": [{"code": "machine", "label": "TM/HM", "raw": "TM??",
+                         "note": "Fixture uncertain machine mapping",
+                         "machine_items": [*items, items[0]]}]}
+        route.fulfill(response=response, json=data)
+
+    page.route(re.compile(r"/api/dex/species/25(?:\?|$)"), inject_machine_mapping)
+    for item in items:
+        page.evaluate("location.hash='#/pokedex/25?tab=summary'")
+        page.locator('.summary-expand-moves[aria-expanded="false"]').click()
+        links = page.locator('.summary-expanded-moves tr[data-move="QA machine mapping"] a.mv-machine')
+        links.first.wait_for()
+        assert links.count() == 2
+        assert links.locator('sup.mv-q').count() == 2
+        assert set(links.evaluate_all("els=>els.map(e=>e.getAttribute('href'))")) == {
+            "#/tools/items/" + str(x["item_id"]) for x in items}
+        destination = "#/tools/items/" + str(item["item_id"])
+        page.locator('.summary-expanded-moves tr[data-move="QA machine mapping"] a[href="' + destination + '"]').click()
+        page.wait_for_function("(route)=>location.hash===route", arg=destination)
+        page.wait_for_function("(route)=>document.querySelector('#main')?.dataset.renderedRoute===route", arg=destination)
+
+
+def test_update_settings_retry_and_release_selection(app, page):
+    def release(version):
+        name = f"PokeMMO-Companion-v{version}-x86_64.AppImage"
+        return {"version": version, "name": name, "notes": "Synthetic release notes",
+                "prerelease": False, "published_at": None,
+                "url": "https://github.com/haqzo/PokeMMO-Companion/releases/tag/v" + version,
+                "assets": [], "packages": [{"name": name, "bytes": 1048576}]}
+
+    status = {**app.ctx.app_updates.status(), "ok": True, "channel": "stable",
+              "current": "1.0.0", "available": True, "download_ready": True,
+              "install_supported": False, "latest": release("1.1.0"), "download": None}
+    attempts = []
+
+    def download(route):
+        name = route.request.post_data_json["asset"]
+        attempts.append(name)
+        if len(attempts) == 1:
+            status["download"] = {"state": "failed", "asset": name}
+            route.fulfill(status=400, json={"error": "Synthetic download failure"})
+        else:
+            status["download"] = {"state": "verified", "asset": name, "path": "/isolated/" + name}
+            route.fulfill(json={"verified": True, "path": status["download"]["path"]})
+
+    def check(route):
+        status.update(latest=release("1.1.1"), download=None)
+        route.fulfill(json=status)
+
+    page.route(re.compile(r"/api/app-update/status$"), lambda route: route.fulfill(json=status))
+    page.route(re.compile(r"/api/app-update/download(?:\?|$)"), download)
+    page.route(re.compile(r"/api/app-update/check(?:\?|$)"), check)
+    go(page, app, "#/settings/updates")
+    section = page.locator('[data-update-section="application"]')
+    section.locator('[data-update-asset]').click()
+    retry = section.get_by_role("button", name=re.compile("Retry verified download"))
+    retry.wait_for()
+    assert "Download failed" in section.inner_text()
+    retry.click()
+    section.get_by_text("Verified package saved:", exact=False).wait_for()
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    section.get_by_role("button", name="Check for updates", exact=True).click()
+    section.get_by_text("Version 1.1.1 is available", exact=True).wait_for()
+    assert section.get_by_text("Verified package saved:", exact=False).count() == 0
+    assert "1.1.1" in section.locator('[data-update-asset]').get_attribute("data-update-asset")
