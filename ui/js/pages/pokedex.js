@@ -148,6 +148,7 @@ function closeSummary() {
   lastFocus = null;
 }
 async function openSummary(el, sel, selForm) {
+  const sequence = renderSeq;
   const host = el.querySelector('.dex-page');
   let back = el.querySelector('.dex-summary-back');
   if (!back) {
@@ -161,6 +162,7 @@ async function openSummary(el, sel, selForm) {
   const keepScroll = pane.dataset.id === String(sel) ? pane.scrollTop : 0;
   pane.dataset.id = String(sel);
   await renderDetail(pane, sel, { back: () => go('#/pokedex'), form: selForm });
+  if (sequence !== renderSeq || !pane.isConnected) return;
   pane.scrollTop = keepScroll;
   // Detail rendering may finish after a search or other modal has opened.
   // Never steal keyboard focus from that foreground dialog.
@@ -617,16 +619,23 @@ const evoText = (via) => (EVO[via.method] ? EVO[via.method](via) : via.method.re
 const MAIN_TABS = ['summary', 'moves', 'stats', 'locations', 'evolution', 'matchups'];
 const SIDE_TABS = ['registration', 'breeding', 'notes'];
 
+const detailGenerations = new WeakMap();
 export async function renderDetail(pane, id, { back, popout = false, mode = 'expanded', form = null } = {}) {
+  const generation = (detailGenerations.get(pane) || 0) + 1;
+  detailGenerations.set(pane, generation);
+  const requestedView = ui.side || ui.tab;
+  const current = () => detailGenerations.get(pane) === generation;
   clear(pane).append(h('div', { class: 'detail-body' }, h('div', { class: 'skeleton', style: { height: '120px' } })));
   let d;
   const run = setting('pokedex.progress_run');
   try { d = await get(`/api/dex/species/${id}?run=${encodeURIComponent(run || 'none')}${form ? '&form=' + encodeURIComponent(form) : ''}`); }
-  catch (e) { mount(pane, h('div', { class: 'detail-body' }, notice('bad', e.message))); return; }
+  catch (e) { if (current()) mount(pane, h('div', { class: 'detail-body' }, notice('bad', e.message))); return; }
+  if (!current()) return;
   const unified = !popout || document.body.classList.contains('workspace-panel');
   pane.classList.toggle('workspace-summary', popout && unified);
   if (!popout) saveSettings({ 'pokedex.last_species': id }).catch(() => {});
   if (unified) d.boardContext = await loadBoardContext();
+  if (!current()) return;
   const fm = d.form;
   if (fm) { d = { ...d, base_name: d.name, base_types: d.types, name: fm.name, types: fm.types, type_matchups: d.form_matchups,
     stats: fm.stats && Object.keys(fm.stats).length ? fm.stats : d.stats, abilities: fm.abilities_source === 'same as base species' ? d.abilities : fm.abilities.map((n, i) => ({ name: n, slot: 'ability' + (i + 1) })) };
@@ -691,11 +700,11 @@ export async function renderDetail(pane, id, { back, popout = false, mode = 'exp
       const link=e.target.closest('a[href^="#/"]');
       if(popout && link){e.preventDefault();openRoute(link.getAttribute('href'));}
     });
-    renderSummaryViews(body,d); return;
+    renderSummaryViews(body,d,requestedView); return;
   }
   if (popout && mode === 'compact') { body.append(statsSection(d, true), availabilityBlock(d, true)); return; }
   const setTab = (t, side) => { ui.tab = t; ui.side = side ? t : null; renderDetail(pane, id, { back, popout, mode, form }); };
-  const active = ui.side || ui.tab;
+  const active = requestedView;
   body.append(h('div', { class: 'detail-tabs' },
     tabs(MAIN_TABS.map((k) => ({ id: k, label: translateUI('dex.detail_' + k), count: k === 'locations' ? d.locations.length : undefined })), ui.side ? null : ui.tab, (t) => setTab(t, false), translateUI('dex.detail_pages')),
     h('div', { class: 'side-tabs', role: 'group', 'aria-label': translateUI('dex.detail_extras') }, h('span', { class: 'tiny muted' }, translateUI('dex.companion_prefix')),
@@ -852,8 +861,7 @@ function summaryDisclosure(key,label,content,expanded=false) {
   if(expanded)draw();
   return details;
 }
-function renderSummaryViews(body,d) {
-  const request=ui.side||ui.tab;
+function renderSummaryViews(body,d,request=ui.side||ui.tab) {
   let active=OVERVIEW_VIEWS.includes(request)?request:'summary';
   let focusKey=MAIN_TABS.includes(request)||SIDE_TABS.includes(request)?request:null;
   if(OVERVIEW_VIEWS.includes(request))focusKey=null;

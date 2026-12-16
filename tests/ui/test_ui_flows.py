@@ -673,3 +673,36 @@ def test_quick_access_focus_survives_settings_redraw(app, page):
       return document.activeElement === outside;
     }""")
     assert app.ctx.settings.get("nav.quick_access")[0]["id"] == "typechart"
+
+
+def test_older_species_response_cannot_override_newer_summary_tab(app, page):
+    import re
+    from playwright.sync_api import expect
+    go(page, app, "#/pokedex")
+    page.wait_for_selector("#main[data-rendered-route='#/pokedex']")
+    pending = []
+    def intercept(route):
+        if not pending:
+            pending.append(route)
+        else:
+            route.continue_()
+    pattern = re.compile(r"/api/dex/species/25\?")
+    page.route(pattern, intercept)
+    try:
+        with page.expect_request(pattern):
+            page.evaluate("location.hash='#/pokedex/25?tab=matchups'")
+        page.evaluate("location.hash='#/pokedex/25?tab=notes'")
+        notes = page.locator('[data-summary-section=notes][open] textarea')
+        expect(notes).to_be_visible()
+        assert pending, "Expected an intercepted older species response"
+        with page.expect_response(pattern) as response:
+            pending.pop(0).continue_()
+        response.value.finished()
+        page.wait_for_timeout(300)
+        expect(notes).to_be_visible()
+        assert page.url.endswith("#/pokedex/25?tab=notes")
+        assert not page.errors
+    finally:
+        for route in pending:
+            route.abort()
+        page.unroute(pattern)

@@ -83,7 +83,7 @@ def main():
 
         def route(path,selector):
             yield from js("location.hash="+json.dumps(path)+";true")
-            yield from ready("location.hash==="+json.dumps(path)+" && document.querySelector("+json.dumps(selector)+")")
+            yield from ready("location.hash==="+json.dumps(path)+" && document.querySelector('#main')?.dataset.renderedRoute==="+json.dumps(path)+" && document.querySelector("+json.dumps(selector)+")")
 
         def workload():
             yield from ready("document.querySelector('.home-personal') && document.querySelector('.home-roamers img')")

@@ -1,4 +1,4 @@
-"""Exact paths and contents of the approved public 0.8.0 showcase."""
+"""Exact paths and SHA-256 contents of the approved public 0.8.0 and 1.0.0 showcases."""
 import hashlib
 import json
 from pathlib import Path
