@@ -73,14 +73,28 @@ def test_form_art_resolution_against_real_dump(dump_paths):
     for k in ("479:heat", "386:attack", "351:sunny", "487:origin", "492:sky", "648:pirouette", "201:b", "201:question", "585:winter"):
         assert st[k] == "verified", k
     for k in ("649:douse", "649:shock", "649:burn", "649:chill"):
-        assert st[k] == "same-as-base" and dex.art(649, k.split(":")[1])["icon"] is None
-    for k in ("646:black", "641:therian", "647:resolute", "493:fire"):
+        art = dex.art(649, k.split(":")[1])
+        assert art["icon"] is None
+        slot = dex.form_art["forms"][k]["client"]["front_slot"]
+        has_front = bool((dex.sprites.get(slot) or {}).get("front"))
+        assert bool(art["front"]) == has_front
+        assert st[k] == ("verified" if has_front else "same-as-base")
+    for k in ("646:black", "641:therian", "647:resolute"):
         assert st[k] == "none" and dex.art(int(k.split(":")[0]), k.split(":")[1])["icon"] is None
+    fire = dex.art(493, "fire")
+    fire_slot = dex.form_art["forms"]["493:fire"]["client"]["front_slot"]
+    has_fire = bool((dex.sprites.get(fire_slot) or {}).get("front"))
+    assert fire["icon"] is None and bool(fire["front"]) == has_fire
+    assert st["493:fire"] == ("verified" if has_fire else "none")
     # forms never fall back to base art
     e = dex.form_entry("646:black")
     assert e["icon"] is None and e["front"] is None and not e["own_sprite"]
-    # Unown B–Q also have battle sprites in the client; R–? do not
-    assert dex.art(201, "b")["front"] and dex.art(201, "r")["front"] is None
+    # Old exports have B–Q fronts; the December 16 export adds R–?.
+    assert dex.art(201, "b")["front"]
+    if (dex.sprites.get(668) or {}).get("front"):
+        assert dex.art(201, "r")["front"]
+    else:
+        assert dex.art(201, "r")["front"] is None
     assert dex.art(25)["front"] and dex.art(25)["local_status"] == "verified"
 
 

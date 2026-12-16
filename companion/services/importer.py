@@ -24,17 +24,12 @@ from typing import Callable
 from ..config import Paths
 from ..data.reference import REGIONS
 from ..storage import utcnow
+from .dump_archive_compat import (DUMP_PATTERNS, DumpArchiveError, archive_kind,
+                                  discover_zip_candidates, open_individual, open_combined)
 
-IMPORTER_VERSION = "dex-2"  # dex-2: full item catalog + icons, held/evolution item ids, client strings, dump date
+IMPORTER_VERSION = "dex-3"  # explicit form slots, safe archive names, stable Defog identity and retained labels
 GUIDE_PARSER_VERSION = "odt-1"
 
-DUMP_PATTERNS = {
-    "pokedex": re.compile(r"pokedex.*data.*\.zip$", re.I),
-    "icons": re.compile(r"icons?dump.*\.zip$|monstericons.*\.zip$", re.I),
-    "battle": re.compile(r"battle.*sprites?.*\.zip$", re.I),
-    "items": re.compile(r"item.*sprite.*\.zip$", re.I),
-    "strings": re.compile(r"xml.?strings.*\.zip$", re.I),
-}
 STRING_LANGS = ("es", "zh")  # client string tables used for Spanish / Chinese game labels (English is the item record itself)
 ICON_NAME = re.compile(r"^-?\d{1,6}\.png$")
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -97,46 +92,72 @@ def _detect_dir_form(root: Path, found: dict) -> None:
 
 
 def detect_sources(folder: str | Path) -> dict:
-    """Find dump zips and walkthrough .odt files in a user-chosen folder (2 levels deep)."""
+    """Find dumps in a selected folder, or accept one explicitly selected ZIP."""
     root = Path(folder).expanduser()
-    if not root.exists() or not root.is_dir():
-        raise ImportError_(f"Folder not found: {root}")
     found: dict = {"folder": str(root), "dumps": {}, "combined": [], "guides": {}}
+    if root.is_file() and root.suffix.lower() == ".zip":
+        if archive_kind(root.name) == "pokedex":
+            found["dumps"]["pokedex"] = str(root)
+        else:
+            found["combined"] = [str(root)]
+        return found
+    if not root.is_dir():
+        raise ImportError_(f"Folder not found: {root}")
     _detect_dir_form(root, found)
     for sub in sorted(p for p in root.glob("*") if p.is_dir()):
-        _detect_dir_form(sub, found)
-    candidates = [p for p in root.glob("*") if p.is_file()] + [p for p in root.glob("*/*") if p.is_file()]
+        before = dict(found["dumps"])
+        other = {"dumps": {}}
+        _detect_dir_form(sub, other)
+        if set(before).intersection(other["dumps"]):
+            raise ImportError_("Multiple unpacked dump sources; select one dedicated folder.")
+        found["dumps"].update(other["dumps"])
+    candidates = sorted([p for p in root.glob("*") if p.is_file()] + [p for p in root.glob("*/*") if p.is_file()])
     for p in candidates:
         name = p.name
         if name.lower().endswith(".odt") and "walkthrough" in name.lower():
             for region in REGIONS:
                 if region in name.lower():
                     found["guides"].setdefault(region, str(p))
-            continue
-        if not name.lower().endswith(".zip"):
-            continue
-        for key, rx in DUMP_PATTERNS.items():
-            if rx.search(name):
-                found["dumps"].setdefault(key, str(p))
-                break
-        else:
-            if re.search(r"pokemmo.?dumps", name, re.I):
-                found["combined"].append(str(p))
+    try:
+        dumps, combined = discover_zip_candidates(candidates)
+    except DumpArchiveError as exc:
+        raise ImportError_(str(exc)) from exc
+    if set(dumps).intersection(found["dumps"]) or (combined and set(found["dumps"]) - {"strings"}):
+        raise ImportError_("Multiple dump sources; select one dedicated folder or combined archive.")
+    found["dumps"].update(dumps)
+    found["combined"] = combined
     return found
 
 
+def _close_dumps(zips):
+    for z in zips.values():
+        close = getattr(z, "close", None)
+        if close:
+            close()
+
+
 def _open_member_zips(paths: dict, combined: list[str]) -> dict[str, zipfile.ZipFile]:
-    """Return {key: ZipFile}. Supports separate zips or one combined archive of nested zips."""
+    """Support separate ZIPs, unpacked directories and validated nested archives."""
     out: dict = {}
-    for key, path in paths.items():
-        out[key] = DirArchive(Path(path), DIR_PARTS[key]) if Path(path).is_dir() else zipfile.ZipFile(path)
-    for cpath in combined:
-        outer = zipfile.ZipFile(cpath)
-        for info in outer.infolist():
-            for key, rx in DUMP_PATTERNS.items():
-                if key not in out and rx.search(Path(info.filename).name):
-                    out[key] = zipfile.ZipFile(io.BytesIO(outer.read(info)))
-    return out
+    try:
+        for key, path in paths.items():
+            if key not in DIR_PARTS:
+                raise ImportError_("Unrecognized dump source type.")
+            out[key] = DirArchive(Path(path), DIR_PARTS[key]) if Path(path).is_dir() else open_individual(path, key)
+        if len(combined) > 1:
+            raise ImportError_("Select only one combined archive.")
+        for cpath in combined:
+            nested = open_combined(cpath)
+            if set(nested).intersection(out):
+                _close_dumps(nested)
+                raise ImportError_("Duplicate archive types; select one source for each dump.")
+            out.update(nested)
+        return out
+    except BaseException as exc:
+        _close_dumps(out)
+        if isinstance(exc, DumpArchiveError):
+            raise ImportError_(str(exc)) from exc
+        raise
 
 
 # --------------------------------------------------------------- normalise
@@ -179,6 +200,17 @@ def _abilities(raw: list[dict]) -> list[dict]:
         if idx == 1 and raw[0].get("id") == a.get("id"):
             continue  # slot2 repeats slot1 → species has a single regular ability
         out.append({"id": a.get("id"), "name": name, "slot": slot})
+    return out
+
+
+def _normalise_form(f: dict) -> dict:
+    out = {"form_id": f.get("form_id"), "name": f.get("name"), "costume": f.get("is_costume"),
+           "released": f.get("is_released")}
+    slot, record = f.get("sprite_id"), f.get("id")
+    if type(slot) is int and 0 < slot < 100000:
+        out["sprite_id"] = slot
+        if type(record) is int and record > 0:
+            out["record_id"] = record
     return out
 
 
@@ -241,8 +273,7 @@ def normalise_dex(monsters: list[dict], skills: list[dict], items: list[dict]) -
             "yields": m.get("yields", {}), "held_items": [h.get("name") for h in m.get("held_items", [])],
             "held_item_ids": [h.get("id") for h in m.get("held_items", []) if isinstance(h.get("id"), int)],
             "tiers": m.get("tiers", []), "obtainable_flag": m.get("obtainable"),
-            "forms": [{"form_id": f.get("form_id"), "name": f.get("name"), "costume": f.get("is_costume"),
-                       "released": f.get("is_released")} for f in m.get("forms", [])],
+            "forms": [_normalise_form(f) for f in m.get("forms", [])],
             "evolutions": evolutions, "prevo": prevo.get(sid), "base_species": base,
             "moves": moves, "locations": locs,
         }
@@ -334,11 +365,11 @@ def _extract_pngs(zf: zipfile.ZipFile, prefix: str, dest: Path, keep: Callable[[
     return n
 
 
-def build_sprite_manifest(icons_dir: Path, battle_dir: Path) -> dict:
+def build_sprite_manifest(icons_dir: Path, battle_dir: Path, sprite_ids=()) -> dict:
     icons = {p.name for p in icons_dir.glob("*.png")} if icons_dir.exists() else set()
     battle = {p.name for p in battle_dir.glob("*.png")} if battle_dir.exists() else set()
     manifest = {}
-    for sid in list(range(1, 650)) + list(range(650, 1000)):
+    for sid in sorted(set(range(1, 1000)) | {i for i in sprite_ids if type(i) is int and 0 < i < 100000}):
         def first(cands, pool):
             return next((c for c in cands if c in pool), None)
         entry = {
@@ -473,7 +504,7 @@ def sync_existing_import(paths: Paths, progress: Callable[[str], None] | None = 
         if str(folder) in seen:
             continue
         seen.add(str(folder))
-        if not folder.is_dir():
+        if not folder.is_dir() and not folder.is_file():
             continue
         try:
             found = detect_sources(folder)
@@ -489,6 +520,14 @@ def sync_existing_import(paths: Paths, progress: Callable[[str], None] | None = 
         if any(not p.exists() for p in previous_source_paths):
             continue
         if not found.get("combined") and any(k not in paths_by_kind for k in sources):
+            continue
+        # Never substitute a different archive discovered beside the approved source.
+        def same_path(a, b):
+            return bool(a and b and Path(a).resolve() == Path(b).resolve())
+        if any(isinstance(src, dict) and src.get("path") and not (
+                same_path(src["path"], paths_by_kind.get(key)) or
+                any(same_path(src["path"], p) for p in found.get("combined", [])))
+               for key, src in sources.items()):
             continue
 
         # Change detection uses the original source set; a new unrelated dump in some
@@ -534,9 +573,9 @@ def _guard_against_shrink(paths: Paths, new: dict) -> None:
     except (OSError, ValueError):
         return
     oc, nc = old.get("counts") or {}, new.get("counts") or {}
-    for key in ("species", "species_with_icon", "species_with_front", "icons", "battle"):
-        if isinstance(oc.get(key), int) and isinstance(nc.get(key), int) and nc[key] < oc[key]:
-            raise ImportError_(f"The local source now has fewer {key.replace('_', ' ')} ({nc[key]}) than your installed data "
+    for key in ("species", "species_with_icon", "species_with_front", "icons", "battle_sprites", "item_icons", "form_records_with_sprite"):
+        if isinstance(oc.get(key), int) and nc.get(key, 0) < oc[key]:
+            raise ImportError_(f"The local source now has fewer {key.replace('_', ' ')} ({nc.get(key, 0)}) than your installed data "
                                f"({oc[key]}); the installed data was kept.")
 
 
@@ -587,6 +626,13 @@ def import_dumps(paths: Paths, folder: str | None = None, explicit: dict | None 
     if explicit:
         found["dumps"].update(explicit)
     zips = _open_member_zips(found["dumps"], found.get("combined", []))
+    try:
+        return _import_open_dumps(paths, found, zips, say, guard)
+    finally:
+        _close_dumps(zips)
+
+
+def _import_open_dumps(paths, found, zips, say, guard):
     if "pokedex" not in zips:
         raise ImportError_("PokedexData.zip was not found in the selected folder. "
                            "Choose the folder that contains your PokeMMO dump zips.")
@@ -604,7 +650,8 @@ def import_dumps(paths: Paths, folder: str | None = None, explicit: dict | None 
                                         "fingerprint": fingerprint(src, DIR_PARTS[key][0])}
         else:
             comb = found.get("combined", [])
-            manifest["sources"][key] = {"file": "(nested in combined archive)",
+            manifest["sources"][key] = {"file": getattr(zips[key], "companion_source_name", "(nested in combined archive)"),
+                                        "sha256": getattr(zips[key], "companion_source_sha256", None),
                                         "path": str(Path(comb[0]).resolve()) if comb else None,
                                         "fingerprint": fingerprint(comb[0]) if comb else None}
 
@@ -661,10 +708,23 @@ def import_dumps(paths: Paths, folder: str | None = None, explicit: dict | None 
     from .items import build_catalog
     icon_files = {p.name for p in (assets_tmp / "items").glob("*.png")} if (assets_tmp / "items").exists() else set()
     catalog = build_catalog(items, dex["species"], icon_files, strings)
+    from .item_identity_compat import inherit_item_metadata
+    from .dex import load_bundled_items
+    try:
+        previous_catalog = json.loads((paths.dex_dir / "items.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous_catalog = None
+    inherit_item_metadata(catalog, previous_catalog)
+    inherit_item_metadata(catalog, load_bundled_items())
+    if set(catalog.get("langs", [])) - set(strings):
+        manifest["notes"].append("Existing item translations were retained for matching logical identities; no new translation claims.")
+    manifest["counts"]["string_langs"] = catalog.get("langs", [])
+    catalog["dump_date"] = manifest["dump_date"]
     (tmp / "items.json").write_text(json.dumps(catalog, ensure_ascii=False), encoding="utf-8")
     manifest["counts"].update({"item_groups": len(catalog["groups"]), "items_with_icon": catalog["stats"]["with_icon"],
                                "items_missing_icon": catalog["stats"]["missing_icon"]})
-    sprites = build_sprite_manifest(assets_tmp / "icons", assets_tmp / "battle")
+    explicit_slots = {f.get("sprite_id") for sp in dex["species"].values() for f in sp.get("forms", [])}
+    sprites = build_sprite_manifest(assets_tmp / "icons", assets_tmp / "battle", explicit_slots)
     (tmp / "sprites.json").write_text(json.dumps(sprites), encoding="utf-8")
     manifest["counts"]["species_with_icon"] = sum(1 for k, v in sprites.items() if k <= 649 and "icon" in v)
     manifest["counts"]["species_with_front"] = sum(1 for k, v in sprites.items() if k <= 649 and "front" in v)

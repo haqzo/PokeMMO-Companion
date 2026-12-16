@@ -10,13 +10,16 @@ identity in the active catalog (including after a signed reference reload).
 from __future__ import annotations
 from collections import Counter
 import hashlib
+import json
 import threading
 import unicodedata
 from ..config import BUNDLED_DATA_DIR
 from .dex import load_bundled_items
 
 SOURCE_REVISION="a4020e9c82e625fe2ef5a315df5524b45e089c62"
-REFERENCE_SHA256="ca723a913578616b65a5d97d6f3c95add724495fedf0fcbcb68e0bd243663beb"
+REFERENCE_SHA256="1c7a5649a437cf1e8cec72b0b0e4e80e52f61e82332ed513f51b251864eb1af1"
+# Full identity digest independently reproduced from the old reviewed and fresh private catalogs.
+REVIEWED_IDENTITY_SHA256="38da646483cccc05f0a996c8ebfc3ff15a5b524328bde300b26bb3c6bac6056f"
 ID_SHA256="548e6f68787bf4cb8b105412bb9cb64e2eed1b38fb7a5583af9a9cec341054be"
 # Ranges compactly encode the exact reviewed set, not guessed ID arithmetic.
 RANGES="121-132,259,261,266,268-270,272-275,278-284,288,349-350,352-353,356,359,361-376,1000-1004,1018-1046,1050-1065,1090-1091,1100,1103,1106-1120,1122-1124,1126-1131,1179-1199,1211,1215,1217,1225-1247,1249-1267,1270-1296,1299,1302-1333,1335-1340,1400-1445,1447-1518,1520-1526,1534-1539,1542-1543,1547,1570-1586,1592-1613,1615-1619,1621,1623,1625-1626,1629-1634,1636-1641,1643,1645,1647-1652,1655-1656,1658-1659,1661-1667,1669,1672-1681,1683-1689,1692,1696-1713,1715-1716,1723,1725-1726,1729,1731-1736,1738-1740,1744-1746,1749-1750,1752,1754-1762,1764,1900-1903,2256-2318,2320-2338,2340-2349,2351-2376,2378-2381,2383-2395,2398-2478,2480-2495,2499,2503-2504,2506-2507,2510-2513,2517,2521,2526,2535,2554,2558-2560,2562-2563,2565-2566,2771-2773,2776-2777,2780,2784-2787,3029,3031,3044-3047,3280-3348,3353,3358-3376,3378-3390,3536-3547,3549-3655,3657-3662,3664-3669,3671-3714,3716-3725,3793-3794,3797-3803,3805-3811,4048-4050,4304-4310,4560-4561,4576-4587,4591-4594,4597,4600-4606,4609-4611,4617-4627,4631,4635-4636,4639-4640,4647-4679,4681,4683-4685,4687,4689-4716,4718-4719,4721-4725,4727-4728,4816-4828,4833,4844,4846,4856,4867-4868,4873,4878,5002-5004,5006-5016,5018-5021,5023-5025,5027-5030,5034,5036-5043,5045-5049,5051-5063,5065,5069,5071-5078,5080-5098,5106-5112,5116-5119,5134-5166,5168-5176,5178-5183,5201-5208,5213-5224,5226-5259,5265-5327,5329-5333,5335-5338,5340-5344,5346-5354,5356-5364,5366-5377,5381,5383-5384,5386-5392,5394-5396,5399-5419,5428-5434,5436-5441,5443,5448-5449,5451-5452,5454-5455,5458-5462,5464-5465,5468-5474,5477-5478,5480-5482,5484-5502,5505-5533,5537-5571,5574-5618,5620-5621,5623-5625,8137-8148"
@@ -53,6 +56,11 @@ def identities(catalog,ids):
         out[pid]=(g["id"],(name,raw))
     return out
 
+def reviewed_identity_digest(rows):
+    serial = [[pid, local_id, name, list(raw)] for pid, (local_id, (name, raw)) in sorted(rows.items())]
+    return hashlib.sha256(json.dumps(serial, ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()
+
+
 class HubIdentityMap:
     def __init__(self):
         self._lock=threading.Lock()
@@ -67,7 +75,8 @@ class HubIdentityMap:
                 raise ValueError("Reviewed reference has changed")
             ids=approved_ids()
             baseline=identities(load_bundled_items(),ids)
-            if set(baseline)!=ids:raise ValueError("Reviewed identities no longer resolve")
+            if set(baseline)!=ids or reviewed_identity_digest(baseline)!=REVIEWED_IDENTITY_SHA256:
+                raise ValueError("Reviewed identities no longer resolve exactly")
             return baseline
         except (OSError,ValueError,TypeError,KeyError):
             self.error="mapping_unavailable"

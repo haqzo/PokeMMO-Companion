@@ -1,7 +1,7 @@
 {
  "format": 1,
  "checked": "2026-11-23",
- "about": "Where correct artwork for each catalogued form exists. Client slots were verified by eye against the 2026-11-16 PokeMMO dump; external entries record only whether a file NAME exists in each public repository (no artwork is bundled). See docs/research/phase-5/01-FORM-SPRITE-COVERAGE.md.",
+ "about": "Where correct artwork for each catalogued form exists. Client slots were verified by eye against the 2026-11-16 PokeMMO dump; external entries record only whether a file NAME exists in each public repository (no artwork is bundled). See docs/research/phase-5/01-FORM-SPRITE-COVERAGE.md. December 16 2026: 76 normal/shiny alternate-form front slots were checked against the new private export, including front-only Arceus types; existing icon fingerprints are unchanged. Identical normal/shiny art is not treated as distinct.",
  "placeholder_slots": {
   "egg": [
    650,
@@ -67,7 +67,9 @@
     "icon_sha1": "9989ef712ca9",
     "icon_shiny_sha1": "2c5e456017d9",
     "front_sha1": "59370cef2ba7",
-    "front_shiny_sha1": "2278e4cbb0a8"
+    "front_shiny_sha1": "2278e4cbb0a8",
+    "form_id": 1,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-b",
@@ -96,7 +98,9 @@
     "icon_sha1": "74048a2dc20c",
     "icon_shiny_sha1": "c2da8ba73f7e",
     "front_sha1": "f08062a7baf1",
-    "front_shiny_sha1": "96381004f417"
+    "front_shiny_sha1": "96381004f417",
+    "form_id": 2,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-c",
@@ -125,7 +129,9 @@
     "icon_sha1": "832f45f7708a",
     "icon_shiny_sha1": "7633fb58cac3",
     "front_sha1": "373f04513336",
-    "front_shiny_sha1": "443c666472dd"
+    "front_shiny_sha1": "443c666472dd",
+    "form_id": 3,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-d",
@@ -154,7 +160,9 @@
     "icon_sha1": "49f8a2cb4eac",
     "icon_shiny_sha1": "7bacac6abfd8",
     "front_sha1": "e21410477a09",
-    "front_shiny_sha1": "9e1f26062213"
+    "front_shiny_sha1": "9e1f26062213",
+    "form_id": 4,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-e",
@@ -183,7 +191,9 @@
     "icon_sha1": "7e91ffc356df",
     "icon_shiny_sha1": "8510ff9bb711",
     "front_sha1": "9e42913c1a34",
-    "front_shiny_sha1": "fdc7926809fb"
+    "front_shiny_sha1": "fdc7926809fb",
+    "form_id": 5,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-f",
@@ -212,7 +222,9 @@
     "icon_sha1": "8c4ce01f7f85",
     "icon_shiny_sha1": "33f91dab27a9",
     "front_sha1": "33cce58305a1",
-    "front_shiny_sha1": "2853f6510a5d"
+    "front_shiny_sha1": "2853f6510a5d",
+    "form_id": 6,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-g",
@@ -241,7 +253,9 @@
     "icon_sha1": "9bd0e98bd6f9",
     "icon_shiny_sha1": "dbcc01bcb09b",
     "front_sha1": "a820030def3b",
-    "front_shiny_sha1": "a6fe48533fa6"
+    "front_shiny_sha1": "a6fe48533fa6",
+    "form_id": 7,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-h",
@@ -270,7 +284,9 @@
     "icon_sha1": "ec3ca78e8cf8",
     "icon_shiny_sha1": "7f0f577317d3",
     "front_sha1": "766c8b848412",
-    "front_shiny_sha1": "2ce4252c052a"
+    "front_shiny_sha1": "2ce4252c052a",
+    "form_id": 8,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-i",
@@ -299,7 +315,9 @@
     "icon_sha1": "44b80c613354",
     "icon_shiny_sha1": "bbc45e92a060",
     "front_sha1": "2f355ac7b988",
-    "front_shiny_sha1": "190fae8adaa7"
+    "front_shiny_sha1": "190fae8adaa7",
+    "form_id": 9,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-j",
@@ -328,7 +346,9 @@
     "icon_sha1": "571d84abb66d",
     "icon_shiny_sha1": "b38b4fbc3dc9",
     "front_sha1": "eb5bde002da4",
-    "front_shiny_sha1": "c6eb8faff14a"
+    "front_shiny_sha1": "c6eb8faff14a",
+    "form_id": 10,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-k",
@@ -357,7 +377,9 @@
     "icon_sha1": "1743084fdfa8",
     "icon_shiny_sha1": "7fad56e87647",
     "front_sha1": "d5aad6f98cde",
-    "front_shiny_sha1": "e2b852fdf66d"
+    "front_shiny_sha1": "e2b852fdf66d",
+    "form_id": 11,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-l",
@@ -386,7 +408,9 @@
     "icon_sha1": "8e2a30cc6d8c",
     "icon_shiny_sha1": "8c46e0827b6e",
     "front_sha1": "09914b7759f7",
-    "front_shiny_sha1": "a39635dec636"
+    "front_shiny_sha1": "a39635dec636",
+    "form_id": 12,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-m",
@@ -415,7 +439,9 @@
     "icon_sha1": "3006153db002",
     "icon_shiny_sha1": "28d84fe8d595",
     "front_sha1": "87174776dea9",
-    "front_shiny_sha1": "c680e1ab46f5"
+    "front_shiny_sha1": "c680e1ab46f5",
+    "form_id": 13,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-n",
@@ -444,7 +470,9 @@
     "icon_sha1": "084b6729b23e",
     "icon_shiny_sha1": "d84294cae17c",
     "front_sha1": "78800d56a37e",
-    "front_shiny_sha1": "43e29567f7be"
+    "front_shiny_sha1": "43e29567f7be",
+    "form_id": 14,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-o",
@@ -473,7 +501,9 @@
     "icon_sha1": "b6453ee1fe96",
     "icon_shiny_sha1": "14264b930d46",
     "front_sha1": "d7f370e556b8",
-    "front_shiny_sha1": "1b72db9c94d1"
+    "front_shiny_sha1": "1b72db9c94d1",
+    "form_id": 15,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-p",
@@ -502,7 +532,9 @@
     "icon_sha1": "6807d68e18df",
     "icon_shiny_sha1": "45b12e7c8437",
     "front_sha1": "0fe3271d6a33",
-    "front_shiny_sha1": "5ba3cb3399e9"
+    "front_shiny_sha1": "5ba3cb3399e9",
+    "form_id": 16,
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-q",
@@ -527,9 +559,13 @@
   "201:r": {
    "client": {
     "icon_slot": 668,
-    "front_slot": null,
+    "front_slot": 668,
     "icon_sha1": "acfc28a61b3f",
-    "icon_shiny_sha1": "5ed76b095585"
+    "icon_shiny_sha1": "5ed76b095585",
+    "form_id": 17,
+    "front_sha1": "093cc610ea86",
+    "front_shiny_sha1": "d18c36add316",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-r",
@@ -554,9 +590,13 @@
   "201:s": {
    "client": {
     "icon_slot": 669,
-    "front_slot": null,
+    "front_slot": 669,
     "icon_sha1": "510d50147f75",
-    "icon_shiny_sha1": "aef8fb1cadbe"
+    "icon_shiny_sha1": "aef8fb1cadbe",
+    "form_id": 18,
+    "front_sha1": "f75ed0bdc967",
+    "front_shiny_sha1": "9c3263a08a2c",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-s",
@@ -581,9 +621,13 @@
   "201:t": {
    "client": {
     "icon_slot": 670,
-    "front_slot": null,
+    "front_slot": 670,
     "icon_sha1": "e2c5eaef1cab",
-    "icon_shiny_sha1": "dcbde6e5b083"
+    "icon_shiny_sha1": "dcbde6e5b083",
+    "form_id": 19,
+    "front_sha1": "a30eaf41aa50",
+    "front_shiny_sha1": "5bdc4fdfb6ab",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-t",
@@ -608,9 +652,13 @@
   "201:u": {
    "client": {
     "icon_slot": 671,
-    "front_slot": null,
+    "front_slot": 671,
     "icon_sha1": "a63b6cbdc273",
-    "icon_shiny_sha1": "a80b9ddc9a4b"
+    "icon_shiny_sha1": "a80b9ddc9a4b",
+    "form_id": 20,
+    "front_sha1": "87b8dc182fc3",
+    "front_shiny_sha1": "ba78196669b0",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-u",
@@ -635,9 +683,13 @@
   "201:v": {
    "client": {
     "icon_slot": 672,
-    "front_slot": null,
+    "front_slot": 672,
     "icon_sha1": "96cd69f32ae4",
-    "icon_shiny_sha1": "ae8f1d18f6de"
+    "icon_shiny_sha1": "ae8f1d18f6de",
+    "form_id": 21,
+    "front_sha1": "d53b62a0f079",
+    "front_shiny_sha1": "f251487e552f",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-v",
@@ -662,9 +714,13 @@
   "201:w": {
    "client": {
     "icon_slot": 673,
-    "front_slot": null,
+    "front_slot": 673,
     "icon_sha1": "e9d40c5b44e3",
-    "icon_shiny_sha1": "6fbab4e40df5"
+    "icon_shiny_sha1": "6fbab4e40df5",
+    "form_id": 22,
+    "front_sha1": "8c293751e5a8",
+    "front_shiny_sha1": "3dddd6b3d159",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-w",
@@ -689,9 +745,13 @@
   "201:x": {
    "client": {
     "icon_slot": 674,
-    "front_slot": null,
+    "front_slot": 674,
     "icon_sha1": "9a45b2b7920d",
-    "icon_shiny_sha1": "434ff284a4c0"
+    "icon_shiny_sha1": "434ff284a4c0",
+    "form_id": 23,
+    "front_sha1": "dc90bdc2fb72",
+    "front_shiny_sha1": "d7851388c9c6",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-x",
@@ -716,9 +776,13 @@
   "201:y": {
    "client": {
     "icon_slot": 675,
-    "front_slot": null,
+    "front_slot": 675,
     "icon_sha1": "38f92ee301aa",
-    "icon_shiny_sha1": "7b6e47bce653"
+    "icon_shiny_sha1": "7b6e47bce653",
+    "form_id": 24,
+    "front_sha1": "6145a23b54bf",
+    "front_shiny_sha1": "215feaaf276d",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-y",
@@ -743,9 +807,13 @@
   "201:z": {
    "client": {
     "icon_slot": 676,
-    "front_slot": null,
+    "front_slot": 676,
     "icon_sha1": "2497c4f66e43",
-    "icon_shiny_sha1": "9b8538d465f3"
+    "icon_shiny_sha1": "9b8538d465f3",
+    "form_id": 25,
+    "front_sha1": "459926be6e99",
+    "front_shiny_sha1": "ced117bc2f7c",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-z",
@@ -770,9 +838,13 @@
   "201:exclamation": {
    "client": {
     "icon_slot": 677,
-    "front_slot": null,
+    "front_slot": 677,
     "icon_sha1": "94d54f3e9701",
-    "icon_shiny_sha1": "1e566f759227"
+    "icon_shiny_sha1": "1e566f759227",
+    "form_id": 26,
+    "front_sha1": "e5e105c9530f",
+    "front_shiny_sha1": "4f13ad3e05ed",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-exclamation",
@@ -797,9 +869,13 @@
   "201:question": {
    "client": {
     "icon_slot": 678,
-    "front_slot": null,
+    "front_slot": 678,
     "icon_sha1": "21b2e37a213a",
-    "icon_shiny_sha1": "4aa03ca46729"
+    "icon_shiny_sha1": "4aa03ca46729",
+    "form_id": 27,
+    "front_sha1": "7c80d51597a7",
+    "front_shiny_sha1": "95865781174a",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "201-question",
@@ -824,9 +900,13 @@
   "351:sunny": {
    "client": {
     "icon_slot": 679,
-    "front_slot": null,
+    "front_slot": 679,
     "icon_sha1": "022beffca549",
-    "icon_shiny_sha1": "022beffca549"
+    "icon_shiny_sha1": "022beffca549",
+    "form_id": 1,
+    "front_sha1": "74e73d8b042d",
+    "front_shiny_sha1": "74e73d8b042d",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "351-sunny",
@@ -851,9 +931,13 @@
   "351:rainy": {
    "client": {
     "icon_slot": 680,
-    "front_slot": null,
+    "front_slot": 680,
     "icon_sha1": "250874b1ff3f",
-    "icon_shiny_sha1": "250874b1ff3f"
+    "icon_shiny_sha1": "250874b1ff3f",
+    "form_id": 2,
+    "front_sha1": "ed4eb241e2fc",
+    "front_shiny_sha1": "ed4eb241e2fc",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "351-rainy",
@@ -878,9 +962,13 @@
   "351:snowy": {
    "client": {
     "icon_slot": 681,
-    "front_slot": null,
+    "front_slot": 681,
     "icon_sha1": "1f7a787e533d",
-    "icon_shiny_sha1": "1f7a787e533d"
+    "icon_shiny_sha1": "1f7a787e533d",
+    "form_id": 3,
+    "front_sha1": "8d0f01ea8894",
+    "front_shiny_sha1": "8d0f01ea8894",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "351-snowy",
@@ -905,9 +993,13 @@
   "386:attack": {
    "client": {
     "icon_slot": 682,
-    "front_slot": null,
+    "front_slot": 682,
     "icon_sha1": "0657099c47d6",
-    "icon_shiny_sha1": "c0c40e82e6af"
+    "icon_shiny_sha1": "c0c40e82e6af",
+    "form_id": 1,
+    "front_sha1": "2d172271d06d",
+    "front_shiny_sha1": "7436d03bc600",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "386-attack",
@@ -932,9 +1024,13 @@
   "386:defense": {
    "client": {
     "icon_slot": 683,
-    "front_slot": null,
+    "front_slot": 683,
     "icon_sha1": "ac7ea824f38d",
-    "icon_shiny_sha1": "7d76ebca5e27"
+    "icon_shiny_sha1": "7d76ebca5e27",
+    "form_id": 2,
+    "front_sha1": "63b5a6205f52",
+    "front_shiny_sha1": "68b250ebb6c9",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "386-defense",
@@ -959,9 +1055,13 @@
   "386:speed": {
    "client": {
     "icon_slot": 684,
-    "front_slot": null,
+    "front_slot": 684,
     "icon_sha1": "e99c849a50e7",
-    "icon_shiny_sha1": "c77e39dfd65b"
+    "icon_shiny_sha1": "c77e39dfd65b",
+    "form_id": 3,
+    "front_sha1": "8b79081f2f3d",
+    "front_shiny_sha1": "d370a8af8376",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "386-speed",
@@ -986,9 +1086,13 @@
   "412:sandy": {
    "client": {
     "icon_slot": 685,
-    "front_slot": null,
+    "front_slot": 685,
     "icon_sha1": "31041f1ff57a",
-    "icon_shiny_sha1": "a5fe770b17f8"
+    "icon_shiny_sha1": "a5fe770b17f8",
+    "form_id": 1,
+    "front_sha1": "f6618f26ccb8",
+    "front_shiny_sha1": "2b9766a029a6",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "412-sandy",
@@ -1013,9 +1117,13 @@
   "412:trash": {
    "client": {
     "icon_slot": 686,
-    "front_slot": null,
+    "front_slot": 686,
     "icon_sha1": "ae598464841f",
-    "icon_shiny_sha1": "2366c537cdb0"
+    "icon_shiny_sha1": "2366c537cdb0",
+    "form_id": 2,
+    "front_sha1": "c2572c5a62e2",
+    "front_shiny_sha1": "aa07d4297498",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "412-trash",
@@ -1040,9 +1148,13 @@
   "413:sandy": {
    "client": {
     "icon_slot": 687,
-    "front_slot": null,
+    "front_slot": 687,
     "icon_sha1": "e2e61022677c",
-    "icon_shiny_sha1": "4b9ec70dba8c"
+    "icon_shiny_sha1": "4b9ec70dba8c",
+    "form_id": 1,
+    "front_sha1": "fa70215a5232",
+    "front_shiny_sha1": "0a6dcc99d70c",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "413-sandy",
@@ -1067,9 +1179,13 @@
   "413:trash": {
    "client": {
     "icon_slot": 688,
-    "front_slot": null,
+    "front_slot": 688,
     "icon_sha1": "95a304a613a1",
-    "icon_shiny_sha1": "b68e751e6253"
+    "icon_shiny_sha1": "b68e751e6253",
+    "form_id": 2,
+    "front_sha1": "bb0ebcfcf646",
+    "front_shiny_sha1": "517ddce7b011",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "413-trash",
@@ -1094,9 +1210,13 @@
   "421:sunshine": {
    "client": {
     "icon_slot": 689,
-    "front_slot": null,
+    "front_slot": 689,
     "icon_sha1": "465c5761759e",
-    "icon_shiny_sha1": "6623ddeaf515"
+    "icon_shiny_sha1": "6623ddeaf515",
+    "form_id": 1,
+    "front_sha1": "b93995f9dea8",
+    "front_shiny_sha1": "a36299ae3e4d",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "421-sunshine",
@@ -1121,9 +1241,13 @@
   "422:east": {
    "client": {
     "icon_slot": 690,
-    "front_slot": null,
+    "front_slot": 690,
     "icon_sha1": "f9065437aef0",
-    "icon_shiny_sha1": "533484d6dee1"
+    "icon_shiny_sha1": "533484d6dee1",
+    "form_id": 1,
+    "front_sha1": "c195421fac38",
+    "front_shiny_sha1": "fd19cd33f473",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "422-east",
@@ -1148,9 +1272,13 @@
   "423:east": {
    "client": {
     "icon_slot": 691,
-    "front_slot": null,
+    "front_slot": 691,
     "icon_sha1": "23bc21ced641",
-    "icon_shiny_sha1": "ce28c409561d"
+    "icon_shiny_sha1": "ce28c409561d",
+    "form_id": 1,
+    "front_sha1": "adb7235cb143",
+    "front_shiny_sha1": "81a79fb4375b",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "423-east",
@@ -1175,9 +1303,13 @@
   "479:heat": {
    "client": {
     "icon_slot": 692,
-    "front_slot": null,
+    "front_slot": 692,
     "icon_sha1": "e904adea65d4",
-    "icon_shiny_sha1": "a56f21bd26cc"
+    "icon_shiny_sha1": "a56f21bd26cc",
+    "form_id": 1,
+    "front_sha1": "396293036d40",
+    "front_shiny_sha1": "9b2f5e061b02",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "479-heat",
@@ -1202,9 +1334,13 @@
   "479:wash": {
    "client": {
     "icon_slot": 693,
-    "front_slot": null,
+    "front_slot": 693,
     "icon_sha1": "bcfada97ad54",
-    "icon_shiny_sha1": "c82ea561f323"
+    "icon_shiny_sha1": "c82ea561f323",
+    "form_id": 2,
+    "front_sha1": "6a368ee002ba",
+    "front_shiny_sha1": "9f4aca92bce5",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "479-wash",
@@ -1229,9 +1365,13 @@
   "479:frost": {
    "client": {
     "icon_slot": 694,
-    "front_slot": null,
+    "front_slot": 694,
     "icon_sha1": "d8e766bbfcaa",
-    "icon_shiny_sha1": "ba1556468235"
+    "icon_shiny_sha1": "ba1556468235",
+    "form_id": 3,
+    "front_sha1": "d3badd466301",
+    "front_shiny_sha1": "80fd22de59eb",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "479-frost",
@@ -1256,9 +1396,13 @@
   "479:fan": {
    "client": {
     "icon_slot": 695,
-    "front_slot": null,
+    "front_slot": 695,
     "icon_sha1": "c674b4034cb9",
-    "icon_shiny_sha1": "a2fd792f50ff"
+    "icon_shiny_sha1": "a2fd792f50ff",
+    "form_id": 4,
+    "front_sha1": "1d3e8aebdeda",
+    "front_shiny_sha1": "e4500ebbb672",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "479-fan",
@@ -1283,9 +1427,13 @@
   "479:mow": {
    "client": {
     "icon_slot": 696,
-    "front_slot": null,
+    "front_slot": 696,
     "icon_sha1": "853338951ed0",
-    "icon_shiny_sha1": "8bfd232f324e"
+    "icon_shiny_sha1": "8bfd232f324e",
+    "form_id": 5,
+    "front_sha1": "72ecb38d7281",
+    "front_shiny_sha1": "5ffd317b091f",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "479-mow",
@@ -1310,9 +1458,13 @@
   "487:origin": {
    "client": {
     "icon_slot": 697,
-    "front_slot": null,
+    "front_slot": 697,
     "icon_sha1": "7dbb555a7820",
-    "icon_shiny_sha1": "65bd710a0274"
+    "icon_shiny_sha1": "65bd710a0274",
+    "form_id": 1,
+    "front_sha1": "a53f9d2984bb",
+    "front_shiny_sha1": "cc8c62ccb7ab",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "487-origin",
@@ -1337,9 +1489,13 @@
   "492:sky": {
    "client": {
     "icon_slot": 698,
-    "front_slot": null,
+    "front_slot": 698,
     "icon_sha1": "e09e86335d72",
-    "icon_shiny_sha1": "c7a78c76f115"
+    "icon_shiny_sha1": "c7a78c76f115",
+    "form_id": 1,
+    "front_sha1": "d670216e1f38",
+    "front_shiny_sha1": "916f2e0d0f9c",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "492-sky",
@@ -1364,7 +1520,11 @@
   "493:fighting": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 801,
+    "form_id": 1,
+    "front_sha1": "26e3b8c8c5cf",
+    "front_shiny_sha1": "32a323643e15",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-fighting",
@@ -1389,7 +1549,11 @@
   "493:flying": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 802,
+    "form_id": 2,
+    "front_sha1": "49fdd3e630be",
+    "front_shiny_sha1": "3c23b096e3a9",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-flying",
@@ -1414,7 +1578,11 @@
   "493:poison": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 803,
+    "form_id": 3,
+    "front_sha1": "55e17314b3f3",
+    "front_shiny_sha1": "15d3b8d7fb8f",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-poison",
@@ -1439,7 +1607,11 @@
   "493:ground": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 804,
+    "form_id": 4,
+    "front_sha1": "e60da7aea30b",
+    "front_shiny_sha1": "eb1008583d67",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-ground",
@@ -1464,7 +1636,11 @@
   "493:rock": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 805,
+    "form_id": 5,
+    "front_sha1": "91195be677ba",
+    "front_shiny_sha1": "23769a0c1e9f",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-rock",
@@ -1489,7 +1665,11 @@
   "493:bug": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 806,
+    "form_id": 6,
+    "front_sha1": "fbdf2713e869",
+    "front_shiny_sha1": "3952e1402be2",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-bug",
@@ -1514,7 +1694,11 @@
   "493:ghost": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 807,
+    "form_id": 7,
+    "front_sha1": "564dbf910ac6",
+    "front_shiny_sha1": "c6d24add41f3",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-ghost",
@@ -1539,7 +1723,11 @@
   "493:steel": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 808,
+    "form_id": 8,
+    "front_sha1": "02d2a275badc",
+    "front_shiny_sha1": "8dc599421c24",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-steel",
@@ -1564,7 +1752,11 @@
   "493:fire": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 809,
+    "form_id": 9,
+    "front_sha1": "7808162db566",
+    "front_shiny_sha1": "3d922a870e36",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-fire",
@@ -1589,7 +1781,11 @@
   "493:water": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 810,
+    "form_id": 10,
+    "front_sha1": "ed0ff3de93ef",
+    "front_shiny_sha1": "1fddb397779c",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-water",
@@ -1614,7 +1810,11 @@
   "493:grass": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 811,
+    "form_id": 11,
+    "front_sha1": "c753d2530686",
+    "front_shiny_sha1": "fe7a06943077",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-grass",
@@ -1639,7 +1839,11 @@
   "493:electric": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 812,
+    "form_id": 12,
+    "front_sha1": "78bebf284488",
+    "front_shiny_sha1": "aceaf5a4cc5f",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-electric",
@@ -1664,7 +1868,11 @@
   "493:psychic": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 813,
+    "form_id": 13,
+    "front_sha1": "e56d46abbdf7",
+    "front_shiny_sha1": "2925655438b9",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-psychic",
@@ -1689,7 +1897,11 @@
   "493:ice": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 814,
+    "form_id": 14,
+    "front_sha1": "f26c105a2978",
+    "front_shiny_sha1": "5b9b4b94c7c2",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-ice",
@@ -1714,7 +1926,11 @@
   "493:dragon": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 815,
+    "form_id": 15,
+    "front_sha1": "edc86872156f",
+    "front_shiny_sha1": "c2ddb2ade1f6",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-dragon",
@@ -1739,7 +1955,11 @@
   "493:dark": {
    "client": {
     "icon_slot": null,
-    "front_slot": null
+    "front_slot": 816,
+    "form_id": 16,
+    "front_sha1": "adf008f57570",
+    "front_shiny_sha1": "52a49db3cd4b",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "493-dark",
@@ -1764,9 +1984,13 @@
   "550:blue-striped": {
    "client": {
     "icon_slot": 699,
-    "front_slot": null,
+    "front_slot": 699,
     "icon_sha1": "42fe6807b01f",
-    "icon_shiny_sha1": "2e170e0cc003"
+    "icon_shiny_sha1": "2e170e0cc003",
+    "form_id": 1,
+    "front_sha1": "bf4874894cfb",
+    "front_shiny_sha1": "eca46ecd3e4d",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "550-blue-striped",
@@ -1791,9 +2015,13 @@
   "555:zen": {
    "client": {
     "icon_slot": 700,
-    "front_slot": null,
+    "front_slot": 700,
     "icon_sha1": "3caf2ea56dbc",
-    "icon_shiny_sha1": "7150dbbd1a94"
+    "icon_shiny_sha1": "7150dbbd1a94",
+    "form_id": 1,
+    "front_sha1": "1b7e867b5038",
+    "front_shiny_sha1": "04cbc5d17001",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "555-zen",
@@ -1818,9 +2046,13 @@
   "585:summer": {
    "client": {
     "icon_slot": 701,
-    "front_slot": null,
+    "front_slot": 701,
     "icon_sha1": "8881007f6364",
-    "icon_shiny_sha1": "9df1dff41ba4"
+    "icon_shiny_sha1": "9df1dff41ba4",
+    "form_id": 1,
+    "front_sha1": "a1eda8f39040",
+    "front_shiny_sha1": "ab662661bfbd",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "585-summer",
@@ -1845,9 +2077,13 @@
   "585:autumn": {
    "client": {
     "icon_slot": 702,
-    "front_slot": null,
+    "front_slot": 702,
     "icon_sha1": "30a7195b54c8",
-    "icon_shiny_sha1": "16fc42c32794"
+    "icon_shiny_sha1": "16fc42c32794",
+    "form_id": 2,
+    "front_sha1": "f4a9505b2e65",
+    "front_shiny_sha1": "b77c7826c778",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "585-autumn",
@@ -1872,9 +2108,13 @@
   "585:winter": {
    "client": {
     "icon_slot": 703,
-    "front_slot": null,
+    "front_slot": 703,
     "icon_sha1": "4c1054b9e7b6",
-    "icon_shiny_sha1": "53c89ae13e2b"
+    "icon_shiny_sha1": "53c89ae13e2b",
+    "form_id": 3,
+    "front_sha1": "4d9847b9f060",
+    "front_shiny_sha1": "a2d938a050c7",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "585-winter",
@@ -1899,9 +2139,13 @@
   "586:summer": {
    "client": {
     "icon_slot": 704,
-    "front_slot": null,
+    "front_slot": 704,
     "icon_sha1": "4c63dc090e1a",
-    "icon_shiny_sha1": "b3c474ecf792"
+    "icon_shiny_sha1": "b3c474ecf792",
+    "form_id": 1,
+    "front_sha1": "64f7992129bd",
+    "front_shiny_sha1": "ef310bacb607",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "586-summer",
@@ -1926,9 +2170,13 @@
   "586:autumn": {
    "client": {
     "icon_slot": 705,
-    "front_slot": null,
+    "front_slot": 705,
     "icon_sha1": "56759e3a81f3",
-    "icon_shiny_sha1": "f23457725b0d"
+    "icon_shiny_sha1": "f23457725b0d",
+    "form_id": 2,
+    "front_sha1": "f4f7a16d541d",
+    "front_shiny_sha1": "c59077b8c4be",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "586-autumn",
@@ -1953,9 +2201,13 @@
   "586:winter": {
    "client": {
     "icon_slot": 706,
-    "front_slot": null,
+    "front_slot": 706,
     "icon_sha1": "7360c4addfa5",
-    "icon_shiny_sha1": "d5449c910656"
+    "icon_shiny_sha1": "d5449c910656",
+    "form_id": 3,
+    "front_sha1": "dcbd9783c42a",
+    "front_shiny_sha1": "28239ff2daa5",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "586-winter",
@@ -2130,9 +2382,13 @@
   "648:pirouette": {
    "client": {
     "icon_slot": 707,
-    "front_slot": null,
+    "front_slot": 707,
     "icon_sha1": "1739c000e8ef",
-    "icon_shiny_sha1": "42d45b01c7b2"
+    "icon_shiny_sha1": "42d45b01c7b2",
+    "form_id": 1,
+    "front_sha1": "2b0e283c8442",
+    "front_shiny_sha1": "2c73f7bdbbfd",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "648-pirouette",
@@ -2157,9 +2413,13 @@
   "649:douse": {
    "client": {
     "icon_slot": 708,
-    "front_slot": null,
+    "front_slot": 708,
     "icon_sha1": "53307927f68b",
-    "icon_shiny_sha1": "a310b12c5e4c"
+    "icon_shiny_sha1": "a310b12c5e4c",
+    "form_id": 1,
+    "front_sha1": "f24b752d1db5",
+    "front_shiny_sha1": "49d92fef86a9",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "649-douse",
@@ -2184,9 +2444,13 @@
   "649:shock": {
    "client": {
     "icon_slot": 709,
-    "front_slot": null,
+    "front_slot": 709,
     "icon_sha1": "53307927f68b",
-    "icon_shiny_sha1": "a310b12c5e4c"
+    "icon_shiny_sha1": "a310b12c5e4c",
+    "form_id": 2,
+    "front_sha1": "fbb701bfe978",
+    "front_shiny_sha1": "6135504b5095",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "649-shock",
@@ -2211,9 +2475,13 @@
   "649:burn": {
    "client": {
     "icon_slot": 710,
-    "front_slot": null,
+    "front_slot": 710,
     "icon_sha1": "53307927f68b",
-    "icon_shiny_sha1": "a310b12c5e4c"
+    "icon_shiny_sha1": "a310b12c5e4c",
+    "form_id": 3,
+    "front_sha1": "b39af17315fd",
+    "front_shiny_sha1": "3fe2993333f6",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "649-burn",
@@ -2238,9 +2506,13 @@
   "649:chill": {
    "client": {
     "icon_slot": 711,
-    "front_slot": null,
+    "front_slot": 711,
     "icon_sha1": "53307927f68b",
-    "icon_shiny_sha1": "a310b12c5e4c"
+    "icon_shiny_sha1": "a310b12c5e4c",
+    "form_id": 4,
+    "front_sha1": "6badb9472da9",
+    "front_shiny_sha1": "4ece0dd7ef4a",
+    "front_checked": "2026-12-16"
    },
    "pokeapi": {
     "name": "649-chill",

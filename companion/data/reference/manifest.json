@@ -1,23 +1,25 @@
 {
- "importer": "dex-2",
+ "importer": "dex-3",
  "schema": 1,
  "bundled": true,
- "built_at": "2026-11-23T19:02:31Z",
- "imported_at": "2026-11-22T21:38:18Z",
- "dump_date": "2026-11-16",
+ "built_at": "2026-12-16T10:25:44Z",
+ "imported_at": "2026-12-16T10:25:44Z",
+ "dump_date": "2026-12-16",
  "source": {
   "kind": "PokeMMO client data dump (maintainer's own client files, processed privately)",
   "files": {
    "strings": {
     "file": "XML-Strings.zip",
-    "sha256": "a86d107f37787e3fc9fd4ca8e8e7533fca97a45c4975ef1b6826204f75b17a1c"
+    "sha256": "a86d107f37787e3fc9fd4ca8e8e7533fca97a45c4975ef1b6826204f75b17a1c",
+    "retained_from_dump_date": "2026-11-16"
    },
    "pokedex": {
     "file": "PokedexData.zip",
-    "sha256": "55cea09809ec9a115acab075f880a050a6e7cfd74af3ba4a0afaf11e7b75a2f7"
+    "sha256": "ec9a5b2a1b818f6ab36fa998f3f850a54d1915adc334ee90e0c19ec9816fb706"
    }
   },
-  "dump_date": "2026-11-16"
+  "dump_date": "2026-12-16",
+  "method": "Exact reviewed November reference plus 48 changed Sweet Scent rows, 739 explicit form identities and the Defog alias; unchanged translations retained."
  },
  "counts": {
   "species": 649,
@@ -50,18 +52,18 @@
  "files": [
   {
    "file": "species.json.gz",
-   "bytes": 21403112,
-   "sha256": "3ea623ef23ec3e2df9e037d9ba80535ac10392396f4c60368a7be2a5df7eb0d4"
+   "bytes": 21274054,
+   "sha256": "e23505fbab9e67b3a52e563e248aac628a9668677b5cda5681972e7001592109"
   },
   {
    "file": "extras.json.gz",
-   "bytes": 140702,
-   "sha256": "1662decaf0e9c72bc6258a13649c0752d2304bbd7f4a60e89a7c66c5105c51b7"
+   "bytes": 139391,
+   "sha256": "42fb429bbc408e2ba3bde529fb2cadf9b088f678deb2a43e069cfcc6b4f0fb60"
   },
   {
    "file": "items.json.gz",
-   "bytes": 645717,
-   "sha256": "e7c49ce6ea9fcb706d9c87581b3ada794446a61e1607b80cac77bda35dbe055e"
+   "bytes": 645803,
+   "sha256": "623dca15a607c89ee3a85f7b50a544104674ee1509529525070adc66b2dcaf6d"
   }
  ],
  "excluded": [
@@ -72,6 +74,6 @@
  "caveats": [
   "Encounter rows are as the client data lists them on the dump date; later patches may change them.",
   "Rates are the client's own per-time labels; nothing is converted or estimated.",
-  "July 2026 encounter rebuild: verify against the dump date before calling data current."
+  "December 16 2026 client snapshot. Previous Spanish and Chinese item label translations retained; no new translation tables were supplied."
  ]
 }

@@ -50,7 +50,8 @@ def test_personal_import_takes_precedence(tmp_path):
     (paths.dex_dir / "species.json").write_text(json.dumps(sp))
     (paths.dex_dir / "extras.json").write_text(gzip.decompress((REF / "extras.json.gz").read_bytes()).decode())
     (paths.dex_dir / "sprites.json").write_text("{}")
-    (paths.dex_dir / "manifest.json").write_text(json.dumps({"imported_at": "2026-11-22T00:00:00Z", "dump_date": "2026-11-16"}))
+    bundled_date = json.loads((REF / "manifest.json").read_text())["dump_date"]
+    (paths.dex_dir / "manifest.json").write_text(json.dumps({"imported_at": bundled_date + "T12:00:00Z", "dump_date": bundled_date}))
     d = DexService(paths)
     assert d.species[25]["name"] == "Pikachu (personal copy)" and d.manifest.get("source_kind") != "bundled"
     # a corrupt personal copy falls back to the bundled data instead of leaving the app empty

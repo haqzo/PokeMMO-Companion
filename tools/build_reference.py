@@ -23,7 +23,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parents[1] / "companion" / "data" / "reference"
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "companion" / "data" / "reference"
+sys.path.insert(0, str(ROOT))
 
 
 def dump(name: str, data) -> dict:
@@ -38,6 +40,24 @@ def main(src: str) -> None:
     species = json.loads((src_dir / "species.json").read_text(encoding="utf-8"))
     extras = json.loads((src_dir / "extras.json").read_text(encoding="utf-8"))
     items = json.loads((src_dir / "items.json").read_text(encoding="utf-8"))
+    from companion.services.item_identity_compat import inherit_item_metadata
+    from companion.services.market_mapping import (approved_ids, identities,
+                                                     reviewed_identity_digest, REVIEWED_IDENTITY_SHA256)
+    try:
+        previous = json.loads(gzip.decompress((OUT / "items.json.gz").read_bytes()))
+    except (OSError, ValueError):
+        previous = None
+    try:
+        previous_manifest = json.loads((OUT / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous_manifest = {}
+    inherit_item_metadata(items, previous)
+    if reviewed_identity_digest(identities(items, approved_ids())) != REVIEWED_IDENTITY_SHA256:
+        raise ValueError("Reviewed Hub identities changed: explicitly review before rebuilding the reference")
+    # Keep the compressed catalog pin independent. A changed artifact needs explicit
+    # review and an updated pin, never an automatic bypass of the mapping check.
+    for row in (extras.get("breeding_items") or {}).values():
+        row.pop("desc", None)
     for g in items.get("groups", []):
         g.pop("desc", None)
         g.pop("descs", None)
@@ -48,6 +68,7 @@ def main(src: str) -> None:
     if "records" in st:
         st.update(with_icon=0, missing_icon=st["records"])
     items["note"] = (items.get("note", "") + " Bundled copy: item description texts and icons are not included.").strip()
+    items["dump_date"] = mf.get("dump_date")
     OUT.mkdir(parents=True, exist_ok=True)
     files = [dump("species.json.gz", species), dump("extras.json.gz", extras), dump("items.json.gz", items)]
     rows = sum(len(s.get("locations", [])) for s in species.values())
@@ -73,8 +94,13 @@ def main(src: str) -> None:
                      "item description texts", "any path or file from the maintainer's computer"],
         "caveats": ["Encounter rows are as the client data lists them on the dump date; later patches may change them.",
                     "Rates are the client's own per-time labels; nothing is converted or estimated.",
-                    "July 2026 encounter rebuild: verify against the dump date before calling data current."],
+                    "Verify the source date before treating encounter data as current. Retained labels are not new translations."],
     }
+    if "strings" not in manifest["source"]["files"]:
+        old_strings = (previous_manifest.get("source") or {}).get("files", {}).get("strings")
+        if old_strings:
+            manifest["source"]["files"]["strings"] = {**old_strings,
+                "retained_from_dump_date": old_strings.get("retained_from_dump_date") or previous_manifest.get("dump_date")}
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(manifest["counts"], indent=1))
 

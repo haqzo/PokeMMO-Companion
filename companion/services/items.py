@@ -14,6 +14,7 @@ import threading
 
 from ..config import Paths
 from ..storage import Storage, utcnow
+from .item_identity_compat import stabilize_defog, inherit_item_metadata
 
 CATALOG_VERSION = 1
 CATEGORIES = [
@@ -125,6 +126,8 @@ def build_catalog(items: list[dict], species: dict, icon_files: set[str], string
         g["evolution_uses"] = [u for i in sorted(ids) for u in used_for.get(i, [])]
         if g["evolution_uses"] and g["category"] in ("other", "hold", "key"):
             g["category"], g["category_basis"] = "evolution", "used by an evolution in the game data"
+    for group in groups.values():
+        stabilize_defog(group)
     out = sorted(groups.values(), key=lambda g: (g["name"].lower(), g["id"]))
     tm = re.compile(r"^(TM|HM)\s*[-–]?\s*(.+)$")
     for g in out:
@@ -151,13 +154,36 @@ class ItemService:
                     self.catalog = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 self.catalog = None
+            if not isinstance(self.catalog, dict) or not isinstance(self.catalog.get("groups"), list):
+                self.catalog = None
+            try:
+                private_manifest = json.loads((self.paths.dex_dir / "manifest.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                private_manifest = {}
+            private_date = _ref_date(self.catalog) or _ref_date(private_manifest)
             rm = reference_manifest(self.paths)
-            downloaded = not rm.get("bundled", False)
-            ref_items = (load_reference(self.paths) or {}).get("items") if downloaded else None   # only when a newer package exists
-            if self.catalog and ref_items and _ref_date(self.catalog) and _ref_date(self.catalog) < _ref_date(rm):
-                self.catalog = ref_items                      # an older personal import never overrides newer data
-            if not self.catalog:
-                self.catalog = ref_items or load_bundled_items()
+            if not self.catalog or (private_date and private_date < _ref_date(rm)):
+                ds = (load_reference(self.paths) or {}) if not rm.get("bundled", False) else {}
+                ref_items = ds.get("items")
+                ref_date = _ref_date(ds.get("manifest"))
+                if not ref_items:
+                    ref_items = load_bundled_items()
+                    ref_date = _ref_date(ref_items)
+                    if not ref_date:
+                        from ..config import BUNDLED_DATA_DIR
+                        try:
+                            ref_date = _ref_date(json.loads((BUNDLED_DATA_DIR / "reference" / "manifest.json").read_text(encoding="utf-8")))
+                        except (OSError, ValueError):
+                            pass
+                if not self.catalog:
+                    self.catalog = ref_items
+                elif ref_items and private_date < ref_date:
+                    # Fresh reference facts win; preserve matching local labels and actual icon files.
+                    self.catalog = inherit_item_metadata(ref_items, self.catalog,
+                                                         private_assets=self.paths.assets_dir / "items")
+            if self.catalog:
+                # A previously built catalog may have been imported without XML strings.
+                inherit_item_metadata(self.catalog, load_bundled_items())
             self.machine_items: dict[str, list[dict]] = {}
             for g in (self.catalog or {}).get("groups", []):
                 for r in g["records"]:

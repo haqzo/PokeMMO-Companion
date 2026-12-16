@@ -141,6 +141,7 @@ class DexService:
             # Every installation ships the reference dataset (companion/data/reference), so core features never need
             # a player import. A personal client import is used only when it is at least as new as the reference
             # data; an OLDER import never overrides newer verified data (its sprites/icons are still used).
+            private_asset_stamp = (self.manifest or {}).get("imported_at", "")
             self.private_superseded = None
             newer_ref = bool(self.species) and _ref_date(self.manifest) < _ref_date(reference_manifest(self.paths))
             ref_ds = load_reference(self.paths) if (newer_ref or not self.species) else None
@@ -153,7 +154,7 @@ class DexService:
                 self.manifest, self.species, self.extras = ref_ds["manifest"], ref_ds["species"], ref_ds["extras"]
                 self.sprites = {}
             # Changes whenever data is (re)installed, so sprite URLs can be cached by the browser safely.
-            self.asset_version = hashlib.sha1(str((self.manifest or {}).get("imported_at", "")).encode()).hexdigest()[:10]
+            self.asset_version = hashlib.sha1(str((private_asset_stamp, (self.manifest or {}).get("imported_at", ""))).encode()).hexdigest()[:10]
             self._resolve_local_form_art()
             self._egg_index: dict[str, list[int]] = {}
             for sid, sp in self.species.items():
@@ -327,6 +328,9 @@ class DexService:
         if isinstance(f.get("client_record"), int):
             rec = ((self.extras or {}).get("form_records") or {}).get(str(f["client_record"])) or \
                   ((self.extras or {}).get("form_records") or {}).get(f["client_record"])
+        # Some historical internal IDs are named Egg, not the authored battle form.
+        if rec and (rec.get("name") or "").casefold() == "egg":
+            rec = None
         def pick(field, base_val):
             if rec and rec.get(field):
                 return rec[field], "PokeMMO game data"
@@ -395,11 +399,33 @@ class DexService:
                     out = {"status": "verified" if ok else "unverified", "icon": files.get("icon"), "icon_shiny": files.get("icon_shiny"),
                            "reason": "Client artwork checked against this form on 2026-11-23." if ok else
                            "Client artwork differs from the version checked on 2026-11-23 (client update?) — not re-verified."}
-                    fslot = c.get("front_slot")
-                    ff = self.sprites.get(fslot) or {} if fslot else {}
-                    fsha = self._file_sha("battle", ff.get("front"))
-                    if fsha and fsha == c.get("front_sha1") and fsha != self._file_sha("battle", (self.sprites.get(sid) or {}).get("front")):
-                        out["front"], out["front_shiny"] = ff.get("front"), ff.get("front_shiny")
+            # The new export supplies exact front slots independently of icon availability.
+            # Old imports still use the checked legacy icon slots; no missing art is guessed.
+            fslot = c.get("front_slot")
+            ff = self.sprites.get(fslot) or {} if fslot else {}
+            fsha = self._file_sha("battle", ff.get("front"))
+            base_files = self.sprites.get(sid) or {}
+            explicit_forms = [f for f in (self.species.get(sid) or {}).get("forms", [])
+                              if type(f.get("sprite_id")) is int]
+            explicit_ok = True
+            if explicit_forms and c.get("form_id") is not None:
+                matching = [f for f in explicit_forms if f.get("form_id") == c["form_id"]]
+                explicit_slot = matching[0]["sprite_id"] if len(matching) == 1 and not matching[0].get("costume") else None
+                explicit_ok = explicit_slot is not None and explicit_slot == fslot and (slot is None or slot == explicit_slot)
+                if slot and slot != explicit_slot and out["status"] not in ("placeholder", "same-as-base"):
+                    out = {"status": "none", "reason": "The explicit client form identity does not match the reviewed artwork slot."}
+            if (out["status"] != "placeholder" and explicit_ok and fsha and fsha == c.get("front_sha1")
+                    and fsha != self._file_sha("battle", base_files.get("front"))):
+                out["front"] = ff.get("front")
+                shiny = self._file_sha("battle", ff.get("front_shiny"))
+                if (shiny and shiny == c.get("front_shiny_sha1") and shiny != fsha
+                        and shiny != self._file_sha("battle", base_files.get("front_shiny"))):
+                    out["front_shiny"] = ff.get("front_shiny")
+                if out["status"] in ("none", "same-as-base"):
+                    out["status"] = "verified"
+                    out["reason"] = "Verified client front artwork; no distinct verified form icon."
+                if shiny == fsha:
+                    out["reason"] += " Normal and shiny front files are identical in this export."
             self.local_form_art[key] = out
 
     # ------------------------------------------------------------ moves
