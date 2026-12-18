@@ -1,4 +1,6 @@
-# PokeMMO Companion
+<h1 align="center">
+  <img src="docs/branding/readme-header.png" alt="PokeMMO Companion" width="760">
+</h1>
 
 An unofficial desktop companion for PokeMMO — Pokémon reference data, regional guides, planning tools and customizable floating windows, all in one application.
 
