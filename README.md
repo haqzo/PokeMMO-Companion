@@ -1,3 +1,5 @@
+> **Development branch — not a stable release.** [Development archive and test records](docs/research/2026-12-20-development-archive.md) · [Published main branch](https://github.com/haqzo/PokeMMO-Companion/tree/main)
+
 # PokeMMO Companion
 
 An unofficial desktop companion for PokeMMO — Pokémon reference data, regional guides, planning tools and customizable floating windows, all in one application.
